@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.65.1 — 2026-11-29
+
+- **Voice scripts:** drag a prompt by its ⠿ handle to put it in order (mouse or touch screen; or focus the handle and press ↑ / ↓). The ↑ ↓ buttons are gone.
+- **The recording's panel** (beside the Recordings table) now reaches the bottom of the pane; it was cut off below the first rows. The **Links** panel beside a custom table had the same fault, also fixed.
+- The recording's panel no longer shows the waveform.
+
 ## 0.65.0 — 2026-11-29
 
 **Custom tables (first part).** A template can now have its own data tables besides Sightings, Effort and Events: drone flights, focal follows, CTD casts, samples, anything a team records.

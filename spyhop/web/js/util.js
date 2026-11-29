@@ -499,3 +499,38 @@ export function watchHelp() {
     queueMicrotask(() => { queued = false; helpify(document); });
   }).observe(document.body, { childList: true, subtree: true });
 }
+
+// 0.65.1: drag a table row by its handle (mouse, pen or touch) to reorder; ↑/↓ on the focused handle moves it too.
+// rowHandle(i, n, move) → the handle cell's button; move(from, to) gets the new index (to = where it ends up).
+export function rowHandle(i, n, move) {
+  const btn = el('button', { type: 'button', class: 'drag-handle', title: 'Drag to reorder (or focus it and press ↑ / ↓)', 'aria-label': `Move row ${i + 1}` }, '⠿');
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); move(i, i - 1); }
+    if (e.key === 'ArrowDown' && i < n - 1) { e.preventDefault(); move(i, i + 1); }
+  });
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const tr = btn.closest('tr'), body = tr.parentElement, rows = [...body.children];
+    const mark = el('div', { class: 'drag-mark' }); document.body.append(mark);
+    tr.classList.add('dragging');
+    let to = i;
+    const where = (y) => {
+      let k = rows.length;
+      for (let j = 0; j < rows.length; j++) { const b = rows[j].getBoundingClientRect(); if (y < b.top + b.height / 2) { k = j; break; } }
+      const b = (rows[Math.min(k, rows.length - 1)]).getBoundingClientRect();
+      const y0 = k < rows.length ? b.top : b.bottom;
+      Object.assign(mark.style, { top: `${y0 - 1}px`, left: `${b.left}px`, width: `${b.width}px` });
+      return k > i ? k - 1 : k;   // index after removing the dragged row
+    };
+    const onMove = (ev) => { to = where(ev.clientY); };
+    const end = () => {
+      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+      mark.remove(); tr.classList.remove('dragging');
+      if (to !== i) move(i, to);
+    };
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    where(e.clientY);
+  });
+  return btn;
+}

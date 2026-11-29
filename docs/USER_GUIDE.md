@@ -438,7 +438,7 @@ An observer presses a key (or a foot pedal, or a button) and speaks. Spyhop adds
 
 Each recording is a row of **Recordings** (in the data pane): its number, the time and position of the press, its length, the observer, what it was for, its **Status** (recording, saved, note: no row, no-row: its row was deleted), the row it made (e.g. *Sighting 12*) and its audio file. Rows it made carry a **▶** in Sightings, Effort and Events: click it to hear the recording.
 
-Select a recording for its panel: play it (with its waveform: click to play from there), **Go to** its row, **Make a sighting / effort / event row** from a note (at the recording's own time and position), **Play the backup from 30 s before**, or **Delete recording** (its audio is deleted for good; its row stays). **Show: Not linked** lists the notes and the recordings whose row was deleted. Deleting a row keeps its recording; Undo links them again. The map's **Recordings** layer shows a microphone at each recording's press.
+Select a recording for its panel beside the table: play it, **Go to** its row, **Make a sighting / effort / event row** from a note (at the recording's own time and position), **Play the backup from 30 s before**, or **Delete recording** (its audio is deleted for good; its row stays). **Show: Not linked** lists the notes and the recordings whose row was deleted. Deleting a row keeps its recording; Undo links them again. The map's **Recordings** layer shows a microphone at each recording's press.
 
 The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav` (or `.flac`), with a `.json` file of its details, so it can be used without Spyhop.
 
@@ -448,7 +448,7 @@ The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav
 - If the chosen microphone is unplugged, Spyhop records with the default and says so; it goes back when it returns.
 - **Record the whole survey:** see below.
 - **Keys:** the record keys (change them in Settings → Shortcuts).
-- **Scripts:** one per table: the prompts, in order, each with the columns it's about and an example. Change, add, move or remove prompts, rebuild them from the table's columns, and Save.
+- **Scripts:** one per table: the prompts, in order, each with the columns it's about and an example. Change, add or remove prompts, drag them into order by their ⠿ handle (or focus the handle and press ↑ / ↓), rebuild them from the table's columns, and Save.
 - The microphone choice is this computer's; the rest (and the scripts) are part of the template's preferences, so the whole team records the same way.
 
 **A good microphone helps a lot:** a headset or a lapel microphone close to the mouth, not the laptop's own, in a plane or on a windy deck.

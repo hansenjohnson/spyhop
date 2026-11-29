@@ -1,7 +1,7 @@
 // Voice recording (0.64): the record keys and buttons, the floating recorder, Entry → Voice, Settings → Voice,
-// the Recordings table's panel (playback, waveform) and the whole-survey backup player. The audio itself
+// the Recordings table's panel (playback) and the whole-survey backup player. The audio itself
 // is recorded by Spyhop's Python side (voice.py, voice_service.py), never by the browser.
-import { $, el, api, toast, modal, fmtPos, fmtDuration, timeParts } from './util.js';
+import { $, $$, el, api, toast, modal, fmtPos, fmtDuration, timeParts, rowHandle } from './util.js';
 
 const TARGETS = [['sightings', 'Sighting'], ['effort', 'Effort'], ['events', 'Event'], ['note', 'Note only']];
 const FOR_LABEL = { sightings: 'Sighting', effort: 'Effort', events: 'Event', note: 'Note' };
@@ -420,16 +420,16 @@ export class VoiceUI {
     const d = this.scriptDraft, tab = this.scriptTab;
     const cols = this.S.schema.tabs[tab].columns.filter((c) => !c.hidden && !c.readonly && !c.auto && !['Map', 'Lat', 'Lon'].includes(c.key));
     const labelOf = (k) => cols.find((c) => c.key === k)?.label || k;
-    const rows = (d[tab] || []).map((p, i) => el('tr', {},
-      el('td', {}, i + 1),
+    const move = (from, to) => { d[tab].splice(to, 0, d[tab].splice(from, 1)[0]); this.redrawScripts(); setTimeout(() => $$('#script-table .drag-handle')[to]?.focus(), 0); };
+    const list = d[tab] || [];
+    const rows = list.map((p, i) => el('tr', {},
+      el('td', { class: 'drag-cell' }, view ? null : rowHandle(i, list.length, move), ` ${i + 1}`),
       el('td', {}, el('input', { type: 'text', value: p.label, class: 'sc-label', 'aria-label': 'Prompt', disabled: view, oninput: (e) => { p.label = e.target.value; } })),
       el('td', {}, el('details', { class: 'sc-cols' }, el('summary', {}, p.columns.map(labelOf).join(', ') || '(no columns)'),
         el('div', {}, cols.map((c) => el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: p.columns.includes(c.key), disabled: view,
           onchange: (e) => { p.columns = cols.map((x) => x.key).filter((k) => k === c.key ? e.target.checked : p.columns.includes(k)); e.target.closest('details').querySelector('summary').textContent = p.columns.map(labelOf).join(', ') || '(no columns)'; } }), el('span', {}, c.label)))))),
       el('td', {}, el('input', { type: 'text', value: p.example, class: 'sc-example', 'aria-label': 'Example', placeholder: 'e.g. “three, one calf”', disabled: view, oninput: (e) => { p.example = e.target.value; } })),
       el('td', { class: 'inline' }, view ? null : [
-        el('button', { title: 'Up', disabled: i === 0, onclick: () => { d[tab].splice(i - 1, 0, d[tab].splice(i, 1)[0]); this.redrawScripts(); } }, '↑'),
-        el('button', { title: 'Down', disabled: i === d[tab].length - 1, onclick: () => { d[tab].splice(i + 1, 0, d[tab].splice(i, 1)[0]); this.redrawScripts(); } }, '↓'),
         el('button', { class: 'danger', title: 'Remove', onclick: () => { d[tab].splice(i, 1); this.redrawScripts(); } }, '✕')])));
     return el('section', { class: 'settings-sec', id: 'voice-scripts' }, el('h3', {}, 'Scripts'),
       el('div', { class: 'sub-tabs' }, [['sightings', 'Sightings'], ['effort', 'Effort'], ['events', 'Events']].map(([k, l]) =>
@@ -486,14 +486,12 @@ export class VoiceUI {
     const fmt = this.S.config.settings.latlon_format;
     const url = this.viewer || !r.File || r.Status === 'recording' ? null : `/api/voice/audio/${encodeURIComponent(r.File)}`;
     const audio = url ? el('audio', { controls: true, preload: 'metadata', src: url, class: 'rec-audio' }) : null;
-    const canvas = el('canvas', { class: 'rec-wave', width: 600, height: 70 });
     const linked = r.LinkedTab && r.Status !== 'no-row';
     panel = el('aside', { id: 'rec-panel', 'data-id': id, 'data-v': JSON.stringify(r), 'aria-label': `Recording ${r.RecNo}` },
       el('div', { class: 'rec-panel-head' }, el('b', {}, `Recording ${r.RecNo}`), el('span', { class: `rec-status st-${r.Status}` }, r.Status),
         el('span', { class: 'grow' }), el('button', { class: 'pane-btn', title: 'Close', onclick: () => { this.app.grids.recordings.sel = null; this.showRecording(null); } }, '✕')),
       el('p', { class: 'hint' }, `${p ? `${p.date} ${p.time} ${p.abbr}` : ''} · ${r.Lat ? fmtPos(+r.Lat, +r.Lon, fmt) : 'no position'}${r.Len ? ` · ${r.Len} s` : ''}${r.Obs ? ` · ${r.Obs}` : ''}`),
       audio || el('p', { class: 'hint' }, this.viewer ? 'Recordings are played on the laptop running Spyhop.' : r.Status === 'recording' ? 'Still recording…' : 'No audio file.'),
-      audio ? canvas : null,
       el('p', { class: 'rec-transcript hint' }, r.Transcript || 'No transcript: speech to text is off (it comes in a later version).'),
       el('div', { class: 'btnrow' },
         linked ? el('button', { id: 'rec-goto', onclick: () => { this.app.showTab(r.LinkedTab); this.app.grids[r.LinkedTab]?.select(r.LinkedRowID); } }, `Go to ${r.Row || 'its row'}`) : null,
@@ -508,25 +506,6 @@ export class VoiceUI {
       el('p', { class: 'hint mono' }, r.File));
     pane.append(panel);
     pane.classList.add('with-panel');
-    if (audio) this.drawWave(url, canvas, audio);
-  }
-
-  async drawWave(url, canvas, audio) {
-    try {
-      const buf = await fetch(url).then((x) => x.arrayBuffer());
-      this.ac ||= new (window.AudioContext || window.webkitAudioContext)();
-      const data = (await this.ac.decodeAudioData(buf)).getChannelData(0);
-      const g = canvas.getContext('2d'), w = canvas.width, h = canvas.height, step = Math.max(1, Math.floor(data.length / w));
-      g.clearRect(0, 0, w, h);
-      g.fillStyle = '#2a6f97';
-      for (let x = 0; x < w; x++) {
-        let lo = 1, hi = -1;
-        for (let i = x * step; i < Math.min(data.length, (x + 1) * step); i++) { const v = data[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-        g.fillRect(x, (1 - hi) * h / 2, 1, Math.max(1, (hi - lo) * h / 2));
-      }
-      canvas.addEventListener('click', (e) => { const r = canvas.getBoundingClientRect(); if (audio.duration) { audio.currentTime = (e.clientX - r.left) / r.width * audio.duration; audio.play(); } });
-      canvas.title = 'Click to play from there';
-    } catch { canvas.remove(); }
   }
 
   // ▶ in a row of Sightings / Effort / Events made by a recording
