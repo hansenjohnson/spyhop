@@ -181,7 +181,7 @@ export class Reminders {
           chk('battery_warn_unplug', 'Warn when the computer is unplugged (starts running on battery)', 'battery-unplug')),
         el('div', { class: 'grid2' }, el('label', { class: 'row' }, 'Warn below (%)', el('input', { type: 'number', id: 'battery-pct', min: 1, max: 95, value: st.battery_warn_pct ?? 20, style: 'width:5em', disabled: view,
           onchange: (e) => { const v = +e.target.value; if (v >= 1 && v <= 95) this.app.saveSettings({ battery_warn_pct: v }); else { toast('1–95 %', 'warn'); e.target.value = st.battery_warn_pct; } } }))),
-        el('p', { class: 'hint help' }, 'The battery of the computer running Spyhop, checked every 30 s. Below this level on battery the status bar shows it in red, with a message and a chime, again every 5 % lower. Spyhop keeps working on a flat battery only as long as the computer does: plug it in, and see Settings → General → Sleep for keeping it awake.')));
+        el('p', { class: 'hint help' }, 'The battery of the computer running Spyhop, checked every 30 s. Below this level on battery a message says so, with a chime, and again every 5 % lower (the computer itself shows the percentage). Spyhop keeps working on a flat battery only as long as the computer does: plug it in, and see Settings → General → Sleep for keeping it awake.')));
     this.updateNext();
   }
 
@@ -210,13 +210,6 @@ export class Reminders {
     const prev = this.S.battery;
     this.S.battery = b;
     const st = this.S.config.settings, who = this.S.viewer ? 'The Spyhop laptop' : 'This computer';
-    const sf = $('#sf-battery');
-    if (sf) {
-      const low = b && !b.plugged && b.percent <= (st.battery_warn_pct ?? 20);
-      sf.hidden = !b || b.plugged;
-      sf.textContent = b ? `Battery ${b.percent}%` : '';
-      sf.classList.toggle('alert', !!low && st.battery_warn !== false);
-    }
     const p = $('#battery-now'); if (p) p.textContent = this.batteryText();
     if (!b) return;
     if (b.plugged) { this.battery.low = null; }

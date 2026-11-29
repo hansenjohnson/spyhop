@@ -6,6 +6,13 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.63.1 — 2026-11-28
+
+- **Map layers:** the lines from the vessel to each sighting now switch on and off with **Sightings** in the layers menu, and the FieldID lines with **Resights** (the lines to and through resights already did).
+- **The layers menu has a ✕** at its top right to close it (a click anywhere else or Esc still does).
+- **No battery percentage in the status bar** (the computer shows it already). The low-battery and unplugged warnings are unchanged.
+- **Larger pane tabs and Error check**, matching the minimize / maximize buttons. Their size is a setting: **Settings → General → Text size → Pane tabs and buttons size** (15 by default).
+
 ## 0.63.0 — 2026-11-28
 
 - **Tools → Reminders** (new): the conditions reminder has moved here from Settings → General and is now called **Weather** (every 30 minutes; a new Effort row still starts it again). Add your own reminders, such as **Watch change** or **Visual scan**, each with its interval and when it runs (in a survey, on effort, or always). Tick **Clock** to have one fall due on the clock (on the hour, half hour, quarter hour…) instead of counting from the last time. Due reminders show in the status bar (click one when it's done), with a message and a chime. Reminders travel with the template.

@@ -287,6 +287,7 @@ DEFAULT_DISPLAY = {
     "grid_font_size": "13",
     "ui_font_size": "13",
     "status_font_size": "13",       # the status bar along the top
+    "tab_font_size": "15",          # 0.63.1: the panes' tab titles, Error check and window buttons
     "sightings_marker_shape": "Diamond",
     "sightings_marker_color": "darkorange",
     "events_marker_shape": "Square",

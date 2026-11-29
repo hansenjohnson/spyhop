@@ -52,8 +52,6 @@ a { color: var(--accent); }
 #sf-remind.alert { background: var(--alert-bg); padding: 0 0.5em; border-radius: 4px; }
 /* 0.63: one part per reminder (Tools → Reminders); only the due ones blink */
 #sf-remind .rem.late { font-weight: 700; color: var(--alert); animation: blink 1.6s infinite; }
-#sf-battery { cursor: pointer; }
-#sf-battery.alert { background: var(--alert-bg); padding: 0 0.5em; border-radius: 4px; animation: blink 1.6s infinite; }
 #reminder-table td { vertical-align: middle; }
 .table-scroll { overflow-x: auto; max-width: 100%; }
 #reminder-table td.rem-next, #reminder-table td:last-child { white-space: nowrap; }
@@ -74,15 +72,16 @@ a { color: var(--accent); }
 #main { flex: 1; min-height: 0; position: relative; margin: 4px; }
 .pane { position: absolute; display: flex; flex-direction: column; min-width: 0; min-height: 0; box-sizing: border-box;
   border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); }
-.pane-head { display: flex; align-items: flex-end; gap: 2px; padding: 0.25em 0.4em 0; border-bottom: 1px solid var(--line); background: var(--panel2); flex: none; min-height: 30px; box-sizing: border-box; }
+.pane-head { display: flex; align-items: flex-end; gap: 2px; padding: 0.25em 0.4em 0; border-bottom: 1px solid var(--line); background: var(--panel2); flex: none; min-height: 30px; box-sizing: border-box;
+  font-size: var(--tab-font, 15px); }   /* 0.63.1: Settings → General → Text size → Pane tabs and buttons */
 .pane-head.map-head { align-items: center; padding: 0.15em 0.4em; }
 .pane-title { padding: 0 0.4em; }
 .pane-body { flex: 1; min-height: 0; position: relative; }
 #map { position: absolute; inset: 0; background: var(--sea); }
 .tabs-spacer { flex: 1; }
 /* 0.63: larger, always outlined, for a touch screen as well as a mouse */
-.pane-btn { align-self: center; margin: 2px 0 3px 4px; min-width: 40px; height: 34px; padding: 0 0.5em; border: 1px solid var(--line); border-radius: 6px;
-  background: var(--panel); color: var(--text); font-size: 1.25em; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.pane-btn { align-self: center; margin: 2px 0 3px 4px; min-width: 2.4em; height: 2.05em; padding: 0 0.45em; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); color: var(--text); font-size: 1.1em; line-height: 1; cursor: pointer; touch-action: manipulation; }
 .pane-btn:hover { border-color: var(--accent); background: #e3eff7; }
 .pane-btn:active { background: #d0e4f2; }
 .strip-btn { display: none; }
@@ -721,10 +720,10 @@ h2.route-group { font-size: 1.15em; margin: 0.2em 0 0.5em; }
 .rule-msg { display: flex; align-items: center; gap: 0.4em; }
 .rule-msg input { flex: 1; min-width: 12em; }
 .rule-test-result button.link { background: none; border: none; padding: 0 0.25em; color: #1565c0; text-decoration: underline; cursor: pointer; }
-#sf-qc.qc-head { background: none; border: 1px solid transparent; border-radius: 5px; padding: 0.1em 0.45em; margin-right: 0.4em;
-  font-size: 0.85em; color: var(--muted); white-space: nowrap; cursor: pointer; }
+#sf-qc.qc-head { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 0.3em 0.6em; margin: 0 0.4em 3px 0; align-self: center;
+  font-size: 1em; color: var(--text); white-space: nowrap; cursor: pointer; touch-action: manipulation; }   /* 0.63.1: the size of the tabs */
 #sf-qc.qc-head:hover { border-color: var(--line); background: var(--panel); }
-#sf-qc .qc-pill { font-size: 0.85em; padding: 0 0.4em; }
+#sf-qc .qc-pill { font-size: 0.9em; padding: 0.05em 0.45em; }
 #sf-qc .qc-pill.none { min-width: 1.4em; text-align: center; }
 
 /* 0.53: view-only windows and Settings → Sharing */
@@ -777,3 +776,9 @@ body.viewer .view-locked { cursor: not-allowed; }
 .cg-item:hover { border-color: var(--line, #ccc); background: var(--panel2, #f4f4f4); }
 .cg-sw { width: 22px; height: 16px; border: 1px solid rgba(0,0,0,.25); border-radius: 3px; flex: none; }
 .cg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 0.63.1: the layers menu's close button */
+.leaflet-control-layers-expanded .leaflet-control-layers-list { position: relative; }
+.leaflet-control-layers .layers-close { position: sticky; top: 0; float: right; margin: -2px -4px 2px 6px; width: 30px; height: 28px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font-size: 15px; line-height: 1; cursor: pointer; z-index: 2; }
+.leaflet-control-layers .layers-close:hover { border-color: var(--accent); background: #e3eff7; }

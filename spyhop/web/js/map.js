@@ -1111,7 +1111,7 @@ export class MapView {
       if (tab === 'sightings' && disp.sighting_lines !== '0' && r.SigLat && r.Lat) {
         const w = +disp.sighting_lines_width || 1.5;
         L.polyline([[+r.Lat, +r.Lon], pos], { color, weight: w, dashArray: dashFor(disp.sighting_lines_style || 'dashed', w), interactive: false,
-          opacity: old ? 0.3 : 1 }).addTo(isRe ? this.layers.resights : this.layers.lines);
+          opacity: old ? 0.3 : 1 }).addTo(isRe ? this.layers.resights : layer);   // 0.63.1: with the Sightings layer
       }
       if (tab === 'sightings' && r.FieldID) (byFid[r.FieldID] = byFid[r.FieldID] || []).push({ r, pos, color });
     }
@@ -1139,7 +1139,7 @@ export class MapView {
         L.polyline(list.map((x) => x.pos), { color: last.color, weight: w, dashArray: dashFor(disp.fieldid_lines_style || 'dotted', w), lineCap: 'round',
           opacity: this.isOld(last.r.DateTime) ? 0.35 : 0.9 })
           .bindTooltip(`${esc(fid)}: ${list.length} sightings`, { sticky: true })
-          .addTo(this.layers.fidlines);
+          .addTo(this.layers.resights);          // 0.63.1: lines joining re-sightings go with the Resights layer
       }
     }
   }
@@ -1458,6 +1458,12 @@ const GroupedLayers = L.Control.Layers.extend({
   onAdd(map) {
     const c = L.Control.Layers.prototype.onAdd.call(this, map);
     L.DomEvent.off(c, { mouseenter: this._expandSafely, mouseleave: this.collapse }, this);
+    // 0.63.1: a ✕ at its top right closes it (a click elsewhere or Esc still does)
+    const x = L.DomUtil.create('button', 'layers-close', this._section);
+    x.type = 'button'; x.title = 'Close the layers menu (or click anywhere else, or press Esc)';
+    x.setAttribute('aria-label', 'Close the layers menu'); x.textContent = '✕';
+    this._section.prepend(x);
+    L.DomEvent.on(x, 'click', (e) => { L.DomEvent.stop(e); this.collapse(); });
     this._outside = (e) => { if (!c.contains(e.target)) this.collapse(); };
     this._esc = (e) => { if (e.key === 'Escape') this.collapse(); };
     document.addEventListener('pointerdown', this._outside, true);

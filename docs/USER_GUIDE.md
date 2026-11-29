@@ -144,7 +144,6 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 - the time, with its zone (e.g. `14:31:05 EST`; choose the clock in Settings → General), and the position, with a warning if there is **NO GPS**, the **GPS is LOST** (no fix for 10 s), or the position is **NOT MOVING** (the GPS stopped updating while under way). A stationary survey with a station position shows **STATION**.
 - speed, course and heading
 - the **reminders** (Tools → Reminders): the time until each is due, e.g. `Weather 12:30 · Watch change 41:05`. A due one turns red and flashes (`Visual scan DUE 1:20`). Click **Weather** to open the Effort table; click another due one when it's done to start its count again (any other click opens Tools → Reminders). See [Reminders and battery](#reminders-and-battery).
-- **Battery 18%**, only while the computer runs on battery: red, flashing, below the warning level (click it for Tools → Reminders)
 - the survey name, whether the trackline is being recorded (always while a survey is active), and the effort in force
 - **Clock N s ahead of / behind the GPS**, only when the computer's clock is more than 2 s off (click it; see [Clock check](#clock-check))
 - a red **GPS FALLBACK** banner across the top while a secondary input stands in for the primary (see [GPS and instruments](#gps-and-instruments))
@@ -170,7 +169,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - 📏 measure: click to add points, double-click or Esc to finish, click again to clear. Each leg shows the true and magnetic bearing and the distance, and the total.
   - ◎ range rings
   - ⤢ zoom to the whole survey. When Spyhop starts with a survey open, the map starts zoomed to the whole survey, with following off (⌖ turns it back on).
-- **Layers menu** (top right; click it to open, click anywhere else or press Esc to close): **Layers** (the **Platform icon**, **Effort** (the on-effort track), **Track** (the off-effort track), sightings, **resights** (their markers and the lines to and through them; the first sightings stay when it's off), events, waypoints, routes, imported overlays, range rings, a **graticule** (a lat/lon grid that adapts to the zoom), and each **other** GPS source in use) and **Online overlays** (AIS, weather radar, map feeds).
+- **Layers menu** (top right; click it to open; close it with the ✕ at its top right, a click anywhere else or Esc): **Layers** (the **Platform icon**, **Effort** (the on-effort track), **Track** (the off-effort track), sightings, **resights** (their markers and the lines to and through them; the first sightings stay when it's off), events, waypoints, routes, imported overlays, range rings, a **graticule** (a lat/lon grid that adapts to the zoom), and each **other** GPS source in use) and **Online overlays** (AIS, weather radar, map feeds).
 - **Right-click menu:** add a sighting, event or waypoint at that point; measure from here; copy the position.
 - **Readout (bottom left):** the cursor position, its bearing and distance from the vessel, the depth at the cursor on the Seascape map, and a scale.
 - **Map credits (ⓘ, bottom right):** click or tap it to see who made the map tiles; click it again, or the map, to fold them away.
@@ -188,7 +187,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Resights:** swim speeds and dive times of animals with resights.
   - **Error check**, **Summary** and **Reports**.
 - **Settings:**
-  - **General:** **Data collection** first (the settings that change what's recorded: the track point interval, a point every second by default, and the magnetic variation, greyed out with a yellow note while a survey is active; and the clock check), then sleep, bearings, distances and time, altitude and reticles, navigation, text size, the map display, tables and resights. Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
+  - **General:** **Data collection** first (the settings that change what's recorded: the track point interval, a point every second by default, and the magnetic variation, greyed out with a yellow note while a survey is active; and the clock check), then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights. Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
   - **Basemap:** the map tiles, downloading areas for offline use, and the charts folder.
   - **Inputs:** the GPS / NMEA inputs, and how "other" inputs are drawn.
   - **Shortcuts** and **Dropdowns:** the keyboard shortcuts and the drop-down lists of the current template.
@@ -237,7 +236,7 @@ A resight is another sighting of animals already recorded: closing in for photos
 
 - Select the sighting and press **Add resight** (Ctrl/⌘+Shift+L). The new row gets the time and position as usual, **ResNo** (right after Calves; the CSV column is ResightOf) holds the first sighting's SigNo, and the species, Num, Calves, NumConf, IDrel and FieldID are copied, ready to correct. A resight of a resight is linked to the first sighting. You can also type a SigNo in **ResNo** to link rows afterwards, or clear it to unlink one.
 - Resights aren't counted again in the Summary or in reports, and the Error check doesn't list them as off-effort sightings or their observer as off watch.
-- **Resights** in the map's layers menu switches the resights on the map on or off.
+- **Resights** in the map's layers menu switches the resights on the map on or off, with the lines to them and through them (and the FieldID lines). **Sightings** switches the other sightings and their lines from the vessel.
 - **Settings → General → Resights:** list the Sightings table in time order or with each sighting's **resights nested** under it; the resight markers' shape (or hidden), fill, size and labels.
 - **Tools → Resights** lists each sighting that has resights: its FieldID, the number of resights, the time span, the distance along the resights, the **average swim speed**, the **net speed** (first sighting to last resight in a straight line), and the **dive times** (from a resight with a dive behavior, e.g. Fluke-up dive, to the next resight with First surfacing; choose the behaviors there). **Resights…** shows each interval and dive; **Save as CSV…** saves them all. Speeds use SigLat/SigLon worked out from bearings and distances, so distance errors show up as speed, most of all over short intervals.
 - In the merged CSV, keep the rows where **ResightOf** is blank for first detections only (e.g. for encounter rates or detection distances).
@@ -413,7 +412,7 @@ Every time in Spyhop comes from the computer's clock, so Spyhop compares it with
 
 When one falls due, it turns red in the status bar, a message says so, and a short chime plays (untick **Chime when a reminder is due** for silence). Reminders are part of the template's preferences, so the whole team gets the same ones; when each was last done is kept on each computer.
 
-**Battery:** Spyhop reads the battery of the computer it runs on every 30 seconds (on macOS, Windows and Linux; a desktop without one shows nothing). While it runs on battery, **Battery N%** shows in the status bar; below the warning level (**Warn below**, 20 % by default) it turns red, with a message and a lower chime, and warns again every 5 % lower. **Warn when the computer is unplugged** says so as soon as it starts running on battery. Viewers (see [Sharing with other devices](#sharing-with-other-devices)) see the laptop's battery too.
+**Battery:** Spyhop reads the battery of the computer it runs on every 30 seconds (on macOS, Windows and Linux; a desktop without one shows nothing). It doesn't show the percentage (the computer already does), but below the warning level (**Warn below**, 20 % by default) on battery a message says so, with a lower chime, and it warns again every 5 % lower. **Warn when the computer is unplugged** says so as soon as it starts running on battery. Viewers (see [Sharing with other devices](#sharing-with-other-devices)) get the warnings too, and Tools → Reminders → Battery shows the laptop's reading.
 
 ## Sharing with other devices
 

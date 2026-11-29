@@ -263,7 +263,6 @@ class App {
       f('sf-pos', 'Vessel position from GPS', el('span', { id: 'pos-text' }), el('span', { id: 'pos-flag' })),
       f('sf-nav', 'Speed / course / heading'),
       f('sf-remind', 'Reminders (Tools → Reminders): the time until each is due'),
-      f('sf-battery', 'This computer’s battery (warning level: Tools → Reminders → Battery)'),
       f('sf-survey', 'Current survey'),
       f('sf-track', 'Internal trackline (recorded while a survey is active)'),
       f('sf-effort', 'Latest effort state'),
@@ -274,8 +273,7 @@ class App {
     $('#sf-clockcheck').addEventListener('click', () => this.clockDialog());
     this.updateClockCheck();
     $('#sf-remind').addEventListener('click', (e) => this.reminders?.onStatusClick(e));
-    $('#sf-battery').addEventListener('click', () => this.showTab('reminders'));
-    $('#sf-battery').hidden = true;
+    // 0.63.1: no battery percentage in the status bar (the computer shows it); the warnings stay
     $('#sf-survey').addEventListener('click', () => this.showTab('survey'));
     $('#sf-viewer').hidden = !this.S.viewer;
     this.updateSharingStatus();
@@ -613,6 +611,7 @@ class App {
     document.documentElement.style.setProperty('--grid-font', `${+d.grid_font_size || 13}px`);
     document.documentElement.style.setProperty('--ui-font', `${+d.ui_font_size || 13}px`);
     document.documentElement.style.setProperty('--status-font', `${+d.status_font_size || +d.ui_font_size || 13}px`);
+    document.documentElement.style.setProperty('--tab-font', `${+d.tab_font_size || 15}px`);   // 0.63.1
   }
 
   // ---------------------------------------------------------------- render
@@ -2705,7 +2704,9 @@ class App {
       sec('Text size',
         el('div', { class: 'grid2' },
           dnum('grid_font_size', 'Table font size', 9, 28), dnum('ui_font_size', 'Interface font size', 9, 24),
-          dnum('status_font_size', 'Status bar font size', 9, 36))),
+          dnum('status_font_size', 'Status bar font size', 9, 36),
+          dnum('tab_font_size', 'Pane tabs and buttons size', 10, 30)),
+        el('p', { class: 'hint help' }, 'Pane tabs and buttons: the size of the tab titles along the top of each pane (Map; Survey, Tools, Settings; Sightings, Effort, Events…), the Error check counts and the minimize / maximize buttons, so they’re easy to hit on a touch screen.')),
       sec('Map display',
         el('h4', {}, 'Markers'),
         el('div', { class: 'grid2' },
