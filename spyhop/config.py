@@ -82,8 +82,8 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
         ["CTD cast", "blue", "CTD"],
         ["Drifter deployed", "deepskyblue", "DRFD"],
         ["Drifter recovered", "deepskyblue", "DRFR"],
-        ["Drone launched", "darkviolet", "UASL"],
-        ["Drone recovered", "darkviolet", "UASR"],
+        ["Drone flight", "darkviolet", "UAS"],          # 0.65: one per flight (Settings → Tables → Flights)
+        ["Acoustic drifter", "deepskyblue", "ACDR"],   # 0.65: one per deployment (Tables → Acoustics)
         ["Tag deployed", "crimson", "TAG"],
         ["Tagging attempt", "lightcoral", "TAGA"],
         ["Biopsy sample", "darkgoldenrod", "BIOP"],
@@ -814,6 +814,31 @@ class Config:
     def rules_path(self) -> Path:
         return self.current_dir / "rules.csv"
 
+    @property
+    def tables_path(self) -> Path:
+        """0.65: the custom tables (tables.py), part of the template's data part."""
+        return self.current_dir / "tables.json"
+
+    def tables_text(self) -> str:
+        try:
+            return self.tables_path.read_text(encoding="utf-8")
+        except OSError:
+            return ""
+
+    def save_tables(self, items) -> list[dict]:
+        """Replace the custom tables (Settings → Tables). Raises ValueError listing every problem."""
+        from . import tables as T
+        tabs, problems = T.clean({"tables": items}, lists=set(DEFAULT_LISTS),
+                                 event_types=[r["name"] for r in self.lists.get("event_types", [])])
+        if problems:
+            raise ValueError("\n".join(problems))
+        p = self.tables_path
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(T.dump(tabs), encoding="utf-8")
+        os.replace(tmp, p)
+        self.reload()
+        return self.tables
+
     # -- survey data folder (survey CSVs, waypoints, exports) ------------------------
     @property
     def default_data_dir(self) -> Path:
@@ -884,7 +909,8 @@ class Config:
     def locked_snapshot(self) -> dict:
         return {"lists": {n: [dict(r) for r in self.lists.get(n, [])] for n in LOCKED_LISTS},
                 "settings": {k: self.settings.get(k) for k in LOCKED_SETTINGS},
-                "reports": json.loads(json.dumps(self.reports))}           # saved reports: data part too (0.40)
+                "reports": json.loads(json.dumps(self.reports)),           # saved reports: data part too (0.40)
+                "tables": getattr(self, "tables_loaded", self.tables_text())}   # 0.65: custom tables (as last read)
 
     def restore_locked(self, snap: dict) -> list[str]:
         """Put back the locked lists and settings from a snapshot (files too) if they changed; returns what was put back."""
@@ -897,6 +923,15 @@ class Config:
                 _write_csv(self.list_path(n), hdr, [[r.get(c, "") for c in hdr] for r in rows])
                 self.lists[n] = rows
                 back.append(f"{n}.csv")
+        if "tables" in snap and self.tables_text() != snap["tables"]:
+            if snap["tables"]:
+                self.tables_path.write_text(snap["tables"], encoding="utf-8")
+            else:
+                try:
+                    self.tables_path.unlink()
+                except OSError:
+                    pass
+            back.append("tables.json")
         if "reports" in snap and self.reports != snap["reports"]:
             self.save_reports(snap["reports"])
             back.append("saved reports")
@@ -1079,6 +1114,16 @@ class Config:
         except FileNotFoundError:
             self.rules, self.rule_problems = [], []
         self.rules_loaded = self.rules_text()          # as read
+        from . import tables as T                      # 0.65: custom tables
+        self.tables_loaded = self.tables_text()
+        try:
+            self.tables, self.table_problems = T.clean(json.loads(self.tables_loaded), lists=set(DEFAULT_LISTS),
+                                                       event_types=[r["name"] for r in self.lists.get("event_types", [])]) \
+                if self.tables_loaded.strip() else ([], [])
+        except ValueError as e:
+            self.tables, self.table_problems = [], [f"tables.json can't be read ({e})."]
+        if self.table_problems:
+            self.tables = [t for t in self.tables if t["key"]]
         # the online map layers are defined in code, so fixes arrive with updates
         hdr = DEFAULT_TILE_SOURCES[0]
         self.tile_sources = [dict(zip(hdr, r)) for r in DEFAULT_TILE_SOURCES[1]]
@@ -1272,6 +1317,8 @@ class Config:
             "rules": self.rules,
             "rule_problems": self.rule_problems,
             "rules_info": rules_info(),
+            "tables": self.tables, "table_problems": self.table_problems,     # 0.65: custom tables
+            "table_presets": _table_presets(), "table_event_types": _table_event_types(),
             "display": self.display,
             "settings": self.settings,
             "tile_sources": self.tile_sources,
@@ -1281,6 +1328,16 @@ class Config:
             "default_data_dir": str(self.default_data_dir),
             "current_dir": str(self.current_dir),
         }
+
+
+def _table_presets() -> dict:
+    from .tables import PRESETS
+    return PRESETS
+
+
+def _table_event_types() -> dict:
+    from .tables import PRESET_EVENT_TYPES
+    return PRESET_EVENT_TYPES
 
 
 def rules_info() -> dict:

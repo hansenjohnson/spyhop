@@ -699,14 +699,32 @@ class App:
     async def tab_edit(self, request):
         tab = request.match_info["tab"]
         body = await request.json()
-        return json_ok(self.rec.edit(tab, body["id"], body.get("updates", {})))
+        return json_ok(self.rec.edit(tab, body["id"], body.get("updates", {}), relink=bool(body.get("relink"))))
 
     async def tab_delete(self, request):
         body = await request.json()
         if request.match_info["tab"] == "recordings":
             raise ValueErrorMsg("Delete a recording from its panel (Delete recording), which removes its audio too.")
-        self.rec.delete(request.match_info["tab"], body["id"])
+        self.rec.delete(request.match_info["tab"], body["id"], both=bool(body.get("both")))
         return json_ok()
+
+    async def tab_partner(self, request):
+        """0.65: an owned event's row or an owning row's event, and the cells linking to a row (for the questions
+        before deleting or renumbering it)."""
+        tab = request.match_info["tab"]
+        if tab not in self.rec.tables:
+            raise web.HTTPNotFound()
+        rid = request.query.get("id", "")
+        p = self.rec.partner(tab, rid)
+        refs = []
+        seq = schema.TABS[tab].get("seq")
+        if tab in ("sightings", "events") and seq:
+            try:
+                n = request.query.get("no") or self.rec.table(tab).get(rid).get(seq, "")
+                refs = self.rec.link_refs(tab, n) if n else []
+            except KeyError:
+                refs = []
+        return json_ok(partner={"tab": p[0], "id": p[1]} if p else None, refs=refs)
 
     async def tab_undo(self, request):
         return json_ok(done=self.rec.undo(request.match_info["tab"]))
@@ -947,6 +965,20 @@ class App:
         self._broadcast_soon({"type": "reload"})
         return json_ok()
 
+    async def save_tables(self, request):
+        """0.65: Settings → Tables (the custom tables): part of the template's data part, so not during a survey."""
+        if self.rec.survey_active():
+            raise ValueErrorMsg("A survey is under way, so the tables can't change until it ends (they're part of the data it records).")
+        b = await request.json()
+        try:
+            self.rec.cfg.save_tables(b.get("tables") or [])
+        except ValueError as e:
+            raise ValueErrorMsg(str(e))
+        self.rec.sync_tables()
+        log.info("custom tables saved from Settings → Tables (%d tables)", len(self.rec.cfg.tables))
+        self._broadcast_soon({"type": "reload"})
+        return json_ok(tables=self.rec.cfg.tables)
+
     async def save_rules(self, request):
         """0.52: Settings → Rules. 0.56: they only change what the Error check reports, so they can change during a survey."""
         b = await request.json()
@@ -996,6 +1028,9 @@ class App:
         self.rec.cfg.load()
         self.rec.cfg.reload()
         back = self.rec.cfg.restore_locked(snap) if snap else []
+        if back:
+            self.rec.cfg.reload()
+        self.rec.sync_tables()                  # 0.65: a tables.json edited by hand
         self._broadcast_soon({"type": "reload"})
         return json_ok(kept=back, message=(f"A survey is under way, so these weren't changed (the files were put back): {', '.join(back)}." if back else ""))
 
@@ -1687,6 +1722,7 @@ class App:
         def work():
             saved = templates.save_backup(cfg) if backup else None
             changed, done = templates.apply_all(cfg, t, data=not during)
+            self.rec.sync_tables()             # 0.65: the template's custom tables
             copy = None
             if kind in ("web", "file"):          # keep a copy in the templates folder, for use offline
                 try:
@@ -1922,6 +1958,7 @@ class App:
         r.add_post("/api/tab/{tab}/insert", self.tab_insert)
         r.add_post("/api/tab/{tab}/edit", self.tab_edit)
         r.add_post("/api/tab/{tab}/delete", self.tab_delete)
+        r.add_get("/api/tab/{tab}/partner", self.tab_partner)       # 0.65: owned event / linking cells
         r.add_post("/api/tab/{tab}/undo", self.tab_undo)
         r.add_post("/api/tab/{tab}/redo", self.tab_redo)
         r.add_post("/api/toggle-effort", self.toggle_effort)
@@ -1965,6 +2002,7 @@ class App:
         r.add_post("/api/config/list", self.save_list)
         r.add_post("/api/config/shortcuts", self.save_shortcuts)
         r.add_post("/api/config/rules", self.save_rules)
+        r.add_post("/api/config/tables", self.save_tables)          # 0.65: Settings → Tables
         r.add_post("/api/rules/test", self.test_rule)
         r.add_get("/api/templates", self.templates_list)
         r.add_get("/api/templates/status", self.templates_status)

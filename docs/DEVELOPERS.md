@@ -28,7 +28,8 @@ spyhop/
   sharing.py      view-only sharing (Settings → Sharing): the viewer listener, the list of requests viewers may make, the PIN, what viewers don't get
   recorder.py     every edit goes through here: validation, computed fields, surveys (a folder each, with their template copy), survey packages, tracker, export
   store.py        CSV tables with atomic writes and undo/redo; the track file
-  schema.py       the columns of each table, and the fixed lists
+  schema.py       the columns of each table, and the fixed lists; set_custom_tables() adds the custom tables' tabs (CUSTOM)
+  tables.py       custom tables (0.65): tables.json in the template's data part, the presets, clean() (every problem at once), schema_tab() (a definition → a schema tab; inline options → FIXED_LISTS entries named tbl:<table>.<col>)
   config.py       Spyhop's folder; the current template (templates/current) and this computer's settings (spyhop-local.json)
   nmea.py         NMEA 0183 parser, vessel state, instrument readings, raw log
   sources.py      inputs: serial, UDP, TCP, gpsd, file replay, simulator
@@ -70,6 +71,8 @@ spyhop/
     js/plot.js           instrument time-series plots
     js/summary_html.js   the self-contained Summary page (HTML export)
     js/util.js           formatting, geodesy and small helpers (api() also keeps view-only windows to their allowed requests)
+    js/links.js          custom tables (0.65): link chips, the link picker and checklist, the Links panel, the linked-rows tint
+    js/tables_ui.js      Settings → Tables (0.65): the table editor (presets, columns), saved with POST /api/config/tables
     js/viewer.js         view-only windows: locked controls, view preferences kept in the browser, the connection banner
     vendor/              Leaflet, the Natural Earth coastline, qrcode-generator (MIT, for Settings → Sharing)
 ## View-only sharing
@@ -94,6 +97,13 @@ CHANGELOG.md     changes in each version (shown in Settings → About)
 - **Map markers:** never set CSS `position` on a marker's icon class; it breaks Leaflet's placement.
 - **Reports:** a group's report is a saved JSON spec (table, codes, columns, conditions), made in the app, not code. Keep `reports.py` independent of the rest; it reads the open survey through `rec.tables`, `rec.cfg` and `rec.tz()`.
 - **Launchers** (`Start Spyhop (Mac).command`, `Start Spyhop (Windows).bat`, `start-spyhop.sh`) make `.venv` on first run with the newest *released* Python from 3.10 to 3.15 they find (`PY_OK`), and install `requirements.lock`. They reinstall it when it changes, so a new dependency or version reaches existing installs. A `.venv` made with an untested Python gets a warning (also printed by `spyhop/__main__.py`).
+
+## Custom tables
+
+- **Definitions:** `tables.json` in the current template (templates.JSON_FILES: a JSON file in the data part, compared and fingerprinted like the CSVs). A survey keeps `<prefix>_tables.json`; `Recorder.table_defs` reads that copy (an older survey with files and no copy gets none), and `sync_tables()` rebuilds `schema.TABS` and the open tables whenever the definitions in force change (survey open/close, template use, config reload).
+- **Columns:** every custom tab has RowID, its number column (`seq`, stored as plain ints; the prefix is display only), the standard columns that are switched on, the custom columns (`custom_type`, `target`, `where`, `derive`, `now_button`), Notes. A table that owns an event gets a readonly `Event` link column. Events has readonly `Details` and hidden `Owner` (`<table>:<RowID>`) columns.
+- **Links** are plain SightNo / EventNo values (`"18; 19"` for several). `Recorder.link_refs` finds them (with ResightOf); `edit(..., relink=True)` renumbers them in the same undo group.
+- **Owned events:** `new_row` / `edit` / `delete(both=True)` add, and remove, the row and its event together. The two ops are tied with `Recorder._group(...)` (keyed by `id(op)`), and `_undo_redo` follows the group, so one Undo in either table undoes both. `owned_links` keeps Details in step without undo entries; `derive_columns` fills durations at emit time.
 
 ## Publishing an update
 

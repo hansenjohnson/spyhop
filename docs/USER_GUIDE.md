@@ -177,7 +177,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 
 ### Tabs
 
-- **Sightings**, **Effort** and **Events** in the data pane, then (after a divider) **Recordings**, the voice recordings (see [Voice recording](#voice-recording)). Sightings, Effort and Events each have **Add row**, **Insert row…**, **Delete row**, **Undo**, **Redo** and **Columns…**. With no survey open, Spyhop opens on **Survey**.
+- **Sightings**, **Effort** and **Events** in the data pane, then (after a divider) your own tables, if the template has any (see [Custom tables](#custom-tables)), then (after another divider) **Recordings**, the voice recordings (see [Voice recording](#voice-recording)). Sightings, Effort and Events each have **Add row**, **Insert row…**, **Delete row**, **Undo**, **Redo** and **Columns…**. With no survey open, Spyhop opens on **Survey**.
 - **Survey:** start, end, close and delete surveys; export data; save and open survey packages; the survey details and notes; the survey's template; and **Saved Surveys**, the surveys in the data folder.
 - **Entry → Voice:** the record buttons (Sighting, Effort, Event, Note only), the microphone and the backup (see [Voice recording](#voice-recording)).
 - **Tools:**
@@ -194,6 +194,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Inputs:** the GPS / NMEA inputs, and how "other" inputs are drawn.
   - **Voice:** the microphone, how recordings start and stop, the record keys, the whole-survey backup and the scripts.
   - **Shortcuts** and **Dropdowns:** the keyboard shortcuts and the drop-down lists of the current template.
+  - **Tables:** your own data tables (see [Custom tables](#custom-tables)).
   - **Rules:** your team's own checks, run by the Error check (see [Rules](#rules)).
   - **Templates:** using, saving and sharing templates.
   - **Sharing:** let phones, tablets or other screens on the network watch, view only (see [Sharing with other devices](#sharing-with-other-devices)).
@@ -256,7 +257,7 @@ A resight is another sighting of animals already recorded: closing in for photos
 
 ### Events and waypoints
 
-- **Events:** the default list has CTD casts, drifters, drones, tags, biopsies, moorings, plankton tows and **Other**. Vessels, marine debris and fishing gear are recorded as Sightings (they're at the end of the default species list). **ID** is free text for an instrument or sample ID (CTD cast number, tag ID…). Each event type has a short code (e.g. `CTD`); type the code to pick the event, and the map label shows code + ID.
+- **Events:** the default list has CTD casts, drifters, acoustic drifters, drone flights, tags, biopsies, moorings, plankton tows and **Other**. Vessels, marine debris and fishing gear are recorded as Sightings (they're at the end of the default species list). **ID** is free text for an instrument or sample ID (CTD cast number, tag ID…). Each event type has a short code (e.g. `CTD`); type the code to pick the event, and the map label shows code + ID.
 - **Waypoints** (Tools → Waypoints): each has its own **Shape** (Circle, Diamond, Square, Triangle, Star) and **Color** (pick from the list or type a `#hex` code). Waypoints belong to no survey and are kept across surveys.
 
 ### Insert row, columns and row colors
@@ -464,6 +465,39 @@ With **Record the whole survey as a backup** (Settings → Voice, off by default
 
 FLAC 16 kHz mono takes about 30–60 MB an hour, WAV about 115 MB. Spyhop warns when under 2 GB are left on the disk, and stops the backup (not the recordings of presses) under 500 MB. A crash loses at most the last few seconds: the files are written as they go.
 
+## Custom tables
+
+Besides Sightings, Effort and Events, a template can have **its own tables**: drone flights, focal follows, CTD casts, blow, fecal or biopsy samples, or anything else a team records. Each is a tab in the data pane (after a divider), with its own CSV file in the survey folder, and works like the built-in tables: Add row, Insert row, Delete row, Undo, Redo, Columns…, the copy-forward of the last row, Notes.
+
+### Setting them up
+
+**Settings → Tables**, before the survey starts (the tables are part of the template's data part, so they can't change during a survey; a survey keeps its own copy of them, so it always opens with the tables it was recorded with).
+
+- **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Follows** (focal follow records), **Flights** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). None is in the default template.
+- Each table has a **label** (the tab's name), a **key** (letters, digits and `_`, used in the file name), a **number column** (counting 1, 2, 3… like SightNo) with an optional **prefix** shown in the table (D1, D2…; the file keeps the plain number), and a short **description** shown in its toolbar.
+- Every table has a RowID, the time, position and heading of the row (switch off what you don't need) and Notes. **Columns** have a key, a label and a type: text, whole number, number (with a unit), a choice or several choices (from a list typed in, or from one of the Dropdowns lists), yes/no, a time (with an optional **Now** button in the cell), a latitude or longitude, a **link** or **links** (see below), or a worked-out value (the time between two time columns, or the time since the previous row of the same follow and animal). A column can be required, hidden, or copied forward.
+- **↑ ↓** order the tables and **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
+
+### Links between tables
+
+A **link** column holds the number of a sighting (SightNo) or an event (EventNo); **links** holds several (`18; 19`). They're plain numbers in the CSV, so the tables join on them in R, Python or a spreadsheet.
+
+- In the table a link shows as a **chip**, e.g. `14 · HW-07` or `#24 Drone flight`; click it to go to that row. A link to a row that isn't there (deleted, or a typo) is **struck through**, and kept until you fix it.
+- Editing a link opens a picker of the rows it can point to, newest first, resights indented under their first sighting. A link column can be limited to some rows, e.g. Blow's **Flight** offers only Drone flight events. **Links** opens a checklist.
+- A link to a resight keeps the resight's number; it also counts for the original sighting.
+- **Blow for the selected sighting:** a table whose link to Sightings is filled from the selection adds its row with the selected sighting's number.
+- **Links** (in the toolbar) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table. The rows linked to the selected one are tinted.
+- **Renumbering** a sighting or an event that something links to asks whether to change the links as well (**Change it and the links**) or only the number.
+
+### Tables with their own event
+
+A table such as Flights, Acoustics or Casts **owns an event type**: each of its rows has an event in Events (Drone flight, Acoustic drifter, CTD cast), so the flights show on the map and in the Events table like any other event.
+
+- **+ Flight** adds the flight and its Drone flight event together; adding a **Drone flight** event in Events (or changing an event to that type) adds its Flights row. The event keeps the time and position of when the row was added.
+- The flight's **Event** column and the event's **Details** column are chips to each other; the event's map popup names the flight.
+- **Deleting** either asks whether to delete **only this row** or **both**; one Undo brings back both.
+- If the event type isn't in Settings → Dropdowns → Event types, Spyhop offers to add it when you add the table.
+
 ## Sharing with other devices
 
 Phones, tablets or a screen on the bridge or in the galley can follow the survey live, **view only**: the map, the tables, the Summary, Reports, the instruments, resights, the Error check and this guide. Only the laptop running Spyhop enters or changes data and settings.
@@ -640,6 +674,7 @@ A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's
 
 - **The data part**, which defines or works out what's recorded, and so can't change during a survey:
   - the drop-down lists: species, event types, behaviors, observers, effort, visibility and weather
+  - the custom tables (Settings → Tables)
   - the reticles
   - the rules (Settings → Rules)
   - the saved reports

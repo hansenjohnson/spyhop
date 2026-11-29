@@ -114,6 +114,17 @@ class Recorder:
             self._number_segments()
         if tab in schema.DATA_TABS and tab in self.tables:
             self.voice_links()
+        if schema.is_custom(tab):                                   # 0.65
+            self.derive_columns(tab)
+            if schema.TABS[tab].get("owns_event") and self.owned_links():
+                self._emit_rows("events")
+        elif tab == "events" and schema.CUSTOM:
+            self.owned_links()
+        self.emit({"type": "tab", "tab": tab, "rows": t.rows,
+                   "can_undo": bool(t.undo_stack), "can_redo": bool(t.redo_stack)})
+
+    def _emit_rows(self, tab: str):
+        t = self.tables[tab]
         self.emit({"type": "tab", "tab": tab, "rows": t.rows,
                    "can_undo": bool(t.undo_stack), "can_redo": bool(t.redo_stack)})
 
@@ -185,7 +196,7 @@ class Recorder:
             return self.cfg.data_dir / "waypoints.csv"
         if self.survey is None:
             return None
-        return self._file(self.survey["prefix"], tab)
+        return self._file(self.survey["prefix"], schema.TABS[tab].get("file") or tab)
 
 
     # -- raw NMEA log --------------------------------------------------------
@@ -242,7 +253,62 @@ class Recorder:
             st.update(self.rawlog.status())
         return st
 
+    # -- 0.65: custom tables: the open survey's copy of their definitions, else the template's ------------
+    def tables_copy_path(self, prefix: str | None = None) -> Path | None:
+        prefix = prefix or (self.survey["prefix"] if self.survey else None)
+        return self._file(prefix, "tables", "json") if prefix else None
+
+    def table_defs(self) -> list[dict]:
+        from . import tables as T
+        p = self.tables_copy_path()
+        if p is not None and p.is_file():
+            try:
+                return T.load_text(p.read_text(encoding="utf-8"))
+            except OSError:
+                pass
+        if self.survey is not None and self.survey_has_files():
+            return []                                   # a survey from before custom tables (or without any)
+        return list(self.cfg.tables)
+
+    def survey_has_files(self) -> bool:
+        return bool(self.survey) and self._file(self.survey["prefix"], "sightings").exists()
+
+    def sync_tables(self) -> bool:
+        """Put the right custom tables in schema.TABS and open their files; True if they changed."""
+        defs = self.table_defs()
+        want = [d["key"] for d in defs]
+        same = want == schema.CUSTOM and all(json.dumps(schema.tables_source.get(k)) == json.dumps(d)
+                                            for k, d in zip(want, defs))
+        if same:
+            return False
+        schema.set_custom_tables(defs)
+        schema.tables_source = {d["key"]: d for d in defs}
+        for k in list(self.tables):
+            if k not in schema.TABS:
+                del self.tables[k]
+        for k in schema.CUSTOM:
+            t = Table(k, self._path(k))
+            if t.notice:
+                self.notices.append(t.notice)
+            self.tables[k] = t
+        return True
+
+    def _save_tables_copy(self):
+        from . import tables as T
+        p = self.tables_copy_path()
+        try:
+            p.write_text(T.dump(list(self.cfg.tables)), encoding="utf-8")
+        except OSError as e:
+            log.warning("couldn't save the tables with the survey: %s", e)
+
     def _open_tables(self):
+        if self.survey is not None:
+            self.cfg.survey_dir(self.survey["prefix"]).mkdir(parents=True, exist_ok=True)
+        if self.survey is not None and not self.tables_copy_path().exists() and not self.survey_has_files():
+            self._save_tables_copy()                     # a new survey keeps the template's tables (0.65)
+        defs = self.table_defs()
+        schema.set_custom_tables(defs)
+        schema.tables_source = {d["key"]: d for d in defs}
         self.tables = {}
         for tab in schema.TABS:
             t = Table(tab, self._path(tab))
@@ -1090,7 +1156,11 @@ class Recorder:
         if t == "bool":
             return ("1" if s.lower() in ("1", "true", "yes", "y", "on", "x") else "0"), None
         if t == "datetime":
-            return self.parse_datetime(s, row.get(key, "")), None
+            if s.lower() == "now" and schema.is_custom(tab):        # 0.65: a custom table's Now
+                return self.now().isoformat(timespec="seconds"), None
+            return self.parse_datetime(s, row.get(key, "") or (row.get("DateTime", "") if key != "DateTime" else "")), None
+        if t in ("link", "links"):                                  # 0.65: plain SightNo / EventNo
+            return self._parse_links(c, s)
         if t == "choice" and c["list"] == "colors" and re.fullmatch(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?", s):
             return s.lower(), None
         if t == "choice":
@@ -1117,6 +1187,29 @@ class Recorder:
             warn = f"Not in {c['list']}.csv: {', '.join(unknown)} — saved anyway." if unknown else None
             return "; ".join(out), warn
         return s.replace("\r", " ").replace("\n", " "), None
+
+    def _parse_links(self, c: dict, s: str) -> tuple[str, str | None]:
+        parts = [p for p in re.split(r"[;,\s]+", s.replace("#", "")) if p]
+        nums = []
+        for p in parts:
+            try:
+                v = float(p)
+            except ValueError:
+                raise ValueErrorMsg(f"{c['label']}: {'numbers' if c['type'] == 'links' else 'a number'} "
+                                    f"({'SigNo' if c.get('target') == 'sightings' else 'EventNo'}){', separated by ;' if c['type'] == 'links' else ''}") from None
+            if v != int(v) or v < 1:
+                raise ValueErrorMsg(f"{c['label']}: whole numbers from 1")
+            if str(int(v)) not in nums:
+                nums.append(str(int(v)))
+        if c["type"] == "link" and len(nums) > 1:
+            raise ValueErrorMsg(f"{c['label']} links one row (a single number).")
+        tg = c.get("target")
+        key = "SightNo" if tg == "sightings" else "EventNo"
+        have = {r.get(key) for r in self.tables[tg].rows} if tg in self.tables else set()
+        missing = [n for n in nums if n not in have]
+        warn = (f"{c['label']}: there's no {'sighting' if tg == 'sightings' else 'event'} {', '.join(missing)} — saved anyway."
+                if missing else None)
+        return "; ".join(nums), warn
 
     def _reference_coord(self, tab: str, row: dict, is_lat: bool):
         """A nearby coordinate (row's vessel position, else live GPS) used to pick
@@ -1349,6 +1442,141 @@ class Recorder:
             raise ValueErrorMsg(f"Unknown tab {tab}")
         return self.tables[tab]
 
+    # -- 0.65: custom tables: owned events, undo groups, links -----------------------------------------
+    def owner_table(self, event_type: str) -> str | None:
+        """The custom table that owns this event type (Drone flight → flights), if any."""
+        et = (event_type or "").strip().lower()
+        for k in schema.CUSTOM:
+            if et and (schema.TABS[k].get("owns_event") or "").lower() == et:
+                return k
+        return None
+
+    def _group(self, *pairs):
+        """Operations in several tables that undo and redo together (e.g. a flight and its event)."""
+        if not hasattr(self, "_groups"):
+            self._groups = {}
+        g = list(pairs)
+        for _tab, op in g:
+            self._groups[id(op)] = g
+
+    def _group_follow(self, tab: str, op, fn: str) -> list[str]:
+        """After undo/redo of op in tab, do the same to the other operations of its group (if they're next)."""
+        done = []
+        for tab2, op2 in (getattr(self, "_groups", {}) or {}).get(id(op), []):
+            if op2 is op or tab2 not in self.tables:
+                continue
+            t2 = self.tables[tab2]
+            stack = t2.undo_stack if fn == "undo" else t2.redo_stack
+            if stack and stack[-1] is op2:
+                self._write(lambda t2=t2: getattr(t2, fn)())
+                done.append(tab2)
+        return done
+
+    def owned_links(self) -> bool:
+        """Each owned event's Details names its row (e.g. Flights D1): kept in step, without undo entries."""
+        ev = self.tables.get("events")
+        if not ev or not ev.rows:
+            return False
+        changed = False
+        for r in ev.rows:
+            own = r.get("Owner", "")
+            label = ""
+            if own and ":" in own:
+                k, rid = own.split(":", 1)
+                t = self.tables.get(k)
+                if t is not None:
+                    try:
+                        o = t.get(rid)
+                        spec = schema.TABS[k]
+                        label = f"{spec['title']} {spec.get('prefix', '')}{o.get(spec['seq'], '')}"
+                    except KeyError:
+                        label = ""
+            if r.get("Details", "") != label:
+                r["Details"], changed = label, True
+        if changed:
+            self._write(ev.save)
+        return changed
+
+    @staticmethod
+    def _fmt_span(sec: float) -> str:
+        sec = int(round(sec))
+        sign = "−" if sec < 0 else ""
+        sec = abs(sec)
+        h, rem = divmod(sec, 3600)
+        m, s_ = divmod(rem, 60)
+        return f"{sign}{h}:{m:02d}:{s_:02d}" if h else f"{sign}{m}:{s_:02d}"
+
+    def derive_columns(self, tab: str) -> bool:
+        """A custom table's worked-out columns: a duration between two times, the time since the previous
+        row of the same group. Saved in the CSV, without undo entries."""
+        t = self.tables.get(tab)
+        cols = [c for c in schema.TABS[tab]["columns"] if c.get("derive")]
+        if not t or not cols or not t.rows:
+            return False
+        changed = False
+        for c in cols:
+            d = c["derive"]
+            if "duration" in d and len(d["duration"]) == 2:
+                a, b = d["duration"]
+                for r in t.rows:
+                    ta, tb = parse_time(r.get(a, "")), parse_time(r.get(b, ""))
+                    v = self._fmt_span((tb - ta).total_seconds()) if ta and tb else ""
+                    if r.get(c["key"], "") != v:
+                        r[c["key"]], changed = v, True
+            elif "since_prev" in d:
+                grp = d["since_prev"]
+                last: dict = {}
+                order = sorted(((parse_time(r.get("DateTime", "")), i) for i, r in enumerate(t.rows)), key=lambda x: (x[0] is None, x[0] or 0, x[1]))
+                for when, i in order:
+                    r = t.rows[i]
+                    gk = tuple(r.get(g, "") for g in grp)
+                    v = ""
+                    if when is not None and gk in last:
+                        v = self._fmt_span((when - last[gk]).total_seconds())
+                    if when is not None:
+                        last[gk] = when
+                    if r.get(c["key"], "") != v:
+                        r[c["key"]], changed = v, True
+        if changed:
+            self._write(t.save)
+        return changed
+
+    def link_refs(self, tab: str, number: str) -> list[dict]:
+        """The cells that point at this SightNo / EventNo: custom tables' link columns, and (sightings) the
+        resights of an original. [{tab, row_id, column}]"""
+        out = []
+        number = str(number)
+        for k in schema.CUSTOM:
+            for c in schema.TABS[k]["columns"]:
+                if c["type"] in ("link", "links") and c.get("target") == tab:
+                    for r in self.tables[k].rows:
+                        if number in [x.strip() for x in str(r.get(c["key"], "")).split(";")]:
+                            out.append({"tab": k, "row_id": r["RowID"], "column": c["key"]})
+        if tab == "sightings":
+            for r in self.tables["sightings"].rows:
+                if str(r.get("ResightOf", "")) == number:
+                    out.append({"tab": "sightings", "row_id": r["RowID"], "column": "ResightOf"})
+        return out
+
+    def _relink(self, tab: str, old: str, new: str, first_op) -> int:
+        """Point every cell that linked to old (SightNo / EventNo) at new, grouped with the renumbering."""
+        refs = self.link_refs(tab, old)
+        pairs = [(tab, first_op)]
+        touched = set()
+        for ref in refs:
+            t = self.tables[ref["tab"]]
+            r = dict(t.get(ref["row_id"]))
+            parts = [x.strip() for x in str(r.get(ref["column"], "")).split(";") if x.strip()]
+            r[ref["column"]] = "; ".join(new if x == old else x for x in parts)
+            self._write(lambda t=t, r=r: t.replace(ref["row_id"], r))
+            pairs.append((ref["tab"], t.undo_stack[-1]))
+            touched.add(ref["tab"])
+        if len(pairs) > 1:
+            self._group(*pairs)
+        for k in touched - {tab}:
+            self.emit_tab(k)
+        return len(refs)
+
     # -- 0.64: rows Spyhop keeps itself (the recordings): changed without undo entries -------------------
     def system_add(self, tab: str, row: dict) -> dict:
         t = self.table(tab)
@@ -1446,7 +1674,8 @@ class Recorder:
                                 "To end the survey, use End survey in the Survey tab.")
 
     def new_row(self, tab: str, prefill: dict | None = None, lat=None, lon=None, _allow_start=False,
-                _index: int | None = None, _extra: dict | None = None) -> dict:
+                _index: int | None = None, _extra: dict | None = None, _row_id: str | None = None,
+                _pair: bool = True) -> dict:
         """A new row with the time and position now (prefill may give others). _index: insert it there,
         copying forward from the row before it and not using the live GPS (insert_row). _extra (0.64, voice):
         values set as they are, read-only columns included (the press time, the Voice link)."""
@@ -1470,7 +1699,14 @@ class Recorder:
                 row["Effort"] = ""          # after Start, choose ON (or a kind of on effort) or OFF
         if tab == "effort" and not t.rows:
             row["Effort"] = "Start"
-        row["DateTime"] = self.now().isoformat(timespec="seconds")
+        if schema.is_custom(tab) and t.rows and at > 0:             # 0.65: copy forward from the row before
+            prev = t.rows[at - 1]
+            for c in spec["columns"]:
+                if c["copy"] and c["key"] in prev and c["key"] != "RowID" and c["type"] not in ("seq", "hidden") \
+                        and not c.get("readonly"):
+                    row[c["key"]] = prev.get(c["key"], "")
+        if "DateTime" in row:
+            row["DateTime"] = self.now().isoformat(timespec="seconds")
         pos_keys = ("Lat", "Lon")
         if lat is not None and lon is not None:
             row[pos_keys[0]], row[pos_keys[1]] = f"{float(lat):.6f}", f"{float(lon):.6f}"
@@ -1511,7 +1747,31 @@ class Recorder:
             if row.get("Effort") == "Start" and t.rows and not _allow_start:
                 raise ValueErrorMsg("Only the first Effort row can be Start.")
             self._check_effort_value(t, at, row.get("Effort", ""), adding=True)
+        if _row_id:
+            row["RowID"] = _row_id
+        # 0.65: an event-owning table's row comes with its event, and an owned type's event with its row
+        owner_tab = spec.get("owns_event") and tab
+        if tab == "events" and _pair:
+            owner_tab = self.owner_table(row.get("EventType", ""))
+        pair, orid = None, None
+        if _pair and owner_tab and tab != "events":
+            row["RowID"] = row.get("RowID") or uuid.uuid4().hex[:12]
+            ev = self.new_row("events", {"EventType": spec["owns_event"]}, row.get("Lat") or lat, row.get("Lon") or lon,
+                              _extra={"Owner": f"{tab}:{row['RowID']}", "DateTime": row.get("DateTime") or None}, _pair=False)
+            row["Event"] = ev["row"]["EventNo"]
+            pair = ("events", self.tables["events"].undo_stack[-1])
+        elif _pair and owner_tab and tab == "events" and not row.get("Owner"):
+            row["RowID"] = row.get("RowID") or uuid.uuid4().hex[:12]
+            orid = uuid.uuid4().hex[:12]
+            row["Owner"] = f"{owner_tab}:{orid}"
         added = self._write(lambda: t.add(row, at))
+        if pair:
+            self._group((tab, t.undo_stack[-1]), pair)
+        elif orid:
+            ev_op = t.undo_stack[-1]
+            self.new_row(owner_tab, None, row.get("Lat") or lat, row.get("Lon") or lon, _row_id=orid,
+                         _extra={"Event": row["EventNo"], "DateTime": row.get("DateTime")}, _pair=False)
+            self._group(("events", ev_op), (owner_tab, self.tables[owner_tab].undo_stack[-1]))
         if tab == "effort":
             self._sync_tracking()
         self.emit_tab(tab)
@@ -1670,7 +1930,9 @@ class Recorder:
                 if row.get(k) == "NA":
                     row[k] = ""
 
-    def edit(self, tab: str, row_id: str, updates: dict) -> dict:
+    def edit(self, tab: str, row_id: str, updates: dict, relink: bool = False) -> dict:
+        """relink (0.65): a changed SightNo / EventNo also changes every cell that linked to the old one
+        (custom tables' links, an original's resights), as one undo step."""
         self._require_survey(tab)
         t = self.table(tab)
         try:
@@ -1695,7 +1957,23 @@ class Recorder:
         was_ended = tab == "effort" and self.survey_ended()
         if tab == "effort" and "Effort" in changed:
             self._check_effort_value(t, t.index_of(row_id), row.get("Effort", ""), adding=False)
+        old_row = dict(t.get(row_id))
+        orid = None
+        if tab == "events" and "EventType" in changed and not row.get("Owner"):
+            owner = self.owner_table(row.get("EventType", ""))       # 0.65: an owned type: its row comes too
+            if owner:
+                orid = uuid.uuid4().hex[:12]
+                row["Owner"] = f"{owner}:{orid}"
+        n_before = len(t.undo_stack)
         new = self._write(lambda: t.replace(row_id, row))
+        op = t.undo_stack[-1] if len(t.undo_stack) > n_before else None
+        if orid and op is not None:
+            self.new_row(owner, None, row.get("Lat") or None, row.get("Lon") or None, _row_id=orid,
+                         _extra={"Event": row.get("EventNo", ""), "DateTime": row.get("DateTime")}, _pair=False)
+            self._group((tab, op), (owner, self.tables[owner].undo_stack[-1]))
+        seq = schema.TABS[tab].get("seq")
+        if relink and op is not None and tab in ("sightings", "events") and seq in changed and old_row.get(seq):
+            self._relink(tab, old_row[seq], row.get(seq, ""), op)
         if tab == "effort":
             self._sync_tracking()
         if tab == "effort" and was_ended != self.survey_ended():
@@ -1703,13 +1981,39 @@ class Recorder:
         self.emit_tab(tab)
         return {"row": new or row, "warnings": warnings}
 
-    def delete(self, tab: str, row_id: str):
+    def partner(self, tab: str, row_id: str) -> tuple[str, str] | None:
+        """0.65: an owned event's row, or an owning row's event: (tab, RowID), if it's there."""
+        t = self.table(tab)
+        try:
+            r = t.get(row_id)
+        except KeyError:
+            return None
+        if tab == "events" and ":" in (r.get("Owner") or ""):
+            k, rid = r["Owner"].split(":", 1)
+            if k in self.tables and any(x["RowID"] == rid for x in self.tables[k].rows):
+                return k, rid
+        elif schema.is_custom(tab) and schema.TABS[tab].get("owns_event"):
+            own = f"{tab}:{row_id}"
+            e = next((x for x in self.tables["events"].rows if x.get("Owner") == own), None)
+            if e:
+                return "events", e["RowID"]
+        return None
+
+    def delete(self, tab: str, row_id: str, both: bool = False):
+        """both (0.65): also delete the row's owned event (or the event's row), as one undo step."""
         self._require_survey(tab)
         t = self.table(tab)
         if tab == "effort" and t.rows and t.rows[0]["RowID"] == row_id:
             raise ValueErrorMsg("The Start row can't be deleted — it marks when the survey began.")
         was_ended = tab == "effort" and self.survey_ended()
+        other = self.partner(tab, row_id) if both else None
         self._write(lambda: t.delete(row_id))
+        if other:
+            op = t.undo_stack[-1]
+            t2 = self.tables[other[0]]
+            self._write(lambda: t2.delete(other[1]))
+            self._group((tab, op), (other[0], t2.undo_stack[-1]))
+            self.emit_tab(other[0])
         if tab == "effort":
             self._sync_tracking()
         self.emit_tab(tab)
@@ -1722,7 +2026,10 @@ class Recorder:
         before = self.survey_ended()
         rows_before = [dict(r) for r in t.rows]
         undo_before, redo_before = list(t.undo_stack), list(t.redo_stack)
+        stack = t.undo_stack if fn == "undo" else t.redo_stack
+        op = stack[-1] if stack else None
         ok = self._write(lambda: getattr(t, fn)())
+        followed = self._group_follow(tab, op, fn) if ok and op is not None else []
         if tab == "effort" and ok and (not t.rows or t.rows[0].get("Effort") != "Start"):
             # never let undo/redo remove or change the Start row
             t.rows, t.undo_stack, t.redo_stack = rows_before, undo_before, redo_before
@@ -1732,6 +2039,8 @@ class Recorder:
         if tab == "effort":
             self._sync_tracking()
         self.emit_tab(tab)
+        for k in followed:                     # 0.65: the other half of a flight and its event, a renumbering…
+            self.emit_tab(k)
         if tab == "effort" and before != self.survey_ended():
             self.emit({"type": "reload"})
         return bool(ok)

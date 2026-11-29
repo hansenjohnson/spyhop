@@ -1218,6 +1218,18 @@ export class MapView {
       const d = distM([v.lat, v.lon], pos), b = bearing([v.lat, v.lon], pos);
       wrap.append(el('div', { class: 'pop-rel' }, `Now ${fmtDist(d, this.app.unit())} from the vessel, bearing ${fmtBrg(b)}T`));
     }
+    // 0.65: an owned event's popup names its row (e.g. Flight D1 · M3T-1 · 10:58–11:16) and goes there
+    if (tab === 'events' && r.Owner && this.app.S.schema.tabs[String(r.Owner).split(':')[0]]) {
+      const [k, rid] = String(r.Owner).split(':');
+      const spec = this.app.S.schema.tabs[k], o = this.app.S.tables[k]?.rows.find((x) => x.RowID === rid);
+      if (o) {
+        const tm = (v) => { const p = timeParts(v, this.app.clock()); return p ? p.time.slice(0, 5) : ''; };
+        const parts = spec.columns.filter((c) => !['RowID', 'DateTime', 'Lat', 'Lon', 'VesHdg', 'Notes', 'Event', spec.seq].includes(c.key) && o[c.key] && c.type !== 'links')
+          .slice(0, 4).map((c) => (c.type === 'datetime' ? `${c.label} ${tm(o[c.key])}` : o[c.key]));
+        wrap.append(el('div', { class: 'pop-owner' }, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.map.closePopup(); this.app.selectRow(k, rid, null, { flash: true }); } },
+          `${spec.title.replace(/s$/, '')} ${spec.prefix || ''}${o[spec.seq]}`), parts.length ? ` · ${parts.join(' · ')}` : ''));
+      }
+    }
     const what = { sightings: 'Sightings', events: 'Events', marks: 'Waypoints' }[tab];
     wrap.append(el('div', { class: 'pop-btns' },
       el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.map.closePopup(); this.app.selectRow(tab, id); } }, `Show in the ${what} table`),

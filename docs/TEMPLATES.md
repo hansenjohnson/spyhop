@@ -67,6 +67,7 @@ A template is a zip file (or, on GitHub, a repository or a folder in one) contai
 | `spyhop-config.json` | Everything that isn't a table (see below). |
 | `species.csv`, `event_types.csv`, `observers.csv`, `behaviors.csv`, `cues.csv`, `effort.csv`, `visibility.csv`, `weather.csv`, `reticles.csv` | The drop-down lists (the data part). |
 | `shortcuts.csv` | Keyboard shortcuts. |
+| `tables.json` | The custom tables (Settings → Tables; the data part, since 0.65): a list of tables, each with `key`, `label`, `file`, `number_column`, `prefix`, `description`, `owns_event` (`{"type": "Drone flight"}`), the standard-column switches and `columns` (each with `key`, `label`, `type`, and as the type needs `options` or `list`, `target` and `where` for links, `unit`, `derive`, `now_button`, `required`, `hidden`, `copy`). Easiest made in Settings → Tables. |
 | `rules.csv` | The rules checked by the Error check (Settings → Rules; preferences since 0.56, so they can change during a survey). Columns: `on` (yes/no), `table` (sightings, effort or events), `level` (error, warning or info), `if` and `then` (conditions joined by ` AND `, e.g. `EventType is CTD cast`, `Count >= [Calves]`), `message` and `resights` (include or skip). |
 | `waypoints.csv` | Waypoints (optional). |
 | `routes/*.gpx` | Saved routes (optional). |

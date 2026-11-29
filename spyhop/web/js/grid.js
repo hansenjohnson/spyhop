@@ -150,6 +150,7 @@ export class Grid {
     return { rows: this.app.S.config.display.resight_order === 'nested' ? rs.nested() : this.rows, rs };
   }
   row(id) { return this.rows.find((r) => r.RowID === id); }
+  get custom() { return !!this.spec?.custom; }          // 0.65: a template's own table
 
   // ---------------------------------------------------------------- display
   listInfo(name) {
@@ -223,9 +224,11 @@ export class Grid {
     const qc = this.app.qcCells?.(this.tab);      // 0.51: Error check → Highlight in the tables
     const LV = { error: 'Error', warning: 'Warning', info: 'Note' };
     const mark = (td, hit) => { td.classList.add(`qc-hl`, `qc-hl-${hit.level}`); td.title = hit.msgs.map((m) => `${LV[hit.level]}: ${m}`).join('\n'); };
+    const tint = this.custom ? this.app.links?.tintSet() : null;      // 0.65: rows linked to the selected sighting / event
     rows.forEach((r, i) => {
       const re = rs?.isResight(r);
-      const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs)].filter(Boolean).join(' ');
+      const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs),
+        tint?.has(r.RowID) ? 'linked-tint' : ''].filter(Boolean).join(' ');
       const tr = el('tr', { 'data-id': r.RowID, class: cls || null });
       const num = el('td', { class: 'rownum', title: 'Select row' }, i + 1);
       const rowHit = qc?.get(`${r.RowID}|#`);
@@ -250,6 +253,13 @@ export class Grid {
         } else if (c.key === 'ResightOf' && v) {
           td.textContent = `↳ ${v}`;
           if (!re) { td.classList.add('dangling'); td.title = `There is no sighting ${v}: this row is counted as a sighting of its own`; }
+        } else if ((c.type === 'link' || c.type === 'links') && v && this.app.links) {     // 0.65: link chips
+          td.append(...this.app.links.chips(c, v));
+        } else if (this.tab === 'events' && c.key === 'Details' && r.Owner && this.app.links) {
+          td.append(this.app.links.ownerChip(r));
+        } else if (c.now_button && !v && !this.app.S.viewer) {
+          td.append(el('button', { class: 'now-btn', title: `${c.label}: now`, onmousedown: (e) => e.stopPropagation(),
+            onclick: (e) => { e.stopPropagation(); this.save(r.RowID, c, 'now'); } }, 'Now'));
         } else if (this.tab === 'recordings' && c.key === 'Status' && v) {
           td.append(el('span', { class: `rec-status st-${v}` }, v));
         } else if (c.key === 'Effort' && v) {
@@ -397,7 +407,7 @@ export class Grid {
     const col = this.cols.find((c) => c.key === this.sel.key);
     if (!r || !col) return;
     if (col.readonly) { this.app.toastReadonly?.(col); return; }
-    if (col.type === 'multi') { this.editMulti(r, col, initial); return; }
+    if (col.type === 'multi' || col.type === 'links') { this.editMulti(r, col, initial); return; }
     const td = this.td(r.RowID, col.key);
     const original = this.editText(col, r[col.key]);
     const input = el('input', { type: 'text', class: 'cell-editor', spellcheck: 'false', autocomplete: 'off' });
@@ -408,6 +418,7 @@ export class Grid {
     input.focus();
     if (initial === undefined) input.select();
     if (col.type === 'choice') this.openDropdown(col, input.value, initial === undefined);
+    else if (col.type === 'link' && this.app.links) this.openDropdown(col, input.value, initial === undefined, this.app.links.items(col, r));   // 0.65
     // a clock bearing (Ref C): pick 1–12 o'clock from a list (or type it)
     else if ((this.tab === 'sightings' && col.key === 'Bearing' && r.BrgRef === 'C')
       || (this.tab === 'effort' && (col.key === 'GlareStart' || col.key === 'GlareEnd') && r.GlareRef === 'C')) this.openDropdown(col, input.value, initial === undefined, CLOCK_ITEMS, { pick: false });
@@ -563,13 +574,28 @@ export class Grid {
   }
 
   async save(id, col, value) {
+    let relink = false;
     if (col.type === 'seq') {
-      const ok = await confirmBox(`Change ${col.label}?`,
-        `${col.label} numbers link sightings to photos and other records. Change it to “${value}”?`, 'Change');
-      if (!ok) { this.render(); return; }
+      // 0.65: what links to this number (custom tables, an original's resights) can be changed with it
+      let refs = [];
+      if (this.tab === 'sightings' || this.tab === 'events') {
+        try { refs = (await api(`/api/tab/${this.tab}/partner?id=${encodeURIComponent(id)}`)).refs || []; } catch {}
+      }
+      if (refs.length) {
+        const where = [...new Set(refs.map((x) => this.app.S.schema.tabs[x.tab]?.title || x.tab))].join(', ');
+        const v = await modal({ title: `Change ${col.label} to “${value}”?`, width: '30em',
+          body: el('p', {}, `${refs.length} cell${refs.length > 1 ? 's' : ''} link${refs.length > 1 ? '' : 's'} to this ${col.label} (${where}). Change ${refs.length > 1 ? 'them' : 'it'} too, so the links stay right? (One Undo puts everything back.)`),
+          buttons: [{ label: 'Cancel', value: null }, { label: 'Change only this', value: 'only' }, { label: 'Change it and the links', primary: true, value: 'all' }] });
+        if (!v) { this.render(); return; }
+        relink = v === 'all';
+      } else {
+        const ok = await confirmBox(`Change ${col.label}?`,
+          `${col.label} numbers link sightings to photos and other records. Change it to “${value}”?`, 'Change');
+        if (!ok) { this.render(); return; }
+      }
     }
     try {
-      await api(`/api/tab/${this.tab}/edit`, { id, updates: { [col.key]: value } });
+      await api(`/api/tab/${this.tab}/edit`, { id, updates: { [col.key]: value }, relink });
     } catch (e) {
       this.render();
     }
@@ -582,10 +608,11 @@ export class Grid {
   }
 
   async _editMulti(r, col, initial) {
-    const items = this.listInfo(col.list);
+    const items = col.type === 'links' ? this.app.links.items(col, r) : this.listInfo(col.list);    // 0.65: links
     const current = new Set((r[col.key] || '').split(';').map((s) => s.trim()).filter(Boolean));
     const extra = [...current].filter((v) => !items.some((it) => it.name === v));
-    const all = [...items, ...extra.map((n) => ({ name: n, code: 'not in list', definition: 'Not in the list (Settings → Dropdowns).' }))];
+    const all = [...items, ...extra.map((n) => ({ name: n, code: col.type === 'links' ? 'missing' : 'not in list',
+      definition: col.type === 'links' ? 'There’s no such row (deleted?).' : 'Not in the list (Settings → Dropdowns).' }))];
     // a single-column list: ↑/↓ move, Space ticks, Enter saves; typing jumps to the next entry starting with that text
     const rows = all.map((it, i) => el('div', { class: 'ms-item', 'data-i': i, role: 'option' },
       el('input', { type: 'checkbox', value: it.name, checked: current.has(it.name), tabindex: '-1' }),

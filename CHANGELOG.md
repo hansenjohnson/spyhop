@@ -6,6 +6,17 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.65.0 — 2026-11-29
+
+**Custom tables (first part).** A template can now have its own data tables besides Sightings, Effort and Events: drone flights, focal follows, CTD casts, samples, anything a team records.
+
+- **New Settings → Tables:** add a table from a preset (**Follows**, **Flights**, **Acoustics**, **Casts**, **Blow**, **Poop**, **Biopsy**) or a blank one, and set its columns: text, numbers, choices (typed in or from a Dropdowns list), yes/no, times (with a **Now** button), lat/lon, links, and worked-out durations. Every problem is listed at once and nothing is saved until it's fixed. Tables can't change during a survey; each survey keeps its own copy.
+- Each table is a **tab** after Events (and a divider), with its own CSV, the usual Add / Insert / Delete / Undo / Redo / Columns…, copy-forward and Notes.
+- **Links:** link columns hold sighting or event numbers, shown as chips you click to go to the row; a picker lists the rows (resights indented, limited where the table says, e.g. only Drone flight events); a checklist for several. Missing rows are struck through. **Blow for the selected sighting** fills in the sighting. A **Links** panel shows what the row links to and what links to it, and tints the linked rows. Renumbering a sighting or event can update the links.
+- **Tables with their own event** (Flights, Acoustics, Casts): a row and its event are added together whichever you add first, are chips to each other (and the event's map popup names the row), and can be deleted together; one Undo restores both.
+- **Default event types:** *Drone launched/recovered* is replaced by **Drone flight**, and **Acoustic drifter** is added (a CTD cast was already there).
+- Templates carry the tables (`tables.json`, in the data part); comparing templates lists them.
+
 ## 0.64.0 — 2026-11-28
 
 **Voice recording (first part: recording).** Press a key, a foot pedal or a button and speak: Spyhop adds the row at the press, with the time, position and heading of that moment, and keeps the audio with it, so the rows can be filled in later while listening. Speech to text comes in a later version.

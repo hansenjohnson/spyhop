@@ -12,6 +12,8 @@ import { Planner } from './planning.js';
 import { Navigation } from './nav.js';
 import { Reminders } from './reminders.js';
 import { VoiceUI } from './voice.js';
+import { Links, isLink } from './links.js';
+import { TablesEditor } from './tables_ui.js';
 import { ReportsTool } from './reports.js';
 import { OnlineOverlays } from './online.js';
 import { setupViewer, applyViewerPrefs, viewerRefuses, connectionBanner } from './viewer.js';
@@ -34,6 +36,8 @@ class App {
     await this.load();
     setupViewer(this);            // 0.53: a view-only window on another device
     this.voice = new VoiceUI(this);               // 0.64 (before the layout: the Recordings toolbar uses it)
+    this.links = new Links(this);                 // 0.65: custom tables' link cells and the Links panel
+    this.tablesEditor = new TablesEditor(this);   // 0.65: Settings → Tables
     this.buildLayout();
     this.map = new MapView(this, $('#map'));
     this.planner = new Planner(this);
@@ -200,20 +204,22 @@ class App {
     const v = this.S.vessel?.mag_var;
     return v === null || v === undefined ? null : v;
   }
+  // 0.65: the template's own tables (Settings → Tables), after Events
+  customTabs() { return Object.keys(this.S.schema.tabs).filter((k) => this.S.schema.tabs[k].custom); }
   dataTabs() {
-    return ['sightings', 'effort', 'events', 'recordings', 'marks'];
+    return ['sightings', 'effort', 'events', ...this.customTabs(), 'recordings', 'marks'];
   }
   // 0.64: the tables a row can be added to by hand or by a shortcut (not Recordings or Waypoints)
-  rowTabs() { return ['sightings', 'effort', 'events']; }
+  rowTabs() { return ['sightings', 'effort', 'events', ...this.customTabs()]; }
   // Top row: the data tabs, Survey (the pane called 'survey'), then two groups with a second row of tabs.
   // Pane keys stay as they were (so tab: shortcuts and saved tabs keep working): 'settings' is General,
   // 'nmea' is Instruments, 'marks' is the Waypoints table.
-  topTabs() { return ['sightings', 'effort', 'events', 'recordings']; }     // Recordings: 0.64, after a divider
+  topTabs() { return ['sightings', 'effort', 'events', ...this.customTabs(), 'recordings']; }     // custom (0.65) and Recordings (0.64) after dividers
   tabGroups() {
     return [
       ['entry', 'Entry', [['voice', 'Voice']]],          // 0.64: ways of entering data (Focal follow, Scan later)
       ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports']]],
-      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['voicesettings', 'Voice'], ['shortcuts', 'Shortcuts'], ['dropdowns', 'Dropdowns'], ['rules', 'Rules'],
+      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['voicesettings', 'Voice'], ['shortcuts', 'Shortcuts'], ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['rules', 'Rules'],
         ['templates', 'Templates'], ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['guide', 'Guide'], ['about', 'About']]]];
   }
   groupTabs() { return this.tabGroups().flatMap(([g, , tabs]) => tabs.map(([k, l]) => [k, l, g])); }
@@ -304,8 +310,9 @@ class App {
     const combo = (t) => (this.S.config.shortcuts.find((x) => x.action === `tab:${t}`)?.combo || '').replace('Mod', MOD);
     // the data pane: Sightings, Effort, Events
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
-      role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), title: combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : ''),
-      class: t === 'recordings' ? 'tab-divider' : null },
+      role: 'tab', 'data-tab': t, onclick: () => this.showTab(t),
+      title: combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : this.S.schema.tabs[t].custom ? (this.S.schema.tabs[t].description || 'A table of this template (Settings → Tables)') : ''),
+      class: [t === 'recordings' || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : ''].filter(Boolean).join(' ') || null },
       this.S.schema.tabs[t].title, el('span', { class: 'count', id: `count-${t}` }))));
     // Survey, then Tools and Settings, which open the tab of theirs used last
     $('#util-tabs').replaceChildren(
@@ -353,6 +360,20 @@ class App {
       // 0.51: only while some columns are hidden (Columns…); they're still in the data
       el('button', { id: `showcols-${tab}`, class: 'showcols-btn hidden', onclick: () => this.showHiddenColumns(tab),
         title: 'Show the columns hidden with Columns… (they are kept in the data either way)' }, 'Show hidden columns'));
+    const spec = this.S.schema.tabs[tab];
+    if (spec?.custom) {                       // 0.65: what the table is, and what its Add does
+      const from = spec.columns.find((c) => isLink(c) && c.from_selection);
+      const unit = spec.title.replace(/s$/, '');
+      bar.children[0].textContent = spec.owns_event ? `+ ${unit} (adds its ${spec.owns_event} event)`
+        : from ? `+ ${unit} for the selected ${from.target === 'sightings' ? 'sighting' : 'event'}` : `+ ${unit}`;
+      const links = spec.columns.filter(isLink).map((c) => `${c.label} → ${this.S.schema.tabs[c.target]?.title || c.target}`);
+      bar.append(el('span', { class: 'table-desc hint', title: `Saved as <survey>_${spec.file}.csv` },
+        [spec.description, links.length ? `Links: ${links.join(', ')}` : '', spec.per_parent].filter(Boolean).join(' · ')));
+    }
+    if (this.rowTabs().includes(tab) && this.links) {
+      bar.append(el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !this.customTabs().length,
+        title: 'Show or hide the Links panel: what the selected row links to, and what links to it', onclick: () => this.links.togglePanel() }, 'Links'));
+    }
     if (tab === 'marks') {        // 0.57: navigate to the selected waypoint
       bar.insertBefore(el('button', { id: 'btn-nav-mark', onclick: () => this.navToMark(this.grids.marks?.sel?.id),
         title: 'Navigate to the selected waypoint: distance, bearing, VMG and ETA in a box on the map' }, 'Navigate to'), bar.children[3]);
@@ -667,7 +688,8 @@ class App {
       inputs: this.renderInputs, templates: this.renderTemplates, overlays: this.renderOverlays, basemap: this.renderBasemap,
       qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), guide: this.renderGuide, about: this.renderAbout,
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
-      voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings() }[tab];
+      voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(),
+      tablesconfig: () => this.tablesEditor?.render() }[tab];
     if (f) f.call(this);
   }
 
@@ -802,6 +824,7 @@ class App {
     this.map?.focusRow(tab, id);
     if (tab === 'sightings') this.updateResightButton();
     if (tab === 'recordings') this.voice?.showRecording(id);           // 0.64: its panel
+    this.links?.onSelect(tab, id);                                     // 0.65: the Links panel, the tint
   }
 
   // Description of the selected column, shown in the bottom bar.
@@ -876,6 +899,12 @@ class App {
         if (this.shown('summary')) this.renderSummary();
         if (this.shown('resights') && m.tab === 'sightings') this.resightTool.render();
         this.reportsTool.onData(m.tab);
+        // 0.65: link chips and Details show other tables' rows: draw the tables that show this one
+        if (this.customTabs().length) {
+          const show = this.S.schema.tabs[m.tab]?.custom ? ['events'] : (m.tab === 'sightings' || m.tab === 'events') ? this.customTabs() : [];
+          for (const k of show) this.renderTab(k);
+          this.links?.renderPanel();
+        }
         this.updateStatus();
         break;
       case 'track':
@@ -1097,6 +1126,15 @@ class App {
       this.showTab('survey');
       return;
     }
+    // 0.65: a custom table's link columns marked "from the selection" start with the selected sighting / event
+    const spec = this.S.schema.tabs[tab];
+    if (spec?.custom) {
+      prefill = { ...prefill };
+      for (const c of spec.columns.filter((x) => isLink(x) && x.from_selection && !(x.key in prefill))) {
+        const g = this.grids[c.target], r = g?.sel && g.row(g.sel.id);
+        if (r) prefill[c.key] = r[c.target === 'sightings' ? 'SightNo' : 'EventNo'];
+      }
+    }
     const body = { prefill };
     if (latlng) {
       if (tab === 'sightings') { body.prefill = { ...prefill, SigLat: latlng.lat.toFixed(6), SigLon: latlng.lng.toFixed(6) }; }
@@ -1131,8 +1169,22 @@ class App {
     if (!r) { toast('Select a row first (click a cell).', 'warn'); return; }
     const n = this.S.tables[tab].rows.indexOf(r) + 1;
     const what = r.SightNo ? `sighting ${r.SightNo}` : r.EventNo ? `event ${r.EventNo}` : `row ${n}`;
-    if (!await confirmBox('Delete row?', `Delete ${what}? You can undo this.`, 'Delete', true)) return;
-    try { await api(`/api/tab/${tab}/delete`, { id: r.RowID }); } catch {}
+    // 0.65: an owned event and its row (a flight and its Drone flight event) are deleted together if you like
+    let partner = null;
+    if (tab === 'events' || this.S.schema.tabs[tab]?.owns_event) {
+      try { partner = (await api(`/api/tab/${tab}/partner?id=${encodeURIComponent(r.RowID)}`)).partner; } catch {}
+    }
+    let both = false;
+    if (partner) {
+      const t2 = this.S.schema.tabs[partner.tab];
+      const r2 = this.S.tables[partner.tab]?.rows.find((x) => x.RowID === partner.id);
+      const other = partner.tab === 'events' ? `its event ${r2?.EventNo ?? ''}` : `its ${t2.title} row ${t2.prefix || ''}${r2?.[t2.seq] ?? ''}`;
+      const v = await modal({ title: 'Delete row?', width: '28em', body: el('p', {}, `Delete ${what}, and ${other} too? You can undo this.`),
+        buttons: [{ label: 'Cancel', value: null }, { label: 'Only this row', value: 'one' }, { label: 'Delete both', primary: true, value: 'both' }] });
+      if (!v) return;
+      both = v === 'both';
+    } else if (!await confirmBox('Delete row?', `Delete ${what}? You can undo this.`, 'Delete', true)) return;
+    try { await api(`/api/tab/${tab}/delete`, { id: r.RowID, both }); } catch {}
     const rows = this.S.tables[tab].rows;
     const next = rows[Math.min(n - 1, rows.length - 1)];
     if (next && next.RowID !== r.RowID) g.select(next.RowID, g.sel.key);
@@ -2907,6 +2959,7 @@ class App {
       ['survey', 'Survey'], ...this.groupTabs().map(([k]) => [k, this.tabPath(k)])]);
     return [
       ['add:sightings', 'Add a sighting'], ['add:effort', 'Add a conditions (effort) row'], ['add:events', 'Add an event'],
+      ...this.customTabs().map((k) => [`add:${k}`, `Add a row to ${this.S.schema.tabs[k].title}`]),      // 0.65
       ['add:marks', 'Add a waypoint'], ['add-current', 'Add a row to the data table in view'], ['add-resight', 'Add a resight of the selected sighting'],
       ['toggle-effort', 'Add an effort row that switches effort ON↔OFF'],
       ['record:sightings', 'Record a sighting (voice)'], ['record:effort', 'Record effort and conditions (voice)'],

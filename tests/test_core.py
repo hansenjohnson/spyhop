@@ -3756,3 +3756,156 @@ def test_voice_settings_and_libraries(tmp_path, monkeypatch):
     assert abs(sum(len(rs(np.zeros(4800, np.int16))) for _ in range(10)) - 16000) <= 1
     monkeypatch.setenv("SPYHOP_FAKE_MIC", str(_fake_mic_file(tmp_path / "m.wav")))
     assert voice.libraries() == (True, "") and voice.list_devices()[0]["label"] == voice.FAKE_DEVICE
+
+
+# ------------------------------------------------------------------ 0.65: custom linked tables
+def test_custom_tables_presets_and_validation(tmp_path):
+    from spyhop import tables as T
+    from spyhop.config import Config, DEFAULT_LISTS
+    cfg = Config(tmp_path)
+    ets = [r["name"] for r in cfg.lists["event_types"]]
+    assert {"Drone flight", "Acoustic drifter", "CTD cast"} <= set(ets)
+    tabs, probs = T.clean({"tables": [T.preset(k) for k in T.PRESET_ORDER]}, lists=set(DEFAULT_LISTS), event_types=ets)
+    assert not probs and [t["key"] for t in tabs] == T.PRESET_ORDER
+    bad = {"tables": [
+        {"key": "1bad", "label": "X", "columns": []},
+        {"key": "events", "label": "Ev", "columns": []},
+        {"key": "a", "columns": [{"key": "Lat", "type": "text"}, {"key": "x", "type": "choice", "list": "nope"},
+                                 {"key": "x", "type": "text"}, {"key": "L", "type": "link", "target": "effort"},
+                                 {"key": "W", "type": "link", "target": "events", "where": "Nope is X"},
+                                 {"key": "D", "type": "derived", "derive": {"duration": ["x", "Zz"]}}]},
+        {"key": "a", "owns_event": {"type": "Kayak"}, "columns": []}]}
+    _, probs = T.clean(bad, lists=set(DEFAULT_LISTS), event_types=ets)
+    joined = "\n".join(probs)
+    for want in ("must start with a letter", "built-in", "standard column", "no Dropdowns list “nope”", "used twice",
+                 "Sightings or Events", "has no column Nope", "isn't a column", "used by another table", "Kayak"):
+        assert want in joined, (want, joined)
+    with pytest.raises(ValueError, match="Kayak"):
+        cfg.save_tables(bad["tables"][3:])
+    cfg.save_tables([T.preset("flights"), T.preset("blow")])
+    assert [t["key"] for t in cfg.tables] == ["flights", "blow"] and cfg.tables_path.exists()
+
+
+def _custom_rec(tmp_path, keys=("flights", "blow", "follows")):
+    from spyhop import tables as T
+    r = Recorder(tmp_path)
+    d = r.decoder
+    d.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    r.cfg.save_tables([T.preset(k) for k in keys])
+    r.start_survey("Test")
+    return r
+
+
+def test_custom_tables_rows_files_and_survey_copy(tmp_path):
+    from spyhop import tables as T
+    r = _custom_rec(tmp_path)
+    assert schema.CUSTOM == ["flights", "blow", "follows"] and list(schema.TABS)[3:7] == ["flights", "blow", "follows", "recordings"]
+    s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
+    b = r.new_row("blow", {"SigNo": s1["SightNo"], "Plates": "3"})["row"]
+    assert b["No"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["Lat"]
+    p = r.cfg.survey_dir("Test") / "Test_blow.csv"
+    assert p.exists() and read_csv(p)[0]["Plates"] == "3"
+    assert (r.cfg.survey_dir("Test") / "Test_tables.json").exists()
+    # links: numbers only; a missing target is saved with a warning
+    w = r.edit("blow", b["RowID"], {"SigNo": "7"})["warnings"]
+    assert any("no sighting 7" in x for x in w)
+    with pytest.raises(ValueErrorMsg, match="single number"):
+        r.edit("blow", b["RowID"], {"SigNo": "1; 2"})
+    r.undo("blow")
+    # copy forward: Follow and Obs from the row before; since_prev per Follow + Animal
+    f1 = r.new_row("follows", {"Follow": "F1", "Animal": "A", "SigNo": "1"})["row"]
+    f2 = r.new_row("follows", {"Animal": "A"})["row"]
+    assert f2["Follow"] == "F1"
+    r.edit("follows", f1["RowID"], {"DateTime": "11:00:00"})
+    r.edit("follows", f2["RowID"], {"DateTime": "11:02:30"})
+    assert r.tables["follows"].get(f2["RowID"])["SincePrev"] == "2:30"
+    # the template changes later: the survey keeps its own tables (also when reopened)
+    r.end_survey()
+    r.cfg.save_tables([T.preset("casts")])
+    r.sync_tables()
+    assert schema.CUSTOM == ["flights", "blow", "follows"]
+    r.close_survey()
+    r.sync_tables()
+    assert schema.CUSTOM == ["casts"]
+    r.open_survey("Test")
+    assert schema.CUSTOM == ["flights", "blow", "follows"] and len(r.tables["blow"].rows) == 1
+    # an empty survey table refuses rows when no survey is open
+    r.close_survey()
+    with pytest.raises(ValueErrorMsg):
+        r.new_row("casts")
+
+
+def test_custom_tables_owned_events_both_ways_and_undo(tmp_path):
+    r = _custom_rec(tmp_path, ("flights",))
+    f = r.new_row("flights", {"Aircraft": "Other"})["row"]
+    ev = r.tables["events"].rows[-1]
+    assert ev["EventType"] == "Drone flight" and ev["Owner"] == f"flights:{f['RowID']}" and f["Event"] == ev["EventNo"]
+    assert ev["Details"] == "Flights D1" and ev["DateTime"] == f["DateTime"]
+    assert schema.column("events", "Details")["hidden"] is False
+    # one undo removes both; redo brings both back
+    r.undo("flights")
+    assert not r.tables["flights"].rows and not r.tables["events"].rows
+    r.redo("events")
+    assert len(r.tables["flights"].rows) == 1 and len(r.tables["events"].rows) == 1
+    # an event of the owned type added in Events brings its Flights row
+    e2 = r.new_row("events", {"EventType": "Drone flight"})["row"]
+    f2 = r.tables["flights"].rows[-1]
+    assert f2["Event"] == e2["EventNo"] and e2["Owner"] == f"flights:{f2['RowID']}"
+    # ... and so does changing an event's type to it
+    e3 = r.new_row("events", {"EventType": "Other"})["row"]
+    r.edit("events", e3["RowID"], {"EventType": "Drone flight"})
+    assert len(r.tables["flights"].rows) == 3 and r.tables["flights"].rows[-1]["Event"] == e3["EventNo"]
+    r.undo("events")
+    assert len(r.tables["flights"].rows) == 2 and r.tables["events"].get(e3["RowID"])["EventType"] == "Other"
+    # deleting both, as one step; deleting one leaves the other (its Details blank)
+    assert r.partner("flights", f2["RowID"]) == ("events", e2["RowID"])
+    r.delete("flights", f2["RowID"], both=True)
+    assert not any(x["RowID"] == e2["RowID"] for x in r.tables["events"].rows)
+    r.undo("events")
+    assert any(x["RowID"] == f2["RowID"] for x in r.tables["flights"].rows)
+    r.delete("flights", f2["RowID"])
+    assert r.tables["events"].get(e2["RowID"])["Details"] == ""
+
+
+def test_custom_tables_renumbering_updates_links(tmp_path):
+    r = _custom_rec(tmp_path, ("blow", "flights"))
+    s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
+    s2 = r.new_row("sightings", {"Species": "Humpback whale", "ResightOf": "1"})["row"]
+    b = r.new_row("blow", {"SigNo": "1"})["row"]
+    f = r.new_row("flights", {"Animals": "1; 2"})["row"]
+    refs = r.link_refs("sightings", "1")
+    assert {(x["tab"], x["column"]) for x in refs} == {("blow", "SigNo"), ("flights", "Animals"), ("sightings", "ResightOf")}
+    r.edit("sightings", s1["RowID"], {"SightNo": "10"}, relink=True)
+    assert r.tables["blow"].get(b["RowID"])["SigNo"] == "10" and r.tables["flights"].get(f["RowID"])["Animals"] == "10; 2"
+    assert r.tables["sightings"].get(s2["RowID"])["ResightOf"] == "10"
+    r.undo("sightings")          # the renumbering and every relinked cell, as one step
+    assert r.tables["sightings"].get(s1["RowID"])["SightNo"] == "1" and r.tables["blow"].get(b["RowID"])["SigNo"] == "1"
+    assert r.tables["flights"].get(f["RowID"])["Animals"] == "1; 2"
+    # a link to a deleted sighting stays (it's flagged later)
+    r.delete("sightings", s1["RowID"])
+    assert r.tables["blow"].get(b["RowID"])["SigNo"] == "1"
+
+
+def test_custom_tables_in_templates_and_locked(tmp_path):
+    from spyhop import templates, tables as T
+    from spyhop.server import App
+    a = App(tmp_path / "a")
+    assert _run(a.save_tables(_Req({"tables": [T.preset("casts")]})))["ok"]
+    z = templates.make_zip(a.rec.cfg)
+    t = templates.read_template(templates.unzip(z))
+    assert "tables.json" in t["csv"] and templates.part_of("tables.json") == "data"
+    b = App(tmp_path / "b")
+    plan = {x["file"]: x for x in templates.compare(b.rec.cfg, t)}
+    assert plan["tables.json"]["status"] == "new" and plan["tables.json"]["detail"] == "Casts"
+    templates.apply_all(b.rec.cfg, t)
+    assert [x["key"] for x in b.rec.cfg.tables] == ["casts"]
+    # locked during a survey; a hand edit is put back on reload
+    a.rec.start_survey("T")
+    with pytest.raises(ValueErrorMsg, match="under way"):
+        _run(a.save_tables(_Req({"tables": []})))
+    a.rec.cfg.tables_path.write_text('{"tables": []}', encoding="utf-8")
+    k = _run(a.reload_config(_Req()))
+    assert "tables.json" in k["kept"] and [x["key"] for x in a.rec.cfg.tables] == ["casts"]
+    # a template with a broken tables.json has problems
+    bad = templates.read_template({"tables.json": b'{"tables": [{"key": "effort"}]}', "species.csv": b"name\nX\n"})
+    assert any("built-in" in p for p in bad["problems"])

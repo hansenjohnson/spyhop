@@ -72,6 +72,7 @@ TABLES = {
     "shortcuts.csv": ["combo", "action"],
     "rules.csv": ["table", "if", "then"],          # 0.52: Settings → Rules (rules.py)
 }
+JSON_FILES = ("tables.json",)        # 0.65: the custom tables (tables.py), in the data part
 OPTIONAL = ("waypoints", "routes", "overlays")
 WAYPOINTS = "waypoints.csv"
 WAYPOINT_COLS = [h for h in schema.headers("marks") if h != "RowID"]
@@ -88,7 +89,7 @@ DATA_SETTINGS_LABEL = "Data settings (magnetic variation, track point interval, 
 # copy. The preferences (shortcuts, map display, the other shared settings, network inputs, map feeds)
 # can change at any time, also during a survey.
 # Waypoints, routes and overlays are extras, only ever added to a computer.
-DATA_TABLES = tuple(f"{n}.csv" for n in LOCKED_LISTS)       # 0.56: rules.csv moved to the preferences (it only changes the Error check)
+DATA_TABLES = tuple(f"{n}.csv" for n in LOCKED_LISTS) + JSON_FILES   # 0.56: rules.csv moved to the preferences (it only changes the Error check)
 PARTS = {"data": "Data (fixed during a survey)", "prefs": "Preferences (can change at any time)",
          "extra": "Added to this computer"}
 
@@ -506,7 +507,7 @@ def make_zip(cfg, note: str = "", backup: bool = False, include=(), min_spyhop: 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(CONFIG, json.dumps(config_doc(cfg, include, min_spyhop, None if backup else online, note, backup),
                                       indent=2, ensure_ascii=False))
-        for name in TABLES:
+        for name in (*TABLES, *JSON_FILES):
             p = cfg.current_dir / name
             if p.is_file():
                 z.write(p, name)
@@ -524,7 +525,7 @@ def make_zip(cfg, note: str = "", backup: bool = False, include=(), min_spyhop: 
 # ------------------------------------------------------------------ reading a template
 def _root(files: dict[str, bytes]) -> str:
     """The folder inside the zip that holds the template (zips often have one top folder)."""
-    known = set(TABLES) | {CONFIG, WAYPOINTS}
+    known = set(TABLES) | {CONFIG, WAYPOINTS, *JSON_FILES}
     cands = []
     for n in files:
         parts = n.split("/")
@@ -577,6 +578,18 @@ def read_template(files: dict[str, bytes]) -> dict:
                                  f"{', '.join(missing)} in its first row.")
                 else:
                     t["csv"][name] = _with_other(name, text, hdr, rows)
+            elif name in JSON_FILES:
+                from . import tables as T
+                text = _text(b, name)
+                try:
+                    doc = json.loads(text)
+                except ValueError as e:
+                    probs.append(f"{name} isn't valid JSON ({e}).")
+                    continue
+                _tabs, tprobs = T.clean(doc)
+                probs.extend(f"{name}: {p}" for p in tprobs)
+                if not tprobs:
+                    t["csv"][name] = text
             elif name == WAYPOINTS:
                 t["waypoints"] = _read_waypoints(_text(b, name), probs)
             elif top == "routes" and rest and "/" not in rest:
@@ -731,6 +744,13 @@ def compare(cfg, t: dict) -> list[dict]:
     out = []
     for name, text in t["csv"].items():
         here = _local_text(cfg.current_dir / name)
+        if name in JSON_FILES:                              # 0.65: tables.json
+            from . import tables as T
+            mine, theirs = T.load_text(here), T.load_text(text)
+            st = "new" if here is None else ("same" if mine == theirs else "changed")
+            out.append({"file": name, "status": st, "here": len(mine) if here is not None else None, "in_template": len(theirs),
+                        "unit": "tables", "detail": ", ".join(x["label"] for x in theirs) or "none"})
+            continue
         st = "new" if here is None else ("same" if _norm(here) == _norm(text) else "changed")
         row = {"file": name, "status": st, "here": _count(here), "in_template": _count(text), "unit": "rows"}
         if st == "changed" and name in DATA_TABLES and without_colors(_dict_rows(here)) == without_colors(_dict_rows(text)):
@@ -850,7 +870,7 @@ def fingerprints(cfg) -> dict[str, str]:
     to tell later what changed."""
     t = read_template(unzip(make_zip(cfg, include=OPTIONAL)))
     h = lambda o: hashlib.sha1(json.dumps(o, sort_keys=True, default=str).encode()).hexdigest()  # noqa: E731
-    out = {name: h(_norm(text)) for name, text in t["csv"].items()}
+    out = {name: h(_norm(text) if name not in JSON_FILES else json.loads(text)) for name, text in t["csv"].items()}
     out[DISPLAY_LABEL] = h(t["display"])
     for fn, text in (t["reports"] or {}).items():
         out[f"Saved report: {_report_name(text, fn)}"] = h(json.loads(text))

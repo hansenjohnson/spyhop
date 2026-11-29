@@ -164,6 +164,9 @@ TABS = {
                 help="Type of event. Type part of the name or its code to filter. List: event_types.csv."),
             col("ID", "text", "ID", width=90, skip=True,
                 help="ID for this event, e.g. CTD cast number, tag ID, drifter ID or sample number. Shown on the map label."),
+            col("Details", "text", "Details", readonly=True, hidden=True, width=110, copy=False,
+                help="The row of a custom table (e.g. Flights D1) this event belongs to: click it to go there."),   # 0.65
+            col("Owner", "text", "Owner", hidden=True, readonly=True, copy=False),     # 0.65: <table>:<RowID>
             col("Notes", "text", "Notes", width=280, help="Free-text notes."),
             col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
             col("Map", "bool", "Map", default="1", width=40, help=MAP_HELP),
@@ -285,3 +288,44 @@ def column(tab: str, key: str) -> dict | None:
         if c["key"] == key:
             return c
     return None
+
+
+# -------------------------------------------------------------- 0.65: custom tables (tables.py)
+CUSTOM: list[str] = []                 # the custom tables' keys, in the template's order
+tables_source: dict = {}               # their definitions as given (tables.py), by key
+_BASE_FIXED = dict(FIXED_LISTS)
+
+
+def set_custom_tables(defs: list[dict]):
+    """Swap in the custom tables (the open survey's copy, or the current template's). Their keys go in TABS
+    (after Events, before Recordings), their inline options in FIXED_LISTS."""
+    from . import tables as T
+    for k in CUSTOM:
+        TABS.pop(k, None)
+        MARKER_POS.pop(k, None)
+    CUSTOM.clear()
+    for k in [k for k in FIXED_LISTS if k.startswith(T.OPTION_PREFIX)]:
+        FIXED_LISTS.pop(k)
+    items = list(TABS.items())
+    TABS.clear()
+    for k, v in items:
+        if k == "recordings":
+            for d in defs:
+                tab, fixed = T.schema_tab(d)
+                TABS[d["key"]] = tab
+                FIXED_LISTS.update(fixed)
+                CUSTOM.append(d["key"])
+                if d["standard"].get("position"):
+                    MARKER_POS[d["key"]] = [("Lat", "Lon")]
+        TABS[k] = v
+    det = column("events", "Details")
+    det["hidden"] = not any(d.get("owns_event") for d in defs)
+
+
+def is_custom(tab: str) -> bool:
+    return tab in CUSTOM
+
+
+def row_tabs() -> list[str]:
+    """The tables rows are added to by hand: the built-in three and the custom ones."""
+    return ["sightings", "effort", "events", *CUSTOM]
