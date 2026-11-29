@@ -58,17 +58,17 @@ Untick or delete the simulator in Settings → Inputs, make your real GPS the **
 
 The lists, shortcuts and settings Spyhop records with are the **current template**. If your team shares a template, start with that:
 
-- **Settings → Templates → Get a template from the web:** paste the address your team gave you and press **Check**. Spyhop shows what would change; **Pull it** makes it this computer's current template (a backup of the old one is kept).
+- **Templates → Saved & shared → Get a template from the web:** paste the address your team gave you and press **Check**. Spyhop shows what would change; **Pull it** makes it this computer's current template (a backup of the old one is kept).
 - Or, for a template file you've been sent, put it in the templates folder (**Open the templates folder**), press **Refresh**, and press **Use this template…** on it.
 
 To change the template yourself:
 
-- **Settings → Dropdowns:** the Species, Events, Behaviors, Cues, Observers, Effort, Visibility, Weather and Reticles lists. Edit, add, reorder or remove entries, then press **Save**.
+- **Templates → Dropdowns:** the Species, Events, Behaviors, Cues, Observers, Effort, Visibility, Weather and Reticles lists. Edit, add, reorder or remove entries, then press **Save**.
 - **Settings → Shortcuts:** the keyboard shortcuts, including ones that start a sighting of a given species.
 - **Settings → Rules:** your team's own checks, such as "every CTD cast has an ID" (see [Rules](#rules)).
-- **Settings → General** and **Tools → Reports:** shared settings, the map display and saved reports, which are part of the template too.
+- **Settings → General** and **Tools → Reports:** shared settings, the map display and saved reports, which travel with the template too (and can change during a survey).
 
-The lists can't be changed while a survey is under way (only their colors), so set them up beforehand; every list has an **Other** entry for anything unexpected. When it's ready, **Settings → Templates → Save as a new template…** keeps it as one file to share with the team. See [Templates](#templates) for the details.
+The lists can't be changed while a survey is under way (only their colors), so set them up beforehand; every list has an **Other** entry for anything unexpected. When it's ready, **Templates → Saved & shared → Save as a new template…** keeps it as one file to share with the team. See [Templates](#templates) for the details.
 
 ### d. Plan a route
 
@@ -92,7 +92,7 @@ If Spyhop is closed or crashes during a survey, it reopens the survey the next t
 ### f. Record data
 
 - **Effort:**
-  - choose the effort value (ON, TRANSECT, DIRECTED, PHOTO-ID, FOLLOW or OFF by default, from Settings → Dropdowns → Effort), or add a row with Ctrl/⌘+Shift+F, which toggles between on effort and OFF and copies the current conditions
+  - choose the effort value (ON, TRANSECT, DIRECTED, PHOTO-ID, FOLLOW or OFF by default, from Templates → Dropdowns → Effort), or add a row with Ctrl/⌘+Shift+F, which toggles between on effort and OFF and copies the current conditions
   - fill in visibility, sea state, weather, glare and who is at Port, Recorder and Starboard
   - a countdown in the status bar reminds you to update the conditions (**Weather**, every 30 minutes; Tools → Reminders also has your own, such as a watch change)
 - **Sightings:**
@@ -154,7 +154,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 
 - **The vessel** (or aircraft, or station: its icon follows the platform type) with a heading vector (on/off and length in Settings → General → Map display).
   - **Smooth vessel movement** (Settings → General → Map display, on by default, this computer only): the vessel glides between GPS fixes instead of hopping once a second. Only the drawing is smoothed, so the icon can be up to about a second behind the latest fix; the data always use the real fixes. It jumps straight to the new position after a gap of more than 5 s or a jump of more than 300 m.
-- **The trackline,** in the color of each Effort value (Settings → Dropdowns → Effort), thinner off effort. Set the on- and off-effort width and line style (solid, dashed, dotted, dash-dot), or hide either, in **Settings → General → Map display → Trackline**. The same section labels the survey **start** and **end** (both on by default), and can show the stretches flagged with GPS errors (see *Trackline breaks* below). Click the trackline for a track point's time, position, speed, course, effort and effort segment.
+- **The trackline,** in the color of each Effort value (Templates → Dropdowns → Effort), thinner off effort. Set the on- and off-effort width and line style (solid, dashed, dotted, dash-dot), or hide either, in **Settings → General → Map display → Trackline**. The same section labels the survey **start** and **end** (both on by default), and can show the stretches flagged with GPS errors (see *Trackline breaks* below). Click the trackline for a track point's time, position, speed, course, effort and effort segment.
 - **Trackline breaks:** the trackline on the map, in the HTML summary and in the Summary's distances is broken **only where the Effort table has an ERROR row**, so every break is in the data, for anyone to see. Nothing breaks it behind the scenes: a GPS jump or dropout is drawn as recorded until it's marked with the Error check's **Fix**. The flagged stretch is **hidden** unless **Show segments flagged with GPS errors** is ticked (Map display → Trackline); then it's drawn in the ERROR color, and clicking it gives a popup titled **Effort: ERROR** with its segment and notes.
 - **Sighting, event and waypoint markers**, each with a label and a popup.
   - Default marker shapes and colors for sightings and events are in Settings → General → Map display; species and event-type colors from your lists take priority. Waypoints have their own shape and color on each row.
@@ -180,6 +180,11 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 - **Sightings**, **Effort** and **Events** in the data pane, then (after a divider) your own tables, if the template has any (see [Custom tables](#custom-tables)), then (after another divider) **Recordings**, the voice recordings (see [Voice recording](#voice-recording)). Sightings, Effort and Events each have **Add row**, **Insert row…**, **Delete row**, **Undo**, **Redo** and **Columns…**. With no survey open, Spyhop opens on **Survey**.
 - **Survey:** start, end, close and delete surveys; export data; save and open survey packages; the survey details and notes; the survey's template; and **Saved Surveys**, the surveys in the data folder.
 - **Entry → Voice:** the record buttons (Sighting, Effort, Event, Note only), the microphone and the backup (see [Voice recording](#voice-recording)).
+- **Templates:** what changes how data are recorded, so is fixed while a survey is active (a yellow note says so over these tabs), and the templates themselves (see [Templates](#templates)):
+  - **Data collection:** the track point interval (a point every second by default) and the magnetic variation.
+  - **Dropdowns:** the drop-down lists of the current template.
+  - **Tables:** your own data tables (see [Custom tables](#custom-tables)).
+  - **Saved & shared:** using, saving and sharing templates.
 - **Tools:**
   - **Waypoints:** the waypoints table.
   - **Overlays:** offline overlays (imported files and past surveys) and online overlays (AIS, weather radar, map feeds).
@@ -188,15 +193,13 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Instruments:** instrument readings (click one to plot it) and the raw NMEA log.
   - **Resights:** swim speeds and dive times of animals with resights.
   - **Error check**, **Summary** and **Reports**.
-- **Settings:**
-  - **General:** **Data collection** first (the settings that change what's recorded: the track point interval, a point every second by default, and the magnetic variation, greyed out with a yellow note while a survey is active; and the clock check), then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights. Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
+- **Settings** (all of it can be changed at any time, also during a survey):
+  - **General:** the clock check, then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights. Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
   - **Basemap:** the map tiles, downloading areas for offline use, and the charts folder.
   - **Inputs:** the GPS / NMEA inputs, and how "other" inputs are drawn.
   - **Voice:** the microphone, how recordings start and stop, the record keys, the whole-survey backup and the scripts.
-  - **Shortcuts** and **Dropdowns:** the keyboard shortcuts and the drop-down lists of the current template.
-  - **Tables:** your own data tables (see [Custom tables](#custom-tables)).
+  - **Shortcuts:** the keyboard shortcuts.
   - **Rules:** your team's own checks, run by the Error check (see [Rules](#rules)).
-  - **Templates:** using, saving and sharing templates.
   - **Sharing:** let phones, tablets or other screens on the network watch, view only (see [Sharing with other devices](#sharing-with-other-devices)).
   - **Guide:** this guide, with its contents beside it (above it in a narrow pane).
   - **About:** the version, the changelog, links to Spyhop's folders, the diagnostic logs (**Save diagnostics…**), updates, and uninstall or reinstall.
@@ -226,7 +229,7 @@ The tables work like a spreadsheet:
 - **Guessing the Unit** (optional, Settings → General → Bearings, distances and time → **Guess the distance unit from the distance typed**): when you type Dist and haven't picked the Unit, Spyhop picks it from the number: below 5 → nautical miles, above 10 → meters, in between the default distance unit (the limits and units can be changed). The Unit cell shows the guess, so check it and change it if it's wrong. A Unit you picked yourself (km, or a reticle reading) is left alone. It travels with the template.
 - Each row stores its own bearing reference (**Ref**: M magnetic, T true, R relative to the bow, **C clock**) and distance **Unit**, so changing the defaults in Settings never changes old rows. The vessel heading is saved in the CSV (`VesHdg`, not shown) so relative bearings can be converted. Magnetic bearings use the World Magnetic Model.
 - **Clock bearings (Ref C):** the Bearing cell offers 1 to 12 o'clock. Each hour is 30° from the bow: 12 dead ahead, 3 the starboard beam, 6 astern, 9 the port beam. Pick an hour with the arrow keys or the mouse; what you type is saved as typed (nothing is filled in for you), so a degree value such as 120 stays 120 if you then change Ref. Choose C as the **Default bearing reference** in Settings → General to have it on every new sighting.
-- **Reticle distances** (Settings → Dropdowns → Reticles): each entry of the reticles list is a **Unit**, `reticles-<name>` (e.g. `reticles-binos`), offered in the Unit column and as the default distance unit. With one, Dist is a reading, and Spyhop works out the distance from it and the sighting's **Alt** (filled in from the **Default observer altitude**, Settings → General → Altitude and reticles; edit it if the height was different), allowing for the curvature of the earth (Lerczak & Hobbs 1998). A reading at or above the horizon gives no distance. Each entry has a **name** (letters, digits, `-`, `_` and `.`; no spaces) and a method:
+- **Reticle distances** (Templates → Dropdowns → Reticles): each entry of the reticles list is a **Unit**, `reticles-<name>` (e.g. `reticles-binos`), offered in the Unit column and as the default distance unit. With one, Dist is a reading, and Spyhop works out the distance from it and the sighting's **Alt** (filled in from the **Default observer altitude**, Settings → General → Altitude and reticles; edit it if the height was different), allowing for the curvature of the earth (Lerczak & Hobbs 1998). A reading at or above the horizon gives no distance. Each entry has a **name** (letters, digits, `-`, `_` and `.`; no spaces) and a method:
   - **Binocular reticles:** the number of divisions counted down from the horizon to the animals. Choose the **magnification**, which suggests the angle of one division, and correct **Degrees per division** for your binoculars. Many 7× and 10× marine binoculars have a 10-mil scale (0.573°); Fujinon 25×150 big-eyes are 0.0771° (Kinzey & Gerrodette 2001).
   - **Calibrated marks:** evenly spaced marks (e.g. on an aircraft's window or wing strut), counted down from the horizontal (mark 0). **Degrees per division** is the angle from one mark to the next; type the mark number (it can be a fraction, e.g. 2.5) in Dist.
   - **Inclinometer degrees:** the angle below the horizontal, in degrees (90° is straight down).
@@ -247,12 +250,12 @@ A resight is another sighting of animals already recorded: closing in for photos
 
 ### Effort
 
-- The Effort column's values come from the **effort list** (Settings → Dropdowns → Effort). Each entry has a **name**, a **status** (on or off effort), a **definition** (shown in the drop-down) and a **color** (the track's color while that value is in force). The default list has **ON** (observers on watch), **TRANSECT** (a systematic line-transect survey), **DIRECTED** (a directed survey or activity), **PHOTO-ID** and **FOLLOW** (a focal follow), all on effort, and **OFF**. The status decides what counts as on effort on the track, in the Summary (which also gives the time in each on-effort value), in reports and in the Error check. **Start**, **End** and **ERROR** are always in the list and always off effort.
+- The Effort column's values come from the **effort list** (Templates → Dropdowns → Effort). Each entry has a **name**, a **status** (on or off effort), a **definition** (shown in the drop-down) and a **color** (the track's color while that value is in force). The default list has **ON** (observers on watch), **TRANSECT** (a systematic line-transect survey), **DIRECTED** (a directed survey or activity), **PHOTO-ID** and **FOLLOW** (a focal follow), all on effort, and **OFF**. The status decides what counts as on effort on the track, in the Summary (which also gives the time in each on-effort value), in reports and in the Error check. **Start**, **End** and **ERROR** are always in the list and always off effort.
 - The first row is always **Start** (added when the survey starts; it can't be changed or deleted), and **End** can only be the last row.
 - A new row copies everything from the previous row except the notes. Right after the Start row, Effort is left blank for you to choose. The Toggle effort shortcut (Ctrl/⌘+Shift+F) goes OFF, then back on as the last on-effort value you were on.
 - **Seg** (effort segment) is numbered by Spyhop: each Effort row whose status differs from the row before starts a new segment (e.g. TRANSECT, TRANSECT with new conditions, OFF, TRANSECT → 2, 2, 3, 4 after the Start row's 1). It's renumbered after every change and carried onto sightings and events in the merged CSV. Hide it in **Settings → General → Tables**.
 - **Gstart**, **Gend** and **Gref** say where the glare is: from one bearing clockwise to the other, in the reference given (M, T, R, or C for clock bearings). When **Glare** is **None**, Gstart and Gend are **NA** (filled in by Spyhop); for any other glare they must be real bearings. **Gref** is **M** unless you change it.
-- **Vis** and **Weather** come from their lists in Settings → Dropdowns. The Error check reads distances from the Vis names (e.g. `1-2 nm` is at most 2 nm).
+- **Vis** and **Weather** come from their lists in Templates → Dropdowns. The Error check reads distances from the Vis names (e.g. `1-2 nm` is at most 2 nm).
 - In the track CSV, points are labeled with the Effort value in force (Start, TRANSECT, OFF, End…).
 
 ### Events and waypoints
@@ -387,7 +390,7 @@ Every time in Spyhop comes from the computer's clock, so Spyhop compares it with
 - If they differ by more than **2 s**, the status bar shows **Clock N s ahead of / behind the GPS** (click it), and Start New Survey asks you to **Sync the clock, then start** (or **Start anyway**, or **Cancel**).
 - **Sync** sets the computer's clock to the GPS time. It needs administrator rights, so the computer asks for your password (macOS, Linux) or for permission (Windows).
 - Syncing is only possible **between surveys**, so times within a survey never jump.
-- The check is also in **Settings → General → Data collection** (**Check / sync the clock…**).
+- The check is also in **Settings → General → Clock** (**Check / sync the clock…**).
 - Each survey's details record the difference when it started (`clock_offset_at_start`, GPS minus computer, in seconds).
 
 ### Ending, closing and opening
@@ -410,11 +413,12 @@ Every time in Spyhop comes from the computer's clock, so Spyhop compares it with
 - **Every (min):** how often (1–1440 minutes)
 - **Clock:** ticked, it falls due at whole intervals from midnight in the survey clock (every 30 min at :00 and :30, every 15 min at :00, :15, :30 and :45, every 60 min on the hour). Unticked, it's counted from the last time.
 - **When:** **In a survey** (counted from the survey's start), **On effort** (counted from when effort went on; paused off effort) or **Always** (from when Spyhop opened)
+- **Status bar:** show its countdown in the status bar (off by default)
 - **Next due**, **Done** (start its count again now) and ✕ (delete)
 
-**Weather** is always first: the conditions check, 30 minutes by default, during a survey. A new Effort row (with the weather and sightability) starts its count again, and the Error check flags long stretches on effort without one. **+ Add a reminder** adds your own, e.g. **Watch change** or **Visual scan** (the name box suggests a few). On the clock, a Done or an Effort row made shortly before a slot counts for that slot: with 30 minutes on the clock, a row at 10:28 makes the next one due at 11:00, not 10:30.
+**Weather** is there to start with: the conditions check, every 30 minutes during a survey. A new Effort row (with the weather and sightability) starts its count again, and the Error check flags long stretches on effort without one. Like the others it can be renamed, changed, switched off or deleted; **+ Add a reminder** brings it back when there's none. It also adds your own, e.g. **Watch change** or **Visual scan** (the name box suggests a few). On the clock, a Done or an Effort row made shortly before a slot counts for that slot: with 30 minutes on the clock, a row at 10:28 makes the next one due at 11:00, not 10:30.
 
-When one falls due, it turns red in the status bar, a message says so, and a short chime plays (untick **Chime when a reminder is due** for silence). Reminders are part of the template's preferences, so the whole team gets the same ones; when each was last done is kept on each computer.
+When one falls due, a message says so and a short chime plays (untick **Chime when a reminder is due** for silence). Tick **Status bar** to also show a reminder's countdown at the top of the window (it turns red when due; click it when done). None is shown there by default. Reminders are part of the template's preferences, so the whole team gets the same ones; when each was last done is kept on each computer.
 
 **Battery:** Spyhop reads the battery of the computer it runs on every 30 seconds (on macOS, Windows and Linux; a desktop without one shows nothing). It doesn't show the percentage (the computer already does), but below the warning level (**Warn below**, 20 % by default) on battery a message says so, with a lower chime, and it warns again every 5 % lower. **Warn when the computer is unplugged** says so as soon as it starts running on battery. Viewers (see [Sharing with other devices](#sharing-with-other-devices)) get the warnings too, and Tools → Reminders → Battery shows the laptop's reading.
 
@@ -500,12 +504,12 @@ Besides Sightings, Effort and Events, a template can have **its own tables**: dr
 
 ### Setting them up
 
-**Settings → Tables**, before the survey starts (the tables are part of the template's data part, so they can't change during a survey; a survey keeps its own copy of them, so it always opens with the tables it was recorded with).
+**Templates → Tables**, before the survey starts (the tables are part of the template's data part, so they can't change during a survey; the copy of the template each survey keeps includes them, so it always opens with the tables it was recorded with).
 
-- **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Follows** (focal follow records), **Flights** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). None is in the default template.
+- **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Follows** (focal follow records), **Drones** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). None is in the default template.
 - Each table has a **label** (the tab's name), a **key** (letters, digits and `_`, used in the file name), a **number column** (counting 1, 2, 3… like SightNo) with an optional **prefix** shown in the table (D1, D2…; the file keeps the plain number), and a short **description** shown in its toolbar.
-- Every table has a RowID, the time, position and heading of the row (switch off what you don't need) and Notes. **Columns** have a key, a label and a type: text, whole number, number (with a unit), a choice or several choices (from a list typed in, or from one of the Dropdowns lists), yes/no, a time (with an optional **Now** button in the cell), a latitude or longitude, a **link** or **links** (see below), or a worked-out value (the time between two time columns, or the time since the previous row of the same follow and animal). A column can be required, hidden, or copied forward.
-- **↑ ↓** order the tables and **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
+- Every table has a RowID, the time, position and heading of the row (switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell; latitude; longitude), *Links* (to a sighting or event, or to several: see below) and *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal). A column can be required, hidden, or copied forward.
+- Drag a table or a column by its **⠿** handle to put it in order (or focus the handle and press ↑ / ↓); **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
 
 ### Links between tables
 
@@ -520,12 +524,12 @@ A **link** column holds the number of a sighting (SightNo) or an event (EventNo)
 
 ### Tables with their own event
 
-A table such as Flights, Acoustics or Casts **owns an event type**: each of its rows has an event in Events (Drone flight, Acoustic drifter, CTD cast), so the flights show on the map and in the Events table like any other event.
+A table such as Drones, Acoustics or Casts **owns an event type**: each of its rows has an event in Events (Drone flight, Acoustic drifter, CTD cast), so the flights show on the map and in the Events table like any other event.
 
-- **+ Flight** adds the flight and its Drone flight event together; adding a **Drone flight** event in Events (or changing an event to that type) adds its Flights row. The event keeps the time and position of when the row was added.
+- **+ Drone** adds the flight and its Drone flight event together; adding a **Drone flight** event in Events (or changing an event to that type) adds its Drones row. The event keeps the time and position of when the row was added.
 - The flight's **Event** column and the event's **Details** column are chips to each other; the event's map popup names the flight.
 - **Deleting** either asks whether to delete **only this row** or **both**; one Undo brings back both.
-- If the event type isn't in Settings → Dropdowns → Event types, Spyhop offers to add it when you add the table.
+- If the event type isn't in Templates → Dropdowns → Event types, Spyhop offers to add it when you add the table.
 
 ## Sharing with other devices
 
@@ -703,13 +707,13 @@ A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's
 
 - **The data part**, which defines or works out what's recorded, and so can't change during a survey:
   - the drop-down lists: species, event types, behaviors, observers, effort, visibility and weather
-  - the custom tables (Settings → Tables)
+  - the custom tables (Templates → Tables)
   - the reticles
-  - the rules (Settings → Rules)
-  - the saved reports
   - the track point interval and the magnetic variation
 - **The preferences**, which can change at any time:
   - the keyboard shortcuts
+  - the rules (Settings → Rules)
+  - the saved reports (Tools → Reports)
   - the map display (markers, trackline, lines, fading, overlay colors)
   - shared settings: lat/lon format, clock, default bearing reference and distance unit, map distance unit, reminders and the battery warning, keep awake, raw NMEA log, altitude and segment columns, automatic error check
   - the named GPS / NMEA inputs (serial, UDP, TCP, gpsd, SPOT and inReach feeds), with each "other" input's look on the map; tracker passwords stay on each computer
@@ -719,11 +723,11 @@ A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's
 
 Never in a template: survey data, offline charts, file replays and the simulator, and this computer's own choices (which inputs are in use and which is the primary, the window layout, column widths, the last survey details), which are kept in `spyhop-local.json`.
 
-Every computer has a **current template**: the one in use, kept unzipped in `templates/current` in Spyhop's folder. Editing a list in Settings → Dropdowns, a shortcut in Settings → Shortcuts, a rule in Settings → Rules, or a setting in Settings → General changes the current template.
+Every computer has a **current template**: the one in use, kept unzipped in `templates/current` in Spyhop's folder. Editing a list in Templates → Dropdowns, a shortcut in Settings → Shortcuts, a rule in Settings → Rules, or a setting in Settings → General changes the current template.
 
 ### Drop-down lists
 
-**Settings → Dropdowns** edits the lists of the current template: **Species**, **Events**, **Behaviors**, **Cues**, **Observers**, **Effort**, **Visibility**, **Weather** and **Reticles**.
+**Templates → Dropdowns** edits the lists of the current template: **Species**, **Events**, **Behaviors**, **Cues**, **Observers**, **Effort**, **Visibility**, **Weather** and **Reticles**.
 
 - Each entry has a name (initials, for observers), a code, and for species and events a color: a color name such as `red` or `darkorange`, a code such as `#1f6fd1`, or picked with the color picker beside it. **Color names…** (below the list) shows every color name Spyhop understands as a chart of swatches: click one to use it for the row whose color box you clicked last. The color boxes also suggest names as you type. Behaviors and cues have a **definition**, shown in the Behaviors checklist and the Cue drop-down; effort entries have a status, a definition and a color.
 - **↑ ↓** set the order of the drop-down, **✕** removes an entry, **Add entry** and **Sort A–Z** do what they say, and **Save** keeps the changes.
@@ -747,7 +751,7 @@ In **Settings → Shortcuts**, click a shortcut's keys and press the new ones, c
 
 ### Using, saving and sharing templates
 
-**Settings → Templates** lists the templates in the templates folder (`templates/saved`), with each one's latest change, whether it matches this computer, and which one is in use.
+**Templates → Saved & shared** lists the templates in the templates folder (`templates/saved`), with each one's latest change, whether it matches this computer, and which one is in use.
 
 - **Use this template…** shows what would change, grouped as data, preferences and added items, then replaces this computer's current template with it, with no merging. A backup of the current template is kept first (**Backups → Restore…** undoes it).
 - **Save as a new template…** saves the current template as a new file; **Update…** replaces a saved template with the current template. Both ask for your name and what changed, and add it to the template's record of changes (a new template's record starts fresh, with that entry first).
@@ -756,13 +760,13 @@ In **Settings → Shortcuts**, click a shortcut's keys and press the new ones, c
 
 ### What can't change during a survey
 
-From Start until End, nothing in the template's data part can change: the drop-down lists (except their colors), the reticles, the saved reports, the track point interval and the magnetic variation. Their controls are greyed out, and editing their files by hand is undone when they're read again. So the copy of the template kept with each survey is exactly what its data were recorded with.
+From Start until End, nothing in the template's data part can change: the drop-down lists (except their colors), the reticles, the custom tables, the track point interval and the magnetic variation (Templates → Data collection, Dropdowns and Tables). Their controls are greyed out, and editing their files by hand is undone when they're read again. So the copy of the template kept with each survey is exactly what its data were recorded with.
 
-**Settings → Templates is greyed out during a survey:** no template can be used, saved, updated, got from the web or restored from a backup until the survey ends. You can still download a saved template and open the templates folders. The preferences (shortcuts, rules, map display, the lists' colors and so on) can still be changed in their own tabs.
+**Templates → Saved & shared is greyed out during a survey:** no template can be used, saved, updated, got from the web or restored from a backup until the survey ends. You can still download a saved template and open the templates folders. The preferences (shortcuts, rules, saved reports, map display, the lists' colors and so on) can still be changed in their own tabs, and reports can be run during a survey.
 
 ### A survey recorded with another template
 
-Each survey keeps a copy of the template it was started with (`<survey>_template.zip`). The Survey tab shows each survey's template, and says when its copy differs from the current template (for example, after the lists were edited, or when a survey from another team is opened). The data aren't changed either way, but the drop-downs, colors and the Error check follow the current template. **Compare and use the survey's template…** (once the survey has ended) opens it in Settings → Templates, where **Use it** makes it the current template (with a backup first).
+Each survey keeps a copy of the template it was started with (`<survey>_template.zip`), its custom tables included: the survey always opens with the tables it was recorded with. The Survey tab shows each survey's template, and says when its copy differs from the current template (for example, after the lists were edited, or when a survey from another team is opened). The data aren't changed either way, but the drop-downs, colors and the Error check follow the current template. **Compare and use the survey's template…** (once the survey has ended) opens it in Templates → Saved & shared, where **Use it** makes it the current template (with a backup first).
 
 ## Your data
 

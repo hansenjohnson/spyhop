@@ -5,7 +5,7 @@
 import { $, el, toast, fmtDuration, timeParts, clockOffsetMin, isOn } from './util.js';
 
 const WHEN = [['survey', 'In a survey'], ['effort', 'On effort'], ['always', 'Always']];
-const SUGGEST = ['Watch change', 'Visual scan', 'Photo check', 'Instrument check', 'Break'];
+const SUGGEST = ['Watch change', 'Visual scan', 'Photo check', 'Instrument check', 'Break'];   // (+ Weather when there's none)
 const DAY = 86400000;
 
 // the next time on the clock after t that is a whole number of intervals from midnight (in the survey clock)
@@ -76,12 +76,13 @@ export class Reminders {
       if (due === null) continue;
       const left = (due - now) / 1000, late = left <= 0;
       if (late) {
-        anyLate = true;
+        if (r.bar) anyLate = true;
         if (r.id === 'weather') weatherLate = true;
         if (this.alerted[r.id] !== due) { this.alerted[r.id] = due; this.announce(r); }
       }
+      if (!r.bar) continue;            // 0.67: only the ones ticked "Status bar" show there (due ones still alert)
       parts.push(el('span', { class: `rem${late ? ' late' : ''}`, 'data-id': r.id,
-        title: r.id === 'weather' ? 'Weather (conditions) check: a new Effort row resets it — click to open the Effort table'
+        title: r.id === 'weather' ? `${r.name} (the conditions check): a new Effort row resets it — click to open the Effort table`
           : late ? `${r.name} is due — click when done` : `${r.name}: next ${this.at(due)} — click for Tools → Reminders` },
         late ? `${r.name} DUE ${fmtDuration(-left)}` : `${r.name} ${fmtDuration(left)}`));
     }
@@ -96,7 +97,7 @@ export class Reminders {
   at(t, zone = true) { const p = timeParts(new Date(t), this.app.clock()); return p ? `${p.time.slice(0, 5)}${zone ? ` ${p.abbr}` : ''}` : ''; }
 
   announce(r) {
-    toast(r.id === 'weather' ? 'Weather check due: add an Effort row with the conditions.' : `${r.name} is due.`, 'warn', 15000);
+    toast(r.id === 'weather' ? `${r.name} check due: add an Effort row with the conditions.` : `${r.name} is due.`, 'warn', 15000);
     this.chime();
   }
 
@@ -143,22 +144,24 @@ export class Reminders {
       const w = r.id === 'weather';
       return el('tr', { 'data-id': r.id },
         el('td', {}, el('input', { type: 'checkbox', checked: r.on !== false, 'aria-label': `${r.name} on`, disabled: view, onchange: (e) => edit(i, 'on', e.target.checked) })),
-        el('td', {}, w ? el('b', {}, 'Weather') : el('input', { type: 'text', value: r.name, list: 'reminder-names', style: 'width:8.8em', 'aria-label': 'Name', disabled: view,
+        el('td', {}, el('input', { type: 'text', value: r.name, list: 'reminder-names', style: 'width:8.8em', 'aria-label': 'Name', disabled: view,
           onchange: (e) => { const v = e.target.value.trim(); if (v) edit(i, 'name', v); else { toast('A reminder needs a name.', 'warn'); e.target.value = r.name; } } })),
         el('td', {}, el('input', { type: 'number', min: 1, max: 1440, step: 1, value: r.every, style: 'width:3.8em', 'aria-label': `${r.name}: every (min)`, disabled: view,
           onchange: (e) => { const v = +e.target.value; if (v >= 1 && v <= 1440) edit(i, 'every', v); else { toast('Every 1–1440 minutes', 'warn'); e.target.value = r.every; } } })),
         el('td', {}, el('input', { type: 'checkbox', checked: !!r.sync, 'aria-label': `${r.name}: on the clock`, disabled: view, onchange: (e) => edit(i, 'sync', e.target.checked) })),
-        el('td', {}, w ? el('span', { class: 'hint' }, 'In a survey')
+        el('td', {}, el('input', { type: 'checkbox', class: 'rem-bar', checked: !!r.bar, 'aria-label': `${r.name}: in the status bar`, disabled: view, onchange: (e) => edit(i, 'bar', e.target.checked) })),
+        el('td', {}, w ? el('span', { class: 'hint', title: 'Counted from the last Effort row' }, 'In a survey')
           : el('select', { 'aria-label': `${r.name}: when`, disabled: view, onchange: (e) => edit(i, 'when', e.target.value) },
             WHEN.map(([v, l]) => el('option', { value: v, selected: r.when === v }, l)))),
         el('td', { class: 'rem-next' }),
         el('td', {}, view ? null : el('span', { class: 'inline' },
           el('button', { class: 'rem-done', title: w ? 'Done without an Effort row (the count starts again now)' : 'Done: the count starts again now', onclick: () => this.done(r.id) }, 'Done'),
-          w ? null : el('button', { class: 'danger', title: 'Delete this reminder', onclick: () => { list.splice(i, 1); this.saveList(list); } }, '✕'))));
+          el('button', { class: 'danger', title: 'Delete this reminder', onclick: () => { list.splice(i, 1); this.saveList(list); } }, '✕'))));
     });
     const add = el('button', { id: 'btn-add-reminder', onclick: () => {
       const used = new Set(list.map((r) => r.name));
-      list.push({ name: SUGGEST.find((n) => !used.has(n)) || 'Reminder', every: 30, sync: false, when: 'survey', on: true });
+      const name = !list.some((r) => r.id === 'weather') ? 'Weather' : SUGGEST.find((n) => !used.has(n)) || 'Reminder';
+      list.push({ name, every: 30, sync: false, when: 'survey', on: true, bar: false });
       this.saveList(list);
     } }, '+ Add a reminder');
     const bat = this.S.battery;
@@ -167,13 +170,13 @@ export class Reminders {
     pane.replaceChildren(
       el('section', { class: 'settings-sec', id: 'reminders-section' }, el('h3', {}, 'Reminders'),
         el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'reminder-table' },
-          el('thead', {}, el('tr', {}, [['On'], ['Reminder'], ['Every (min)'], ['Clock', 'On the clock: due at :00, :15, :30… rather than counted from the last one'], ['When'], ['Next due'], ['']]
+          el('thead', {}, el('tr', {}, [['On'], ['Reminder'], ['Every (min)'], ['Clock', 'On the clock: due at :00, :15, :30… rather than counted from the last one'], ['Status bar', 'Show its countdown in the status bar at the top'], ['When'], ['Next due'], ['']]
             .map(([h, t]) => el('th', { title: t || '' }, h)))),
           el('tbody', {}, rows))),
         el('datalist', { id: 'reminder-names' }, SUGGEST.map((n) => el('option', { value: n }))),
         view ? null : el('div', { class: 'btnrow' }, add),
         el('div', { class: 'grid2 checks' }, chk('reminder_sound', 'Chime when a reminder is due', 'reminder-sound')),
-        el('p', { class: 'hint help' }, 'Weather is the conditions check: a new Effort row (with the weather and sightability) starts its count again, and the Error check flags long gaps without one. Your own reminders start counting at the survey’s start (“In a survey”), when effort goes on (“On effort”, paused off effort) or when Spyhop opens (“Always”); Done, here or on the reminder in the status bar, starts the count again. “On the clock” makes one due at whole intervals from midnight, e.g. every 30 min at :00 and :30, and every 15 min at :00, :15, :30 and :45 — one done or an Effort row made shortly before a slot counts for that slot. Due reminders show in the status bar, with a message and a chime. Reminders are part of the template’s preferences, so the whole team gets the same ones.')),
+        el('p', { class: 'hint help' }, 'Weather (30 min by default) is the conditions check: a new Effort row (with the weather and sightability) starts its count again, and the Error check flags long gaps without one; it can be renamed, switched off or deleted (+ Add a reminder brings it back). Your own reminders start counting at the survey’s start (“In a survey”), when effort goes on (“On effort”, paused off effort) or when Spyhop opens (“Always”); Done, here or on the reminder in the status bar, starts the count again. “On the clock” makes one due at whole intervals from midnight, e.g. every 30 min at :00 and :30, and every 15 min at :00, :15, :30 and :45 — one done or an Effort row made shortly before a slot counts for that slot. A due reminder gives a message and a chime; tick Status bar to also see its countdown at the top of the window. Reminders are part of the template’s preferences, so the whole team gets the same ones.')),
       el('section', { class: 'settings-sec', id: 'battery-section' }, el('h3', {}, 'Battery'),
         el('p', { id: 'battery-now' }, this.batteryText()),
         el('div', { class: 'grid2 checks' },

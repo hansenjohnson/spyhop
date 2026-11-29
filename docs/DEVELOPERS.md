@@ -50,7 +50,7 @@ spyhop/
   report_defs/    the starting saved reports of a new current template
   routes.py       the routes folder (Tools → Routes): list, read, save, delete GPX files
   feeds.py        map feeds (Tools → Overlays): ArcGIS / GeoJSON fetch, presets, the saved copy in <Spyhop>/feeds
-  templates.py    templates (Settings → Templates): spyhop-config.json + the list CSVs (+ waypoints, routes, overlays); read, compare, use, save (templates/saved), fetch from the web, backups (templates/backups), current_status
+  templates.py    templates (Templates → Saved & shared): spyhop-config.json + the list CSVs (+ waypoints, routes, overlays); read, compare, use, save (templates/saved), fetch from the web, backups (templates/backups), current_status
   browser.py      finds Chrome/Edge for the app window and for PDF printing (headless --print-to-pdf)
   tzguess.py      the clock's time zone from the platform's position (tzfpy)
   diag.py         diagnostic logs, crash capture, performance snapshots, the diagnostics bundle
@@ -75,7 +75,7 @@ spyhop/
     js/summary_html.js   the self-contained Summary page (HTML export)
     js/util.js           formatting, geodesy and small helpers (api() also keeps view-only windows to their allowed requests)
     js/links.js          custom tables (0.65): link chips, the link picker and checklist, the Links panel, the linked-rows tint
-    js/tables_ui.js      Settings → Tables (0.65): the table editor (presets, columns), saved with POST /api/config/tables
+    js/tables_ui.js      Templates → Tables (0.65): the table editor (presets, columns), saved with POST /api/config/tables
     js/viewer.js         view-only windows: locked controls, view preferences kept in the browser, the connection banner
     vendor/              Leaflet, the Natural Earth coastline, qrcode-generator (MIT, for Settings → Sharing)
 ## View-only sharing
@@ -103,7 +103,7 @@ CHANGELOG.md     changes in each version (shown in Settings → About)
 
 ## Custom tables
 
-- **Definitions:** `tables.json` in the current template (templates.JSON_FILES: a JSON file in the data part, compared and fingerprinted like the CSVs). A survey keeps `<prefix>_tables.json`; `Recorder.table_defs` reads that copy (an older survey with files and no copy gets none), and `sync_tables()` rebuilds `schema.TABS` and the open tables whenever the definitions in force change (survey open/close, template use, config reload).
+- **Definitions:** `tables.json` in the current template (templates.JSON_FILES: a JSON file in the data part, compared and fingerprinted like the CSVs). A survey's tables are those in its template copy `<prefix>_template.zip` (0.67; 0.65–0.66 kept a separate `<prefix>_tables.json`): `Recorder.table_defs` reads `tables.json` from that zip (a survey with files and no copy gets none; a survey starting gets the current template's), and `sync_tables()` rebuilds `schema.TABS` and the open tables whenever the definitions in force change (survey open/close, template use, config reload).
 - **Columns:** every custom tab has RowID, its number column (`seq`, stored as plain ints; the prefix is display only), the standard columns that are switched on, the custom columns (`custom_type`, `target`, `where`, `derive`, `now_button`), Notes. A table that owns an event gets a readonly `Event` link column. Events has readonly `Details` and hidden `Owner` (`<table>:<RowID>`) columns.
 - **Links** are plain SightNo / EventNo values (`"18; 19"` for several). `Recorder.link_refs` finds them (with ResightOf); `edit(..., relink=True)` renumbers them in the same undo group.
 - **Owned events:** `new_row` / `edit` / `delete(both=True)` add, and remove, the row and its event together. The two ops are tied with `Recorder._group(...)` (keyed by `id(op)`), and `_undo_redo` follows the group, so one Undo in either table undoes both. `owned_links` keeps Details in step without undo entries; `derive_columns` fills durations at emit time.

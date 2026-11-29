@@ -6,6 +6,15 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.67.0 — 2026-11-29
+
+- **New Templates tab** (the utility tabs are now **Survey, Settings, Templates, Tools, Entry**). It holds what changes how data are recorded, and so is fixed during a survey: **Data collection** (the track point interval and magnetic variation, moved from Settings → General), **Dropdowns**, **Tables**, and **Saved & shared** (using, saving and sharing templates, was Settings → Templates). A yellow note over these tabs says when a survey is under way. Everything in Settings can be changed at any time; the clock check stays in Settings → General.
+- **Reports can be run, saved and changed during a survey**, and exported with Export Data. They don't change what's recorded, so saved reports are now part of the template's preferences, not its data part.
+- **Reminders:** **Weather** (30 min by default) can be renamed, changed, switched off or deleted like any other (**+ Add a reminder** brings it back). A new **Status bar** column chooses which reminders show their countdown at the top of the window: none by default (a due reminder still gives a message and a chime).
+- **Custom tables:** the **Flights** preset is now **Drones**. Tables and columns are put in order by dragging their ⠿ handle (no more ↑ ↓). The column types are grouped and renamed in the Type menu (*Calculated* instead of *Worked out*, *Decimal number*, *One choice*, *Several choices*, *Time of day*…).
+- **The survey's tables live in its template copy:** a survey no longer keeps a separate `<survey>_tables.json`; its tables are read from `<survey>_template.zip`, the copy of the template it was started with. (Surveys recorded with 0.65–0.66 keep their tables only through that copy too.)
+- **Data tabs in colored groups:** Sightings, Effort and Events in blue, the template's own tables in green, Recordings in purple.
+
 ## 0.66.0 — 2026-11-29
 
 **Speech to text (offline).** Recordings can now be transcribed on the laptop, without the internet, and what was said is read into the row: species, numbers, bearing, distance, behaviors, conditions, events. Uses OpenAI's Whisper speech recognition (the faster-whisper engine), **not installed by default**.

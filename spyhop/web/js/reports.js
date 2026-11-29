@@ -85,16 +85,7 @@ export class ReportsTool {
       if (!this.spec) { const first = this.defs.reports[0]; this.spec = first ? strip(first) : blank(); this.file = first?.file || null; }
     }
     if (!this.spec) this.spec = blank();
-    // saved reports are part of the data template, and reports read a finished survey: locked while one
-    // is under way (0.40)
-    if (this.app.S.survey?.active) {
-      const names = (this.defs.reports || []).map((f) => f.name);
-      pane.replaceChildren(el('section', { class: 'settings-sec', id: 'reports-locked' }, el('h3', {}, 'Reports'),
-        el('p', { class: 'warnbox' }, el('b', {}, 'Reports are ready when the survey ends. '),
-          'During a survey they can’t be run or changed: the saved reports are part of the survey’s template, like the drop-down lists. End the survey in the Survey tab to run them.'),
-        names.length ? el('p', {}, `Saved reports: ${names.join(', ')}.`) : el('p', { class: 'hint' }, 'No saved reports.')));
-      return;
-    }
+    // 0.67: reports can be run and changed during a survey too (they don't change what's recorded)
     if (!this.$result) {
       this.$side = el('div', { class: 'flt-side' });
       this.$result = el('div', { class: 'flt-result' });
@@ -231,7 +222,7 @@ export class ReportsTool {
     }
     this.$result.replaceChildren(head, body, saveRow,
       el('p', { class: 'hint' }, survey && r?.rows?.length ? 'Click a row to show it in its table. Number columns get a total. Exports are saved in the exports folder. ' : '',
-        'Saved reports are part of the current template, so they travel with it (Settings → Templates).'));
+        'Saved reports are part of the current template, so they travel with it (Templates → Saved & shared).'));
   }
 
   // ---------------------------------------------------------------- server

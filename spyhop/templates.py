@@ -1,4 +1,4 @@
-"""Templates (Settings → Templates): a team's Spyhop settings in one small file, so every computer can
+"""Templates (Templates → Saved & shared): a team's Spyhop settings in one small file, so every computer can
 be set up to record the same way, and a computer can switch between templates.
 
 The current template (the one in use) is kept unzipped in templates/current of Spyhop's folder:
@@ -84,7 +84,7 @@ SETTINGS_LABEL = "Settings (clock, units, bearings, keep awake, NMEA log)"
 DATA_SETTINGS_LABEL = "Data settings (magnetic variation, track point interval, trackline breaks)"
 
 # A template has two parts (0.40). The data part says what recorded values mean, how they are worked out
-# and how they are reported (the lists, the data settings and the saved reports): it is copied into each
+# (the lists, the custom tables and the data settings; 0.67: saved reports moved to the preferences): it is copied into each
 # survey's folder at Start, can't change during a survey, and is the only part compared with a survey's
 # copy. The preferences (shortcuts, map display, the other shared settings, network inputs, map feeds)
 # can change at any time, also during a survey.
@@ -110,7 +110,7 @@ def _with_other(name: str, text: str, hdr: list[str], rows: list[list[str]]) -> 
 
 def part_of(file: str) -> str:
     """"data", "prefs" or "extra" for a row of compare() (by its file label)."""
-    if file in DATA_TABLES or file == DATA_SETTINGS_LABEL or file.startswith("Saved report: "):
+    if file in DATA_TABLES or file == DATA_SETTINGS_LABEL:          # 0.67: saved reports are preferences
         return "data"
     if file == WAYPOINTS or file.startswith(("routes/", "overlays/")):
         return "extra"
@@ -913,7 +913,7 @@ def apply_all(cfg, t: dict, data: bool = True) -> tuple[list[str], dict]:
         _write(cfg.current_dir / name, text)
     if t["display"] is not None:
         cfg.save_display(t["display"], replace=True)
-    if t["reports"] is not None and (data or not any(f.startswith("Saved report: ") for f in kept)):
+    if t["reports"] is not None:
         cfg.save_reports({fn: json.loads(text) for fn, text in t["reports"].items()})
     done = _apply_parts(cfg, t, data)
     done["data_kept"] = kept

@@ -1006,7 +1006,7 @@ export class MapView {
         const w = on ? (+disp.track_width || 3) : (+disp.track_off_width || 1.5);
         const style = (on ? disp.track_on_style : disp.track_off_style) || 'solid';
         line = L.polyline([...start, ll], {
-          color,              // the Effort value's color (Settings → Dropdowns → Effort)
+          color,              // the Effort value's color (Templates → Dropdowns → Effort)
           weight: w, pane: 'tracks', dashArray: dashFor(style, w), lineCap: style === 'dotted' ? 'round' : 'butt',
           opacity: old ? 0.3 : 1 }).addTo(this.layers.track);
         line.on('click', (e) => this.trackPopup(e));

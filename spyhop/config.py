@@ -82,7 +82,7 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
         ["CTD cast", "blue", "CTD"],
         ["Drifter deployed", "deepskyblue", "DRFD"],
         ["Drifter recovered", "deepskyblue", "DRFR"],
-        ["Drone flight", "darkviolet", "UAS"],          # 0.65: one per flight (Settings → Tables → Flights)
+        ["Drone flight", "darkviolet", "UAS"],          # 0.65: one per flight (Templates → Tables → Drones)
         ["Acoustic drifter", "deepskyblue", "ACDR"],   # 0.65: one per deployment (Tables → Acoustics)
         ["Tag deployed", "crimson", "TAG"],
         ["Tagging attempt", "lightcoral", "TAGA"],
@@ -193,7 +193,7 @@ DEFAULT_SHORTCUTS = ["combo", "action", "prefill", "focus"], [
 ]
 RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<target>
 
-# what each list's columns are called in Settings → Dropdowns, and which must be unique
+# what each list's columns are called in Templates → Dropdowns, and which must be unique
 LIST_COLUMNS = {
     "species": {"name": "Name", "species_code": "Code", "color": "Color"},
     "event_types": {"name": "Name", "event_code": "Code", "color": "Color"},
@@ -349,7 +349,7 @@ DEFAULT_SETTINGS = {
     # 0.63: Tools → Reminders. Weather (the conditions check, was effort_reminder_min) is always first and is
     # reset by a new Effort row; the others are the team's own (watch change, visual scan…). every: minutes;
     # sync: due on the clock (:00, :15, :30…) rather than counted from the last one; when: survey | effort | always
-    "reminders": [{"id": "weather", "name": "Weather", "every": 30, "sync": False, "when": "survey", "on": True}],
+    "reminders": [{"id": "weather", "name": "Weather", "every": 30, "sync": False, "when": "survey", "on": True, "bar": False}],
     "reminder_sound": True,         # a chime when a reminder falls due
     # 0.64: voice recording (Settings → Voice; voice.py, voice_service.py). Shared: they travel in templates.
     "voice_mode": "press",          # press: press to start, press again to stop · hold: hold the key to talk
@@ -650,7 +650,8 @@ def weather_minutes(settings: dict) -> float:
 
 
 def clean_reminders(items) -> list:
-    """0.63: Tools → Reminders, checked: Weather first (always there), then the others with unique ids."""
+    """0.63: Tools → Reminders, checked, with unique ids. 0.67: Weather (id "weather": counted from the last Effort
+    row) can be renamed, switched off or deleted like the others; bar: shown in the status bar (off by default)."""
     if not isinstance(items, list):
         raise ValueError("Reminders are a list.")
     out, seen = [], set()
@@ -658,15 +659,13 @@ def clean_reminders(items) -> list:
         if not isinstance(x, dict):
             continue
         rid = re.sub(r"[^a-z0-9_-]", "", str(x.get("id") or "").lower())[:40]
-        name = str(x.get("name") or "").strip()[:60]
-        if rid == "weather":
-            name = "Weather"
+        name = str(x.get("name") or "").strip()[:60] or ("Weather" if rid == "weather" else "")
         if not name:
             raise ValueError("Each reminder needs a name.")
         if not rid or rid in seen:
             base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:30] or "reminder"
             rid, n = base, 2
-            while rid in seen or rid == "weather":
+            while rid in seen:
                 rid, n = f"{base}-{n}", n + 1
         try:
             every = float(x.get("every"))
@@ -677,11 +676,7 @@ def clean_reminders(items) -> list:
         when = x.get("when") if x.get("when") in REMINDER_WHEN else "survey"
         seen.add(rid)
         out.append({"id": rid, "name": name, "every": int(every) if every == int(every) else every,
-                    "sync": bool(x.get("sync")), "when": when, "on": x.get("on") is not False})
-    if "weather" not in seen:
-        out.insert(0, dict(DEFAULT_SETTINGS["reminders"][0]))
-    else:
-        out.sort(key=lambda r: r["id"] != "weather")
+                    "sync": bool(x.get("sync")), "when": when, "on": x.get("on") is not False, "bar": bool(x.get("bar"))})
     return out[:20]
 
 
@@ -852,7 +847,7 @@ class Config:
             return ""
 
     def save_tables(self, items) -> list[dict]:
-        """Replace the custom tables (Settings → Tables). Raises ValueError listing every problem."""
+        """Replace the custom tables (Templates → Tables). Raises ValueError listing every problem."""
         from . import tables as T
         tabs, problems = T.clean({"tables": items}, lists=set(DEFAULT_LISTS),
                                  event_types=[r["name"] for r in self.lists.get("event_types", [])])
@@ -935,7 +930,6 @@ class Config:
     def locked_snapshot(self) -> dict:
         return {"lists": {n: [dict(r) for r in self.lists.get(n, [])] for n in LOCKED_LISTS},
                 "settings": {k: self.settings.get(k) for k in LOCKED_SETTINGS},
-                "reports": json.loads(json.dumps(self.reports)),           # saved reports: data part too (0.40)
                 "tables": getattr(self, "tables_loaded", self.tables_text())}   # 0.65: custom tables (as last read)
 
     def restore_locked(self, snap: dict) -> list[str]:
@@ -958,9 +952,6 @@ class Config:
                 except OSError:
                     pass
             back.append("tables.json")
-        if "reports" in snap and self.reports != snap["reports"]:
-            self.save_reports(snap["reports"])
-            back.append("saved reports")
         changed = {k: v for k, v in snap["settings"].items() if self.settings.get(k) != v}
         if changed:
             self.settings.update(changed)
@@ -987,7 +978,7 @@ class Config:
         return without_colors(new) == without_colors(old)
 
     def save_list(self, name: str, rows: list[dict]) -> list[dict]:
-        """Replace a drop-down list (Settings → Dropdowns). Raises ValueError listing the problems."""
+        """Replace a drop-down list (Templates → Dropdowns). Raises ValueError listing the problems."""
         if name not in DEFAULT_LISTS:
             raise ValueError("Unknown list")
         hdr = self.list_header(name)

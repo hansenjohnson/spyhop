@@ -330,7 +330,7 @@ export function renderMarkdown(md, docBase = DOC_BASE) {
   return out;
 }
 
-// The Effort values come from the effort list (Settings → Dropdowns → Effort, 0.39): each has a
+// The Effort values come from the effort list (Templates → Dropdowns → Effort, 0.39): each has a
 // status (on or off effort), a definition and a color (its track color). setEffortList is called when
 // the app loads; schema.set_effort_list does the same on the server.
 export const EFFORT_REQUIRED = ['Start', 'End', 'ERROR'];
@@ -511,7 +511,7 @@ export function rowHandle(i, n, move) {
   btn.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const tr = btn.closest('tr'), body = tr.parentElement, rows = [...body.children];
+    const tr = btn.closest('.drag-row, tr'), body = tr.parentElement, rows = [...body.children].filter((x) => x.matches(tr.matches('tr') ? 'tr' : '.drag-row'));
     const mark = el('div', { class: 'drag-mark' }); document.body.append(mark);
     tr.classList.add('dragging');
     let to = i;

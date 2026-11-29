@@ -302,7 +302,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                         if x == "Other" or (c["list"] == "distunit" and x == schema.RETICLE_UNIT + "Other"):
                             where = OTHER_LISTS.get(c["list"], c["list"])
                             add("warning", "Other placeholders",
-                                f"{c['label']} is {x}, a placeholder: add the missing entry in Settings → Dropdowns → {where} "
+                                f"{c['label']} is {x}, a placeholder: add the missing entry in Templates → Dropdowns → {where} "
                                 f"(after the survey) and put it here.", tab, r, c["key"], name)
                 elif c["type"] in ("lat", "lon"):
                     n = _num(v)

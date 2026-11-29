@@ -1464,8 +1464,8 @@ def test_reports_presets_run_and_export(rec):
         filters.delete(rec.cfg, x["file"])
     assert filters.load(rec.cfg)[0] == []
     filters.save(rec.cfg, {**spec, "name": "Right whales", "codes": ["RIWH"]})
-    with pytest.raises(ValueErrorMsg, match="during a survey"):         # 0.40: reports wait for the end
-        rec.export(["report:right_whales.json"])
+    out = rec.export(["report:right_whales.json"])          # 0.67: also during a survey
+    assert out.suffix == ".csv"
     rec.end_survey()
     out = rec.export(["report:right_whales.json"])
     assert out.name.startswith("Test_report_right_whales") and out.suffix == ".csv"
@@ -1574,7 +1574,7 @@ def test_online_feeds_fetch_and_cache(tmp_path):
 
 
 
-# ---------------------------------------------------------------- templates (Settings → Templates)
+# ---------------------------------------------------------------- templates (Templates → Saved & shared)
 class _Req:
     def __init__(self, body=None, query=None, match=None):
         self.body, self.query, self.match_info = body or {}, query or {}, match or {}
@@ -2748,8 +2748,8 @@ def test_template_parts_colors_and_other(tmp_path):
     assert not any(i["check"] == "Observers in one position at a time" and "Other" in i["message"] for i in qc.run_qc(rec)["issues"])
 
 
-def test_reports_are_data_and_wait_for_the_end(tmp_path):
-    """0.40: saved reports are in the data part; no report can be run, saved or deleted during a survey."""
+def test_reports_are_preferences_and_work_during_a_survey(tmp_path):
+    """0.67: saved reports are template preferences and can be run, saved and deleted during a survey (0.40–0.66: locked)."""
     import asyncio
     from spyhop.server import App
     from spyhop import templates, reports
@@ -2760,22 +2760,19 @@ def test_reports_are_data_and_wait_for_the_end(tmp_path):
     reports.save(cfg, spec)
     _sim_fix(rec)
     rec.start_survey("R", meta={"platform_type": "Shipboard"})
-    for call, body in ((app.report_run, {"spec": spec}), (app.report_save, {"spec": spec}),
-                       (app.report_delete, {"file": "mine.json"}), (app.reports_batch, {"files": ["mine.json"], "formats": ["csv"]})):
-        with pytest.raises(ValueErrorMsg, match="during a survey"):
-            asyncio.run(call(_Req(body)))
+    assert _run(app.report_run(_Req({"spec": spec})))["result"] is not None
+    _run(app.report_save(_Req({"spec": {**spec, "name": "Other"}})))
+    _run(app.report_delete(_Req({"file": "other.json"})))
     t = templates.read_template_file(cfg, "Team.spyhop-template.zip")
     plan = templates.compare(cfg, t)
-    assert all(r["part"] == "data" for r in plan if r["file"].startswith("Saved report: "))
-    assert "Saved report: Mine" in templates.data_differs(cfg, t, plan)
+    assert all(r["part"] == "prefs" for r in plan if r["file"].startswith("Saved report: "))
+    assert "Saved report: Mine" not in templates.data_differs(cfg, t, plan)
     with pytest.raises(ValueErrorMsg, match="survey is under way"):                     # 0.57: not during a survey
         asyncio.run(app.templates_use(_Req({"token": _run(app.templates_check(_Req({"template": "Team.spyhop-template.zip"})))["token"]})))
     assert "mine.json" in cfg.reports
     snap = cfg.locked_snapshot()
-    cfg.save_reports({})                                                            # a hand edit
-    assert "saved reports" in cfg.restore_locked(snap) and "mine.json" in cfg.reports
-    rec.end_survey()
-    assert _run(app.report_run(_Req({"spec": spec})))["result"] is not None
+    cfg.save_reports({})                                                            # a hand edit stays
+    assert "saved reports" not in cfg.restore_locked(snap) and cfg.reports == {}
 
 
 def test_named_inputs_primary_secondary_and_nmea_csv(rec, tmp_path):
@@ -3533,15 +3530,15 @@ def test_guess_the_distance_unit(rec):
 
 
 def test_reminders_settings_and_weather_interval(tmp_path):
-    """0.63: Tools → Reminders: Weather is always first (was effort_reminder_min); others are checked."""
+    """0.63: Tools → Reminders (was effort_reminder_min). 0.67: Weather can be renamed or deleted; bar (status bar) off by default."""
     from spyhop.config import Config, clean_reminders, weather_minutes, DEFAULT_SETTINGS
-    assert DEFAULT_SETTINGS["reminders"][0] == {"id": "weather", "name": "Weather", "every": 30, "sync": False, "when": "survey", "on": True}
+    assert DEFAULT_SETTINGS["reminders"][0] == {"id": "weather", "name": "Weather", "every": 30, "sync": False, "when": "survey", "on": True, "bar": False}
     assert "effort_reminder_min" not in DEFAULT_SETTINGS
     r = clean_reminders([{"name": "Visual scan", "every": "15", "sync": 1, "when": "effort"}, {"id": "weather", "name": "x", "every": 45},
-                         {"name": "Visual scan", "every": 5, "when": "nonsense", "on": False}])
-    assert [(x["id"], x["name"], x["every"], x["sync"], x["when"], x["on"]) for x in r] == [
-        ("weather", "Weather", 45, False, "survey", True), ("visual-scan", "Visual scan", 15, True, "effort", True),
-        ("visual-scan-2", "Visual scan", 5, False, "survey", False)]
+                         {"name": "Visual scan", "every": 5, "when": "nonsense", "on": False, "bar": 1}])
+    assert [(x["id"], x["name"], x["every"], x["sync"], x["when"], x["on"], x["bar"]) for x in r] == [
+        ("visual-scan", "Visual scan", 15, True, "effort", True, False), ("weather", "x", 45, False, "survey", True, False),
+        ("visual-scan-2", "Visual scan", 5, False, "survey", False, True)]
     assert weather_minutes({"reminders": r}) == 45 and weather_minutes({}) == 30
     for bad, msg in (([{"name": "", "every": 5}], "needs a name"), ([{"name": "A", "every": 0}], "1 to 1440"),
                      ([{"name": "A", "every": "x"}], "how many minutes"), ("x", "a list")):
@@ -3550,13 +3547,14 @@ def test_reminders_settings_and_weather_interval(tmp_path):
     cfg = Config(tmp_path)
     cfg.save_settings({"reminders": [{"name": "Watch change", "every": 60, "sync": True}], "battery_warn_pct": "25",
                        "reminder_done": {"watch-change": "2026-11-28T10:00:00Z"}})
-    assert [x["name"] for x in cfg.settings["reminders"]] == ["Weather", "Watch change"] and cfg.settings["battery_warn_pct"] == 25
+    assert [x["name"] for x in cfg.settings["reminders"]] == ["Watch change"] and cfg.settings["battery_warn_pct"] == 25   # no Weather: deleted
+    assert clean_reminders([{"name": "Weather", "every": 20}])[0]["id"] == "weather"       # added again: the conditions check
     with pytest.raises(ValueError, match="1–95"):
         cfg.save_settings({"battery_warn_pct": 0})
     # reminders are shared (the template's preferences); when each was done is this computer's
     shared = json.loads(cfg.config_path.read_text(encoding="utf-8"))["settings"]
     local = json.loads(cfg.local_path.read_text(encoding="utf-8"))["settings"]
-    assert shared["reminders"][1]["name"] == "Watch change" and "reminder_done" not in shared
+    assert shared["reminders"][0]["name"] == "Watch change" and "reminder_done" not in shared
     assert local["reminder_done"] == {"watch-change": "2026-11-28T10:00:00Z"} and "reminders" not in local
     # a broken list in the config file comes back as the default
     doc = json.loads(cfg.config_path.read_text(encoding="utf-8"))
@@ -3782,11 +3780,11 @@ def test_custom_tables_presets_and_validation(tmp_path):
         assert want in joined, (want, joined)
     with pytest.raises(ValueError, match="Kayak"):
         cfg.save_tables(bad["tables"][3:])
-    cfg.save_tables([T.preset("flights"), T.preset("blow")])
-    assert [t["key"] for t in cfg.tables] == ["flights", "blow"] and cfg.tables_path.exists()
+    cfg.save_tables([T.preset("drones"), T.preset("blow")])
+    assert [t["key"] for t in cfg.tables] == ["drones", "blow"] and cfg.tables_path.exists()
 
 
-def _custom_rec(tmp_path, keys=("flights", "blow", "follows")):
+def _custom_rec(tmp_path, keys=("drones", "blow", "follows")):
     from spyhop import tables as T
     r = Recorder(tmp_path)
     d = r.decoder
@@ -3799,13 +3797,16 @@ def _custom_rec(tmp_path, keys=("flights", "blow", "follows")):
 def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     from spyhop import tables as T
     r = _custom_rec(tmp_path)
-    assert schema.CUSTOM == ["flights", "blow", "follows"] and list(schema.TABS)[3:7] == ["flights", "blow", "follows", "recordings"]
+    assert schema.CUSTOM == ["drones", "blow", "follows"] and list(schema.TABS)[3:7] == ["drones", "blow", "follows", "recordings"]
     s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
     b = r.new_row("blow", {"SigNo": s1["SightNo"], "Plates": "3"})["row"]
     assert b["No"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["Lat"]
     p = r.cfg.survey_dir("Test") / "Test_blow.csv"
     assert p.exists() and read_csv(p)[0]["Plates"] == "3"
-    assert (r.cfg.survey_dir("Test") / "Test_tables.json").exists()
+    d = r.cfg.survey_dir("Test")                        # 0.67: the tables are in the survey's template copy only
+    assert not (d / "Test_tables.json").exists()
+    with zipfile.ZipFile(d / "Test_template.zip") as z:
+        assert [t["key"] for t in T.load_text(z.read(next(n for n in z.namelist() if n.endswith("tables.json"))).decode())] == ["drones", "blow", "follows"]
     # links: numbers only; a missing target is saved with a warning
     w = r.edit("blow", b["RowID"], {"SigNo": "7"})["warnings"]
     assert any("no sighting 7" in x for x in w)
@@ -3823,12 +3824,12 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     r.end_survey()
     r.cfg.save_tables([T.preset("casts")])
     r.sync_tables()
-    assert schema.CUSTOM == ["flights", "blow", "follows"]
+    assert schema.CUSTOM == ["drones", "blow", "follows"]
     r.close_survey()
     r.sync_tables()
     assert schema.CUSTOM == ["casts"]
     r.open_survey("Test")
-    assert schema.CUSTOM == ["flights", "blow", "follows"] and len(r.tables["blow"].rows) == 1
+    assert schema.CUSTOM == ["drones", "blow", "follows"] and len(r.tables["blow"].rows) == 1
     # an empty survey table refuses rows when no survey is open
     r.close_survey()
     with pytest.raises(ValueErrorMsg):
@@ -3836,51 +3837,51 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
 
 
 def test_custom_tables_owned_events_both_ways_and_undo(tmp_path):
-    r = _custom_rec(tmp_path, ("flights",))
-    f = r.new_row("flights", {"Aircraft": "Other"})["row"]
+    r = _custom_rec(tmp_path, ("drones",))
+    f = r.new_row("drones", {"Aircraft": "Other"})["row"]
     ev = r.tables["events"].rows[-1]
-    assert ev["EventType"] == "Drone flight" and ev["Owner"] == f"flights:{f['RowID']}" and f["Event"] == ev["EventNo"]
-    assert ev["Details"] == "Flights D1" and ev["DateTime"] == f["DateTime"]
+    assert ev["EventType"] == "Drone flight" and ev["Owner"] == f"drones:{f['RowID']}" and f["Event"] == ev["EventNo"]
+    assert ev["Details"] == "Drones D1" and ev["DateTime"] == f["DateTime"]
     assert schema.column("events", "Details")["hidden"] is False
     # one undo removes both; redo brings both back
-    r.undo("flights")
-    assert not r.tables["flights"].rows and not r.tables["events"].rows
+    r.undo("drones")
+    assert not r.tables["drones"].rows and not r.tables["events"].rows
     r.redo("events")
-    assert len(r.tables["flights"].rows) == 1 and len(r.tables["events"].rows) == 1
-    # an event of the owned type added in Events brings its Flights row
+    assert len(r.tables["drones"].rows) == 1 and len(r.tables["events"].rows) == 1
+    # an event of the owned type added in Events brings its Drones row
     e2 = r.new_row("events", {"EventType": "Drone flight"})["row"]
-    f2 = r.tables["flights"].rows[-1]
-    assert f2["Event"] == e2["EventNo"] and e2["Owner"] == f"flights:{f2['RowID']}"
+    f2 = r.tables["drones"].rows[-1]
+    assert f2["Event"] == e2["EventNo"] and e2["Owner"] == f"drones:{f2['RowID']}"
     # ... and so does changing an event's type to it
     e3 = r.new_row("events", {"EventType": "Other"})["row"]
     r.edit("events", e3["RowID"], {"EventType": "Drone flight"})
-    assert len(r.tables["flights"].rows) == 3 and r.tables["flights"].rows[-1]["Event"] == e3["EventNo"]
+    assert len(r.tables["drones"].rows) == 3 and r.tables["drones"].rows[-1]["Event"] == e3["EventNo"]
     r.undo("events")
-    assert len(r.tables["flights"].rows) == 2 and r.tables["events"].get(e3["RowID"])["EventType"] == "Other"
+    assert len(r.tables["drones"].rows) == 2 and r.tables["events"].get(e3["RowID"])["EventType"] == "Other"
     # deleting both, as one step; deleting one leaves the other (its Details blank)
-    assert r.partner("flights", f2["RowID"]) == ("events", e2["RowID"])
-    r.delete("flights", f2["RowID"], both=True)
+    assert r.partner("drones", f2["RowID"]) == ("events", e2["RowID"])
+    r.delete("drones", f2["RowID"], both=True)
     assert not any(x["RowID"] == e2["RowID"] for x in r.tables["events"].rows)
     r.undo("events")
-    assert any(x["RowID"] == f2["RowID"] for x in r.tables["flights"].rows)
-    r.delete("flights", f2["RowID"])
+    assert any(x["RowID"] == f2["RowID"] for x in r.tables["drones"].rows)
+    r.delete("drones", f2["RowID"])
     assert r.tables["events"].get(e2["RowID"])["Details"] == ""
 
 
 def test_custom_tables_renumbering_updates_links(tmp_path):
-    r = _custom_rec(tmp_path, ("blow", "flights"))
+    r = _custom_rec(tmp_path, ("blow", "drones"))
     s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
     s2 = r.new_row("sightings", {"Species": "Humpback whale", "ResightOf": "1"})["row"]
     b = r.new_row("blow", {"SigNo": "1"})["row"]
-    f = r.new_row("flights", {"Animals": "1; 2"})["row"]
+    f = r.new_row("drones", {"Animals": "1; 2"})["row"]
     refs = r.link_refs("sightings", "1")
-    assert {(x["tab"], x["column"]) for x in refs} == {("blow", "SigNo"), ("flights", "Animals"), ("sightings", "ResightOf")}
+    assert {(x["tab"], x["column"]) for x in refs} == {("blow", "SigNo"), ("drones", "Animals"), ("sightings", "ResightOf")}
     r.edit("sightings", s1["RowID"], {"SightNo": "10"}, relink=True)
-    assert r.tables["blow"].get(b["RowID"])["SigNo"] == "10" and r.tables["flights"].get(f["RowID"])["Animals"] == "10; 2"
+    assert r.tables["blow"].get(b["RowID"])["SigNo"] == "10" and r.tables["drones"].get(f["RowID"])["Animals"] == "10; 2"
     assert r.tables["sightings"].get(s2["RowID"])["ResightOf"] == "10"
     r.undo("sightings")          # the renumbering and every relinked cell, as one step
     assert r.tables["sightings"].get(s1["RowID"])["SightNo"] == "1" and r.tables["blow"].get(b["RowID"])["SigNo"] == "1"
-    assert r.tables["flights"].get(f["RowID"])["Animals"] == "1; 2"
+    assert r.tables["drones"].get(f["RowID"])["Animals"] == "1; 2"
     # a link to a deleted sighting stays (it's flagged later)
     r.delete("sightings", s1["RowID"])
     assert r.tables["blow"].get(b["RowID"])["SigNo"] == "1"

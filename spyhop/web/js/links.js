@@ -48,7 +48,7 @@ export class Links {
 
   chips(c, v) { return linkNums(v).map((n) => this.chip(c.target, n)); }
 
-  // the Events Details chip: the custom row that owns the event (e.g. Flights D1)
+  // the Events Details chip: the custom row that owns the event (e.g. Drones D1)
   ownerChip(ev) {
     const [k, rid] = String(ev.Owner || '').split(':');
     const t = this.S.schema.tabs[k];
@@ -93,7 +93,7 @@ export class Links {
         out.push({ name: String(x.SightNo), code: 'resight', extra: d2, definition: d2 });
       }
     }
-    // Flights' Animals: the sightings between launch and landing first
+    // Drones' Animals: the sightings between launch and landing first
     const a = row && row.Launch, b = row && row.Land;
     if (c.type === 'links' && a) {
       const t0 = Date.parse(a), t1 = b ? Date.parse(b) : Infinity;

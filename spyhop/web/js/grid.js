@@ -631,7 +631,7 @@ export class Grid {
     const current = new Set((r[col.key] || '').split(';').map((s) => s.trim()).filter(Boolean));
     const extra = [...current].filter((v) => !items.some((it) => it.name === v));
     const all = [...items, ...extra.map((n) => ({ name: n, code: col.type === 'links' ? 'missing' : 'not in list',
-      definition: col.type === 'links' ? 'There’s no such row (deleted?).' : 'Not in the list (Settings → Dropdowns).' }))];
+      definition: col.type === 'links' ? 'There’s no such row (deleted?).' : 'Not in the list (Templates → Dropdowns).' }))];
     // a single-column list: ↑/↓ move, Space ticks, Enter saves; typing jumps to the next entry starting with that text
     const rows = all.map((it, i) => el('div', { class: 'ms-item', 'data-i': i, role: 'option' },
       el('input', { type: 'checkbox', value: it.name, checked: current.has(it.name), tabindex: '-1' }),
@@ -645,7 +645,7 @@ export class Grid {
       rows.forEach((n, j) => n.classList.toggle('hi', j === hi));
       if (scroll) rows[hi].scrollIntoView({ block: 'nearest' });
       const it = all[hi];
-      def.replaceChildren(el('b', {}, it.name), it.definition ? ` — ${it.definition}` : el('span', { class: 'hint' }, ' — no definition (add one in Settings → Dropdowns)'));
+      def.replaceChildren(el('b', {}, it.name), it.definition ? ` — ${it.definition}` : el('span', { class: 'hint' }, ' — no definition (add one in Templates → Dropdowns)'));
     };
     const toggle = (i) => { const cb = rows[i].querySelector('input'); cb.checked = !cb.checked; };
     let typed = '', typedAt = 0;

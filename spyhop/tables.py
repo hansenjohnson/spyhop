@@ -2,7 +2,7 @@
 
 Each table is a survey CSV like Sightings, with a row number (shown with an optional prefix: D1, C1),
 standard columns (time, position, heading, notes) and its own columns. Link columns hold plain IDs of
-Sightings (SightNo) or Events (EventNo) rows. A table can "own" an event type (Flights → Drone flight):
+Sightings (SightNo) or Events (EventNo) rows. A table can "own" an event type (Drones → Drone flight):
 each of its rows has exactly one event of that type, made with it.
 
 `clean(doc)` checks a whole tables.json and returns (tables, problems): every problem at once.
@@ -67,8 +67,8 @@ PRESETS = {
             _c("SincePrev", "derived", "Since prev", derive={"since_prev": ["Follow", "Animal"]},
                help="Time since the previous row of the same follow and animal."),
         ]},
-    "flights": {
-        "key": "flights", "label": "Flights", "file": "flights", "number": {"column": "Flight", "prefix": "D"},
+    "drones": {
+        "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "Flight", "prefix": "D"},
         "owns_event": {"type": "Drone flight"}, "per_parent": "one per event",
         "description": "One row per drone flight; each has its Drone flight event.",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
@@ -176,7 +176,7 @@ PRESETS = {
             _c("Frames"),
         ]},
 }
-PRESET_ORDER = ["follows", "flights", "acoustics", "casts", "blow", "poop", "biopsy"]
+PRESET_ORDER = ["follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy"]
 # the event types the presets own (added to the default event types in 0.65)
 PRESET_EVENT_TYPES = {"Drone flight": ("darkviolet", "UAS"), "Acoustic drifter": ("deepskyblue", "ACDR"), "CTD cast": ("blue", "CTD")}
 
@@ -239,7 +239,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
             elif et in owned:
                 problems.append(f"{where}: the event type “{et}” is already owned by “{owned[et]}”.")
             elif event_types is not None and et not in event_types:
-                problems.append(f"{where}: the event type “{et}” isn't in Settings → Dropdowns → Event types (add it there first).")
+                problems.append(f"{where}: the event type “{et}” isn't in Templates → Dropdowns → Event types (add it there first).")
             owned[et] = label
             oe = {"type": et}
         cols, ckeys = [], {ncol}
@@ -339,7 +339,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
 
 
 def load_text(text: str | None) -> list[dict]:
-    """The tables in a tables.json text (problems are left to Settings → Tables: a bad file gives no tables)."""
+    """The tables in a tables.json text (problems are left to Templates → Tables: a bad file gives no tables)."""
     if not text:
         return []
     try:

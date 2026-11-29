@@ -1011,7 +1011,7 @@ class App:
             self.rec.cfg.save_list(name, b.get("rows") or [])
         except ValueError as e:
             raise ValueErrorMsg(str(e))
-        log.info("list %s saved from Settings → Dropdowns (%d rows)", b.get("list"), len(self.rec.cfg.lists.get(b.get("list"), [])))
+        log.info("list %s saved from Templates → Dropdowns (%d rows)", b.get("list"), len(self.rec.cfg.lists.get(b.get("list"), [])))
         self._broadcast_soon({"type": "reload"})
         return json_ok()
 
@@ -1026,7 +1026,7 @@ class App:
         return json_ok()
 
     async def save_tables(self, request):
-        """0.65: Settings → Tables (the custom tables): part of the template's data part, so not during a survey."""
+        """0.65: Templates → Tables (the custom tables): part of the template's data part, so not during a survey."""
         if self.rec.survey_active():
             raise ValueErrorMsg("A survey is under way, so the tables can't change until it ends (they're part of the data it records).")
         b = await request.json()
@@ -1035,7 +1035,7 @@ class App:
         except ValueError as e:
             raise ValueErrorMsg(str(e))
         self.rec.sync_tables()
-        log.info("custom tables saved from Settings → Tables (%d tables)", len(self.rec.cfg.tables))
+        log.info("custom tables saved from Templates → Tables (%d tables)", len(self.rec.cfg.tables))
         self._broadcast_soon({"type": "reload"})
         return json_ok(tables=self.rec.cfg.tables)
 
@@ -1609,20 +1609,12 @@ class App:
         except reports.ReportError as e:
             raise ValueErrorMsg(str(e))
 
-    def _reports_unlocked(self):
-        """Saved reports are part of the data template, and reports read a finished survey: none can be run,
-        saved or deleted during a survey (0.40)."""
-        if self.rec.survey_active():
-            raise ValueErrorMsg("Reports can't be run or changed during a survey: they're ready once it ends (End survey in the Survey tab).")
-
     async def report_run(self, request):
-        self._reports_unlocked()
         b = await request.json()
         spec = self._report_spec(b)
         return json_ok(result=reports.run(self.rec, spec), counts=reports.counts(self.rec, spec["table"]))
 
     async def report_save(self, request):
-        self._reports_unlocked()
         b = await request.json()
         try:
             f = reports.save(self.rec.cfg, b.get("spec") or {}, b.get("replace") or None)
@@ -1632,7 +1624,6 @@ class App:
         return json_ok(report=f)
 
     async def report_delete(self, request):
-        self._reports_unlocked()
         b = await request.json()
         try:
             reports.delete(self.rec.cfg, str(b.get("file", "")))
@@ -1652,7 +1643,6 @@ class App:
 
     async def report_export(self, request):
         """Save one report (the one on screen) as CSV, HTML or PDF in the exports folder."""
-        self._reports_unlocked()
         b = await request.json()
         spec, fmt = self._report_spec(b), b.get("format", "csv")
         if fmt not in ("csv", "html", "pdf"):
@@ -1673,7 +1663,6 @@ class App:
     async def reports_batch(self, request):
         """Run Reports: save the chosen saved reports, in the chosen formats, into a folder
         (the exports folder if none is given)."""
-        self._reports_unlocked()
         b = await request.json()
         if self.rec.survey is None:
             raise ValueErrorMsg("Open a survey first.")
@@ -1717,7 +1706,7 @@ class App:
         self.last_reports_dir = folder
         return json_ok(folder=str(folder), files=saved)
 
-    # ---- templates (Settings → Templates; templates.py)
+    # ---- templates (Templates → Saved & shared; templates.py)
     async def templates_check(self, request):
         """Check a template before using it: from a web address ({url}), a template in the templates
         folder ({template: file name}) or a backup ({backup: file name})."""
@@ -2063,7 +2052,7 @@ class App:
         r.add_post("/api/config/list", self.save_list)
         r.add_post("/api/config/shortcuts", self.save_shortcuts)
         r.add_post("/api/config/rules", self.save_rules)
-        r.add_post("/api/config/tables", self.save_tables)          # 0.65: Settings → Tables
+        r.add_post("/api/config/tables", self.save_tables)          # 0.65: Templates → Tables
         r.add_post("/api/rules/test", self.test_rule)
         r.add_get("/api/templates", self.templates_list)
         r.add_get("/api/templates/status", self.templates_status)

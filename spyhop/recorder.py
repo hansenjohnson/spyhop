@@ -254,20 +254,21 @@ class Recorder:
         return st
 
     # -- 0.65: custom tables: the open survey's copy of their definitions, else the template's ------------
-    def tables_copy_path(self, prefix: str | None = None) -> Path | None:
-        prefix = prefix or (self.survey["prefix"] if self.survey else None)
-        return self._file(prefix, "tables", "json") if prefix else None
-
     def table_defs(self) -> list[dict]:
+        """The custom tables in force: those of the survey's own template copy (<survey>_template.zip, 0.67;
+        0.65–0.66 kept a separate <survey>_tables.json), else the current template's (a survey starting)."""
         from . import tables as T
-        p = self.tables_copy_path()
+        p = self.template_copy_path() if self.survey is not None else None
         if p is not None and p.is_file():
             try:
-                return T.load_text(p.read_text(encoding="utf-8"))
-            except OSError:
-                pass
+                with zipfile.ZipFile(p) as z:
+                    name = next((n for n in z.namelist() if n == "tables.json" or n.endswith("/tables.json")), None)
+                    return T.load_text(z.read(name).decode("utf-8")) if name else []
+            except (OSError, zipfile.BadZipFile, KeyError, UnicodeDecodeError):
+                log.warning("couldn't read the tables from %s", p.name)
+                return []
         if self.survey is not None and self.survey_has_files():
-            return []                                   # a survey from before custom tables (or without any)
+            return []                                   # a survey without a template copy
         return list(self.cfg.tables)
 
     def survey_has_files(self) -> bool:
@@ -293,19 +294,9 @@ class Recorder:
             self.tables[k] = t
         return True
 
-    def _save_tables_copy(self):
-        from . import tables as T
-        p = self.tables_copy_path()
-        try:
-            p.write_text(T.dump(list(self.cfg.tables)), encoding="utf-8")
-        except OSError as e:
-            log.warning("couldn't save the tables with the survey: %s", e)
-
     def _open_tables(self):
         if self.survey is not None:
             self.cfg.survey_dir(self.survey["prefix"]).mkdir(parents=True, exist_ok=True)
-        if self.survey is not None and not self.tables_copy_path().exists() and not self.survey_has_files():
-            self._save_tables_copy()                     # a new survey keeps the template's tables (0.65)
         defs = self.table_defs()
         schema.set_custom_tables(defs)
         schema.tables_source = {d["key"]: d for d in defs}
@@ -1375,7 +1366,7 @@ class Recorder:
                 if schema.reticle_name(unit) is not None:
                     entry = self.reticle_entry(unit)
                     if entry is None:
-                        warnings.append(f"There's no reticle “{schema.reticle_name(unit)}” in Settings → Dropdowns → Reticles, so the animal's position wasn't calculated.")
+                        warnings.append(f"There's no reticle “{schema.reticle_name(unit)}” in Templates → Dropdowns → Reticles, so the animal's position wasn't calculated.")
                         return warnings
                     alt = row.get("Altitude") or self.platform()[1]
                     if not alt:
@@ -1444,7 +1435,7 @@ class Recorder:
 
     # -- 0.65: custom tables: owned events, undo groups, links -----------------------------------------
     def owner_table(self, event_type: str) -> str | None:
-        """The custom table that owns this event type (Drone flight → flights), if any."""
+        """The custom table that owns this event type (Drone flight → drones), if any."""
         et = (event_type or "").strip().lower()
         for k in schema.CUSTOM:
             if et and (schema.TABS[k].get("owns_event") or "").lower() == et:
@@ -1473,7 +1464,7 @@ class Recorder:
         return done
 
     def owned_links(self) -> bool:
-        """Each owned event's Details names its row (e.g. Flights D1): kept in step, without undo entries."""
+        """Each owned event's Details names its row (e.g. Drones D1): kept in step, without undo entries."""
         ev = self.tables.get("events")
         if not ev or not ev.rows:
             return False
@@ -2298,8 +2289,6 @@ class Recorder:
         if self.survey is None:
             raise ValueErrorMsg(self.NO_SURVEY)
         formats = list(formats) if formats is not None else ["csv", "merged", "gpx", "geojson"]
-        if any(f.startswith("report:") for f in formats) and self.survey_active():
-            raise ValueErrorMsg("Saved reports can't be run during a survey: export them once it ends (or untick them).")
         report_defs = {f["file"]: f for f in _reports.load(self.cfg)[0]} if any(
             f.startswith("report:") for f in formats) else {}
         bad = [f for f in formats if f not in self.EXPORT_FORMATS
@@ -2591,7 +2580,7 @@ class Recorder:
 
     # -- bootstrap ---------------------------------------------------------------------
     def bootstrap(self) -> dict:
-        from . import templates          # the template's parts, for Settings → Templates
+        from . import templates          # the template's parts, for Templates → Saved & shared
         return {
             "config": self.cfg.public(),
             "schema": {"tabs": schema.TABS, "fixed_lists": schema.FIXED_LISTS, "survey_meta": schema.SURVEY_META,
