@@ -361,6 +361,10 @@ DEFAULT_SETTINGS = {
     "voice_backup": False,          # record the whole survey as a backup, while it's active
     "voice_backup_format": "flac16",
     "voice_scripts": None,          # {table: [{label, columns, example}]}: None = the defaults (DEFAULT_VOICE_SCRIPTS)
+    # 0.66: speech to text. Shared: how text becomes values
+    "voice_unsure": "guess",        # unsure values: guess (fill the best guess, flagged q) | blank (leave empty, flagged m)
+    "voice_words": "",              # extra words for the transcriber (place names, IDs…), besides the lists
+    "voice_highpass": True,         # cut low rumble (wind, engines) from what the transcriber hears (never the saved audio)
     # 0.63: warn when this computer's battery runs low (battery.py)
     "battery_warn": True,
     "battery_warn_pct": 20,
@@ -394,7 +398,11 @@ DEFAULT_SETTINGS = {
     "last_meta": {},                # survey details used last time, offered for the next survey
     "reminder_done": {},
     "voice_on": False,              # 0.64: the microphone is on (this computer)
-    "voice_device": "",             # 0.64: the microphone (its name and host API; "" = the system default)            # 0.63: when each reminder (by id) was last marked done here: {id: ISO time}
+    "voice_device": "",             # 0.64: the microphone (its name and host API; "" = the system default)
+    "voice_stt": False,             # 0.66: transcribe recordings on this computer (needs the engine and a model: Settings → Voice)
+    "voice_model": "base.en",       # 0.66: the Whisper model used here (voice_stt.MODELS)
+    "voice_stt_power": "any",       # 0.66: any | plugged (only when plugged in) | battery (… or above voice_stt_min_pct)
+    "voice_stt_min_pct": 30,            # 0.63: when each reminder (by id) was last marked done here: {id: ISO time}
     "tracking_enabled": False,
     "clock_zone_last": "",          # the zone last found from the position (used until there's a fix)
     "sharing_enabled": False,       # 0.53: Settings → Sharing: other devices on the network can watch (view only)
@@ -440,6 +448,9 @@ SHARED_SETTINGS = {
     "voice_backup": "Voice: record the whole survey",
     "voice_backup_format": "Voice: backup format",
     "voice_scripts": "Voice: scripts",
+    "voice_unsure": "Voice: unsure values",
+    "voice_words": "Voice: extra words",
+    "voice_highpass": "Voice: cut low rumble for speech to text",
     "reminder_sound": "Reminder sound",
     "battery_warn": "Battery warning",
     "battery_warn_pct": "Battery warning below (%)",
@@ -702,7 +713,8 @@ DEFAULT_VOICE_SCRIPTS = {
     ],
 }
 VOICE_CHOICES = {"voice_mode": ("press", "hold"), "voice_format": ("wav16", "flac16", "wav48"),
-                 "voice_backup_format": ("flac16", "wav16")}
+                 "voice_backup_format": ("flac16", "wav16"), "voice_unsure": ("guess", "blank"),
+                 "voice_stt_power": ("any", "plugged", "battery")}
 
 
 def clean_voice_scripts(v) -> dict | None:
@@ -761,7 +773,21 @@ def clean_voice_settings(updates: dict) -> dict:
         if n not in (0, 1.5, 3):
             raise ValueError("The pre-roll is 0, 1.5 or 3 s.")
         u["voice_preroll_s"] = n
-    for k in ("voice_beeps", "voice_backup", "voice_on"):
+    if "voice_model" in u:
+        from .voice_stt import MODEL_KEYS
+        if u["voice_model"] not in MODEL_KEYS:
+            raise ValueError(f"voice_model: one of {', '.join(MODEL_KEYS)}.")
+    if "voice_stt_min_pct" in u:
+        try:
+            n = int(float(u["voice_stt_min_pct"]))
+        except (TypeError, ValueError):
+            n = -1
+        if not 5 <= n <= 95:
+            raise ValueError("The battery level is 5–95 %.")
+        u["voice_stt_min_pct"] = n
+    if "voice_words" in u:
+        u["voice_words"] = " ".join(str(u["voice_words"] or "").split())[:600]
+    for k in ("voice_beeps", "voice_backup", "voice_on", "voice_stt", "voice_highpass"):
         if k in u:
             u[k] = bool(u[k])
     if "voice_device" in u:

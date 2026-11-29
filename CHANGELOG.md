@@ -6,6 +6,18 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.66.0 — 2026-11-29
+
+**Speech to text (offline).** Recordings can now be transcribed on the laptop, without the internet, and what was said is read into the row: species, numbers, bearing, distance, behaviors, conditions, events. Uses OpenAI's Whisper speech recognition (the faster-whisper engine), **not installed by default**.
+
+- **Settings → Voice → Speech to text:** **Install the engine** (about 100 MB, once, with internet) and **download a model**: Tiny, Base, Distil small, Small or Medium (75 MB to 1.5 GB; Base is a good start). **Test speed** times a 10 s clip on this computer. Both can be removed again. Then tick **Transcribe recordings on this computer**.
+- Each recording waits its turn and is transcribed in the background (a separate process at low priority, so recording and data entry never wait); optionally only when plugged in or above a battery level. Recordings made before can be transcribed later.
+- **Reading values:** lists by name, code or short name (also slightly misheard: "humpback", "right whale", "travelling"); keywords (bearing, distance, Beaufort, visibility, glare, port / recorder / starboard, ID); numbers said many ways ("two seven zero", "two seventy", "half a mile", "two o'clock", "at least five", "no calves"); units and reticles ("two big eyes reticles"); numbers with no keyword go to the script's number columns in order.
+- **Checking:** cells from speech are tinted until checked: pale orange (from speech), darker with **?** (a guess, e.g. "about forty"), pale red **not heard** (a required value the script asks for). A **•** on the tab's count. **Enter** on a cell keeps it; editing it checks it too; Undo brings the mark back. Settings → Voice: unsure values as a guess or left empty. Speech never overwrites a value someone typed.
+- **The recording's panel:** the transcript, each value read with the words it was heard as, the unused words (**Add to Notes**), **Transcribe** / **Transcribe again**. New statuses: waiting, transcribing, filled, checked, transcribed, no-speech.
+- Extra words for the transcriber and **cut low rumble** (wind, engines) are template preferences; the engine, model and when to transcribe are this computer's.
+- The transcript is also kept as a `.txt` beside each recording, and in its `.json` with word timings and the values read.
+
 ## 0.65.1 — 2026-11-29
 
 - **Voice scripts:** drag a prompt by its ⠿ handle to put it in order (mouse or touch screen; or focus the handle and press ↑ / ↓). The ↑ ↓ buttons are gone.

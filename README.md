@@ -10,7 +10,8 @@ Spyhop is a python-based data recorder for marine mammal surveys. It reads GPS a
   - Sightings, Effort and Events tables with drop-downs that filter as you type, keyboard shortcuts (including species shortcuts) and per-table undo/redo
   - time and position filled in from the GPS, conditions copied forward, and reminders: to update the conditions (Weather), and your own (watch change, visual scan…), on the clock if you like; and a warning when the laptop's battery runs low
   - your own tables (drone flights, focal follows, CTD casts, samples…) linked to sightings and events, set up in the template
-  - voice recording: press a key (or a foot pedal) and speak; the row is added at the press and the audio is kept with it, to fill in later while listening, plus an optional recording of the whole survey as a backup
+  - voice recording: press a key (or a foot pedal) and speak; the row is added at the press and the audio is kept with it, plus an optional recording of the whole survey as a backup
+  - optional offline speech to text (Whisper): recordings are transcribed on the laptop and read into their rows, marked until someone checks them
   - **resights**: link a later look at the same animals to the first sighting, so they're counted once
   - sighting positions worked out from bearing and distance, including **reticle** readings (binoculars, calibrated marks or an inclinometer) and **clock bearings** (1–12 o'clock); optionally the distance unit guessed from the number
   - a sighting **cue** and **behaviors**, each from your own list with definitions

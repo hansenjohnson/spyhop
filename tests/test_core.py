@@ -3909,3 +3909,252 @@ def test_custom_tables_in_templates_and_locked(tmp_path):
     # a template with a broken tables.json has problems
     bad = templates.read_template({"tables.json": b'{"tables": [{"key": "effort"}]}', "species.csv": b"name\nX\n"})
     assert any("built-in" in p for p in bad["problems"])
+
+
+# ---------------------------------------------------------------- 0.66: speech to text
+def _parse_ctx(tab):
+    from spyhop import voice_parse as V
+    from spyhop.config import DEFAULT_LISTS, DEFAULT_VOICE_SCRIPTS
+    lists = {k: [dict(zip(h, r)) for r in rows] for k, (h, rows) in DEFAULT_LISTS.items()}
+    for k, v in schema.FIXED_LISTS.items():
+        lists.setdefault(k, [{"name": x} for x in v])
+    return V.Ctx(schema.TABS[tab]["columns"], lists, DEFAULT_VOICE_SCRIPTS[tab], [e["name"] for e in lists["reticles"]])
+
+
+@pytest.mark.parametrize("tab,text,want,unsure,left", [
+    ("sightings", "Humpback, three, one calf, bearing two seven zero, two reticles, blow, travelling.",
+     {"Species": "Humpback whale", "Count": "3", "Calves": "1", "Bearing": "270", "Distance": "2", "DistUnit": "reticles-binos",
+      "Cue": "Blow", "Behaviors": "Travel"}, set(), ""),
+    ("sightings", "Observer OBS1. Fin whale, about forty animals, two o'clock, half a mile, feeding.",
+     {"Observer": "OBS1", "Species": "Fin whale", "Count": "40", "Bearing": "2", "BrgRef": "C", "Distance": "0.5", "DistUnit": "nm",
+      "Behaviors": "Feed"}, {"Count"}, ""),
+    ("sightings", "Sei whale at least five, no calves, bearing 045 relative, three radicals, fluke up dive",
+     {"Species": "Sei whale", "Count": "5", "NumConf": "At Least", "Calves": "0", "Bearing": "045", "BrgRef": "R", "Distance": "3",
+      "DistUnit": "reticles-binos", "Behaviors": "Fluke-up dive"}, {"DistUnit"}, ""),
+    ("sightings", "right whale two, with a calf, probable, bearing one fifty, one and a half miles, heading north",
+     {"Species": "North Atlantic right whale", "Count": "2", "Calves": "1", "NumConf": "Probable", "Bearing": "150",
+      "Distance": "1.5", "DistUnit": "nm"}, set(), "heading north"),
+    ("sightings", "minke whale single at 2 o'clock 300 meters breach",
+     {"Species": "Minke whale", "Count": "1", "Bearing": "2", "BrgRef": "C", "Distance": "300", "DistUnit": "m", "Cue": "Breach"}, set(), ""),
+    ("sightings", "humpback whale 3 animals 270 degrees 2 big eyes reticles",
+     {"Species": "Humpback whale", "Count": "3", "Bearing": "270", "Distance": "2", "DistUnit": "reticles-big-eyes"}, set(), ""),
+    ("sightings", "unidentified dolphin, about twenty, bow riding",
+     {"Species": "Unid. dolphin", "Count": "20", "Behaviors": "Bow riding"}, {"Count"}, ""),
+    ("effort", "On effort. Beaufort three, visibility one to two miles, overcast, glare slight from ten to two o'clock, "
+               "port OBS1, recorder OBS2, starboard OBS3",
+     {"Effort": "ON", "SeaState": "3", "Visibility": "1-2 nm", "Weather": "Overcast", "Glare": "Slight", "GlareStart": "10",
+      "GlareEnd": "2", "GlareRef": "C", "Port": "OBS1", "Recorder": "OBS2", "Starboard": "OBS3"}, set(), ""),
+    ("effort", "off effort, sea state two, haze, no glare", {"Effort": "OFF", "SeaState": "2", "Weather": "Haze", "Glare": "None"}, set(), ""),
+    ("effort", "transect, visibility more than ten miles, rain, 4",
+     {"Effort": "TRANSECT", "Visibility": ">10 nm", "Weather": "Rain", "SeaState": "4"}, set(), ""),
+    ("events", "CTD cast, station C seven", {"EventType": "CTD cast", "ID": "C7"}, set(), ""),
+    ("events", "tag deployed ID four five six", {"EventType": "Tag deployed", "ID": "456"}, set(), ""),
+])
+def test_voice_parse_phrases(tab, text, want, unsure, left):
+    """0.66: the offline grammar: numbers, clock bearings, units and reticles, lists (near matches, word endings), keywords."""
+    from spyhop import voice_parse as V
+    r = V.parse(text, tab, _parse_ctx(tab))
+    got = {k: v["value"] for k, v in r["values"].items()}
+    assert got == want
+    assert {k for k, v in r["values"].items() if not v["sure"]} == unsure
+    assert r["leftover"] == left
+
+
+def test_voice_parse_numbers_and_flags():
+    from spyhop import voice_parse as V
+    for words, value in [("zero two zero", 20), ("two seventy", 270), ("one fifty five", 155), ("one oh five", 105),
+                         ("two hundred and seventy", 270), ("twelve hundred", 1200), ("two and a half", 2.5),
+                         ("one point five", 1.5), ("half", 0.5), ("twenty five", 25), ("1/2", 0.5), ("2.5", 2.5)]:
+        assert V.number_at(V.tokens(words), 0)[0] == value, words
+    assert V.number_at(V.tokens("zero two zero"), 0)[2] == "020"
+    f = V.flags("rec=15; u=Species,Count; q=Calves; m=Observer")
+    assert f == {"rec": "15", "u": ["Species", "Count"], "q": ["Calves"], "m": ["Observer"]}
+    assert V.flags_text(f) == "rec=15; u=Species,Count; q=Calves; m=Observer"
+    assert V.clear_flags("rec=15; u=Species,Count; q=Calves", {"Count", "Calves"}) == "rec=15; u=Species"
+    assert V.clear_flags("rec=15; u=Species") == "rec=15" and V.flagged("rec=3") == set()
+
+
+def test_voice_fill_flags_edit_undo_validate(rec):
+    """0.66: values from speech are flagged; an edit checks that cell (undo flags it again); Validate checks the row."""
+    row = rec.new_row("sightings", None, _extra={"Voice": "rec=1"})["row"]
+    res = rec.voice_fill("sightings", row["RowID"], {"Species": "Humpback whale", "Count": "3", "Calves": "x"},
+                         {"q": ["Count"], "m": ["NumConf"]})
+    r = rec.tables["sightings"].get(row["RowID"])
+    assert r["Species"] == "Humpback whale" and r["Count"] == "3" and "Calves" in res["skipped"]
+    assert V_flags(r) == {"rec": "1", "u": ["Species"], "q": ["Count"], "m": ["Calves", "NumConf"]}
+    rec.edit("sightings", row["RowID"], {"Count": "4"})
+    assert V_flags(rec.tables["sightings"].get(row["RowID"]))["q"] == []
+    rec.undo("sightings")
+    assert V_flags(rec.tables["sightings"].get(row["RowID"]))["q"] == ["Count"]
+    rec.validate("sightings", row["RowID"], ["Species"])
+    assert V_flags(rec.tables["sightings"].get(row["RowID"]))["u"] == []
+    rec.validate("sightings", row["RowID"])
+    assert rec.tables["sightings"].get(row["RowID"])["Voice"] == "rec=1"
+    with pytest.raises(ValueErrorMsg):
+        rec.edit("sightings", row["RowID"], {"Voice": "rec=2"})          # still Spyhop's own column
+
+
+def V_flags(row):
+    from spyhop import voice_parse
+    return voice_parse.flags(row.get("Voice"))
+
+
+def test_speech_to_text_queue_fills_rows(rec, monkeypatch, tmp_path):
+    """0.66: with speech to text on, a recording waits, is transcribed in the worker process (fake engine here),
+    read into its row with flags, and the recording says filled → checked; silence is "no-speech"; typed values stay."""
+    import asyncio
+    from spyhop import voice_stt
+    canned = tmp_path / "stt.json"
+    canned.write_text(json.dumps({"rec001": "Humpback, about three, one calf, bearing two seven zero, two reticles, blow, near the buoy",
+                                  "rec002": ""}), encoding="utf-8")
+    monkeypatch.setattr(voice_stt, "FAKE", str(canned))
+    svc = _voice_service(rec, monkeypatch, tmp_path, voice_on=True, voice_stt=True, voice_model="tiny.en")
+    svc.app.battery = None
+    md = rec.cfg.root / "models" / "tiny.en"
+    md.mkdir(parents=True)
+    (md / "spyhop-model.json").write_text("{}", encoding="utf-8")
+
+    async def wait_for(pred, t=60):
+        for _ in range(int(t * 10)):
+            if pred():
+                return True
+            await asyncio.sleep(0.1)
+        return False
+
+    async def go():
+        loop = asyncio.get_running_loop()
+        svc.app.spawn = lambda c: loop.create_task(c)
+        svc.attach(loop)
+        assert svc.stt_status()["ready"]
+        svc.start("sightings", "OBS1")
+        await asyncio.sleep(0.8)
+        svc.stop()
+        assert rec.tables["recordings"].rows[0]["Status"] in ("waiting", "transcribing")
+        assert await wait_for(lambda: rec.tables["recordings"].rows[0]["Status"] == "filled")
+        rr = rec.tables["recordings"].rows[0]
+        assert rr["Transcript"].startswith("Humpback") and rr["Engine"] == "whisper tiny.en"
+        row = rec.tables["sightings"].rows[0]
+        assert (row["Species"], row["Count"], row["Calves"], row["Bearing"], row["Distance"], row["DistUnit"], row["Cue"], row["Observer"]) == \
+            ("Humpback whale", "3", "1", "270", "2", "reticles-binos", "Blow", "OBS1")
+        f = V_flags(row)
+        assert f["q"] == ["Count"] and "Species" in f["u"] and f["m"] == ["NumConf"]
+        d = svc.details(rr["RowID"])
+        assert d["leftover"] == "near the buoy" and d["parse"]["Count"]["heard"] == "about three"
+        a = rec.cfg.survey_dir("Test") / "audio"
+        assert (a / rr["File"]).with_suffix(".txt").read_text(encoding="utf-8").startswith("Humpback")
+        svc.leftover_to_notes(rr["RowID"])
+        assert rec.tables["sightings"].rows[0]["Notes"] == "near the buoy"
+        rec.validate("sightings", row["RowID"])
+        assert rec.tables["recordings"].rows[0]["Status"] == "checked"
+        # nothing said → no-speech
+        svc.start("events")
+        await asyncio.sleep(0.5)
+        svc.stop()
+        assert await wait_for(lambda: rec.tables["recordings"].rows[1]["Status"] == "no-speech")
+        # a value typed before the transcript arrives is kept; unsure values left blank in "blank" mode
+        rec.cfg.save_settings({"voice_unsure": "blank"})
+        rid = rec.tables["recordings"].rows[0]["RowID"]
+        rec.edit("sightings", row["RowID"], {"Species": "Fin whale", "Count": ""})
+        svc.apply_transcript(rid, {"text": "Humpback, about four"}, "test")
+        r2 = rec.tables["sightings"].rows[0]
+        assert r2["Species"] == "Fin whale" and r2["Count"] == "" and "Count" in V_flags(r2)["m"]
+        assert svc.details(rid)["kept"] == {"Species": "Fin whale"}
+        # speech to text off → recordings just say saved; Transcribe all queues them later
+        rec.cfg.save_settings({"voice_stt": False})
+        svc.start("sightings")
+        await asyncio.sleep(0.4)
+        svc.stop()
+        assert rec.tables["recordings"].rows[2]["Status"] == "saved"
+        rec.cfg.save_settings({"voice_stt": True})
+        assert svc.stt_status()["untranscribed"] == 1 and svc.transcribe_again(everything=True) == 1
+        assert await wait_for(lambda: rec.tables["recordings"].rows[2]["Status"] in ("filled", "no-speech"))
+    try:
+        asyncio.run(go())
+    finally:
+        svc.shutdown()
+
+
+def test_speech_to_text_settings_models_and_lock(rec, tmp_path, monkeypatch):
+    """0.66: the settings are checked; models download into models/<key> (checksums) from a fake server;
+    the voice lock pins every package, leaves out onnxruntime and agrees with requirements.lock."""
+    import hashlib
+    import http.server
+    import threading
+    from spyhop import voice_stt
+    with pytest.raises(ValueError):
+        rec.cfg.save_settings({"voice_model": "huge"})
+    with pytest.raises(ValueError):
+        rec.cfg.save_settings({"voice_unsure": "maybe"})
+    with pytest.raises(ValueError):
+        rec.cfg.save_settings({"voice_stt_min_pct": 2})
+    rec.cfg.save_settings({"voice_model": "small.en", "voice_stt_power": "plugged", "voice_words": "  Stellwagen   Bank "})
+    assert rec.cfg.settings["voice_words"] == "Stellwagen Bank"
+    from spyhop import config
+    assert "voice_model" not in config.SHARED_SETTINGS and "voice_unsure" in config.SHARED_SETTINGS
+    # the lock
+    names = {n.lower() for n, _ in voice_stt.lock_packages()}
+    assert "faster-whisper" in names and "ctranslate2" in names and "onnxruntime" not in names
+    lock = (voice_stt.PROGRAM_DIR / "requirements-voice.lock").read_text(encoding="utf-8")
+    assert "--hash=sha256:" in lock
+    main = {line.split(";")[0].strip(" \\") for line in (voice_stt.PROGRAM_DIR / "requirements.lock").read_text(encoding="utf-8").splitlines() if "==" in line}
+    for line in lock.splitlines():
+        if line.startswith("numpy=="):
+            assert line.split(";")[0].strip(" \\") in main
+    # a model from a fake Hugging Face
+    files = {"config.json": b"{}", "model.bin": b"x" * 5000, "tokenizer.json": b"{}"}
+    listing = [{"type": "file", "path": k, "size": len(v), "lfs": {"oid": hashlib.sha256(v).hexdigest()} if k == "model.bin" else None}
+               for k, v in files.items()] + [{"type": "file", "path": "README.md", "size": 3}]
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if self.path.endswith("/tree/main"):
+                body = json.dumps(listing).encode()
+            else:
+                body = files.get(self.path.rsplit("/", 1)[-1], b"")
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(voice_stt, "HF_BASE", f"http://127.0.0.1:{srv.server_address[1]}")
+    monkeypatch.setattr(voice_stt, "FAKE", "")
+    stt = voice_stt.SpeechToText(tmp_path, lambda: None)
+    try:
+        assert not stt.has_model("tiny.en")
+        stt.download("tiny.en")
+        for _ in range(100):
+            if "tiny.en" not in stt.downloads:
+                break
+            time.sleep(0.05)
+        assert stt.has_model("tiny.en") and (tmp_path / "models" / "tiny.en" / "model.bin").stat().st_size == 5000
+        assert not (tmp_path / "models" / "tiny.en" / "README.md").exists()
+        m = next(x for x in stt.models() if x["key"] == "tiny.en")
+        assert m["downloaded"] and m["bytes"] == 5004
+        files["model.bin"] = b"y" * 5000                     # a corrupt download is refused
+        stt.download("base.en")
+        for _ in range(100):
+            if stt.downloads.get("base.en", {}).get("error"):
+                break
+            time.sleep(0.05)
+        assert "checksum" in stt.downloads["base.en"]["error"] and not stt.has_model("base.en")
+        stt.delete_model("tiny.en")
+        assert not stt.has_model("tiny.en")
+    finally:
+        srv.shutdown()
+        stt.shutdown()
+
+
+def test_real_whisper_transcribes_a_clip():
+    """0.66: the real engine, when it's installed: SPYHOP_TEST_WHISPER_MODEL=<a downloaded model folder> and
+    SPYHOP_TEST_WHISPER_WAV=<a clip with speech>. Skipped otherwise (no model is downloaded in CI)."""
+    model, wav = os.environ.get("SPYHOP_TEST_WHISPER_MODEL"), os.environ.get("SPYHOP_TEST_WHISPER_WAV")
+    if not model or not wav:
+        pytest.skip("set SPYHOP_TEST_WHISPER_MODEL and SPYHOP_TEST_WHISPER_WAV to try the real engine")
+    pytest.importorskip("faster_whisper")
+    from spyhop import stt_worker
+    r = stt_worker.transcribe({"path": wav, "model_dir": model, "prompt": "Humpback whale, fin whale", "highpass": True, "threads": 2})
+    assert r["text"] and r["words"] and r["speech"] > 0.3

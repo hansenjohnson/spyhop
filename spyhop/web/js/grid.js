@@ -1,5 +1,5 @@
 // Spreadsheet-style editable grid for one data tab.
-import { el, fmtCoord, timeParts, api, modal, confirmBox, isModalOpen, isOn, effortInfo, viewOnlyToast } from './util.js';
+import { el, fmtCoord, timeParts, api, modal, confirmBox, isModalOpen, isOn, effortInfo, viewOnlyToast, voiceFlags } from './util.js';
 import { shapeSvg } from './map.js';
 import { Resights } from './resights.js';
 
@@ -238,6 +238,7 @@ export class Grid {
           onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.voice?.playRow(this.tab, r); } }, '▶'));
       }
       tr.append(num);
+      const vf = r.Voice ? voiceFlags(r.Voice) : null;        // 0.66: cells filled from speech
       for (const c of this.cols) {
         const v = r[c.key] ?? '';
         const td = el('td', { 'data-key': c.key, class: `t-${c.type}${c.auto || c.readonly ? ' auto' : ''}` });
@@ -266,6 +267,14 @@ export class Grid {
           td.append(el('span', { class: `pill ${isOn(v) ? 'on' : v === 'ERROR' ? 'err' : 'off'}`, style: effortInfo(v).color ? { background: effortInfo(v).color, color: '#fff' } : null }, v));
         } else {
           td.textContent = this.display(c, v);
+        }
+        const fl = vf?.count ? vf.of(c.key) : '';
+        if (fl) {
+          td.classList.add('vf', `vf-${fl}`);
+          if (fl === 'm' && !v) td.append(el('span', { class: 'vf-none' }, 'not heard'));
+          if (fl === 'q') td.append(el('span', { class: 'vf-q-mark' }, '?'));
+          td.title = `${fl === 'q' ? 'A guess from speech' : fl === 'm' ? 'Not heard in the recording' : 'Filled from speech'} (recording ${vf.rec}): not checked yet. `
+            + (fl === 'm' ? 'Type the value (or press Enter twice to leave it as it is).' : 'Press Enter to keep it as it is, or edit it.');
         }
         const hit = qc?.get(`${r.RowID}|${c.key}`);
         if (hit) mark(td, hit);
@@ -377,6 +386,9 @@ export class Grid {
     const col = this.cols.find((c) => c.key === this.sel.key);
     if (k === 'Enter' || k === 'F2') {
       e.preventDefault();
+      const row = this.rows.find((x) => x.RowID === this.sel.id);
+      const fl = k === 'Enter' && row?.Voice ? voiceFlags(row.Voice).of(col.key) : '';
+      if (fl === 'u' || fl === 'q') { this.confirmVoice(row.RowID, col.key); return; }     // 0.66: Enter keeps a value from speech
       if (col.type === 'bool') this.toggleBool(this.sel.id, col); else this.startEdit();
       return;
     }
@@ -568,9 +580,16 @@ export class Grid {
     this.editing = null;
     const changed = value.trim() !== String(ed.original).trim();
     if (changed) await this.save(ed.row.RowID, ed.col, value);
+    else if (voiceFlags(ed.row.Voice).of(ed.col.key)) await this.confirmVoice(ed.row.RowID, ed.col.key);
     else this.render();
     this.select(ed.row.RowID, ed.col.key);
     if (after) this.move(...after);
+  }
+
+  // 0.66: a value from speech is kept as it is: its flag is cleared (one undo step)
+  async confirmVoice(id, key) {
+    if (this.app.S.viewer) return;
+    try { await api(`/api/tab/${this.tab}/validate`, { id, columns: [key] }); } catch { this.render(); }
   }
 
   async save(id, col, value) {

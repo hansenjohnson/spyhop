@@ -1,5 +1,5 @@
 // Main controller: layout, status bar, tabs, shortcuts, settings, summary, live updates.
-import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp } from './util.js';
+import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags } from './util.js';
 import { Grid } from './grid.js';
 import { Resights, groupCounts } from './resights.js';
 import { ResightTool } from './resight_tool.js';
@@ -698,7 +698,12 @@ class App {
     if (g) g.render();
     const t = this.S.tables[tab];
     const c = $(`#count-${tab}`);
-    if (c) c.textContent = t.rows.length ? t.rows.length : '';
+    if (c) {
+      c.textContent = t.rows.length ? t.rows.length : '';
+      const nv = t.rows.reduce((n, x) => n + (x.Voice ? voiceFlags(x.Voice).count : 0), 0);    // 0.66: values from speech to check
+      c.classList.toggle('vf-count', nv > 0);
+      c.title = nv ? `${nv} value${nv > 1 ? 's' : ''} from speech not checked yet` : '';
+    }
     const u = $(`#undo-${tab}`), r = $(`#redo-${tab}`);
     if (u) u.disabled = !t.can_undo;
     if (r) r.disabled = !t.can_redo;

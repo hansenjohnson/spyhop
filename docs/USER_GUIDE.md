@@ -420,9 +420,9 @@ When one falls due, it turns red in the status bar, a message says so, and a sho
 
 ## Voice recording
 
-An observer presses a key (or a foot pedal, or a button) and speaks. Spyhop adds the row at the press, with the time, position and heading of that moment, so the marker and the number are there at once, and records what's said into an audio file kept with that row. It's made for when there's no time to type, such as a small aircraft where one observer is also the recorder: record in the air, fill in the rows on the ground while listening to them.
+An observer presses a key (or a foot pedal, or a button) and speaks. Spyhop adds the row at the press, with the time, position and heading of that moment, so the marker and the number are there at once, and records what's said into an audio file kept with that row. It's made for when there's no time to type, such as a small aircraft where one observer is also the recorder: record in the air, check the rows on the ground while listening to them.
 
-*Speech to text (filling in the cells from what was said, flagged for checking) comes in a later version. For now Spyhop records, and the rows are filled in by hand.*
+With **speech to text** on (see below), each recording is then transcribed on the laptop, without the internet, and what was said is read into its row: the species, numbers, bearing, distance, behaviors and so on. The cells filled this way are tinted until someone checks them.
 
 ### Recording
 
@@ -436,11 +436,11 @@ An observer presses a key (or a foot pedal, or a button) and speaks. Spyhop adds
 
 ### The Recordings table
 
-Each recording is a row of **Recordings** (in the data pane): its number, the time and position of the press, its length, the observer, what it was for, its **Status** (recording, saved, note: no row, no-row: its row was deleted), the row it made (e.g. *Sighting 12*) and its audio file. Rows it made carry a **▶** in Sightings, Effort and Events: click it to hear the recording.
+Each recording is a row of **Recordings** (in the data pane): its number, the time and position of the press, its length, the observer, what it was for, its **Status** (recording; saved: not transcribed; waiting and transcribing; filled: values in its row to check; checked; transcribed: a note, or no row; no-speech; note: no row; no-row: its row was deleted; failed), the row it made (e.g. *Sighting 12*) and its audio file. Rows it made carry a **▶** in Sightings, Effort and Events: click it to hear the recording.
 
-Select a recording for its panel beside the table: play it, **Go to** its row, **Make a sighting / effort / event row** from a note (at the recording's own time and position), **Play the backup from 30 s before**, or **Delete recording** (its audio is deleted for good; its row stays). **Show: Not linked** lists the notes and the recordings whose row was deleted. Deleting a row keeps its recording; Undo links them again. The map's **Recordings** layer shows a microphone at each recording's press.
+Select a recording for its panel beside the table: play it, read its transcript and the values read from it (with the words they were heard as), add the words that weren't used to the row's **Notes**, **Transcribe** (again), **Go to** its row, **Make a sighting / effort / event row** from a note (at the recording's own time and position), **Play the backup from 30 s before**, or **Delete recording** (its audio is deleted for good; its row stays). **Show: Not linked** lists the notes and the recordings whose row was deleted. Deleting a row keeps its recording; Undo links them again. The map's **Recordings** layer shows a microphone at each recording's press.
 
-The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav` (or `.flac`), with a `.json` file of its details, so it can be used without Spyhop.
+The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav` (or `.flac`), with a `.json` file of its details (and, once transcribed, the transcript with each word's timing and the values read) and a `.txt` file of the transcript, so they can be used without Spyhop.
 
 ### Settings → Voice
 
@@ -448,8 +448,9 @@ The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav
 - If the chosen microphone is unplugged, Spyhop records with the default and says so; it goes back when it returns.
 - **Record the whole survey:** see below.
 - **Keys:** the record keys (change them in Settings → Shortcuts).
+- **Speech to text:** see below.
 - **Scripts:** one per table: the prompts, in order, each with the columns it's about and an example. Change, add or remove prompts, drag them into order by their ⠿ handle (or focus the handle and press ↑ / ↓), rebuild them from the table's columns, and Save.
-- The microphone choice is this computer's; the rest (and the scripts) are part of the template's preferences, so the whole team records the same way.
+- The microphone and speech-to-text choices (on or off, the model, when to transcribe) are this computer's; the rest (the scripts, unsure values, extra words, cutting low rumble) are part of the template's preferences, so the whole team records the same way.
 
 **A good microphone helps a lot:** a headset or a lapel microphone close to the mouth, not the laptop's own, in a plane or on a windy deck.
 
@@ -458,6 +459,34 @@ The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav
 - **Mac:** System Settings → Privacy & Security → Microphone: switch on **Terminal** (or Spyhop), then restart Spyhop.
 - **Windows:** Settings → Privacy & security → Microphone: switch on *Microphone access* and *Let desktop apps access your microphone*.
 - **Linux:** Spyhop needs PortAudio: `sudo apt install libportaudio2` (Ubuntu, Debian) or `sudo dnf install portaudio` (Fedora), then restart Spyhop. Check that the microphone isn't muted.
+
+### Speech to text
+
+Spyhop can turn each recording into text and fill in its row, on the laptop itself, with no internet: it uses OpenAI's **Whisper** speech recognition (through the faster-whisper engine). It isn't installed with Spyhop, because it's large and not every team needs it. Set it up once per computer, while it has internet (at the dock), in **Settings → Voice → Speech to text**:
+
+1. **Install the engine** (about 100 MB to download). It's added to Spyhop's own Python and can be removed again (**Remove the engine**).
+2. **Download a model.** There are five, from **Tiny** (75 MB, fastest, least accurate) to **Medium** (1.5 GB, most accurate, slow). **Base** (145 MB) is a good first choice; **Small** and **Distil small** cope better with wind and engine noise. **Test speed** shows how long a 10-second clip takes on this computer. Choose the one to use with the button in its row; delete the others to save space.
+3. Tick **Transcribe recordings on this computer**.
+
+After each recording stops, it waits its turn and is transcribed in the background, one at a time, at a low priority, so recording and entering data never wait. **Transcribe** can be limited to when the computer is plugged in, or plugged in or above a battery level. Recordings made while it was off can be transcribed later with **Transcribe the N recordings not transcribed yet**.
+
+**How the words become values.** Spyhop reads the transcript using the table's **script** and the Dropdowns lists:
+
+- **Lists:** species, behaviors, cues, observers, event types, effort, weather and glare are found by their name, code or short name ("humpback" for *Humpback whale*, "right whale", "travelling" for *Travel*), also when slightly misheard. Nothing outside a list is ever filled in.
+- **Keywords:** a number after **bearing**, **distance**, **Beaufort** or **sea state**, **visibility**, **glare**, **port / recorder / starboard** (the observers in Effort), **ID** (Events) goes to that column; a number before **animals**, **calf/calves** or a unit (**reticles**, **meters**, **miles**, **nautical miles**, **yards**, **kilometers**, or a reticle's name: "two big eyes reticles") too.
+- **Numbers** can be said digit by digit ("two seven zero"), the usual way ("two seventy", "one fifty", "two hundred and seventy") or as fractions ("two and a half", "half a mile"). "**Two o'clock**" is a clock bearing (Ref C). "**At least five**" sets NumConf; "**no calves**" is 0, "**with a calf**" 1; "**single**" is 1, "**pair**" 2. A bearing followed by **relative**, **true** or **magnetic** sets Ref.
+- **A number said with no keyword** ("humpback, three") goes to the script's number columns in order: Num first, then Calves, Bearing, Distance.
+- "**About forty**" (or *around, roughly, maybe*) is a **guess**, as are near matches and anything from a clip Whisper wasn't sure of.
+
+**Checking.** Cells filled from speech are tinted in the tables until someone checks them: pale orange for a value from speech, darker orange with **?** for a guess, and pale red reading **not heard** for a value the script asks for that wasn't said (only for required columns). A **•** beside the table's count shows it has values to check. To check a value, **press Enter** on it to keep it as it is, or edit it. Undo brings the mark back. Hover a tinted cell for what it is. When nothing is left to check in a row, its recording says **checked**.
+
+- **Unsure values** (Settings → Voice): *Fill in the best guess* (marked ?) or *Leave the cell empty* (marked not heard; the guess is shown in the recording's panel).
+- **Speech never overwrites a value someone typed**: if a cell was changed after the press, it's kept (the panel says so). Transcribe again only changes cells that are empty, still as the press left them, or not checked yet.
+- **Words that weren't used** (e.g. "heading north, near the buoy") are shown in the recording's panel; **Add to Notes** puts them in the row's Notes.
+- **Extra words:** names Whisper should expect (places, vessels, IDs) besides the lists; the scripts' examples help too.
+- **Cut low rumble** filters wind and engine noise out of what Whisper hears (the saved audio isn't changed).
+
+Tips: speak in the script's order, with the keywords ("humpback, three, one calf, bearing two seven zero, two reticles, blow, travelling"), and pause briefly between parts. A headset microphone makes the biggest difference. Whisper can invent words from noise: clips with no speech are marked **no-speech** and fill nothing in.
 
 ### Recording the whole survey (backup)
 

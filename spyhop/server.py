@@ -453,6 +453,56 @@ class App:
             raise web.HTTPNotFound()
         return web.FileResponse(p, headers={"Cache-Control": "no-store"})
 
+    # 0.66: speech to text
+    async def stt_install(self, request):
+        try:
+            res = await self.voice.stt.install()
+        except RuntimeError as e:
+            raise ValueErrorMsg(str(e)) from None
+        self.voice.kick()
+        self.voice.broadcast()
+        return json_ok(**res)
+
+    async def stt_uninstall(self, request):
+        try:
+            res = await self.voice.stt.uninstall()
+        except RuntimeError as e:
+            raise ValueErrorMsg(str(e)) from None
+        self.voice.broadcast()
+        return json_ok(**res)
+
+    async def stt_model(self, request):
+        b = await request.json()
+        key, what = str(b.get("model") or ""), request.match_info["what"]
+        try:
+            if what == "download":
+                self.voice.stt.download(key)
+            elif what == "cancel":
+                self.voice.stt.cancel(key)
+            elif what == "delete":
+                self.voice.stt.delete_model(key)
+            elif what == "speed":
+                return json_ok(speed=await self.voice.speed_test(key))
+            else:
+                raise web.HTTPNotFound()
+        except RuntimeError as e:
+            raise ValueErrorMsg(str(e)) from None
+        self.voice.broadcast()
+        return json_ok(voice=self.voice.status())
+
+    async def voice_transcribe(self, request):
+        b = await request.json()
+        n = self.voice.transcribe_again(str(b.get("id") or "") or None, everything=bool(b.get("all")))
+        self.voice.broadcast()
+        return json_ok(queued=n)
+
+    async def voice_details(self, request):
+        return json_ok(details=self.voice.details(request.query.get("id", "")))
+
+    async def voice_leftover(self, request):
+        b = await request.json()
+        return json_ok(self.voice.leftover_to_notes(str(b.get("id") or "")))
+
     async def voice_around(self, request):
         return json_ok(around=self.voice.around(request.query.get("time", "")))
 
@@ -517,6 +567,7 @@ class App:
                 b = None
             if b != self.battery:
                 self.battery = b
+                self.voice.kick()               # 0.66: speech to text may wait for the charger
                 self._broadcast_soon({"type": "battery", "battery": b})
             await asyncio.sleep(30 if not os.environ.get("SPYHOP_FAKE_BATTERY") else 2)
 
@@ -707,6 +758,13 @@ class App:
             raise ValueErrorMsg("Delete a recording from its panel (Delete recording), which removes its audio too.")
         self.rec.delete(request.match_info["tab"], body["id"], both=bool(body.get("both")))
         return json_ok()
+
+    async def tab_validate(self, request):
+        """0.66: a row's voice values (or some columns') are checked: their flags are cleared."""
+        body = await request.json()
+        cols = body.get("columns")
+        return json_ok(self.rec.validate(request.match_info["tab"], str(body.get("id") or ""),
+                                         [str(c) for c in cols] if isinstance(cols, list) else None))
 
     async def tab_partner(self, request):
         """0.65: an owned event's row or an owning row's event, and the cells linking to a row (for the questions
@@ -932,6 +990,8 @@ class App:
             await self.start_inputs()
         if any(k.startswith("voice_") for k in updates):
             self.voice.sync()
+            self.voice.kick()                   # 0.66: speech to text switched on, another model…
+            self.voice.broadcast()
         self._broadcast_soon({"type": "settings", "settings": self.rec.cfg.settings})
         return json_ok(settings=self.rec.cfg.settings)
 
@@ -1958,7 +2018,8 @@ class App:
         r.add_post("/api/tab/{tab}/insert", self.tab_insert)
         r.add_post("/api/tab/{tab}/edit", self.tab_edit)
         r.add_post("/api/tab/{tab}/delete", self.tab_delete)
-        r.add_get("/api/tab/{tab}/partner", self.tab_partner)       # 0.65: owned event / linking cells
+        r.add_get("/api/tab/{tab}/partner", self.tab_partner)
+        r.add_post("/api/tab/{tab}/validate", self.tab_validate)       # 0.66: voice values checked       # 0.65: owned event / linking cells
         r.add_post("/api/tab/{tab}/undo", self.tab_undo)
         r.add_post("/api/tab/{tab}/redo", self.tab_redo)
         r.add_post("/api/toggle-effort", self.toggle_effort)
@@ -2054,6 +2115,12 @@ class App:
         r.add_post("/api/voice/test", self.voice_test)
         r.add_get("/api/voice/test-audio", self.voice_test_audio)
         r.add_get("/api/voice/around", self.voice_around)
+        r.add_post("/api/voice/stt/install", self.stt_install)          # 0.66: speech to text
+        r.add_post("/api/voice/stt/uninstall", self.stt_uninstall)
+        r.add_post("/api/voice/stt/{what}", self.stt_model)
+        r.add_post("/api/voice/transcribe", self.voice_transcribe)
+        r.add_get("/api/voice/details", self.voice_details)
+        r.add_post("/api/voice/leftover", self.voice_leftover)
         r.add_get("/api/voice/audio/{name}", self.voice_audio)
         r.add_get("/api/voice/audio/{kind:continuous}/{name}", self.voice_audio)
         r.add_post("/api/nav/stop", self.nav_stop)

@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape as xml_escape, unescape as xml_unescape
 from pathlib import Path
 
-from . import __version__, geo, resights, reticle, schema, tzguess
+from . import __version__, geo, resights, reticle, schema, tzguess, voice_parse
 from .clock import zone_abbr
 from .config import Config
 from .nmea import NmeaDecoder, RawLog, VesselState
@@ -1643,8 +1643,14 @@ class Recorder:
                 r["Status"], changed = "no-row", True
             elif row is not None:
                 label = self.row_label(tab, row)
-                if r.get("Status") == "no-row":
-                    r["Status"], changed = "saved", True
+                st = r.get("Status")
+                if st == "no-row":
+                    r["Status"], changed = ("filled" if r.get("Transcript") else "saved"), True
+                    st = r["Status"]
+                if st in ("filled", "checked"):          # 0.66: checked once no flag is left on its row
+                    want = "filled" if voice_parse.flagged(row.get("Voice")) else "checked"
+                    if st != want:
+                        r["Status"], changed = want, True
                 if r.get("Row") != label:
                     r["Row"], changed = label, True
         if changed:
@@ -1954,6 +1960,8 @@ class Recorder:
                 row[k] = val
                 changed.add(k)
         warnings += self.compute(tab, row, changed, old=t.get(row_id))
+        if changed and row.get("Voice") and voice_parse.flagged(row["Voice"]) & changed:
+            row["Voice"] = voice_parse.clear_flags(row["Voice"], changed)    # 0.66: an edited cell is checked
         was_ended = tab == "effort" and self.survey_ended()
         if tab == "effort" and "Effort" in changed:
             self._check_effort_value(t, t.index_of(row_id), row.get("Effort", ""), adding=False)
@@ -1980,6 +1988,59 @@ class Recorder:
             self.emit({"type": "reload"})
         self.emit_tab(tab)
         return {"row": new or row, "warnings": warnings}
+
+    # -- 0.66: values from speech, and their flags (the Voice column: voice_parse.flags) ------------------
+    def voice_fill(self, tab: str, row_id: str, values: dict, flags: dict) -> dict:
+        """Put values read from a recording into a row (one undo step), with the Voice column's flags
+        (u: from voice, q: a guess, m: not heard). Values that don't parse are left out and flagged m.
+        → {applied: {col: value}, skipped: {col: why}}"""
+        self._require_survey(tab)
+        t = self.table(tab)
+        try:
+            row = dict(t.get(row_id))
+        except KeyError:
+            raise ValueErrorMsg("That row no longer exists.") from None
+        applied, skipped, changed = {}, {}, set()
+        f = voice_parse.flags(row.get("Voice"))
+        for k in ("u", "q", "m"):
+            f[k] = [c for c in f[k] if c not in values and c not in (flags.get("m") or [])]
+        for k, raw in values.items():
+            c = schema.column(tab, k)
+            if not c or c.get("readonly") or k in ("RowID", "Voice"):
+                continue
+            try:
+                val, _w = self.parse_value(tab, k, raw, row)
+            except ValueErrorMsg as e:
+                skipped[k] = str(e)
+                f["m"].append(k)
+                continue
+            if row.get(k, "") != val:
+                row[k] = val
+                changed.add(k)
+            applied[k] = val
+            f["q" if k in (flags.get("q") or []) else "u"].append(k)
+        f["m"] += [k for k in flags.get("m") or [] if k not in applied and schema.column(tab, k)]
+        self.compute(tab, row, changed, old=t.get(row_id))
+        row["Voice"] = voice_parse.flags_text(f)
+        if row != t.get(row_id):
+            self._write(lambda: t.replace(row_id, row))
+            self.emit_tab(tab)
+        return {"applied": applied, "skipped": skipped}
+
+    def validate(self, tab: str, row_id: str, columns=None) -> dict:
+        """Mark a row's voice values (or these columns') as checked: their flags are cleared (one undo step)."""
+        self._require_survey(tab)
+        t = self.table(tab)
+        try:
+            row = dict(t.get(row_id))
+        except KeyError:
+            raise ValueErrorMsg("That row no longer exists.") from None
+        new = voice_parse.clear_flags(row.get("Voice"), set(columns) if columns else None)
+        if new != (row.get("Voice") or ""):
+            row["Voice"] = new
+            self._write(lambda: t.replace(row_id, row))
+            self.emit_tab(tab)
+        return {"row": row}
 
     def partner(self, tab: str, row_id: str) -> tuple[str, str] | None:
         """0.65: an owned event's row, or an owning row's event: (tab, RowID), if it's there."""

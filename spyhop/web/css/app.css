@@ -881,3 +881,26 @@ tr.linked-tint td { background: #fff7d6 !important; }
 tr.dragging { opacity: 0.45; }
 .drag-mark { position: fixed; height: 3px; background: var(--accent); border-radius: 2px; z-index: 9999; pointer-events: none; }
 td.drag-cell { white-space: nowrap; }
+/* 0.66: cells filled from speech, not checked yet (u), guesses (q), not heard (m) */
+table.grid td.vf-u { background: #fff3e0 !important; text-decoration: underline dotted #d98a00; text-underline-offset: 3px; }
+table.grid td.vf-q { background: #ffe2b8 !important; text-decoration: underline solid #c06a00; text-underline-offset: 3px; }
+table.grid td.vf-m { background: #fde3e1 !important; }
+table.grid td.vf .vf-none { color: #b33; font-style: italic; font-size: 0.9em; }
+table.grid td.vf .vf-q-mark { color: #b35c00; font-weight: 700; margin-left: 0.25em; }
+.count.vf-count::after { content: ' •'; color: #d97a00; font-weight: 700; }
+.stt-log { max-height: 9em; overflow: auto; background: #f3f6f9; padding: 0.4em; font-size: 0.8em; white-space: pre-wrap; }
+.stt-models td { vertical-align: middle; }
+.stt-models tr.in-use { background: #eef6ee; }
+.stt-models progress { width: 7em; vertical-align: middle; }
+.stt-err { color: #b00; }
+.rec-status.st-waiting, .rec-status.st-transcribing { background: #fff3c4; color: #7a5a00; }
+.rec-status.st-filled { background: #ffe2b8; color: #8a4a00; }
+.rec-status.st-checked { background: #dcf3dc; color: #276b27; }
+.rec-status.st-transcribed { background: #e3eef7; color: #1d5a85; }
+.rec-status.st-no-speech, .rec-status.st-failed { background: #f1e1e1; color: #8a2a2a; }
+.rec-read { width: 100%; border-collapse: collapse; font-size: 0.92em; margin: 0.3em 0; }
+.rec-read td, .rec-read th { padding: 0.15em 0.4em; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.rec-read .heard { color: var(--muted); font-style: italic; }
+.rec-full { white-space: pre-wrap; background: #f6f8fa; border-radius: 4px; padding: 0.4em 0.5em; margin: 0.3em 0; }
+label.row.block { display: block; }
+label.row.block textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 0.25em; }

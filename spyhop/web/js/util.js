@@ -534,3 +534,17 @@ export function rowHandle(i, n, move) {
   });
   return btn;
 }
+
+// 0.66: the Voice column's flags: "rec=15; u=Species,Count; q=Calves; m=Observer" →
+// {rec: '15', u: [...], q: [...], m: [...], of(key) → 'u' | 'q' | 'm' | ''}
+export function voiceFlags(v) {
+  const f = { rec: '', u: [], q: [], m: [] };
+  for (const part of String(v || '').split(';')) {
+    const [k, val = ''] = part.split('=').map((x) => x.trim());
+    if (k === 'rec') f.rec = val;
+    else if (k in f) f[k] = val.split(',').map((x) => x.trim()).filter(Boolean);
+  }
+  f.of = (key) => (f.q.includes(key) ? 'q' : f.m.includes(key) ? 'm' : f.u.includes(key) ? 'u' : '');
+  f.count = f.u.length + f.q.length + f.m.length;
+  return f;
+}

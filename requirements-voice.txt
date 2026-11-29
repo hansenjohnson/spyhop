@@ -1,0 +1,3 @@
+# Offline speech to text (0.66): installed only when someone presses Install in Settings → Voice.
+# faster-whisper without onnxruntime (Spyhop finds the speech itself; onnxruntime has no wheels for some Pythons).
+faster-whisper>=1.2,<1.3

@@ -41,7 +41,7 @@ export class VoiceUI {
       if (s.why === 'quiet' || s.why === 'longest') toast(`Recording ${s.recno} stopped (${s.why === 'quiet' ? 'quiet' : 'longest recording'}) and saved.`, 'info', 3500);
       if (s.why === 'next') { /* the next one has started */ }
     }
-    if (prev && !m.voice.current) this.closePopup(m.stopped?.discarded ? 'Discarded' : `Saved · recording ${prev.recno}`);
+    if (prev && !m.voice.current) this.closePopup(m.stopped?.discarded ? 'Discarded' : `Saved · recording ${prev.recno}${this.set.voice_stt && m.voice.stt?.ready ? ' · transcribing next' : ''}`);
     this.update();
   }
 
@@ -292,7 +292,7 @@ export class VoiceUI {
         this.viewer ? el('p', { class: 'warnbox' }, 'Recording is done on the laptop running Spyhop (not on viewers).') : null,
         why && !this.viewer ? el('p', { class: 'warnbox', id: 'voice-why' }, why) : null,
         el('div', { class: 'rec-bigs' }, big),
-        el('p', { class: 'hint help' }, `Press a record key or button, speak, and press it again to stop (${this.set.voice_mode === 'hold' ? 'now set to hold to talk: let go to stop' : 'or hold to talk: Settings → Voice'}). A row is added to the table at the press, with the time, position and heading of that moment, and the audio is kept with it in the Recordings table (the data pane’s last tab), so you can fill in the row while you listen to it later. A new press while one is recording saves it and starts the next. Note only records without making a row (make one later from the Recordings table). Speech to text, which will fill in the rows, comes in a later version: for now Spyhop records.`)),
+        el('p', { class: 'hint help' }, `Press a record key or button, speak, and press it again to stop (${this.set.voice_mode === 'hold' ? 'now set to hold to talk: let go to stop' : 'or hold to talk: Settings → Voice'}). A row is added to the table at the press, with the time, position and heading of that moment, and the audio is kept with it in the Recordings table (the data pane’s last tab), so you can fill in the row while you listen to it later. A new press while one is recording saves it and starts the next. Note only records without making a row (make one later from the Recordings table). With speech to text on (Settings → Voice), each recording is then transcribed and its values filled into the row, tinted until someone checks them.`)),
       el('section', { class: 'settings-sec', id: 'voice-status' }, el('h3', {}, 'Microphone'),
         el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'voice-on', checked: !!this.set.voice_on, disabled: this.viewer,
           onchange: (e) => this.app.saveSettings({ voice_on: e.target.checked }) }),
@@ -300,7 +300,7 @@ export class VoiceUI {
         this.statusLines(),
         el('div', { class: 'meter', title: 'Microphone level' }, el('div', { class: 'meter-bar' }), el('div', { class: 'meter-clip' })),
         el('table', { class: 'kv' },
-          el('tr', {}, el('th', {}, 'Speech to text'), el('td', {}, 'Off — record only')),
+          el('tr', {}, el('th', {}, 'Speech to text'), el('td', { id: 'voice-stt-line' }, this.sttLine())),
           el('tr', {}, el('th', {}, 'Whole-survey backup'), el('td', { id: 'voice-backup-line' }, this.backupLine())),
           el('tr', {}, el('th', {}, 'Recordings'), el('td', {}, `${(this.S.tables.recordings?.rows || []).length} in this survey${bk.clip_bytes ? ` (${mb(bk.clip_bytes)})` : ''}`))),
         el('p', {}, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.app.showTab('voicesettings'); } }, 'Settings → Voice'), ': the microphone, keys, scripts and the backup.')));
@@ -384,17 +384,100 @@ export class VoiceUI {
           ' (actions record:sightings, record:effort, record:events, record:note).'),
         view || keys.length ? null : el('button', { id: 'voice-add-keys', onclick: () => this.addDefaultKeys() }, 'Add the usual keys (F9, F10, Shift+F9, Shift+F10)'),
         el('p', { class: 'hint help' }, 'A USB foot pedal or a presenter clicker that sends one of these keys works as a record button. On a Mac, F9 and F10 may need the fn key (or System Settings → Keyboard → Use F1, F2, etc. keys as standard function keys).')),
-      el('section', { class: 'settings-sec', id: 'voice-stt' }, el('h3', {}, 'Speech to text'),
-        el('label', { class: 'check' }, el('input', { type: 'radio', name: 'voice-stt', checked: true, disabled: view }), el('span', {}, 'Off — record only')),
-        el('label', { class: 'check' }, el('input', { type: 'radio', name: 'voice-stt', disabled: true }), el('span', { class: 'hint' }, 'On this computer (offline) — in a later version')),
-        el('p', { class: 'hint help' }, 'For now Spyhop records the audio and makes the row at the press; you fill it in while listening. Turning the speech into filled-in cells (flagged for checking) comes in a later version.')),
+      this.sttSection(),
       this.scriptsSection());
     this.wantLevel();
+  }
+
+  // ---------------------------------------------------------------- 0.66: speech to text (Settings → Voice)
+  sttSection() {
+    const s = this.set, view = this.viewer;
+    const save = (k, v) => this.app.saveSettings({ [k]: v });
+    return el('section', { class: 'settings-sec', id: 'voice-stt' }, el('h3', {}, 'Speech to text'),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'voice-stt-on', checked: !!s.voice_stt, disabled: view,
+        onchange: (e) => save('voice_stt', e.target.checked) }), el('span', {}, 'Transcribe recordings on this computer (offline) and fill in their rows')),
+      el('div', { id: 'stt-live' }, this.sttLive()),
+      el('div', { class: 'grid2' },
+        el('label', { class: 'row' }, 'Unsure values', el('select', { id: 'voice-unsure', disabled: view, onchange: (e) => save('voice_unsure', e.target.value) },
+          [['guess', 'Fill in the best guess (marked ?)'], ['blank', 'Leave the cell empty (marked “not heard”)']].map(([v, l]) => el('option', { value: v, selected: s.voice_unsure === v }, l)))),
+        el('label', { class: 'row' }, 'Transcribe', el('select', { id: 'voice-stt-power', disabled: view, onchange: (e) => { this.app.saveSettings({ voice_stt_power: e.target.value }).then(() => this.renderSettings()); } },
+          [['any', 'Always'], ['plugged', 'Only when plugged in'], ['battery', 'When plugged in, or the battery is above…']].map(([v, l]) => el('option', { value: v, selected: s.voice_stt_power === v }, l)))),
+        s.voice_stt_power === 'battery' ? el('label', { class: 'row' }, 'Battery above (%)', el('input', { type: 'number', id: 'voice-stt-pct', min: 5, max: 95, value: s.voice_stt_min_pct, style: 'width:6em', disabled: view,
+          onchange: (e) => save('voice_stt_min_pct', +e.target.value) })) : null),
+      el('div', { class: 'grid2 checks' }, el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'voice-highpass', checked: s.voice_highpass !== false, disabled: view,
+        onchange: (e) => save('voice_highpass', e.target.checked) }), el('span', {}, 'Cut low rumble (wind, engines) from what the transcriber hears (the saved audio is never changed)'))),
+      el('label', { class: 'row block' }, 'Extra words the transcriber should know (place names, IDs, vessel names…), besides the Dropdowns lists',
+        el('textarea', { id: 'voice-words', rows: 2, disabled: view, placeholder: 'e.g. Stellwagen, Jeffreys Ledge, R/V Shearwater',
+          onchange: (e) => save('voice_words', e.target.value) }, s.voice_words || '')),
+      el('p', { class: 'hint help' }, 'Speech to text runs on this computer, without the internet, using OpenAI’s Whisper speech recognition (the faster-whisper engine). It isn’t installed with Spyhop: install the engine and download a model here once, while you have internet (at the dock); each computer that transcribes needs them. After each recording, Spyhop transcribes it in the background (one at a time, at low priority, so recording and data entry never wait) and reads the values into its row using the table’s script and the Dropdowns lists. Cells filled from speech are tinted until someone checks them: editing a cell checks it, and so does pressing Enter on it. A ? means a guess (e.g. “about forty”); “not heard” means a value the script asks for wasn’t heard. Speech never overwrites a value someone typed. Words that weren’t used are shown in the recording’s panel, to add to Notes. Larger models are more accurate but slower: try Base first, and use Test speed to see how long a clip takes here.'));
+  }
+
+  sttLive() {
+    const t = this.st?.stt, view = this.viewer;
+    if (!t) return el('p', { class: 'hint' }, 'Speech to text isn’t available.');
+    const e = t.engine, s = this.set;
+    const run = async (url, body = {}, btn) => { if (btn) btn.disabled = true; try { return await api(url, body); } catch { return null; } finally { if (btn) btn.disabled = false; } };
+    const engine = el('div', { class: 'stt-engine', id: 'stt-engine' },
+      el('p', {}, el('b', {}, 'Engine: '), e.installed ? `installed (faster-whisper ${e.version}${e.outdated ? `; this Spyhop wants ${e.wanted}` : ''})`
+        : e.busy === 'install' ? 'installing…' : 'not installed (about 100 MB to download, once)'),
+      e.error ? el('p', { class: 'warnbox', id: 'stt-error' }, e.error) : null,
+      e.busy ? el('pre', { class: 'stt-log', id: 'stt-log' }, (e.log || []).join('\n')) : null,
+      view ? null : el('div', { class: 'btnrow' },
+        !e.installed || e.outdated ? el('button', { class: 'primary', id: 'stt-install', disabled: !!e.busy, onclick: async (ev) => {
+          const r = await run('/api/voice/stt/install', {}, ev.target);
+          if (r?.ok) toast('The speech-to-text engine is installed.', 'info');
+        } }, e.outdated ? 'Update the engine' : 'Install the engine') : null,
+        e.installed && !e.fake ? el('button', { id: 'stt-uninstall', disabled: !!e.busy, onclick: async (ev) => {
+          const ok = await modal({ title: 'Remove the speech-to-text engine?', body: el('p', {}, 'Its packages are removed from Spyhop’s Python (the models stay until you delete them). Recording still works.'),
+            buttons: [{ label: 'Cancel', value: false }, { label: 'Remove', primary: true, value: true }] });
+          if (ok) await run('/api/voice/stt/uninstall', {}, ev.target);
+        } }, 'Remove the engine') : null));
+    const rows = (t.models || []).map((m) => {
+      const d = m.downloading;
+      const pct = d && d.total ? Math.min(100, Math.round(100 * d.done / d.total)) : 0;
+      const sp = m.speed ? `about ${m.speed.seconds} s for a ${m.speed.clip} s clip here` : '';
+      const state = d && d.error ? el('span', { class: 'stt-err' }, d.error)
+        : d ? el('span', {}, el('progress', { max: 100, value: pct }), ` ${pct} %`)
+          : m.downloaded ? `Downloaded${sp ? ` · ${sp}` : ''}` : '';
+      const act = view ? null : d ? el('button', { class: 'stt-cancel', onclick: (ev) => run('/api/voice/stt/cancel', { model: m.key }, ev.target) }, d.error ? 'OK' : 'Cancel')
+        : m.downloaded ? [el('button', { class: 'stt-speed', disabled: !e.installed, title: e.installed ? 'Time a 10 s clip with this model on this computer' : 'Install the engine first', onclick: async (ev) => {
+          ev.target.textContent = 'Testing…'; await run('/api/voice/stt/speed', { model: m.key }, ev.target); ev.target.textContent = 'Test speed'; } }, 'Test speed'),
+          el('button', { class: 'stt-delete', onclick: async (ev) => {
+            const ok = await modal({ title: `Delete the ${m.label} model?`, body: el('p', {}, `It frees ${mb(m.bytes || m.mb * 1024 * 1024)}. Download it again to use it.`),
+              buttons: [{ label: 'Cancel', value: false }, { label: 'Delete', primary: true, value: true }] });
+            if (ok) run('/api/voice/stt/delete', { model: m.key }, ev.target);
+          } }, 'Delete')]
+          : el('button', { class: 'stt-download', onclick: (ev) => run('/api/voice/stt/download', { model: m.key }, ev.target) }, 'Download');
+      return el('tr', { 'data-model': m.key, class: s.voice_model === m.key ? 'in-use' : '' },
+        el('td', {}, el('input', { type: 'radio', name: 'voice-model', value: m.key, checked: s.voice_model === m.key, disabled: view, title: 'Use this model',
+          onchange: () => this.app.saveSettings({ voice_model: m.key }) })),
+        el('td', {}, el('b', {}, m.label), el('div', { class: 'hint' }, m.key)), el('td', { class: 'num' }, `${m.mb >= 1000 ? `${(m.mb / 1024).toFixed(1)} GB` : `${m.mb} MB`}`),
+        el('td', {}, m.note), el('td', { class: 'stt-state' }, state), el('td', { class: 'inline' }, act));
+    });
+    const now = t.now ? `Transcribing recording ${t.now.recno}…` : '';
+    const queue = !s.voice_stt ? 'Off: recordings are kept, not transcribed.'
+      : t.ready ? (now || (t.waiting ? `${t.waiting} waiting.` : 'Ready: each recording is transcribed after it stops.')) + (now && t.waiting ? ` ${t.waiting} more waiting.` : '')
+        : `${t.why}${t.waiting ? ` (${t.waiting} waiting)` : ''}`;
+    return el('div', {}, engine,
+      el('div', { class: 'table-scroll' }, el('table', { class: 'track-style stt-models', id: 'stt-models' },
+        el('thead', {}, el('tr', {}, ['Use', 'Model', 'Size', '', 'On this computer', ''].map((h) => el('th', {}, h)))), el('tbody', {}, rows))),
+      el('p', { id: 'stt-queue', class: t.ready || !s.voice_stt ? 'hint' : 'warnbox' }, queue),
+      !view && s.voice_stt && t.untranscribed ? el('button', { id: 'stt-all', onclick: (ev) => run('/api/voice/transcribe', { all: true }, ev.target) },
+        `Transcribe the ${t.untranscribed} recording${t.untranscribed === 1 ? '' : 's'} not transcribed yet`) : null);
+  }
+
+  sttLine() {
+    const t = this.st?.stt;
+    if (!t || !this.set.voice_stt) return 'Off — record only (Settings → Voice)';
+    const m = (t.models || []).find((x) => x.key === this.set.voice_model);
+    if (!t.ready) return t.why;
+    return `On (${m?.label || this.set.voice_model} model)${t.now ? ` · transcribing recording ${t.now.recno}` : ''}${t.waiting ? ` · ${t.waiting} waiting` : ''}`;
   }
 
   updateSettingsStatus() {
     const pane = $('#pane-voicesettings');
     if (!pane) return;
+    const live = $('#stt-live'); if (live) live.replaceChildren(this.sttLive());
     const lines = pane.querySelector('#voice-mic > div:not(.grid2):not(.meter)');
     if (lines) lines.replaceWith(this.statusLines());
     const b = $('#voice-backup-status'); if (b) b.textContent = this.backupLine();
@@ -441,7 +524,7 @@ export class VoiceUI {
         el('button', { id: 'script-rebuild', title: 'One prompt per column of the table, in its order', onclick: () => { d[tab] = cols.filter((c) => c.type !== 'seq').map((c) => ({ label: c.label, columns: [c.key], example: '' })); this.redrawScripts(); } }, 'Rebuild from the table’s columns'),
         el('button', { id: 'script-defaults', onclick: () => { this.scriptDraft = null; this.app.saveSettings({ voice_scripts: null }).then(() => this.redrawScripts()); } }, 'Use the defaults'),
         el('button', { class: 'primary', id: 'script-save', onclick: () => this.saveScripts() }, 'Save')),
-      el('p', { class: 'hint help' }, 'The script is what the observer says, in order: the recorder shows it as numbered prompts with an example of the phrasing, as a memory aid (tap a prompt to tick it). When speech to text comes, it will also help read the values in that order. Scripts are part of the template, so the whole team uses the same ones; changing them only affects new recordings.'));
+      el('p', { class: 'hint help' }, 'The script is what the observer says, in order: the recorder shows it as numbered prompts with an example of the phrasing, as a memory aid (tap a prompt to tick it). Speech to text also uses it: a number said with no keyword (“humpback, three”) goes to the script’s number columns in order, and the examples help the transcriber with the words. Scripts are part of the template, so the whole team uses the same ones; changing them only affects new recordings.'));
   }
 
   redrawScripts() {
@@ -492,11 +575,13 @@ export class VoiceUI {
         el('span', { class: 'grow' }), el('button', { class: 'pane-btn', title: 'Close', onclick: () => { this.app.grids.recordings.sel = null; this.showRecording(null); } }, '✕')),
       el('p', { class: 'hint' }, `${p ? `${p.date} ${p.time} ${p.abbr}` : ''} · ${r.Lat ? fmtPos(+r.Lat, +r.Lon, fmt) : 'no position'}${r.Len ? ` · ${r.Len} s` : ''}${r.Obs ? ` · ${r.Obs}` : ''}`),
       audio || el('p', { class: 'hint' }, this.viewer ? 'Recordings are played on the laptop running Spyhop.' : r.Status === 'recording' ? 'Still recording…' : 'No audio file.'),
-      el('p', { class: 'rec-transcript hint' }, r.Transcript || 'No transcript: speech to text is off (it comes in a later version).'),
+      this.transcriptBlock(r, id),
       el('div', { class: 'btnrow' },
         linked ? el('button', { id: 'rec-goto', onclick: () => { this.app.showTab(r.LinkedTab); this.app.grids[r.LinkedTab]?.select(r.LinkedRowID); } }, `Go to ${r.Row || 'its row'}`) : null,
         !this.viewer && !linked && ['note', 'no-row'].includes(r.Status) ? TARGETS.filter(([k]) => k !== 'note').map(([k, l]) =>
           el('button', { class: 'rec-make', 'data-table': k, onclick: async () => { try { const res = await api('/api/voice/make-row', { id, table: k }); this.app.showTab(k); setTimeout(() => this.app.grids[k]?.select(res.row.RowID), 50); } catch {} } }, `Make a ${l.toLowerCase()} row`)) : null,
+        this.viewer || !r.File || ['recording', 'waiting', 'transcribing'].includes(r.Status) ? null : el('button', { id: 'rec-transcribe', title: 'Transcribe it (again) and fill in what is still empty or not checked in its row',
+          onclick: async (e) => { e.target.disabled = true; try { await api('/api/voice/transcribe', { id }); } catch { e.target.disabled = false; } } }, r.Transcript ? 'Transcribe again' : 'Transcribe'),
         this.viewer ? null : el('button', { class: 'rec-around', onclick: () => this.playAround(r.DateTime, `Recording ${r.RecNo}`) }, 'Play the backup from 30 s before'),
         this.viewer || r.Status === 'recording' ? null : el('button', { class: 'danger', id: 'rec-delete', onclick: async () => {
           const ok = await modal({ title: `Delete recording ${r.RecNo}?`, body: el('p', {}, 'Its audio file is deleted for good (this can’t be undone). Its row, if it has one, stays.'),
@@ -506,6 +591,43 @@ export class VoiceUI {
       el('p', { class: 'hint mono' }, r.File));
     pane.append(panel);
     pane.classList.add('with-panel');
+  }
+
+  // 0.66: the transcript and what was read from it (loaded from the recording's details file)
+  transcriptBlock(r, id) {
+    const box = el('div', { class: 'rec-text', id: 'rec-text' });
+    const msg = { waiting: 'Waiting to be transcribed…', transcribing: 'Transcribing…', 'no-speech': 'No speech was found in it.',
+      recording: '' }[r.Status];
+    if (!r.Transcript) {
+      const off = !this.set.voice_stt;
+      box.append(el('p', { class: 'hint rec-transcript' }, msg ?? (off ? 'Not transcribed: speech to text is off (Settings → Voice).' : 'Not transcribed yet.')));
+      if (r.Status === 'failed' && r.Notes) box.append(el('p', { class: 'warnbox' }, r.Notes));
+      return box;
+    }
+    box.append(el('p', { class: 'rec-full rec-transcript' }, r.Transcript));
+    if (this.viewer) return box;
+    api(`/api/voice/details?id=${encodeURIComponent(id)}`).then(({ details: d }) => {
+      if (!d || !box.isConnected) return;
+      if (d.transcript) box.querySelector('.rec-transcript').textContent = d.transcript;
+      const tab = r.LinkedTab, cols = this.S.schema.tabs[tab]?.columns || [];
+      const label = (k) => cols.find((c) => c.key === k)?.label || k;
+      const parse = d.parse || {};
+      const order = (k) => { const i = cols.findIndex((c) => c.key === k); return i < 0 ? 999 : i; };
+      const rows = Object.entries(parse).sort((a, b) => order(a[0]) - order(b[0])).map(([k, v]) => {
+        const kept = d.kept?.[k];
+        const how = kept != null ? `kept “${kept}” (typed)` : d.skipped?.[k] ? `not used: ${d.skipped[k]}` : !(k in (d.applied || {})) ? 'left empty (unsure)' : v.sure ? '' : 'a guess';
+        return el('tr', {}, el('th', {}, label(k)), el('td', {}, String(v.value), v.sure ? '' : el('b', { class: 'vf-q-mark' }, ' ?')),
+          el('td', { class: 'heard' }, v.heard ? `“${v.heard}”` : ''), el('td', { class: 'hint' }, how));
+      });
+      if (rows.length) box.append(el('p', { class: 'hint' }, `Read into ${r.Row || 'its row'}:`), el('table', { class: 'rec-read', id: 'rec-read' }, el('tbody', {}, rows)));
+      else if (tab) box.append(el('p', { class: 'hint' }, 'No values were recognised in it.'));
+      if (d.leftover) {
+        box.append(el('p', { class: 'rec-left' }, el('span', { class: 'hint' }, 'Not used: '), `“${d.leftover}” `,
+          tab && r.Status !== 'no-row' ? el('button', { id: 'rec-to-notes', onclick: async (e) => { e.target.disabled = true; try { await api('/api/voice/leftover', { id }); e.target.closest('.rec-left').remove(); } catch { e.target.disabled = false; } } }, 'Add to Notes') : null));
+      }
+      if (d.engine) box.append(el('p', { class: 'hint' }, `${d.engine}${d.stt?.seconds != null ? `, took ${d.stt.seconds} s` : ''}`));
+    }).catch(() => {});
+    return box;
   }
 
   // ▶ in a row of Sightings / Effort / Events made by a recording

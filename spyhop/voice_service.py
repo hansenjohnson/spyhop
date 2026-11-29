@@ -1,7 +1,9 @@
 """Voice recording (0.64) as the rest of Spyhop sees it: a press makes a draft row at once and a recording
 (the Recordings table and an audio file in the survey's audio folder); the whole survey can be recorded
 as a backup in 10-minute files (audio/continuous, listed in continuous.csv). The microphone itself is
-voice.py. Speech to text comes in a later version (the recordings say "saved" until then).
+voice.py. Speech to text (0.66): after each recording, when it's on, the clip waits its turn ("waiting"),
+is transcribed in the worker process (voice_stt.py, stt_worker.py), read into its row (voice_parse.py), and the
+filled cells are flagged in the row's Voice column until someone checks them.
 """
 
 from __future__ import annotations
@@ -10,12 +12,13 @@ import asyncio
 import csv
 import json
 import logging
+import os
 import shutil
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import schema, voice
+from . import schema, voice, voice_parse, voice_stt
 from .config import voice_scripts
 from .recorder import ValueErrorMsg
 
@@ -47,6 +50,12 @@ class VoiceService:
         self._testing = False
         self.test_path = Path(self.rec.cfg.root) / "logs" / "voice-test.wav"
         self.rec.listeners.append(self._on_rec_msg)
+        # 0.66: speech to text
+        self.stt = voice_stt.SpeechToText(self.rec.cfg.root, self._stt_changed)
+        self._kick: asyncio.Event | None = None
+        self.stt_now: dict | None = None
+        self.stt_why = ""
+        self._stt_t = 0.0
 
     # -- plumbing ---------------------------------------------------------------------
     @property
@@ -55,8 +64,10 @@ class VoiceService:
 
     def attach(self, loop):
         self.loop = loop
+        self._kick = asyncio.Event()
         self._check_disk()
         self.sync()
+        self.app.spawn(self.stt_pump())
 
     def _from_thread(self, ev: dict):
         if self.loop:
@@ -160,6 +171,7 @@ class VoiceService:
                 log.info("the microphone %s is back", wanted)
         self._check_disk()
         self.sync()
+        self.kick()                     # 0.66: the battery or a download may let waiting recordings go
 
     def sizes(self) -> tuple[int, int]:
         """Bytes of the recordings (clips) and of the whole-survey backup of the open survey."""
@@ -195,6 +207,8 @@ class VoiceService:
             f = r.get("File", "")
             if f.endswith(".flac"):
                 voice.finish_leftovers(a, {f})
+            if r.get("Status") == "transcribing":          # 0.66: Spyhop stopped while transcribing it
+                self.rec.system_update("recordings", r["RowID"], {"Status": "waiting"}, emit=False)
             if r.get("Status") == "recording":
                 ok = (a / f).exists() if f else False
                 self.rec.system_update("recordings", r["RowID"], {"Status": "saved" if ok else "failed",
@@ -347,7 +361,7 @@ class VoiceService:
                         "press": iso, "t0": time.time(), "observer": observer, "file": name, "mode": mode,
                         "lat": rr["Lat"], "lon": rr["Lon"], "hdg": row.get("VesHdg", "") if row else "",
                         "effort": self.rec.effort_at(now) if self.rec.tables["effort"].rows else "",
-                        "preroll_s": info["preroll_s"]}
+                        "preroll_s": info["preroll_s"], "draft": self._draft(row)}
         self.broadcast(event="start")
         return self.status()
 
@@ -372,12 +386,13 @@ class VoiceService:
                     pass
         else:
             secs = max(0.0, (res or {}).get("seconds", 0) - (res or {}).get("preroll_s", 0))
-            self.rec.system_update("recordings", c["rec_id"], {"Status": "note" if c["tab"] == "note" else "saved",
-                                                              "Len": f"{secs:.1f}"})
+            st = "waiting" if self.st.get("voice_stt") else ("note" if c["tab"] == "note" else "saved")
+            self.rec.system_update("recordings", c["rec_id"], {"Status": st, "Len": f"{secs:.1f}"})
             self.rec.voice_links()               # its row deleted while it recorded → no-row
             self._sidecar(c, res, secs)
         self.sync()
         self.broadcast(event="stop", stopped={"recno": c["recno"], "why": why, "discarded": discard, "tab": c["tab"]})
+        self.kick()
         return self.status()
 
     def _exists(self, rec_id: str) -> bool:
@@ -396,7 +411,7 @@ class VoiceService:
                "seconds": round(secs, 2), "preroll_s": round((res or {}).get("preroll_s", 0), 2),
                "sample_rate": self.engine.rate, "device": self.engine.device, "stopped_by": (res or {}).get("ended") or "press",
                "lat": c["lat"], "lon": c["lon"], "heading": c["hdg"], "effort": c["effort"],
-               "transcript": None, "words": None, "engine": None, "parse": None}
+               "transcript": None, "words": None, "engine": None, "parse": None, "draft": c.get("draft") or {}}
         try:
             p = a / Path(c["file"]).with_suffix(".json").name
             p.write_text(json.dumps(doc, indent=1), encoding="utf-8")
@@ -425,6 +440,7 @@ class VoiceService:
                 extra["VesHdg"] = c["hdg"]
             row = self.rec.new_row(table, prefill, c["lat"] or None, c["lon"] or None, _extra=extra)["row"]
         c["tab"], c["row_id"] = table, row["RowID"] if row else ""
+        c["draft"] = self._draft(row)
         self.rec.system_update("recordings", c["rec_id"], {
             "For": schema.REC_FOR[table], "Row": self.rec.row_label(table, row) if row else "",
             "LinkedTab": table if row else "", "LinkedRowID": row["RowID"] if row else ""})
@@ -462,7 +478,15 @@ class VoiceService:
         self.rec.system_update("recordings", rec_id, {"For": schema.REC_FOR[table], "Status": "saved",
                                                       "Row": self.rec.row_label(table, row), "LinkedTab": table,
                                                       "LinkedRowID": row["RowID"]})
-        return {"tab": table, "row": row}
+        sc = self._read_sidecar(r)
+        if sc is not None:
+            sc["draft"] = self._draft(row)
+            if sc.get("transcript"):                     # 0.66: a transcribed note fills its new row
+                self._fill(table, row["RowID"], sc)
+                self.rec.system_update("recordings", rec_id, {"Status": "filled"})
+                self.rec.voice_links()
+            self._write_sidecar(r, sc)
+        return {"tab": table, "row": self.rec.table(table).get(row["RowID"])}
 
     def delete_recording(self, rec_id: str):
         if self.current and self.current["rec_id"] == rec_id:
@@ -522,6 +546,284 @@ class VoiceService:
                 "peak_db": round(loudest, 1), "silent": bool(self.engine.zero_s >= 3 or loudest <= -90),
                 "hint": voice.permission_hint() if loudest <= -90 else ""}
 
+    # -- 0.66: speech to text -----------------------------------------------------------------
+    @staticmethod
+    def _draft(row: dict | None) -> dict:
+        """The row as the press made it: cells still like this weren't typed by anyone, so speech may fill them."""
+        return {k: v for k, v in (row or {}).items() if k not in ("RowID", "Voice")}
+
+    def _stt_changed(self):
+        if self.loop:
+            self.loop.call_soon_threadsafe(self._stt_broadcast)
+
+    def _stt_broadcast(self):
+        self.app._broadcast_soon({"type": "voice", "voice": self.status()})
+
+    def kick(self):
+        if self._kick is not None:
+            self._kick.set()
+
+    def stt_ready(self) -> tuple[bool, str]:
+        st = self.st
+        if not st.get("voice_stt"):
+            return False, "Speech to text is off on this computer."
+        if not self.stt.installed():
+            return False, "The speech-to-text engine isn't installed yet (Settings → Voice)."
+        m = st.get("voice_model") or "base.en"
+        if not self.stt.has_model(m):
+            info = voice_stt.model_info(m) or {"label": m}
+            return False, f"The {info['label']} model isn't downloaded yet (Settings → Voice)."
+        b = getattr(self.app, "battery", None)
+        power = st.get("voice_stt_power", "any")
+        if b and not b.get("plugged") and power != "any":
+            if power == "plugged":
+                return False, "Waiting until the computer is plugged in."
+            pct = int(st.get("voice_stt_min_pct") or 30)
+            if (b.get("percent") or 0) < pct:
+                return False, f"Waiting: the battery is below {pct} %."
+        return True, ""
+
+    def _rows_with(self, *statuses) -> list[dict]:
+        t = self.rec.tables.get("recordings")
+        return [r for r in (t.rows if t else []) if r.get("Status") in statuses]
+
+    def stt_status(self) -> dict:
+        ok, why = self.stt_ready()
+        return {"engine": self.stt.engine(), "models": self.stt.models(), "ready": ok, "why": why,
+                "now": self.stt_now, "waiting": len(self._rows_with("waiting")),
+                "untranscribed": len([r for r in self._rows_with("saved", "note", "failed") if r.get("File") and not r.get("Transcript")])}
+
+    async def stt_pump(self):
+        """One recording at a time, in order, whenever there are waiting ones and speech to text can run."""
+        while True:
+            await self._kick.wait()
+            self._kick.clear()
+            try:
+                while True:
+                    ok, why = self.stt_ready()
+                    if why != self.stt_why:
+                        self.stt_why = why
+                        self.broadcast_if_changed()
+                    if not ok or self.rec.survey is None:
+                        break
+                    waiting = sorted(self._rows_with("waiting"), key=lambda r: int(r.get("RecNo") or 0))
+                    if not waiting:
+                        break
+                    await self._transcribe(waiting[0])
+            except Exception:  # noqa: BLE001
+                log.exception("speech to text")
+                await asyncio.sleep(5)
+
+    def _audio_file(self, r: dict) -> Path | None:
+        a = self.audio_dir()
+        if not a or not r.get("File"):
+            return None
+        p = a / r["File"]
+        if p.exists():
+            return p
+        w = p.with_suffix(".wav")
+        return w if w.exists() else None
+
+    def vocabulary(self, tab: str) -> str:
+        """Whisper's prompt: the script's examples, the names it may hear, and the template's extra words."""
+        sc = voice_scripts(self.st).get(tab) or []
+        parts = [p["example"] for p in sc if p.get("example")]
+        names = []
+        for c in schema.TABS.get(tab, {}).get("columns", []):
+            lst = c.get("list")
+            if lst in ("species", "behaviors", "cues", "observers", "event_types", "weather", "effort"):
+                names += [r["name"] for r in self.rec.cfg.lists.get(lst, []) if r.get("name") not in ("Other", "Start", "End", "ERROR")]
+        text = ", ".join(parts)
+        extra = str(self.st.get("voice_words") or "").strip()
+        if extra:
+            text = f"{text}. {extra}" if text else extra
+        names_text = ", ".join(dict.fromkeys(names))
+        if names_text:
+            text = f"{text}. {names_text}" if text else names_text
+        return text[:900]
+
+    def parse_ctx(self, tab: str) -> voice_parse.Ctx:
+        cols = schema.TABS[tab]["columns"]
+        lists = {}
+        for c in cols:
+            ln = c.get("list")
+            if not ln or ln in lists:
+                continue
+            if ln in self.rec.cfg.lists:
+                lists[ln] = [dict(r) for r in self.rec.cfg.lists[ln]]
+            else:
+                lists[ln] = [{"name": v} for v in (self.rec.list_values(ln) or [])]
+        lists.setdefault("observers", [dict(r) for r in self.rec.cfg.lists.get("observers", [])])
+        lists.setdefault("glare", [{"name": v} for v in schema.FIXED_LISTS.get("glare", [])])
+        ret = [r["name"] for r in self.rec.cfg.lists.get("reticles", [])]
+        du = str(self.st.get("distance_unit") or "")
+        default = du[len(schema.RETICLE_UNIT):] if du.startswith(schema.RETICLE_UNIT) else ""
+        return voice_parse.Ctx(cols, lists, voice_scripts(self.st).get(tab) or [], ret, default)
+
+    def _sidecar_path(self, r: dict) -> Path | None:
+        a = self.audio_dir()
+        return a / Path(r["File"]).with_suffix(".json").name if a and r.get("File") else None
+
+    def _read_sidecar(self, r: dict) -> dict | None:
+        p = self._sidecar_path(r)
+        if not p:
+            return None
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"spyhop_recording": 1, "recno": r.get("RecNo"), "file": r.get("File")}
+
+    def _write_sidecar(self, r: dict, doc: dict):
+        p = self._sidecar_path(r)
+        if not p:
+            return
+        try:
+            p.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+            if doc.get("transcript") is not None:          # a plain transcript beside the audio
+                p.with_suffix(".txt").write_text((doc.get("transcript") or "") + "\n", encoding="utf-8")
+        except OSError as e:
+            log.warning("writing the recording's details failed: %s", e)
+
+    async def _transcribe(self, r: dict):
+        rid, prefix = r["RowID"], self.rec.survey["prefix"]
+        path = self._audio_file(r)
+        if path is None:
+            self.rec.system_update("recordings", rid, {"Status": "failed", "Notes": "The audio file is missing."})
+            return
+        model = self.st.get("voice_model") or "base.en"
+        tab = r.get("LinkedTab") if r.get("LinkedTab") in schema.DATA_TABS else ("sightings" if r.get("For") == "Note" else r.get("LinkedTab") or "sightings")
+        job = {"path": str(path), "model_dir": str(self.stt.model_dir(model)), "prompt": self.vocabulary(tab),
+               "highpass": bool(self.st.get("voice_highpass", True)), "threads": max(1, (os.cpu_count() or 2) // 2),
+               "beam": 5, "fake": voice_stt.FAKE, "skip_silence": True}
+        self.rec.system_update("recordings", rid, {"Status": "transcribing"})
+        self.stt_now = {"recno": r.get("RecNo"), "since": time.time(), "model": model}
+        self.broadcast()
+        try:
+            res = await self.stt.run("transcribe", job)
+        except Exception as e:  # noqa: BLE001
+            log.warning("transcribing %s failed: %s", r.get("File"), e)
+            if self.rec.survey and self.rec.survey["prefix"] == prefix and self._exists(rid):
+                self.rec.system_update("recordings", rid, {"Status": "failed", "Notes": f"Speech to text failed: {e}"})
+            return
+        finally:
+            self.stt_now = None
+            self.broadcast()
+        if not self.rec.survey or self.rec.survey["prefix"] != prefix or not self._exists(rid):
+            return                                       # the survey closed meanwhile: it waits again when reopened
+        self.apply_transcript(rid, res, f"whisper {model}")
+
+    def apply_transcript(self, rid: str, res: dict, engine: str):
+        r = dict(self.rec.table("recordings").get(rid))
+        sc = self._read_sidecar(r) or {}
+        text = (res.get("text") or "").strip()
+        sc.update({"transcript": text, "words": res.get("words") or [], "engine": engine,
+                   "stt": {k: res.get(k) for k in ("avg_logprob", "no_speech_prob", "duration", "seconds", "speech")}})
+        upd = {"Transcript": text[:200], "Engine": engine}
+        if not text:
+            upd["Status"] = "no-speech"
+        else:
+            tab, row_id = r.get("LinkedTab"), r.get("LinkedRowID")
+            linked = tab in schema.DATA_TABS and row_id and any(x["RowID"] == row_id for x in self.rec.tables[tab].rows)
+            if linked:
+                sc["unsure_all"] = res.get("avg_logprob") is not None and res["avg_logprob"] < -0.9
+                self._fill(tab, row_id, sc)
+                upd["Status"] = "filled"
+            else:
+                upd["Status"] = "transcribed"
+        self._write_sidecar(r, sc)
+        self.rec.system_update("recordings", rid, upd)
+        self.rec.voice_links()                           # filled → checked when nothing is left to check
+
+    def _fill(self, tab: str, row_id: str, sc: dict):
+        """Read the transcript into the row: only cells that are empty, still as the press left them, or still
+        flagged; unsure ones as a guess (q) or left empty (m), as Settings → Voice says."""
+        from .qc import OPTIONAL
+        ctx = self.parse_ctx(tab)
+        p = voice_parse.parse(sc.get("transcript") or "", tab, ctx)
+        row = self.rec.table(tab).get(row_id)
+        draft = sc.get("draft") or {}
+        flagged = voice_parse.flagged(row.get("Voice"))
+        blank = self.st.get("voice_unsure") == "blank"
+        values, q, m, kept = {}, [], [], {}
+        for col, v in p["values"].items():
+            cur = str(row.get(col, "") or "")
+            if cur and col not in flagged and cur != str(draft.get(col, "")):
+                kept[col] = cur                              # someone typed it: speech never overwrites that
+                continue
+            sure = v["sure"] and not sc.get("unsure_all")
+            if not sure and blank:
+                m.append(col)
+                continue
+            values[col] = v["value"]
+            if not sure:
+                q.append(col)
+        need = []
+        for prompt in voice_scripts(self.st).get(tab) or []:
+            for col in prompt.get("columns") or []:
+                c = schema.column(tab, col)
+                if c and not c.get("hidden") and col not in OPTIONAL.get(tab, set()) and col not in need:
+                    need.append(col)
+        for col in need:
+            if col not in values and col not in m and not str(row.get(col, "") or ""):
+                m.append(col)
+        res = self.rec.voice_fill(tab, row_id, values, {"q": q, "m": m})
+        sc["parse"] = {k: v for k, v in p["values"].items()}
+        sc["leftover"] = p["leftover"]
+        sc["applied"] = res["applied"]
+        sc["skipped"] = res["skipped"]
+        sc["kept"] = kept
+        return res
+
+    def transcribe_again(self, rec_id: str | None = None, everything: bool = False) -> int:
+        """Queue one recording (again), or every one with audio and no transcript yet."""
+        rows = self.rec.tables.get("recordings").rows if self.rec.tables.get("recordings") else []
+        n = 0
+        for r in rows:
+            if r.get("Status") in ("recording", "transcribing", "waiting") or not r.get("File"):
+                continue
+            if (rec_id and r["RowID"] == rec_id) or (everything and not r.get("Transcript") and r.get("Status") in ("saved", "note", "failed")):
+                self.rec.system_update("recordings", r["RowID"], {"Status": "waiting"})
+                n += 1
+        if rec_id and not n:
+            raise ValueErrorMsg("That recording can't be transcribed now (it's recording, waiting already, or has no audio).")
+        self.kick()
+        return n
+
+    def details(self, rec_id: str) -> dict:
+        try:
+            r = dict(self.rec.table("recordings").get(rec_id))
+        except KeyError:
+            raise ValueErrorMsg("That recording no longer exists.") from None
+        sc = self._read_sidecar(r) or {}
+        return {k: sc.get(k) for k in ("transcript", "words", "engine", "parse", "leftover", "applied", "skipped", "kept", "stt")}
+
+    def leftover_to_notes(self, rec_id: str) -> dict:
+        r = dict(self.rec.table("recordings").get(rec_id))
+        sc = self._read_sidecar(r) or {}
+        left = (sc.get("leftover") or "").strip()
+        tab, row_id = r.get("LinkedTab"), r.get("LinkedRowID")
+        if not left or tab not in schema.DATA_TABS or not row_id:
+            raise ValueErrorMsg("There are no unused words, or the recording has no row.")
+        row = self.rec.table(tab).get(row_id)
+        notes = str(row.get("Notes") or "")
+        res = self.rec.edit(tab, row_id, {"Notes": f"{notes}; {left}" if notes else left})
+        sc["leftover"] = ""
+        self._write_sidecar(r, sc)
+        return res
+
+    async def speed_test(self, key: str) -> dict:
+        if not self.stt.installed() or not self.stt.has_model(key):
+            raise ValueErrorMsg("Install the engine and download that model first.")
+        job = {"model_dir": str(self.stt.model_dir(key)), "threads": max(1, (os.cpu_count() or 2) // 2), "beam": 5,
+               "fake": voice_stt.FAKE}
+        try:
+            res = await self.stt.run("speed_test", job)
+        except Exception as e:  # noqa: BLE001
+            raise ValueErrorMsg(f"The test failed: {e}") from None
+        self.stt.save_speed(key, res)
+        self.broadcast()
+        return res
+
     # -- what the windows show ---------------------------------------------------------
     def status(self) -> dict:
         ok, msg = voice.libraries()
@@ -543,6 +845,7 @@ class VoiceService:
                        "free": free},
             "scripts": voice_scripts(self.st),
             "rate": self.engine.rate,
+            "stt": self.stt_status(),
         }
 
     def level(self) -> dict:
@@ -554,3 +857,4 @@ class VoiceService:
                 self.stop(why="quit")
         finally:
             self.engine.shutdown()
+            self.stt.shutdown()

@@ -46,9 +46,9 @@ FIXED_LISTS = {
 REC_FOR = {"sightings": "Sighting", "effort": "Effort", "events": "Event", "note": "Note"}
 REC_TAB = {v: k for k, v in REC_FOR.items() if k != "note"}
 # what a recording's Status can be (Phase 1: recording, saved, note, no-row, failed)
-REC_STATUS = ("recording", "saved", "transcribing", "filled", "review", "validated", "waiting-online", "note", "no-row", "failed")
-VOICE_HELP = ("Voice: which recording this row came from (rec=N), and later which of its values still need checking. "
-              "Filled in by Spyhop.")
+REC_STATUS = ("recording", "saved", "waiting", "transcribing", "filled", "checked", "transcribed", "no-speech", "note", "no-row", "failed")
+VOICE_HELP = ("Voice: which recording this row came from (rec=N), and which of its values came from speech: "
+              "u = not checked yet, q = a guess, m = not heard. Filled in by Spyhop; editing a value checks it.")
 
 # Survey details kept with each survey in <survey>_metadata.csv
 SURVEY_META = [
@@ -186,7 +186,7 @@ TABS = {
             col("Len", "float", "Len (s)", readonly=True, width=60, help="Length of the recording in seconds (without the pre-roll)."),
             col("Obs", "choice", "Obs", list="observers", width=70, help="Who spoke. List: observers.csv."),
             col("For", "choice", "For", list="rec_for", readonly=True, width=75, help="What it was recorded for: a Sighting, Effort or Event row, or a Note only."),
-            col("Status", "text", "Status", readonly=True, width=80, help="recording · saved · note (no row) · no-row (its row was deleted) · failed (see Notes)."),
+            col("Status", "text", "Status", readonly=True, width=80, help="recording · saved (not transcribed) · waiting / transcribing · filled (values in its row to check) · checked · transcribed (a note, or no row) · no-speech · note (no row) · no-row (its row was deleted) · failed (see Notes)."),
             col("Row", "text", "Row", readonly=True, width=110, help="The row it made (e.g. Sighting 12). Select the recording to go to it."),
             col("LinkedTab", "text", "LinkedTab", hidden=True, readonly=True),
             col("LinkedRowID", "text", "LinkedRowID", hidden=True, readonly=True),

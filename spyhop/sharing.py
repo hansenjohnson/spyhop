@@ -52,7 +52,8 @@ PIN_ROUTES = {("GET", "/viewer/pin"), ("POST", "/viewer/pin")}
 # settings a viewer never gets (names, emails, inputs, web addresses, the PIN itself, this computer's folders)
 PRIVATE_SETTINGS = {"last_meta", "nmea_sources", "template_url", "template_last", "template_author", "template_current",
                     "template_fingerprints", "template_added", "viewer_pin", "online_feeds", "clock_zone_last",
-                    "last_version", "check_updates_on_start", "voice_device", "voice_on"}
+                    "last_version", "check_updates_on_start", "voice_device", "voice_on",
+                    "voice_stt", "voice_model", "voice_stt_power", "voice_stt_min_pct"}
 PRIVATE_CONFIG = {"root", "data_dir", "default_data_dir", "current_dir", "rule_problems"}
 
 
