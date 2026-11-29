@@ -5,6 +5,8 @@ import shutil
 import io
 import json
 import zipfile
+import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -3593,3 +3595,164 @@ def test_battery_readings(tmp_path, monkeypatch):
     monkeypatch.delenv("SPYHOP_FAKE_BATTERY")
     r = battery.read()                       # this machine: a reading or None, never an error
     assert r is None or (0 <= r["percent"] <= 100 and isinstance(r["plugged"], bool))
+
+
+def _fake_mic_file(path, seconds=8, speech_s=2.0):
+    """A test 'microphone': speech-like tone for speech_s, then near silence (looped by the fake mic)."""
+    import numpy as np
+    import soundfile as sf
+    r = 16000
+    t = np.arange(int(r * seconds)) / r
+    sig = np.where(t < speech_s, 0.3 * np.sin(2 * np.pi * 220 * t) * (1 + np.sin(2 * np.pi * 3 * t)) / 2, 0.0)
+    sig = sig + np.random.default_rng(1).normal(0, 0.002, len(t))
+    sf.write(str(path), (sig * 32767).astype(np.int16), r)
+    return path
+
+
+def _voice_service(rec, monkeypatch, tmp_path, **settings):
+    from types import SimpleNamespace
+    pytest.importorskip("soundfile")
+    monkeypatch.setenv("SPYHOP_FAKE_MIC", str(_fake_mic_file(tmp_path / "mic.wav")))
+    from spyhop.voice_service import VoiceService
+    sent = []
+    rec.cfg.save_settings({"voice_quiet_s": 0, **settings})
+    svc = VoiceService(SimpleNamespace(rec=rec, _broadcast_soon=sent.append))
+    svc.sent = sent
+    return svc
+
+
+def test_voice_press_makes_a_draft_row_and_a_recording(rec, monkeypatch, tmp_path):
+    """0.64: a press adds the row at once (time, position, number, Voice link) and records into the survey's audio folder."""
+    import soundfile as sf
+    svc = _voice_service(rec, monkeypatch, tmp_path, voice_format="flac16", voice_on=True)
+    try:
+        svc.sync()
+        assert svc.engine.running
+        time.sleep(1.8)                             # the pre-roll fills (with the mic off, the first press has none)
+        st = svc.start("sightings", "JS")
+        cur = st["current"]
+        row = rec.tables["sightings"].get(cur["row_id"])
+        assert row["SightNo"] == "1" and row["Observer"] == "JS" and row["Voice"] == "rec=1" and row["Lat"] and row["DateTime"] == cur["press"]
+        rr = rec.tables["recordings"].rows[0]
+        assert (rr["RecNo"], rr["For"], rr["Status"], rr["Row"], rr["LinkedTab"], rr["Obs"]) == ("1", "Sighting", "recording", "Sighting 1", "sightings", "JS")
+        assert rr["File"].startswith("Test_rec001_") and rr["File"].endswith(".flac")
+        time.sleep(1.2)
+        # a new press ends this one (saved) and starts the next
+        svc.start("events")
+        assert rec.tables["recordings"].rows[0]["Status"] == "saved" and float(rec.tables["recordings"].rows[0]["Len"]) >= 1.0
+        time.sleep(0.6)
+        svc.switch("effort")                        # the draft moves to Effort, same press time
+        assert not rec.tables["events"].rows and rec.tables["effort"].rows[-1]["Voice"] == "rec=2"
+        assert rec.tables["recordings"].rows[1]["For"] == "Effort" and rec.tables["recordings"].rows[1]["Row"].startswith("Effort ")
+        svc.stop()
+        a = rec.cfg.survey_dir("Test") / "audio"
+        f1 = a / rec.tables["recordings"].rows[0]["File"]
+        assert f1.exists() and not f1.with_suffix(".wav").exists() and sf.info(str(f1)).duration >= 2.5   # 1.5 s pre-roll + ~1.2 s
+        side = json.loads(f1.with_suffix(".json").read_text(encoding="utf-8"))
+        assert side["recno"] == 1 and side["for"] == "Sighting" and side["observer"] == "JS" and side["preroll_s"] == 1.5
+        # deleting the row keeps the recording (no-row); undo brings the link back
+        rid = rec.tables["sightings"].rows[0]["RowID"]
+        rec.delete("sightings", rid)
+        assert rec.tables["recordings"].rows[0]["Status"] == "no-row"
+        rec.undo("sightings")
+        assert rec.tables["recordings"].rows[0]["Status"] == "saved"
+        # a note only: no row; later made into an event at its own time
+        svc.start("note")
+        time.sleep(0.3)
+        svc.stop()
+        note = rec.tables["recordings"].rows[2]
+        assert note["Status"] == "note" and not note["LinkedTab"]
+        made = svc.make_row(note["RowID"], "events")
+        assert made["row"]["DateTime"] == note["DateTime"] and made["row"]["Voice"] == "rec=3"
+        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "Event 1"
+        # discard: the clip, its recording and (by default) its draft row go
+        n_s = len(rec.tables["sightings"].rows)
+        svc.start("sightings")
+        time.sleep(0.3)
+        svc.stop(discard=True)
+        assert len(rec.tables["sightings"].rows) == n_s and len(rec.tables["recordings"].rows) == 3
+        assert not list(a.glob("Test_rec004_*"))
+        # the recordings table can't be added to, inserted into or deleted from like a data table
+        with pytest.raises(ValueErrorMsg):
+            svc.start("marks")
+        # a recording's audio can be deleted (with its details)
+        svc.delete_recording(note["RowID"])
+        assert len(rec.tables["recordings"].rows) == 2
+    finally:
+        svc.shutdown()
+
+
+def test_voice_autostop_and_survey_rules(rec, monkeypatch, tmp_path):
+    svc = _voice_service(rec, monkeypatch, tmp_path, voice_quiet_s=1)
+    try:
+        import asyncio
+        loop = asyncio.new_event_loop()
+        svc.loop = loop
+        svc.start("sightings")
+        # the fake mic is quiet after its first 2 s: the recording stops itself after 1 s of quiet
+        loop.run_until_complete(asyncio.sleep(9))
+        assert svc.current is None and rec.tables["recordings"].rows[0]["Status"] == "saved"
+        assert any(m.get("stopped", {}).get("why") == "quiet" for m in svc.sent if m.get("type") == "voice")
+        rec.end_survey()
+        with pytest.raises(ValueErrorMsg, match="ended"):
+            svc.start("sightings")
+        rec.close_survey()
+        with pytest.raises(ValueErrorMsg, match="Start a survey"):
+            svc.start("sightings")
+        loop.close()
+    finally:
+        svc.shutdown()
+
+
+def test_voice_backup_chunks_and_play_around(rec, monkeypatch, tmp_path):
+    """0.64: the whole-survey backup: chunks listed in continuous.csv, FLAC on close, and a time → chunk/offset."""
+    import soundfile as sf
+    svc = _voice_service(rec, monkeypatch, tmp_path, voice_backup=True)
+    try:
+        svc.sync()
+        assert svc.engine.running and svc.engine.cont_on
+        svc.engine.cont["chunk_s"] = 1.0             # short chunks for the test
+        time.sleep(3.5)
+        svc.st["voice_backup"] = False
+        svc.sync()
+        time.sleep(0.8)                              # the last FLAC conversion
+        cd = rec.cfg.survey_dir("Test") / "audio" / "continuous"
+        rows = svc._cont_rows(cd)
+        assert len(rows) >= 3 and all(r["End"] for r in rows) and all(r["File"].endswith(".flac") for r in rows)
+        assert all((cd / r["File"]).exists() and not (cd / r["File"]).with_suffix(".wav").exists() for r in rows)
+        assert 0.9 <= sf.info(str(cd / rows[0]["File"])).duration <= 1.2
+        t = datetime.fromisoformat(rows[1]["Start"]) + timedelta(seconds=30.5)
+        # 30 s before a time inside chunk 1 (whose start is under 30 s ago) → the first chunk, from its start
+        got = svc.around(t.isoformat())
+        assert got["url"].startswith("/api/voice/audio/continuous/") and got["offset"] >= 0
+        with pytest.raises(ValueErrorMsg, match="doesn't cover"):
+            svc.around((datetime.fromisoformat(rows[0]["Start"]) - timedelta(hours=2)).isoformat())
+        # export: the audio under audio/ in the zip
+        p = rec.export(["audio_backup"])
+        with zipfile.ZipFile(p) as z:
+            names = z.namelist()
+        assert any(n.endswith("/audio/continuous/continuous.csv") for n in names) and sum(n.endswith(".flac") for n in names) == len(rows)
+    finally:
+        svc.shutdown()
+
+
+def test_voice_settings_and_libraries(tmp_path, monkeypatch):
+    from spyhop import voice
+    from spyhop.config import Config, voice_scripts, DEFAULT_VOICE_SCRIPTS
+    cfg = Config(tmp_path)
+    assert voice_scripts(cfg.settings) == DEFAULT_VOICE_SCRIPTS
+    cfg.save_settings({"voice_mode": "hold", "voice_preroll_s": 3, "voice_scripts": {"events": [{"label": "What", "columns": ["EventType", "Nope"]}]},
+                       "voice_device": "USB mic (Core Audio)", "voice_on": True})
+    sc = voice_scripts(cfg.settings)
+    assert sc["events"] == [{"label": "What", "columns": ["EventType"], "example": ""}] and sc["sightings"] == DEFAULT_VOICE_SCRIPTS["sightings"]
+    for bad in ({"voice_mode": "shout"}, {"voice_preroll_s": 2}, {"voice_max_s": 5}, {"voice_scripts": {"events": [{"label": ""}]}}):
+        with pytest.raises(ValueError):
+            cfg.save_settings(bad)
+    shared = json.loads(cfg.config_path.read_text(encoding="utf-8"))["settings"]
+    assert shared["voice_mode"] == "hold" and "voice_device" not in shared and "voice_on" not in shared
+    # the resampler keeps the length (48 kHz → 16 kHz)
+    import numpy as np
+    rs = voice.Resampler(48000, 16000)
+    assert abs(sum(len(rs(np.zeros(4800, np.int16))) for _ in range(10)) - 16000) <= 1
+    monkeypatch.setenv("SPYHOP_FAKE_MIC", str(_fake_mic_file(tmp_path / "m.wav")))
+    assert voice.libraries() == (True, "") and voice.list_devices()[0]["label"] == voice.FAKE_DEVICE

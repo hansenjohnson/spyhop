@@ -144,6 +144,7 @@ export class Grid {
   get rows() { return this.app.S.tables[this.tab].rows; }
   // rows in the order shown: Sightings can nest each sighting's resights under it (Settings → General)
   shownRows() {
+    if (this.tab === 'recordings') return { rows: this.app.voice ? this.app.voice.filterRows(this.rows) : this.rows, rs: null };   // 0.64: Show: All / Not linked
     if (this.tab !== 'sightings') return { rows: this.rows, rs: null };
     const rs = new Resights(this.rows);
     return { rows: this.app.S.config.display.resight_order === 'nested' ? rs.nested() : this.rows, rs };
@@ -229,6 +230,10 @@ export class Grid {
       const num = el('td', { class: 'rownum', title: 'Select row' }, i + 1);
       const rowHit = qc?.get(`${r.RowID}|#`);
       if (rowHit) mark(num, rowHit);
+      if (r.Voice && /rec=\d+/.test(r.Voice) && !this.app.S.viewer) {      // 0.64: made by a recording: ▶ plays it
+        num.append(el('button', { class: 'voice-play', title: `Play its recording (${/rec=(\d+)/.exec(r.Voice)[0].replace('rec=', 'recording ')})`,
+          onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.voice?.playRow(this.tab, r); } }, '▶'));
+      }
       tr.append(num);
       for (const c of this.cols) {
         const v = r[c.key] ?? '';
@@ -245,6 +250,8 @@ export class Grid {
         } else if (c.key === 'ResightOf' && v) {
           td.textContent = `↳ ${v}`;
           if (!re) { td.classList.add('dangling'); td.title = `There is no sighting ${v}: this row is counted as a sighting of its own`; }
+        } else if (this.tab === 'recordings' && c.key === 'Status' && v) {
+          td.append(el('span', { class: `rec-status st-${v}` }, v));
         } else if (c.key === 'Effort' && v) {
           td.append(el('span', { class: `pill ${isOn(v) ? 'on' : v === 'ERROR' ? 'err' : 'off'}`, style: effortInfo(v).color ? { background: effortInfo(v).color, color: '#fff' } : null }, v));
         } else {
@@ -263,6 +270,7 @@ export class Grid {
       const none = !this.app.S.survey && this.tab !== 'marks';
       this.wrap.append(el('div', { class: 'empty' }, none
         ? 'No survey open — start a new survey or open one in the Survey tab.'
+        : this.tab === 'recordings' ? 'No recordings yet. Press a record key, or use Entry → Voice.'
         : `No ${this.spec.title.toLowerCase()} yet.${this.app.viewer ? "" : " Use “Add row” or a keyboard shortcut."}`));
     }
     [this.wrap.scrollLeft, this.wrap.scrollTop] = scroll;

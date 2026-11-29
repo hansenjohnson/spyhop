@@ -60,7 +60,7 @@ META_OPTIONAL = {"survey_notes", "platform_lat", "platform_lon"}   # station: St
 OTHER_LISTS = {"species": "Species", "event_types": "Events", "behaviors": "Behaviors", "cues": "Cues", "observers": "Observers",
                "effort": "Effort", "visibility": "Visibility", "weather": "Weather", "distunit": "Reticles"}
 EFFORT_START_END_REQUIRED = {"DateTime", "Lat", "Lon", "Effort"}
-NOT_DATA = {"RowID", "Map", "VesHdg"}          # internal / display columns
+NOT_DATA = {"RowID", "Map", "VesHdg", "Voice"}  # internal / display columns (Voice: 0.64, filled by Spyhop)
 
 M_PER_NM = 1852.0
 

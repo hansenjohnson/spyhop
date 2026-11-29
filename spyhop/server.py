@@ -258,6 +258,8 @@ class App:
         self.battery = None                     # 0.63: {percent, plugged} or None (battery.py)
         self._nmea_lines0 = 0
         self.sharing = sharing_mod.Sharing(self)       # 0.53: view-only devices on the network
+        from .voice_service import VoiceService
+        self.voice = VoiceService(self)                 # 0.64: voice recording
         # 0.55: SPOT / inReach feeds, polled in the background; their devices are "other" sources
         self.trackers = trackers_mod.TrackerPoller(self._tracker_fixes, self.rec.ext_last_time,
                                                    on_devices=lambda: self._broadcast_soon({"type": "externals"}))
@@ -397,6 +399,63 @@ class App:
         self._broadcast_soon({"type": "settings", "settings": self.rec.cfg.settings})
         return json_ok(nav=self.nav.tick(self.rec.vessel(), record=False), target=self.nav.target)
 
+    # -- 0.64: voice recording (voice_service.py) -----------------------------------------------
+    async def voice_status(self, request):
+        return json_ok(voice=self.voice.status())
+
+    async def voice_level(self, request):
+        return json_ok(level=self.voice.level(), current=self.voice.status()["current"])
+
+    async def voice_devices(self, request):
+        from . import voice as _voice
+        if not self.voice.engine.running:
+            await asyncio.get_running_loop().run_in_executor(None, _voice.refresh_devices)
+        return json_ok(devices=_voice.list_devices(), voice=self.voice.status())
+
+    async def voice_start(self, request):
+        b = await request.json()
+        return json_ok(voice=self.voice.start(str(b.get("table") or ""), str(b.get("observer") or "")))
+
+    async def voice_stop(self, request):
+        b = await request.json() if request.can_read_body else {}
+        return json_ok(voice=self.voice.stop(discard=bool(b.get("discard")), delete_row=b.get("delete_row", True) is not False,
+                                             why=str(b.get("why") or "press")))
+
+    async def voice_switch(self, request):
+        b = await request.json()
+        return json_ok(voice=self.voice.switch(str(b.get("table") or "")))
+
+    async def voice_observer(self, request):
+        b = await request.json()
+        return json_ok(voice=self.voice.set_observer(str(b.get("observer") or "")))
+
+    async def voice_make_row(self, request):
+        b = await request.json()
+        return json_ok(self.voice.make_row(str(b.get("id") or ""), str(b.get("table") or "")))
+
+    async def voice_delete(self, request):
+        b = await request.json()
+        self.voice.delete_recording(str(b.get("id") or ""))
+        return json_ok()
+
+    async def voice_test(self, request):
+        return json_ok(test=await self.voice.test())
+
+    async def voice_test_audio(self, request):
+        p = self.voice.test_path
+        if not p.exists():
+            raise web.HTTPNotFound()
+        return web.FileResponse(p, headers={"Cache-Control": "no-store"})
+
+    async def voice_audio(self, request):
+        p = self.voice.audio_path(request.match_info["name"], continuous=request.match_info.get("kind") == "continuous")
+        if p is None:
+            raise web.HTTPNotFound()
+        return web.FileResponse(p, headers={"Cache-Control": "no-store"})
+
+    async def voice_around(self, request):
+        return json_ok(around=self.voice.around(request.query.get("time", "")))
+
     async def nav_start(self, request):
         """{kind: waypoint|route, name, points: [{name, lat, lon}], index (a number, or "ahead": the waypoint ahead)}"""
         b = await request.json()
@@ -445,6 +504,8 @@ class App:
         self.sync_awake()
         self.spawn(self.sharing.sync())        # 0.53: the viewer port, when sharing is on
         self.spawn(self.battery_watch())       # 0.63: the low-battery warning
+        self.voice.attach(loop)                 # 0.64: the microphone (when on) and the whole-survey backup
+        self.spawn(self.voice.watch())
 
     async def battery_watch(self):
         """0.63: read this computer's battery every 30 s; the windows warn (Tools → Reminders → Battery)."""
@@ -538,6 +599,10 @@ class App:
 
     async def on_shutdown(self, app):
         """0.53: close the windows' websockets first, so quitting doesn't wait for them (it took up to 30 s)."""
+        try:
+            self.voice.shutdown()               # 0.64: finish the recording and the backup file
+        except Exception:  # noqa: BLE001
+            log.exception("stopping the voice recorder")
         await self.sharing.stop()
         for ws in list(self.clients):
             try:
@@ -598,6 +663,7 @@ class App:
         if self.is_viewer(request):
             return json_ok(sharing_mod.viewer_bootstrap(data))
         data["sharing"] = self.sharing.status()
+        data["voice"] = self.voice.status()             # 0.64 (not for viewers)
         if last != __version__:
             cfg.save_settings({"last_version": __version__})
         return json_ok(data)
@@ -612,12 +678,14 @@ class App:
 
     async def tab_add(self, request):
         tab = request.match_info["tab"]
+        if tab == "recordings":
+            raise ValueErrorMsg("Recordings are made with the record keys or Entry → Voice.")
         body = await request.json() if request.can_read_body else {}
         return json_ok(self.rec.new_row(tab, body.get("prefill"), body.get("lat"), body.get("lon")))
 
     async def tab_insert(self, request):
         tab = request.match_info["tab"]
-        if tab not in schema.TABS:
+        if tab not in schema.TABS or tab == "recordings":
             raise ValueErrorMsg("Unknown table.")
         body = await request.json()
         return json_ok(self.rec.insert_row(tab, str(body.get("id") or ""), str(body.get("method") or ""),
@@ -635,6 +703,8 @@ class App:
 
     async def tab_delete(self, request):
         body = await request.json()
+        if request.match_info["tab"] == "recordings":
+            raise ValueErrorMsg("Delete a recording from its panel (Delete recording), which removes its audio too.")
         self.rec.delete(request.match_info["tab"], body["id"])
         return json_ok()
 
@@ -842,6 +912,8 @@ class App:
             self.sync_ais()
         if restart or "nmea_failover" in updates:
             await self.start_inputs()
+        if any(k.startswith("voice_") for k in updates):
+            self.voice.sync()
         self._broadcast_soon({"type": "settings", "settings": self.rec.cfg.settings})
         return json_ok(settings=self.rec.cfg.settings)
 
@@ -867,7 +939,7 @@ class App:
 
     async def save_shortcuts(self, request):
         b = await request.json()
-        tabs = {k: {c["key"] for c in v["columns"]} for k, v in schema.TABS.items()}
+        tabs = {k: {c["key"] for c in v["columns"]} for k, v in schema.TABS.items() if k != "recordings"}
         try:
             self.rec.cfg.save_shortcuts(b.get("rows") or [], tabs)
         except ValueError as e:
@@ -1931,6 +2003,21 @@ class App:
         r.add_get("/api/ais", self.ais_vessels)
         r.add_get("/api/ais/local", self.ais_local)
         r.add_post("/api/nav/start", self.nav_start)
+        # 0.64: voice recording (none of these are open to viewers)
+        r.add_get("/api/voice/status", self.voice_status)
+        r.add_get("/api/voice/level", self.voice_level)
+        r.add_get("/api/voice/devices", self.voice_devices)
+        r.add_post("/api/voice/start", self.voice_start)
+        r.add_post("/api/voice/stop", self.voice_stop)
+        r.add_post("/api/voice/switch", self.voice_switch)
+        r.add_post("/api/voice/observer", self.voice_observer)
+        r.add_post("/api/voice/make-row", self.voice_make_row)
+        r.add_post("/api/voice/delete", self.voice_delete)
+        r.add_post("/api/voice/test", self.voice_test)
+        r.add_get("/api/voice/test-audio", self.voice_test_audio)
+        r.add_get("/api/voice/around", self.voice_around)
+        r.add_get("/api/voice/audio/{name}", self.voice_audio)
+        r.add_get("/api/voice/audio/{kind:continuous}/{name}", self.voice_audio)
         r.add_post("/api/nav/stop", self.nav_stop)
         r.add_post("/api/nav/step", self.nav_step)
         r.add_get("/api/feeds", self.feeds_list)

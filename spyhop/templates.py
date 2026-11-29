@@ -700,6 +700,8 @@ def template_to_zip(t: dict) -> bytes:
 
 # ------------------------------------------------------------------ comparing
 def _fmt(v):
+    if isinstance(v, dict) and v and all(isinstance(x, list) for x in v.values()):        # 0.64: voice scripts
+        return "; ".join(f"{k}: {len(x)} prompts" for k, x in v.items())
     if isinstance(v, list) and all(isinstance(x, dict) and "every" in x for x in v):      # 0.63: reminders
         return ", ".join(f"{x.get('name')} every {x.get('every')} min{' on the clock' if x.get('sync') else ''}"
                          f"{'' if x.get('on', True) else ' (off)'}" for x in v) or "none"

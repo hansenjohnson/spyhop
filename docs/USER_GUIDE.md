@@ -143,6 +143,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 
 - the time, with its zone (e.g. `14:31:05 EST`; choose the clock in Settings → General), and the position, with a warning if there is **NO GPS**, the **GPS is LOST** (no fix for 10 s), or the position is **NOT MOVING** (the GPS stopped updating while under way). A stationary survey with a station position shows **STATION**.
 - speed, course and heading
+- **● Record · F9** (click to record a sighting), or while recording a red **● REC 0:07 · Sighting · JS** (click to stop and save); and **● Backup** while the whole survey is being recorded (see [Voice recording](#voice-recording))
 - the **reminders** (Tools → Reminders): the time until each is due, e.g. `Weather 12:30 · Watch change 41:05`. A due one turns red and flashes (`Visual scan DUE 1:20`). Click **Weather** to open the Effort table; click another due one when it's done to start its count again (any other click opens Tools → Reminders). See [Reminders and battery](#reminders-and-battery).
 - the survey name, whether the trackline is being recorded (always while a survey is active), and the effort in force
 - **Clock N s ahead of / behind the GPS**, only when the computer's clock is more than 2 s off (click it; see [Clock check](#clock-check))
@@ -176,8 +177,9 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 
 ### Tabs
 
-- **Sightings**, **Effort** and **Events** in the data pane. Each has **Add row**, **Insert row…**, **Delete row**, **Undo**, **Redo** and **Columns…**. With no survey open, Spyhop opens on **Survey**.
+- **Sightings**, **Effort** and **Events** in the data pane, then (after a divider) **Recordings**, the voice recordings (see [Voice recording](#voice-recording)). Sightings, Effort and Events each have **Add row**, **Insert row…**, **Delete row**, **Undo**, **Redo** and **Columns…**. With no survey open, Spyhop opens on **Survey**.
 - **Survey:** start, end, close and delete surveys; export data; save and open survey packages; the survey details and notes; the survey's template; and **Saved Surveys**, the surveys in the data folder.
+- **Entry → Voice:** the record buttons (Sighting, Effort, Event, Note only), the microphone and the backup (see [Voice recording](#voice-recording)).
 - **Tools:**
   - **Waypoints:** the waypoints table.
   - **Overlays:** offline overlays (imported files and past surveys) and online overlays (AIS, weather radar, map feeds).
@@ -190,6 +192,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **General:** **Data collection** first (the settings that change what's recorded: the track point interval, a point every second by default, and the magnetic variation, greyed out with a yellow note while a survey is active; and the clock check), then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights. Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
   - **Basemap:** the map tiles, downloading areas for offline use, and the charts folder.
   - **Inputs:** the GPS / NMEA inputs, and how "other" inputs are drawn.
+  - **Voice:** the microphone, how recordings start and stop, the record keys, the whole-survey backup and the scripts.
   - **Shortcuts** and **Dropdowns:** the keyboard shortcuts and the drop-down lists of the current template.
   - **Rules:** your team's own checks, run by the Error check (see [Rules](#rules)).
   - **Templates:** using, saving and sharing templates.
@@ -413,6 +416,53 @@ Every time in Spyhop comes from the computer's clock, so Spyhop compares it with
 When one falls due, it turns red in the status bar, a message says so, and a short chime plays (untick **Chime when a reminder is due** for silence). Reminders are part of the template's preferences, so the whole team gets the same ones; when each was last done is kept on each computer.
 
 **Battery:** Spyhop reads the battery of the computer it runs on every 30 seconds (on macOS, Windows and Linux; a desktop without one shows nothing). It doesn't show the percentage (the computer already does), but below the warning level (**Warn below**, 20 % by default) on battery a message says so, with a lower chime, and it warns again every 5 % lower. **Warn when the computer is unplugged** says so as soon as it starts running on battery. Viewers (see [Sharing with other devices](#sharing-with-other-devices)) get the warnings too, and Tools → Reminders → Battery shows the laptop's reading.
+
+## Voice recording
+
+An observer presses a key (or a foot pedal, or a button) and speaks. Spyhop adds the row at the press, with the time, position and heading of that moment, so the marker and the number are there at once, and records what's said into an audio file kept with that row. It's made for when there's no time to type, such as a small aircraft where one observer is also the recorder: record in the air, fill in the rows on the ground while listening to them.
+
+*Speech to text (filling in the cells from what was said, flagged for checking) comes in a later version. For now Spyhop records, and the rows are filled in by hand.*
+
+### Recording
+
+- **Keys:** **F9** records a sighting, **F10** effort and conditions, **Shift+F9** an event, **Shift+F10** a note only (no row). Change them in Settings → Shortcuts (actions `record:sightings`, `record:effort`, `record:events`, `record:note`). A USB foot pedal or a presenter clicker that sends one of these keys works as a record button. On a Mac, F9 and F10 may need the fn key (or System Settings → Keyboard → *Use F1, F2, etc. keys as standard function keys*).
+- **Buttons:** **Entry → Voice** has a big button for each, and the status bar's **● Record** records a sighting.
+- **Stopping:** press the same key again (or Esc, or **Stop and save**). It also stops by itself after a few seconds of quiet and at the longest recording (Settings → Voice). With **Hold the key to talk**, it records while the key (or button) is held down.
+- **A new press while recording** saves that recording and starts the next: useful when sightings come quickly.
+- **The recorder** (a small window at the bottom right, which you can drag; it never stops you typing in the tables) shows what it's for (change it, and the row moves to that table, keeping the time and position), the time, position, heading and effort taken at the press, the observer (for sightings), the microphone level, and the table's **script**: the numbered prompts of what to say, with examples (tap one to tick it off). **Discard** deletes the recording and, if you like, the row it made.
+- A short rising beep starts a recording and a falling one ends it, so your eyes can stay outside (Settings → Voice → Beeps).
+- Recording needs an active survey. Viewers (other devices) can't record.
+
+### The Recordings table
+
+Each recording is a row of **Recordings** (in the data pane): its number, the time and position of the press, its length, the observer, what it was for, its **Status** (recording, saved, note: no row, no-row: its row was deleted), the row it made (e.g. *Sighting 12*) and its audio file. Rows it made carry a **▶** in Sightings, Effort and Events: click it to hear the recording.
+
+Select a recording for its panel: play it (with its waveform: click to play from there), **Go to** its row, **Make a sighting / effort / event row** from a note (at the recording's own time and position), **Play the backup from 30 s before**, or **Delete recording** (its audio is deleted for good; its row stays). **Show: Not linked** lists the notes and the recordings whose row was deleted. Deleting a row keeps its recording; Undo links them again. The map's **Recordings** layer shows a microphone at each recording's press.
+
+The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav` (or `.flac`), with a `.json` file of its details, so it can be used without Spyhop.
+
+### Settings → Voice
+
+- **Microphone:** which one (the computer's default unless chosen), **Test: record 5 s and play back**, start and stop (press / hold), stop after quiet, the **pre-roll** (the 1.5 or 3 s before the press are kept, so the first word isn't cut: this needs the microphone on, so tick *Keep the microphone on* in Entry → Voice), the longest recording, the file format (WAV 16 kHz, about 115 MB an hour of speech; FLAC 16 kHz, about 30–60 MB; WAV 48 kHz) and beeps.
+- If the chosen microphone is unplugged, Spyhop records with the default and says so; it goes back when it returns.
+- **Record the whole survey:** see below.
+- **Keys:** the record keys (change them in Settings → Shortcuts).
+- **Scripts:** one per table: the prompts, in order, each with the columns it's about and an example. Change, add, move or remove prompts, rebuild them from the table's columns, and Save.
+- The microphone choice is this computer's; the rest (and the scripts) are part of the template's preferences, so the whole team records the same way.
+
+**A good microphone helps a lot:** a headset or a lapel microphone close to the mouth, not the laptop's own, in a plane or on a windy deck.
+
+**Permission to use the microphone** (the first time, or if the test hears nothing):
+
+- **Mac:** System Settings → Privacy & Security → Microphone: switch on **Terminal** (or Spyhop), then restart Spyhop.
+- **Windows:** Settings → Privacy & security → Microphone: switch on *Microphone access* and *Let desktop apps access your microphone*.
+- **Linux:** Spyhop needs PortAudio: `sudo apt install libportaudio2` (Ubuntu, Debian) or `sudo dnf install portaudio` (Fedora), then restart Spyhop. Check that the microphone isn't muted.
+
+### Recording the whole survey (backup)
+
+With **Record the whole survey as a backup** (Settings → Voice, off by default), the microphone is recorded from the survey's start to its end, into 10-minute files in `audio/continuous/` (listed in `continuous.csv` with their start and end times). It's the safety net for things said without a press: select any row of Sightings, Effort or Events and click **▶ Backup** to play the backup from 30 s before its time (or use the button in a recording's panel). **● Backup** shows in the status bar while it records.
+
+FLAC 16 kHz mono takes about 30–60 MB an hour, WAV about 115 MB. Spyhop warns when under 2 GB are left on the disk, and stops the backup (not the recordings of presses) under 500 MB. A crash loses at most the last few seconds: the files are written as they go.
 
 ## Sharing with other devices
 
@@ -712,6 +762,7 @@ The survey data folder is always `data/` inside Spyhop's folder, so every comput
 - **GeoJSON file:** the track split by effort, and points with all their columns, for QGIS or ArcGIS.
 - **Summary report:** the same page as Tools → Summary, as HTML, PDF or both.
 - each saved **report**, as CSV (available once the survey has ended).
+- **Voice recordings (audio)** and the **Whole-survey audio backup**, when the survey has them: the audio files (and the recordings' details) in an `audio/` folder of the zip, with their size shown. The separate CSVs include the Recordings table and, when there are voice rows, each table's Voice column.
 
 One format is saved and downloaded as that file; several come as **one zip**. Everything is also kept in the survey folder's `exports/`.
 

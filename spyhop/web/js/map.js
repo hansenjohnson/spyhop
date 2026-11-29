@@ -191,7 +191,7 @@ export class MapView {
     this.layers.lines = L.layerGroup();
     this.layers.fidlines = L.layerGroup();
     this.layers.relines = L.layerGroup();
-    for (const tab of ['sightings', 'events', 'marks']) this.markerLayers[tab] = L.layerGroup();
+    for (const tab of ['sightings', 'events', 'marks', 'recordings']) this.markerLayers[tab] = L.layerGroup();
     // 0.51: resights (their markers, the lines to them from the vessel and through them) as a layer of their own
     this.layers.resights = L.layerGroup();
     this.layers.imported = L.layerGroup();
@@ -208,6 +208,7 @@ export class MapView {
     overlays['Resights'] = this.layers.resights;
     overlays['Events'] = this.markerLayers.events;
     overlays['Waypoints'] = this.markerLayers.marks;
+    overlays['Recordings'] = this.markerLayers.recordings;      // 0.64: a microphone at each recording's press
     overlays['Imported overlays'] = this.layers.imported;
     overlays['Range rings'] = this.layers.rings;
     overlays['Graticule (lat/lon grid)'] = this.layers.graticule;
@@ -220,7 +221,7 @@ export class MapView {
     this.baseLayer = base;
     // track and sighting/FieldID lines are always on the map; Settings decides what they draw
     for (const k of ['track', 'lines', 'fidlines', 'relines']) this.layers[k].addTo(this.map);
-    const defaultsOn = ['Platform icon', 'Sightings', 'Resights', 'Events', 'Waypoints', 'Imported overlays'];
+    const defaultsOn = ['Platform icon', 'Sightings', 'Resights', 'Events', 'Waypoints', 'Recordings', 'Imported overlays'];
     let seen = null;
     try { seen = JSON.parse(localStorage.getItem('wsr.overlays.seen') || 'null'); } catch {}
     const disp = this.app.S.config.display;
@@ -1080,10 +1081,34 @@ export class MapView {
     return { marks: r.Name }[tab] || '';
   }
 
+  // 0.64: a microphone pin at each recording's press, colored by its status; the one recording has a red ring
+  drawRecordings(layer) {
+    const rows = this.app.S.tables.recordings?.rows || [];
+    const COL = { recording: '#d00000', saved: '#2a6f97', note: '#7b3fbf', 'no-row': '#b07000', failed: '#a1271c' };
+    for (const r of rows) {
+      const lat = parseFloat(r.Lat), lon = parseFloat(r.Lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || r.Map === '0') continue;
+      const c = COL[r.Status] || '#2a6f97';
+      const html = `<svg width="18" height="22" viewBox="0 0 18 22" class="${r.Status === 'recording' ? 'mic-live' : ''}"><circle cx="9" cy="9" r="8" fill="#fff" stroke="${c}" stroke-width="${r.Status === 'recording' ? 3 : 1.5}"/>`
+        + `<rect x="6.5" y="3.5" width="5" height="8" rx="2.5" fill="${c}"/><path d="M5 9a4 4 0 0 0 8 0M9 13v2.5" stroke="${c}" stroke-width="1.4" fill="none"/></svg>`;
+      const m = L.marker([lat, lon], { icon: L.divIcon({ className: 'rec-marker', iconSize: [18, 22], iconAnchor: [9, 9], html }),
+        title: `Recording ${r.RecNo} · ${r.For} · ${r.Status}`, riseOnHover: true, opacity: this.isOld(r.DateTime) ? 0.4 : 1 }).addTo(layer);
+      m.bindPopup(() => {
+        const p = timeParts(r.DateTime, this.app.clock());
+        return el('div', {}, el('b', {}, `Recording ${r.RecNo}`), el('br'), `${p ? `${p.time} ${p.abbr}` : ''} · ${r.For}${r.Row ? ` → ${r.Row}` : ''}`,
+          el('br'), `${r.Status}${r.Len ? ` · ${r.Len} s` : ''}${r.Obs ? ` · ${r.Obs}` : ''}`,
+          el('div', { class: 'pop-btns' }, el('button', { onclick: () => { this.app.showTab('recordings'); this.app.grids.recordings?.select(r.RowID); } }, 'Open')));
+      }, { minWidth: 180 });
+      this.markerIndex = this.markerIndex || {};
+      this.markerIndex[`recordings:${r.RowID}`] = m;
+    }
+  }
+
   drawMarkers(tab) {
     const layer = this.markerLayers[tab];
     if (!layer) return;
     layer.clearLayers();
+    if (tab === 'recordings') { this.drawRecordings(layer); return; }
     if (tab === 'sightings') { this.layers.lines.clearLayers(); this.layers.fidlines.clearLayers(); this.layers.relines.clearLayers(); this.layers.resights.clearLayers(); }
     const byFid = {};
     const disp = this.app.S.config.display;

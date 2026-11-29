@@ -11,6 +11,7 @@ import { openInstrumentPlot } from './plot.js';
 import { Planner } from './planning.js';
 import { Navigation } from './nav.js';
 import { Reminders } from './reminders.js';
+import { VoiceUI } from './voice.js';
 import { ReportsTool } from './reports.js';
 import { OnlineOverlays } from './online.js';
 import { setupViewer, applyViewerPrefs, viewerRefuses, connectionBanner } from './viewer.js';
@@ -32,6 +33,7 @@ class App {
   async start() {
     await this.load();
     setupViewer(this);            // 0.53: a view-only window on another device
+    this.voice = new VoiceUI(this);               // 0.64 (before the layout: the Recordings toolbar uses it)
     this.buildLayout();
     this.map = new MapView(this, $('#map'));
     this.planner = new Planner(this);
@@ -40,6 +42,7 @@ class App {
     this.online = new OnlineOverlays(this);
     this.nav = new Navigation(this);                // 0.57
     this.reminders ||= new Reminders(this);         // 0.63
+    this.voice.update();
     this.reminders.onBattery(this.S.battery ?? null);
     this.applyDisplay();
     this.renderAll();
@@ -57,6 +60,13 @@ class App {
       if (this.shown('summary') && !window.getSelection()?.toString()) this.renderSummary();   // live counters
     }, 1000);
     document.addEventListener('keydown', (e) => this.onShortcut(e), true);
+    // 0.64: hold to talk: letting go of a record key stops the recording
+    document.addEventListener('keyup', (e) => {
+      if (this.S?.config?.settings?.voice_mode !== 'hold' || !this.voice?.st?.current) return;
+      for (const s of this.S.config.shortcuts) {
+        if (s.action.startsWith('record:') && this.comboKey(s.combo, e)) { e.preventDefault(); this.voice.release(s.action.split(':')[1]); return; }
+      }
+    }, true);
     this.watchSlowness();
     watchHelp();
     this.refreshExternals();
@@ -153,6 +163,7 @@ class App {
     this.rebuildTabs();
     this.applyDisplay();
     this.renderAll();
+    this.voice?.update();                     // 0.64: can it record now (survey started, ended, closed)
     this.map.drawTrack();
     this.map.loadExternals();                 // the trails start again with each survey
     this.updateRecordWarning();
@@ -190,16 +201,19 @@ class App {
     return v === null || v === undefined ? null : v;
   }
   dataTabs() {
-    return ['sightings', 'effort', 'events', 'marks'];
+    return ['sightings', 'effort', 'events', 'recordings', 'marks'];
   }
+  // 0.64: the tables a row can be added to by hand or by a shortcut (not Recordings or Waypoints)
+  rowTabs() { return ['sightings', 'effort', 'events']; }
   // Top row: the data tabs, Survey (the pane called 'survey'), then two groups with a second row of tabs.
   // Pane keys stay as they were (so tab: shortcuts and saved tabs keep working): 'settings' is General,
   // 'nmea' is Instruments, 'marks' is the Waypoints table.
-  topTabs() { return ['sightings', 'effort', 'events']; }
+  topTabs() { return ['sightings', 'effort', 'events', 'recordings']; }     // Recordings: 0.64, after a divider
   tabGroups() {
     return [
+      ['entry', 'Entry', [['voice', 'Voice']]],          // 0.64: ways of entering data (Focal follow, Scan later)
       ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports']]],
-      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['shortcuts', 'Shortcuts'], ['dropdowns', 'Dropdowns'], ['rules', 'Rules'],
+      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['voicesettings', 'Voice'], ['shortcuts', 'Shortcuts'], ['dropdowns', 'Dropdowns'], ['rules', 'Rules'],
         ['templates', 'Templates'], ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['guide', 'Guide'], ['about', 'About']]]];
   }
   groupTabs() { return this.tabGroups().flatMap(([g, , tabs]) => tabs.map(([k, l]) => [k, l, g])); }
@@ -262,6 +276,8 @@ class App {
       f('sf-clockcheck', 'The computer’s clock against the GPS — click to check or sync it'),
       f('sf-pos', 'Vessel position from GPS', el('span', { id: 'pos-text' }), el('span', { id: 'pos-flag' })),
       f('sf-nav', 'Speed / course / heading'),
+      f('sf-rec', 'Voice recording (Entry → Voice)'),
+      f('sf-backup', 'Recording the whole survey as a backup'),
       f('sf-remind', 'Reminders (Tools → Reminders): the time until each is due'),
       f('sf-survey', 'Current survey'),
       f('sf-track', 'Internal trackline (recorded while a survey is active)'),
@@ -273,6 +289,10 @@ class App {
     $('#sf-clockcheck').addEventListener('click', () => this.clockDialog());
     this.updateClockCheck();
     $('#sf-remind').addEventListener('click', (e) => this.reminders?.onStatusClick(e));
+    $('#sf-rec').addEventListener('click', () => this.voice?.onStatusClick());         // 0.64
+    $('#sf-backup').addEventListener('click', () => this.showTab('voicesettings'));
+    $('#sf-rec').hidden = $('#sf-backup').hidden = true;
+    this.voice?.updateStatusBar();
     // 0.63.1: no battery percentage in the status bar (the computer shows it); the warnings stay
     $('#sf-survey').addEventListener('click', () => this.showTab('survey'));
     $('#sf-viewer').hidden = !this.S.viewer;
@@ -284,7 +304,8 @@ class App {
     const combo = (t) => (this.S.config.shortcuts.find((x) => x.action === `tab:${t}`)?.combo || '').replace('Mod', MOD);
     // the data pane: Sightings, Effort, Events
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
-      role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), title: combo(t) },
+      role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), title: combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : ''),
+      class: t === 'recordings' ? 'tab-divider' : null },
       this.S.schema.tabs[t].title, el('span', { class: 'count', id: `count-${t}` }))));
     // Survey, then Tools and Settings, which open the tab of theirs used last
     $('#util-tabs').replaceChildren(
@@ -303,6 +324,7 @@ class App {
       (this.topTabs().includes(t) ? dataBody : utilBody).append(pane);
       this.grids[t] = new Grid(this, t, pane);
     }
+    this.voice?.updateBackupButtons();
     utilBody.append(...['survey', ...this.groupTabs().map(([k]) => k)].filter((k) => !this.grids[k]).map((k) => el('div', { class: 'tab-pane scroll', id: `pane-${k}` })));
     this.updatePaneButtons();
   }
@@ -312,6 +334,14 @@ class App {
       const s = this.S.config.shortcuts.find((x) => x.action === action && !x.prefill);
       return s ? ` (${s.combo.replace('Mod', MOD)})` : '';
     };
+    if (tab === 'recordings') {       // 0.64: made by the record keys; Notes and Obs can be edited (and undone)
+      return el('div', { class: 'toolbar' },
+        this.voice ? this.voice.recToolbarExtras(tab) : null,
+        el('button', { id: `undo-${tab}`, onclick: () => this.undo(tab), title: 'Undo an edit of Notes or Obs' }, '↶ Undo'),
+        el('button', { id: `redo-${tab}`, onclick: () => this.redo(tab), title: 'Redo' }, '↷ Redo'),
+        el('button', { id: `columns-${tab}`, class: 'columns-btn', onclick: () => this.columnsDialog(tab), title: 'Change the order of this table’s columns, or hide some' }, 'Columns…'),
+        el('button', { id: `showcols-${tab}`, class: 'showcols-btn hidden', onclick: () => this.showHiddenColumns(tab), title: 'Show the hidden columns' }, 'Show hidden columns'));
+    }
     const bar = el('div', { class: 'toolbar' },
       el('button', { class: 'primary', onclick: () => this.addRow(tab), title: `Add a row${sc(`add:${tab}`)}` },
         'Add row'),
@@ -326,6 +356,10 @@ class App {
     if (tab === 'marks') {        // 0.57: navigate to the selected waypoint
       bar.insertBefore(el('button', { id: 'btn-nav-mark', onclick: () => this.navToMark(this.grids.marks?.sel?.id),
         title: 'Navigate to the selected waypoint: distance, bearing, VMG and ETA in a box on the map' }, 'Navigate to'), bar.children[3]);
+    }
+    if (this.rowTabs().includes(tab)) {         // 0.64: the whole-survey backup around the selected row's time
+      bar.append(el('button', { id: `backup-${tab}`, hidden: true, onclick: () => this.voice?.playAroundSelected(tab),
+        title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Voice)' }, '▶ Backup'));
     }
     if (tab === 'sightings') {
       bar.insertBefore(el('button', { id: 'btn-add-resight', disabled: true, onclick: () => this.addResight(),
@@ -617,7 +651,7 @@ class App {
   // ---------------------------------------------------------------- render
   renderAll() {
     for (const t of Object.keys(this.grids)) this.renderTab(t);
-    for (const t of ['sightings', 'events', 'marks']) this.map.drawMarkers(t);
+    for (const t of ['sightings', 'events', 'marks', 'recordings']) this.map.drawMarkers(t);
     this.map.drawTrack();
     this.map.loadOverlays(this.S.overlays);
     this.rendered = { fmt: this.S.config.settings.latlon_format, clock: this.clock() };
@@ -632,7 +666,8 @@ class App {
     const f = { survey: this.renderSurvey, settings: this.renderSettings, shortcuts: this.renderShortcuts, dropdowns: this.renderDropdowns, rules: this.renderRules, sharing: this.renderSharing, nmea: this.renderNmea,
       inputs: this.renderInputs, templates: this.renderTemplates, overlays: this.renderOverlays, basemap: this.renderBasemap,
       qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), guide: this.renderGuide, about: this.renderAbout,
-      route: () => this.planner.render(), reminders: () => this.reminders?.render() }[tab];
+      route: () => this.planner.render(), reminders: () => this.reminders?.render(),
+      voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings() }[tab];
     if (f) f.call(this);
   }
 
@@ -763,7 +798,11 @@ class App {
     if (this.grids[tab]) this.showHelp(tab, this.grids[tab].sel?.key);
   }
 
-  onRowSelected(tab, id) { this.map?.focusRow(tab, id); if (tab === 'sightings') this.updateResightButton(); }
+  onRowSelected(tab, id) {
+    this.map?.focusRow(tab, id);
+    if (tab === 'sightings') this.updateResightButton();
+    if (tab === 'recordings') this.voice?.showRecording(id);           // 0.64: its panel
+  }
 
   // Description of the selected column, shown in the bottom bar.
   showHelp(tab, key) {
@@ -858,6 +897,9 @@ class App {
         if (this.shown('survey') && !document.activeElement?.closest('#pane-survey input[type=text], #pane-survey textarea')) this.renderSurvey();
         if (this.shown('settings') && !document.activeElement?.closest('#pane-settings')) this.renderSettings();
         if (this.shown('reminders') && !document.activeElement?.closest('#pane-reminders input[type=text], #pane-reminders input[type=number]')) this.reminders.render();
+        if (this.shown('voice')) this.voice?.renderEntry();
+        if (this.shown('voicesettings') && !document.activeElement?.closest('#pane-voicesettings input, #pane-voicesettings select')) this.voice?.renderSettings();
+        this.voice?.updateBackupButtons();
         if (this.shown('nmea') && !document.activeElement?.closest('#pane-nmea')) this.renderNmea();
         if (this.shown('inputs') && !document.activeElement?.closest('#pane-inputs input[type=text], #pane-inputs input[type=number], #pane-inputs select')) this.renderInputs();
         if (this.shown('basemap') && !document.activeElement?.closest('#pane-basemap input, #pane-basemap select')) this.renderBasemap();
@@ -882,6 +924,7 @@ class App {
         break;
       case 'notice': toast(m.text, m.level || 'info', m.level === 'error' ? 12000 : 5000); break;
       case 'battery': this.reminders?.onBattery(m.battery); break;
+      case 'voice': this.voice?.onMessage(m); break;                      // 0.64
       case 'awake':
         this.S.awake = m.awake;
         { const p = document.getElementById('awake-status'); if (p) p.textContent = this.awakeText(); }
@@ -1001,6 +1044,7 @@ class App {
     $('#sf-nav').textContent = `${v.sog !== null && v.sog !== undefined ? v.sog.toFixed(1) : '—'} kn · COG ${fmtBrg(v.cog)} · HDG ${fmtBrg(v.best_heading)}`;
     // 0.63: Weather (the conditions check) and the other reminders
     this.reminders?.tick();
+    this.voice?.tick();
     const last = this.lastEffortRow();
     const sv = this.S.survey;
     $('#sf-survey').textContent = !sv ? 'No survey open' : `Survey: ${sv.name}${sv.ended ? ' (ended)' : ''}`;
@@ -1433,6 +1477,11 @@ class App {
       ['geojson', 'GeoJSON file', 'Track (split by effort) and points with all their columns, for QGIS or ArcGIS.'],
       ['html', 'Summary report', 'Tools → Summary, with an interactive map (in the HTML file).'],
     ];
+    // 0.64: the voice recordings' audio, and the whole-survey backup, when the survey has them
+    const vb = this.S.voice?.backup || {};
+    const mbs = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
+    if ((this.S.tables.recordings?.rows || []).length) FORMATS.push(['audio', 'Voice recordings (audio)', `The recordings’ audio files and their details, in an audio folder${vb.clip_bytes ? ` (about ${mbs(vb.clip_bytes)})` : ''}.`]);
+    if (vb.bytes) FORMATS.push(['audio_backup', 'Whole-survey audio backup', `The backup’s 10-minute files and continuous.csv (about ${mbs(vb.bytes)}).`]);
     const REPORTS = (await this.reportsTool.loadDefs(true))
       .map((f) => [`report:${f.file}`, `Report: ${f.name}`, `${this.reportsTool.describe(f)} Saved as CSV.`]);
     const pdfOk = !!this.reportsTool.defs?.pdf;
@@ -1451,13 +1500,13 @@ class App {
       const n = Object.values(boxes).filter((b) => b.checked).length;
       const both = asSel.value === 'both' && boxes.html.checked;
       note.textContent = !n ? 'Choose at least one format.'
-        : n > 1 || boxes.csv.checked || both ? 'The files are saved together in one zip file.' : 'Saved as a single file.';
+        : n > 1 || boxes.csv.checked || boxes.audio?.checked || boxes.audio_backup?.checked || both ? 'The files are saved together in one zip file.' : 'Saved as a single file.';
       const b = okBtn(); if (b) b.disabled = !n;
     };
     const body = el('div', { class: 'export-choices' },
       el('p', {}, `Export “${sv.prefix}” as:`),
       ...FORMATS.map(([k, label, hint]) => {
-        boxes[k] = el('input', { type: 'checkbox', checked: chosen.includes(k), onchange: update });
+        boxes[k] = el('input', { type: 'checkbox', id: `export-${k}`, checked: chosen.includes(k), onchange: update });
         return el('label', { class: 'check' }, boxes[k], el('span', {}, el('b', {}, label), el('br'), el('span', { class: 'hint' }, hint)));
       }),
       REPORTS.length ? el('h4', {}, 'Saved reports (Tools → Reports)') : null,
@@ -1985,6 +2034,14 @@ class App {
   }
 
   // ---------------------------------------------------------------- shortcuts
+  // 0.64: the key of a combo, whatever the modifiers now (a key let go after Shift)
+  comboKey(combo, e) {
+    const key = combo.split('+').pop().trim();
+    if (/^[A-Za-z]$/.test(key)) return e.code === `Key${key.toUpperCase()}`;
+    if (/^[0-9]$/.test(key)) return e.code === `Digit${key}` || e.code === `Numpad${key}`;
+    return e.key.toLowerCase() === key.toLowerCase();
+  }
+
   matchCombo(combo, e) {
     const parts = combo.split('+').map((p) => p.trim());
     const key = parts.pop();
@@ -2007,8 +2064,11 @@ class App {
     if (isModalOpen()) return;
     if (e.key === 'Escape' && this.map?.measure?.active) { this.map.endMeasure(); return; }
     const typing = e.target?.matches?.('input[type=text], input[type=number], input:not([type]), textarea, [contenteditable=true]');
+    // 0.64: Esc stops a recording (unless it's closing something being edited)
+    if (e.key === 'Escape' && this.voice?.st?.current && !typing && !this.grids[this.tab]?.editing && !this.S.viewer) { e.preventDefault(); this.voice.stop(); return; }
     for (const s of this.S.config.shortcuts) {
       if (!this.matchCombo(s.combo, e)) continue;
+      if (s.action.startsWith('record:') && e.repeat) { e.preventDefault(); return; }     // a held key repeats
       // undo / redo while typing in a box (a cell being edited, a Settings field) undo the typing, as usual
       if (typing && (s.action === 'undo' || s.action === 'redo')) return;
       e.preventDefault();
@@ -2032,7 +2092,8 @@ class App {
     switch (verb) {
       case 'add': this.addRow(arg, prefill, null, focus); break;
       // the data table in view (Sightings, Effort or Events), whichever pane has the focus; never waypoints
-      case 'add-current': this.addRow(this.topTabs().includes(this.dataTab) ? this.dataTab : 'sightings', prefill, null, focus); break;
+      case 'add-current': this.addRow(this.rowTabs().includes(this.dataTab) ? this.dataTab : 'sightings', prefill, null, focus); break;
+      case 'record': this.voice?.press(arg); break;                       // 0.64
       case 'add-resight': this.addResight(focus); break;
       case 'toggle-effort': this.toggleEffort(); break;
       case 'undo': this.undo(); break;
@@ -2848,6 +2909,8 @@ class App {
       ['add:sightings', 'Add a sighting'], ['add:effort', 'Add a conditions (effort) row'], ['add:events', 'Add an event'],
       ['add:marks', 'Add a waypoint'], ['add-current', 'Add a row to the data table in view'], ['add-resight', 'Add a resight of the selected sighting'],
       ['toggle-effort', 'Add an effort row that switches effort ON↔OFF'],
+      ['record:sightings', 'Record a sighting (voice)'], ['record:effort', 'Record effort and conditions (voice)'],
+      ['record:events', 'Record an event (voice)'], ['record:note', 'Record a note only (voice)'],
       ['undo', 'Undo in the current table'], ['redo', 'Redo in the current table'],
       ['next-tab', 'Next tab'], ['prev-tab', 'Previous tab'],
       ...this.allTabs().map((k) => [`tab:${k}`, `Show ${tabName[k] || k}`]),

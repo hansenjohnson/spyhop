@@ -35,6 +35,8 @@ spyhop/
   nav.py          navigation to a waypoint or along a route (0.57): the target (setting nav_active), VMG/ETA every second, arrival
   ais.py          AIS from the NMEA inputs (!AIVDM, given to it by nmea.py): 6-bit payloads, multi-part messages, targets by MMSI, /api/ais/local
   battery.py      this computer's battery (0.63; pmset on macOS, GetSystemPowerStatus on Windows, /sys/class/power_supply on Linux, psutil if installed) for the low-battery warning
+  voice.py        voice recording (0.64): the microphone stream (sounddevice; one stream, its callback only queues blocks), the worker thread (pre-roll, level, quiet detection), clip and backup writers (WAV while recording, FLAC on close; leftovers converted after a crash)
+  voice_service.py  voice recording in the survey: a press → a draft row (Recorder.new_row with _extra) and a Recordings row (system_add: no undo entry), stop/switch/discard/note → row, the whole-survey backup and continuous.csv, the /api/voice/* routes' logic
   trackers.py     satellite trackers (SPOT feeds, inReach MapShare): parse the feeds, poll them in the background, hand device fixes to the "other" path
   qc.py           the error check (thresholds in LIMITS); run_rules() checks the rules
   rules.py        rules (Settings → Rules, rules.csv): parse, check and evaluate "if … then …" conditions on one row
@@ -61,6 +63,7 @@ spyhop/
     js/depth.js          the water depth at the cursor, read from Seascape's depth tiles
     js/planning.js       Tools → Routes: the route editor, activation, and the saved routes (/api/routes*)
     js/reminders.js      Tools → Reminders (0.63): Weather and the team's reminders, the status bar countdowns, chimes; the battery warning
+    js/voice.js          voice recording (0.64): record keys and buttons, the floating recorder, Entry → Voice, Settings → Voice, the Recordings panel, the backup player, beeps
     js/nav.js            navigation (0.57): the navigated route drawn, the arrival circle, the box on the map (/api/nav/*)
     js/online.js         online overlays: AIS (/api/ais; and AIS from the NMEA inputs, /api/ais/local), radar (NEXRAD tiles, /api/radar/rainviewer), map feeds (/api/feeds*)
     js/reports.js        Tools → Reports and Run Reports (runs reports on the server, /api/reports*)
@@ -154,5 +157,7 @@ The first Windows test runs (0.61.1) found these; keep them in mind for new code
 
 - `python -m pytest tests` covers parsing, storage and undo, the survey lifecycle, migrations, export, QC, the reports, the clock and the trackline-break fix.
 - A PDF test runs when Chrome/Edge is found (or `SPYHOP_CHROME` points at one).
+- `SPYHOP_FAKE_MIC=<file.wav>` (tests only) plays a WAV file as the microphone, in real time and looped, with one device called "Fake microphone (test file)". The voice tests make one (speech-like tone, then near silence).
+- Voice recording needs sounddevice (PortAudio) and soundfile (libsndfile, with numpy), in the lock like the rest; on Linux PortAudio is a system package (`libportaudio2`). Without them Spyhop runs, and Settings → Voice says what's missing. Recordings rows are Spyhop's own (`Recorder.system_add`/`system_update`, no undo entries); `Recorder.voice_links()` keeps their Row/Status in step after any change to Sightings, Effort or Events.
 - `SPYHOP_FAKE_BATTERY` (tests only) makes Spyhop read the battery from a JSON file, `{"percent": 15, "plugged": false}` or `null` (no battery), every 2 s.
 - The interface was tested with Playwright walkthroughs during development. Those scripts aren't in the repository, except `tests/ui_marker_positions.js`.

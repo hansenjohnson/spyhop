@@ -52,7 +52,7 @@ PIN_ROUTES = {("GET", "/viewer/pin"), ("POST", "/viewer/pin")}
 # settings a viewer never gets (names, emails, inputs, web addresses, the PIN itself, this computer's folders)
 PRIVATE_SETTINGS = {"last_meta", "nmea_sources", "template_url", "template_last", "template_author", "template_current",
                     "template_fingerprints", "template_added", "viewer_pin", "online_feeds", "clock_zone_last",
-                    "last_version", "check_updates_on_start"}
+                    "last_version", "check_updates_on_start", "voice_device", "voice_on"}
 PRIVATE_CONFIG = {"root", "data_dir", "default_data_dir", "current_dir", "rule_problems"}
 
 
@@ -93,7 +93,7 @@ def viewer_bootstrap(data: dict) -> dict:
 def viewer_message(msg: dict) -> dict | None:
     """A websocket message as a viewer gets it (None: not sent to viewers)."""
     t = msg.get("type")
-    if t in ("update", "prefetch", "sharing", "closing_laptop"):
+    if t in ("update", "prefetch", "sharing", "closing_laptop", "voice"):     # voice: 0.64, the laptop's recorder
         return None
     if t == "settings":
         return {**msg, "settings": viewer_settings(msg.get("settings"))}

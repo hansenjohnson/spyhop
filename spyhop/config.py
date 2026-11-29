@@ -185,7 +185,13 @@ DEFAULT_SHORTCUTS = ["combo", "action", "prefill", "focus"], [
     ["Mod+5", "tab:settings", "", ""],
     ["Mod+Shift+C", "center-vessel", "", ""],
     ["Mod+Shift+M", "toggle-log", "", ""],
+    # 0.64: voice recording (a foot pedal can send these keys). Not F11/F12: browsers keep those (full screen, tools)
+    ["F9", "record:sightings", "", ""],
+    ["F10", "record:effort", "", ""],
+    ["Shift+F9", "record:events", "", ""],
+    ["Shift+F10", "record:note", "", ""],
 ]
+RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<target>
 
 # what each list's columns are called in Settings → Dropdowns, and which must be unique
 LIST_COLUMNS = {
@@ -222,7 +228,7 @@ def other_row(name: str) -> dict:
 def without_colors(rows) -> list[dict]:
     """A list's rows without their colors, to tell whether anything but colors changed."""
     return [{k: str(v or "").strip() for k, v in r.items() if k not in COLOR_COLUMNS} for r in rows or []]
-SHORTCUT_VERBS = {"add", "tab"}            # verbs that take ":<argument>"
+SHORTCUT_VERBS = {"add", "tab", "record"}  # verbs that take ":<argument>" (record: 0.64, voice)
 SHORTCUT_ACTIONS = {"add-current", "add-resight", "toggle-effort", "undo", "redo", "next-tab", "prev-tab",
                     "center-vessel", "toggle-log", "max-log", "measure",
                     "toggle-map", "max-map", "toggle-util", "max-util"}      # 0.62: the map and Survey/Tools/Settings panes
@@ -345,6 +351,16 @@ DEFAULT_SETTINGS = {
     # sync: due on the clock (:00, :15, :30…) rather than counted from the last one; when: survey | effort | always
     "reminders": [{"id": "weather", "name": "Weather", "every": 30, "sync": False, "when": "survey", "on": True}],
     "reminder_sound": True,         # a chime when a reminder falls due
+    # 0.64: voice recording (Settings → Voice; voice.py, voice_service.py). Shared: they travel in templates.
+    "voice_mode": "press",          # press: press to start, press again to stop · hold: hold the key to talk
+    "voice_quiet_s": 4,             # also stop after this many seconds of quiet (0: never)
+    "voice_preroll_s": 1.5,         # audio kept from just before the press (0, 1.5 or 3 s)
+    "voice_max_s": 120,             # the longest recording (s)
+    "voice_format": "wav16",        # wav16 | flac16 | wav48 (voice.FORMATS)
+    "voice_beeps": True,            # a rising tone at the start, a falling one at the stop
+    "voice_backup": False,          # record the whole survey as a backup, while it's active
+    "voice_backup_format": "flac16",
+    "voice_scripts": None,          # {table: [{label, columns, example}]}: None = the defaults (DEFAULT_VOICE_SCRIPTS)
     # 0.63: warn when this computer's battery runs low (battery.py)
     "battery_warn": True,
     "battery_warn_pct": 20,
@@ -376,7 +392,9 @@ DEFAULT_SETTINGS = {
                                     # are also nmea_inputs in spyhop-config.json, which wins when they differ
     # --- this computer only: spyhop-local.json
     "last_meta": {},                # survey details used last time, offered for the next survey
-    "reminder_done": {},            # 0.63: when each reminder (by id) was last marked done here: {id: ISO time}
+    "reminder_done": {},
+    "voice_on": False,              # 0.64: the microphone is on (this computer)
+    "voice_device": "",             # 0.64: the microphone (its name and host API; "" = the system default)            # 0.63: when each reminder (by id) was last marked done here: {id: ISO time}
     "tracking_enabled": False,
     "clock_zone_last": "",          # the zone last found from the position (used until there's a fix)
     "sharing_enabled": False,       # 0.53: Settings → Sharing: other devices on the network can watch (view only)
@@ -413,6 +431,15 @@ SHARED_SETTINGS = {
     "mag_variation": "Magnetic variation",
     "tracking_interval": "Track point every (s)",
     "reminders": "Reminders",
+    "voice_mode": "Voice: start and stop",
+    "voice_quiet_s": "Voice: stop after quiet (s)",
+    "voice_preroll_s": "Voice: pre-roll (s)",
+    "voice_max_s": "Voice: longest recording (s)",
+    "voice_format": "Voice: file format",
+    "voice_beeps": "Voice: beeps",
+    "voice_backup": "Voice: record the whole survey",
+    "voice_backup_format": "Voice: backup format",
+    "voice_scripts": "Voice: scripts",
     "reminder_sound": "Reminder sound",
     "battery_warn": "Battery warning",
     "battery_warn_pct": "Battery warning below (%)",
@@ -646,6 +673,103 @@ def clean_reminders(items) -> list:
         out.sort(key=lambda r: r["id"] != "weather")
     return out[:20]
 
+
+# 0.64: the voice recorder's script for each table: numbered prompts, a memory aid (and, later, a help to
+# the speech-to-text reading: the order of what's said).
+DEFAULT_VOICE_SCRIPTS = {
+    "sightings": [
+        {"label": "Observer", "columns": ["Observer"], "example": "observer J S"},
+        {"label": "Species", "columns": ["Species"], "example": "humpback"},
+        {"label": "Number and calves", "columns": ["Count", "Calves", "NumConf"], "example": "three, one calf, probable"},
+        {"label": "Bearing", "columns": ["Bearing", "BrgRef"], "example": "bearing two seven zero · two o'clock"},
+        {"label": "Distance", "columns": ["Distance", "DistUnit"], "example": "two reticles · half a mile"},
+        {"label": "Cue and behavior", "columns": ["Cue", "Behaviors"], "example": "blow, travelling"},
+        {"label": "Anything else", "columns": ["Notes"], "example": "heading north, fluke up"},
+    ],
+    "effort": [
+        {"label": "Effort", "columns": ["Effort"], "example": "on effort · off effort"},
+        {"label": "Sea state", "columns": ["SeaState"], "example": "Beaufort three"},
+        {"label": "Visibility", "columns": ["Visibility"], "example": "visibility good"},
+        {"label": "Weather", "columns": ["Weather"], "example": "overcast"},
+        {"label": "Glare", "columns": ["Glare", "GlareStart", "GlareEnd", "GlareRef"], "example": "glare slight, ten to two o'clock"},
+        {"label": "Observers", "columns": ["Port", "Recorder", "Starboard"], "example": "port J S, recorder A B, starboard C D"},
+        {"label": "Anything else", "columns": ["Notes"], "example": ""},
+    ],
+    "events": [
+        {"label": "Event", "columns": ["EventType"], "example": "CTD cast"},
+        {"label": "ID", "columns": ["ID"], "example": "C seven"},
+        {"label": "Anything else", "columns": ["Notes"], "example": ""},
+    ],
+}
+VOICE_CHOICES = {"voice_mode": ("press", "hold"), "voice_format": ("wav16", "flac16", "wav48"),
+                 "voice_backup_format": ("flac16", "wav16")}
+
+
+def clean_voice_scripts(v) -> dict | None:
+    """None (the defaults) or {table: [{label, columns, example}]} with known columns only."""
+    from . import schema
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        raise ValueError("Voice scripts are one list of prompts per table.")
+    out = {}
+    for tab in schema.DATA_TABS:
+        items = v.get(tab)
+        if items is None:
+            continue
+        if not isinstance(items, list):
+            raise ValueError("Voice scripts are one list of prompts per table.")
+        keys = {c["key"] for c in schema.TABS[tab]["columns"] if not c.get("hidden") and not c.get("readonly")}
+        rows = []
+        for x in items[:30]:
+            if not isinstance(x, dict):
+                continue
+            label = str(x.get("label") or "").strip()[:60]
+            cols = [c for c in (x.get("columns") or []) if c in keys][:8]
+            if not label:
+                raise ValueError(f"{schema.TABS[tab]['title']} script: each prompt needs a label.")
+            rows.append({"label": label, "columns": cols, "example": str(x.get("example") or "").strip()[:120]})
+        out[tab] = rows
+    return out
+
+
+def voice_scripts(settings: dict) -> dict:
+    """The scripts in use: the saved ones, the defaults for any table without one."""
+    saved = settings.get("voice_scripts") or {}
+    return {t: saved.get(t, DEFAULT_VOICE_SCRIPTS[t]) for t in DEFAULT_VOICE_SCRIPTS}
+
+
+def clean_voice_settings(updates: dict) -> dict:
+    u = dict(updates)
+    for k, allowed in VOICE_CHOICES.items():
+        if k in u and u[k] not in allowed:
+            raise ValueError(f"{k}: one of {', '.join(allowed)}.")
+    for k, lo, hi in (("voice_quiet_s", 0, 60), ("voice_max_s", 10, 1800)):
+        if k in u:
+            try:
+                n = float(u[k])
+            except (TypeError, ValueError):
+                raise ValueError(f"{k}: a number of seconds.") from None
+            if not lo <= n <= hi:
+                raise ValueError(f"{k}: {lo}–{hi} s.")
+            u[k] = int(n) if n == int(n) else n
+    if "voice_preroll_s" in u:
+        try:
+            n = float(u["voice_preroll_s"])
+        except (TypeError, ValueError):
+            n = -1
+        if n not in (0, 1.5, 3):
+            raise ValueError("The pre-roll is 0, 1.5 or 3 s.")
+        u["voice_preroll_s"] = n
+    for k in ("voice_beeps", "voice_backup", "voice_on"):
+        if k in u:
+            u[k] = bool(u[k])
+    if "voice_device" in u:
+        u["voice_device"] = str(u["voice_device"] or "")[:200]
+    if "voice_scripts" in u:
+        u["voice_scripts"] = clean_voice_scripts(u["voice_scripts"])
+    return u
+
 class Config:
     """Spyhop's folder: the current template (templates/current), this computer's settings
     (spyhop-local.json) and the other folders. Settings are one dict in memory (self.settings);
@@ -874,6 +998,8 @@ class Config:
                 problems.append(f"Row {i}: “{action or '(none)'}” isn't an action Spyhop knows.")
             if verb == "add" and tabs is not None and arg not in tabs:
                 problems.append(f"Row {i}: there's no {arg} table to add a row to.")
+            if verb == "record" and arg not in RECORD_TARGETS:
+                problems.append(f"Row {i}: record:{arg} — record:sightings, record:effort, record:events or record:note.")
             if prefill:
                 for part in prefill.split(";"):
                     k, eq, v = part.partition("=")
@@ -1029,6 +1155,8 @@ class Config:
         if updates and "reminder_done" in updates:
             d = updates["reminder_done"]
             updates = {**updates, "reminder_done": {str(k)[:40]: str(v)[:40] for k, v in d.items()} if isinstance(d, dict) else {}}
+        if updates and any(k.startswith("voice_") for k in updates):
+            updates = clean_voice_settings(updates)
         if updates and "battery_warn_pct" in updates:
             try:
                 n = int(float(updates["battery_warn_pct"]))

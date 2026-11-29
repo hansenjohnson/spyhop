@@ -6,6 +6,19 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.64.0 — 2026-11-28
+
+**Voice recording (first part: recording).** Press a key, a foot pedal or a button and speak: Spyhop adds the row at the press, with the time, position and heading of that moment, and keeps the audio with it, so the rows can be filled in later while listening. Speech to text comes in a later version.
+
+- **Record keys:** F9 a sighting, F10 effort and conditions, Shift+F9 an event, Shift+F10 a note only (change them in Settings → Shortcuts; a foot pedal sending one of these keys works too). Press again (or Esc) to stop, or hold the key to talk; recordings also stop after a few seconds of quiet. A new press while recording saves it and starts the next. Beeps at the start and the stop.
+- **The recorder:** a small window (it never stops you typing) with what it's for (switchable: the row moves), the time, position, heading and effort at the press, the observer, the level, and the table's **script** of what to say. **Discard** removes the recording and its row.
+- **New Entry → Voice tab** with big record buttons and the microphone's state; **● Record** in the status bar.
+- **New Recordings table** (the data pane's last tab): each recording, its status and the row it made; select one to play it (with its waveform), go to its row, make a row from a note, or delete it. Rows made by a recording have a ▶ to play it. A **Recordings** map layer.
+- **New Settings → Voice:** the microphone and a 5-second test, start/stop, pre-roll, longest recording, file format, beeps, the record keys and the scripts.
+- **Record the whole survey as a backup** (off by default): 10-minute FLAC files while the survey is active, and **▶ Backup** on any row to hear it from 30 s before.
+- **Export** can include the audio (and the backup).
+- New packages: sounddevice and soundfile (installed by the start file). **On Linux, also install PortAudio:** `sudo apt install libportaudio2`.
+
 ## 0.63.1 — 2026-11-28
 
 - **Map layers:** the lines from the vessel to each sighting now switch on and off with **Sightings** in the layers menu, and the FieldID lines with **Resights** (the lines to and through resights already did).

@@ -112,6 +112,8 @@ class Recorder:
         t = self.tables[tab]
         if tab == "effort":
             self._number_segments()
+        if tab in schema.DATA_TABS and tab in self.tables:
+            self.voice_links()
         self.emit({"type": "tab", "tab": tab, "rows": t.rows,
                    "can_undo": bool(t.undo_stack), "can_redo": bool(t.redo_stack)})
 
@@ -1347,6 +1349,81 @@ class Recorder:
             raise ValueErrorMsg(f"Unknown tab {tab}")
         return self.tables[tab]
 
+    # -- 0.64: rows Spyhop keeps itself (the recordings): changed without undo entries -------------------
+    def system_add(self, tab: str, row: dict) -> dict:
+        t = self.table(tab)
+        full = {c["key"]: c["default"] for c in schema.TABS[tab]["columns"]}
+        full.update({k: "" if v is None else str(v) for k, v in row.items()})
+        full["RowID"] = full.get("RowID") or uuid.uuid4().hex[:12]
+        t.rows.append({k: str(full.get(k, "")) for k in t.header})
+        t.undo_stack.clear()
+        t.redo_stack.clear()
+        self._write(t.save)
+        self.emit_tab(tab)
+        return t.rows[-1]
+
+    def system_update(self, tab: str, row_id: str, fields: dict, emit: bool = True) -> dict | None:
+        t = self.table(tab)
+        try:
+            r = t.get(row_id)
+        except KeyError:
+            return None
+        r.update({k: "" if v is None else str(v) for k, v in fields.items() if k in r})
+        t.undo_stack.clear()
+        t.redo_stack.clear()
+        self._write(t.save)
+        if emit:
+            self.emit_tab(tab)
+        return r
+
+    def system_delete(self, tab: str, row_id: str):
+        t = self.table(tab)
+        try:
+            i = t.index_of(row_id)
+        except KeyError:
+            return
+        t.rows.pop(i)
+        t.undo_stack.clear()
+        t.redo_stack.clear()
+        self._write(t.save)
+        self.emit_tab(tab)
+
+    @staticmethod
+    def row_label(tab: str, row: dict) -> str:
+        """How a recording names the row it made: Sighting 12, Event 3, Effort 14:02:11."""
+        if tab == "sightings":
+            return f"Sighting {row.get('SightNo', '')}"
+        if tab == "events":
+            return f"Event {row.get('EventNo', '')}"
+        return f"Effort {(row.get('DateTime') or '')[11:19]}"
+
+    def voice_links(self):
+        """Keep each recording's Row and Status in step with its row: deleted (or undone) → no-row; back → saved."""
+        t = self.tables.get("recordings")
+        if not t or not t.rows:
+            return
+        changed = False
+        for r in t.rows:
+            tab, rid = r.get("LinkedTab"), r.get("LinkedRowID")
+            if tab not in schema.DATA_TABS or not rid:
+                continue
+            try:
+                row = self.tables[tab].get(rid)
+            except KeyError:
+                row = None
+            if row is None and r.get("Status") not in ("no-row", "recording"):
+                r["Status"], changed = "no-row", True
+            elif row is not None:
+                label = self.row_label(tab, row)
+                if r.get("Status") == "no-row":
+                    r["Status"], changed = "saved", True
+                if r.get("Row") != label:
+                    r["Row"], changed = label, True
+        if changed:
+            self._write(t.save)
+            self.emit({"type": "tab", "tab": "recordings", "rows": t.rows,
+                       "can_undo": bool(t.undo_stack), "can_redo": bool(t.redo_stack)})
+
     def _write(self, fn):
         try:
             return fn()
@@ -1369,9 +1446,10 @@ class Recorder:
                                 "To end the survey, use End survey in the Survey tab.")
 
     def new_row(self, tab: str, prefill: dict | None = None, lat=None, lon=None, _allow_start=False,
-                _index: int | None = None) -> dict:
+                _index: int | None = None, _extra: dict | None = None) -> dict:
         """A new row with the time and position now (prefill may give others). _index: insert it there,
-        copying forward from the row before it and not using the live GPS (insert_row)."""
+        copying forward from the row before it and not using the live GPS (insert_row). _extra (0.64, voice):
+        values set as they are, read-only columns included (the press time, the Voice link)."""
         self._require_survey(tab)
         if tab != "marks" and self.survey_ended() and _index is None:     # inserting to fix a gap is allowed
             raise ValueErrorMsg("This survey has ended, so no rows can be added. To continue it, "
@@ -1393,9 +1471,7 @@ class Recorder:
         if tab == "effort" and not t.rows:
             row["Effort"] = "Start"
         row["DateTime"] = self.now().isoformat(timespec="seconds")
-        pos_keys = {"sightings": ("Lat", "Lon"),
-                    "effort": ("Lat", "Lon"), "events": ("Lat", "Lon"),
-                    "marks": ("Lat", "Lon")}[tab]
+        pos_keys = ("Lat", "Lon")
         if lat is not None and lon is not None:
             row[pos_keys[0]], row[pos_keys[1]] = f"{float(lat):.6f}", f"{float(lon):.6f}"
         elif _index is not None:
@@ -1425,6 +1501,9 @@ class Recorder:
             changed.add(k)
             if w:
                 warnings.append(w)
+        for k, v in (_extra or {}).items():
+            if k in row and k != "RowID":
+                row[k] = "" if v is None else str(v)
         if tab == "sightings" and {"SigLat", "SigLon"} <= changed and not row.get("Bearing"):
             self._fill_bearing_distance(row)
         warnings += self.compute(tab, row, changed)
@@ -1813,6 +1892,8 @@ class Recorder:
         "gpx": "GPX file",
         "geojson": "GeoJSON file",
         "html": "Summary report",
+        "audio": "Voice recordings (audio)",            # 0.64: the survey's audio folder
+        "audio_backup": "Whole-survey audio backup",    # 0.64: audio/continuous
     }
     REPORT_AS = ("html", "pdf")
 
@@ -1879,7 +1960,11 @@ class Recorder:
             # data tables without the internal RowID column (only Spyhop's own files need it)
             for tab, t in self.tables.items():
                 if t.path is not None and t.path.exists():
-                    files[t.path.name] = csv_bytes([h for h in t.header if h != "RowID"], t.rows)
+                    if tab == "recordings" and not t.rows:
+                        continue
+                    # 0.64: the Voice column only when the survey has voice rows
+                    drop = {"RowID"} | ({"Voice"} if not any(r.get("Voice") for r in t.rows) else set())
+                    files[t.path.name] = csv_bytes([h for h in t.header if h not in drop], t.rows)
             mp = self._meta_path()
             if mp and mp.exists():
                 files[mp.name] = mp.read_bytes()
@@ -1900,6 +1985,15 @@ class Recorder:
             if f.startswith("report:"):
                 fd = report_defs[f.split(":", 1)[1]]
                 files[f"{prefix}_report_{fd['file'][:-5]}.csv"] = _reports.to_csv(_reports.run(self, fd)).encode("utf-8")
+        audio = self.cfg.survey_dir(prefix) / "audio"
+        if "audio" in formats and audio.is_dir():          # 0.64: as they are, under audio/ (Paths: not read into memory)
+            for f in sorted(audio.iterdir()):
+                if f.is_file() and not f.name.startswith(".") and f.suffix in (".wav", ".flac", ".json", ".txt"):
+                    files[f"audio/{f.name}"] = f
+        if "audio_backup" in formats and (audio / "continuous").is_dir():
+            for f in sorted((audio / "continuous").iterdir()):
+                if f.is_file() and not f.name.startswith(".") and f.suffix in (".wav", ".flac", ".csv"):
+                    files[f"audio/continuous/{f.name}"] = f
         pages: dict[str, str] = {}
         if "html" in formats:
             pages[f"{prefix}_summary"] = html
@@ -1910,7 +2004,9 @@ class Recorder:
                 printed = html_pdf if (stem == f"{prefix}_summary" and (html_pdf or "").startswith("<!DOCTYPE html>")) else page
                 files[f"{stem}.pdf"] = _pdf_bytes(printed, 6000 if stem == f"{prefix}_summary" else 3000)
 
-        if len(files) == 1:
+        if not files:
+            raise ValueErrorMsg("There's nothing to export in what was chosen (e.g. no recordings).")
+        if len(files) == 1 and not isinstance(next(iter(files.values())), Path):
             name, data = next(iter(files.items()))
             stem, _, ext = name.rpartition(".")
             dest = out / f"{stem}_{stamp}.{ext}"
@@ -1923,7 +2019,11 @@ class Recorder:
         tmp = dest.with_suffix(".zip.tmp")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
             for name in sorted(files):
-                z.writestr(f"{folder}/{name}", files[name])
+                if isinstance(files[name], Path):
+                    # audio is compressed already
+                    z.write(files[name], f"{folder}/{name}", compress_type=zipfile.ZIP_STORED if files[name].suffix == ".flac" else zipfile.ZIP_DEFLATED)
+                else:
+                    z.writestr(f"{folder}/{name}", files[name])
         os.replace(tmp, dest)
         return dest
 

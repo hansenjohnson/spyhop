@@ -39,7 +39,16 @@ FIXED_LISTS = {
     "colors": ["red", "orange", "gold", "yellow", "green", "darkgreen", "teal", "cyan", "blue", "navy",
                "purple", "magenta", "pink", "brown", "black", "gray", "white"],
     "platform_type": ["Shipboard", "Aerial", "Stationary", "Other"],
+    "rec_for": ["Sighting", "Effort", "Event", "Note"],          # 0.64: what a voice recording is for
 }
+
+# 0.64: voice recordings. The table a recording is for (Recordings → For) and back.
+REC_FOR = {"sightings": "Sighting", "effort": "Effort", "events": "Event", "note": "Note"}
+REC_TAB = {v: k for k, v in REC_FOR.items() if k != "note"}
+# what a recording's Status can be (Phase 1: recording, saved, note, no-row, failed)
+REC_STATUS = ("recording", "saved", "transcribing", "filled", "review", "validated", "waiting-online", "note", "no-row", "failed")
+VOICE_HELP = ("Voice: which recording this row came from (rec=N), and later which of its values still need checking. "
+              "Filled in by Spyhop.")
 
 # Survey details kept with each survey in <survey>_metadata.csv
 SURVEY_META = [
@@ -109,6 +118,7 @@ TABS = {
             col("FieldID", "text", "FieldID", width=80, skip=True,
                 help="Your own ID for this sighting or animal (photo-ID, catalog number…). Added to the map label after the species code."),
             col("Notes", "text", "Notes", width=220, help="Free-text notes."),
+            col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
             col("Map", "bool", "Map", default="1", width=40, help=MAP_HELP),
         ],
     },
@@ -138,6 +148,7 @@ TABS = {
             col("Recorder", "choice", "Recorder", list="observers", help="Data recorder. List: observers.csv."),
             col("Starboard", "choice", "Stbd", list="observers", help="Observer on the starboard side. List: observers.csv."),
             col("Notes", "text", "Notes", width=240, copy=False, help="Free-text notes (not copied to the next row)."),
+            col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
         ],
     },
     "events": {
@@ -154,6 +165,34 @@ TABS = {
             col("ID", "text", "ID", width=90, skip=True,
                 help="ID for this event, e.g. CTD cast number, tag ID, drifter ID or sample number. Shown on the map label."),
             col("Notes", "text", "Notes", width=280, help="Free-text notes."),
+            col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
+            col("Map", "bool", "Map", default="1", width=40, help=MAP_HELP),
+        ],
+    },
+    # 0.64: one row per voice recording (Entry → Voice); its audio is in the survey's audio folder
+    "recordings": {
+        "title": "Recordings",
+        "marker": True,
+        "seq": "RecNo",
+        "columns": COMMON_HEAD + [
+            col("RecNo", "seq", "RecNo", width=60, help="Recording number."),
+            col("DateTime", "datetime", "Time", auto=True, readonly=True, help="When the record key or button was pressed."),
+            col("Lat", "lat", "Lat", readonly=True, help="Platform latitude at the press."),
+            col("Lon", "lon", "Lon", readonly=True, help="Platform longitude at the press."),
+            col("Alt", "float", "Alt", readonly=True, width=55, help="Platform altitude (ft) at the press, when the survey has one."),
+            col("Len", "float", "Len (s)", readonly=True, width=60, help="Length of the recording in seconds (without the pre-roll)."),
+            col("Obs", "choice", "Obs", list="observers", width=70, help="Who spoke. List: observers.csv."),
+            col("For", "choice", "For", list="rec_for", readonly=True, width=75, help="What it was recorded for: a Sighting, Effort or Event row, or a Note only."),
+            col("Status", "text", "Status", readonly=True, width=80, help="recording · saved · note (no row) · no-row (its row was deleted) · failed (see Notes)."),
+            col("Row", "text", "Row", readonly=True, width=110, help="The row it made (e.g. Sighting 12). Select the recording to go to it."),
+            col("LinkedTab", "text", "LinkedTab", hidden=True, readonly=True),
+            col("LinkedRowID", "text", "LinkedRowID", hidden=True, readonly=True),
+            col("File", "text", "File", readonly=True, width=200, help="The audio file, in the survey folder's audio folder."),
+            col("Transcript", "text", "Transcript", readonly=True, width=220, help="The start of what was said (speech to text: Settings → Voice)."),
+            col("Engine", "text", "Engine", hidden=True, readonly=True),
+            col("ContFile", "text", "ContFile", hidden=True, readonly=True),
+            col("ContOffset", "float", "ContOffset", hidden=True, readonly=True),
+            col("Notes", "text", "Notes", width=220, help="Free-text notes."),
             col("Map", "bool", "Map", default="1", width=40, help=MAP_HELP),
         ],
     },
@@ -181,7 +220,9 @@ MARKER_POS = {
     "sightings": [("SigLat", "SigLon"), ("Lat", "Lon")],
     "events": [("Lat", "Lon")],
     "marks": [("Lat", "Lon")],
+    "recordings": [("Lat", "Lon")],
 }
+DATA_TABS = ("sightings", "effort", "events")     # 0.64: the tables a voice recording can make a row in
 
 # The Effort values come from the effort list (Settings → Dropdowns → Effort, 0.39): each is on or off
 # effort. Config sets these from the list whenever it is read (set_effort_list).

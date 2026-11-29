@@ -9,6 +9,7 @@ Spyhop is a python-based data recorder for marine mammal surveys. It reads GPS a
 - **Data entry built for the flying bridge:**
   - Sightings, Effort and Events tables with drop-downs that filter as you type, keyboard shortcuts (including species shortcuts) and per-table undo/redo
   - time and position filled in from the GPS, conditions copied forward, and reminders: to update the conditions (Weather), and your own (watch change, visual scan…), on the clock if you like; and a warning when the laptop's battery runs low
+  - voice recording: press a key (or a foot pedal) and speak; the row is added at the press and the audio is kept with it, to fill in later while listening, plus an optional recording of the whole survey as a backup
   - **resights**: link a later look at the same animals to the first sighting, so they're counted once
   - sighting positions worked out from bearing and distance, including **reticle** readings (binoculars, calibrated marks or an inclinometer) and **clock bearings** (1–12 o'clock); optionally the distance unit guessed from the number
   - a sighting **cue** and **behaviors**, each from your own list with definitions
@@ -127,7 +128,7 @@ See [Starting, quitting and updating](#starting-quitting-and-updating) and, if a
 
 #### Python
 
-Most distributions include a Python from 3.10 to 3.15. Check with `python3 --version`. On Debian and Ubuntu, also install the venv module: `sudo apt install python3-venv`.
+Most distributions include a Python from 3.10 to 3.15. Check with `python3 --version`. On Debian and Ubuntu, also install the venv module and PortAudio (for voice recording): `sudo apt install python3-venv libportaudio2` (Fedora: `sudo dnf install portaudio`).
 
 #### Spyhop
 
