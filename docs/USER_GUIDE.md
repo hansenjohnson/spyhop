@@ -137,7 +137,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 - **Maximize** (□): one pane fills the window; ❐ restores the three panes. Going to a tab in a hidden pane (e.g. with a shortcut) brings it back.
 - **Reset the pane sizes** (Settings → General → Tables) goes back to the starting sizes; double-clicking a bar puts just that one back.
 - The sizes and which panes are minimized are kept **on this computer** (like column widths), since they depend on the screen.
-- **Bottom of the data pane:** a description of the selected column (e.g. what **Ref** means). Start, End, Close, Export and Delete are in **Survey** only, so they can't be clicked by accident.
+- **Bottom of the data pane:** a description of the selected column (e.g. what **Ref** means; not on a phone, to leave room for the table). Start, End, Close, Export and Delete are in **Survey** only, so they can't be clicked by accident.
 
 ### Status bar
 
@@ -436,8 +436,10 @@ With **speech to text** on (see below), each recording is then transcribed on th
 - **Buttons:** **● Record** next to **Add row** in Sightings, Effort and each of the template's tables records a new row of that table (it turns into **■ Stop** while it records), and **Entry → Voice** has a big button for each.
 - **Stopping:** press the same key again (or Esc, or **Stop and save**). It also stops by itself after a few seconds of quiet and at the longest recording (Settings → Voice). With **Hold the key to talk**, it records while the key (or button) is held down.
 - **A new press while recording** saves that recording and starts the next: useful when sightings come quickly.
-- **The recorder** (a small window at the bottom right, which you can drag; it never stops you typing in the tables) shows what it's for (change it, and the row moves to that table, keeping the time and position), the time, position, heading and effort taken at the press, the observer (for sightings), the microphone level, and the table's **script**: the numbered prompts of what to say, with examples (tap one to tick it off). **Discard** deletes the recording and, if you like, the row it made.
+- **The recorder** (a small window at the bottom right, which you can drag; it never stops you typing in the tables) shows what it's for (change it, and the row moves to that table, keeping the time and position), the time, position, heading and effort taken at the press, the observer (for sightings), the microphone level, and the table's **script**: the numbered prompts of what to say, with examples (tap one to tick it off). **↺ Start over** drops what was said so far and records again for the same row (a slip); **Discard** deletes the recording and, if you like, the row it made.
 - A short rising beep starts a recording and a falling one ends it, so your eyes can stay outside (Settings → Voice → Beeps).
+- **Record again:** a saved recording with a mistake in it: open it in **Recordings** and press **↺ Record again**. It's deleted and a new recording starts for the same row; what it filled in that nobody checked is emptied for the new one to fill, and values you checked or typed stay.
+- While speech to text works on a recording, a spinning **Transcribing…** shows in the status bar (and on the recording's Status); click it for Recordings.
 - Recording needs an active survey. Viewers (other devices) can't record.
 
 ### The Recordings table
@@ -510,7 +512,7 @@ Besides Sightings and Effort, a template has **its own tables**: other events, d
 **Templates → Tables**, before the survey starts (the tables are part of the template's data part, so they can't change during a survey; the copy of the template each survey keeps includes them, so it always opens with the tables it was recorded with).
 
 - **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Other events** (in the default template), **Follows** (focal follow records), **Drones** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). Blow, Poop and Biopsy link to Drones: adding one asks whether to add Drones too or leave that column out.
-- Each table has a **label** (the tab's name), a **key** (letters, digits and `_`, used in the file name), a **number column** (counting 1, 2, 3… like SightNo) with an optional **prefix** shown in the table (D1, D2…; the file keeps the plain number), and a short **description** shown in its toolbar.
+- Each table has a **label** (the tab's name), a **key** (letters, digits and `_`, used in the file name), a **number column** (counting 1, 2, 3… like SightNo) with an optional **prefix** shown in the table (D1, D2…; the file keeps the plain number). Hovering its tab says what its rows are and what they link to.
 - Every table has a RowID, the time and position of the row (with the vessel's heading, kept hidden; switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell; latitude; longitude), *Links* (to a sighting or a row of another table, or to several: see below) and *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal). A column can be mandatory, skipped by a new row's cursor, or copied forward. **Rows per parent** (e.g. *Many per sighting*) is picked from the table's links and shown in its toolbar. A time column with a **Now** button that's still blank is a warning in the Error check (a drone not yet recovered, a drifter not yet picked up).
 - Drag a table or a column by its **⠿** handle to put it in order (or focus the handle and press ↑ / ↓); **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
 
@@ -592,7 +594,8 @@ Good to know:
 - **Voice recording** stays on the laptop running Spyhop, with its microphone: a device that enters data types its rows. (A browser lets a page use the device's own microphone only over a secure https connection, which sharing on the vessel's network doesn't have.)
 - The laptop's log (Settings → About → diagnostics) records each change a device makes.
 
-- On a phone, the panes are small: maximize one (□ on its heading) to use it full-screen. The tabs sit in their own row under the pane's buttons and scroll sideways: swipe them (a faded edge shows there are more). Tables scroll sideways, the map pans and pinch-zooms, and markers open their popup with a tap.
+- On a phone, the panes are small: maximize one (□ on its heading) to use it full-screen. The pane's tabs, Error check and buttons are one row that swipes sideways, as are the table's toolbar and the status bar, so the table keeps the height (the column help line is left out). Tables scroll sideways, the map pans and pinch-zooms, and markers open their popup with a tap.
+- **Entering data on a phone or tablet:** double-tap a cell, or **press and hold** it, to change it. The value is edited in a bar at the top of the screen, so the keyboard can't cover it: **Done** saves, **✕** cancels. A drop-down cell shows its list under the bar with no keyboard (tap a choice; **⌨** brings the keyboard to type instead). Press and hold, then slide onto a choice and let go, picks it in one movement. With a mouse, press a drop-down cell and drag down to open its list, then let go on a choice.
 
 ## Error check
 

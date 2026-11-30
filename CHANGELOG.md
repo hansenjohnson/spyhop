@@ -6,6 +6,16 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.70.2 — 2026-11-30
+
+- **Transcribing spinner:** while speech to text reads a recording, a spinning *Transcribing 3 · 1 waiting* shows in the status bar (click it for Recordings), and the recording's Status spins.
+- **↺ Start over** in the recorder drops what was said so far and keeps recording the same row (a slip). **↺ Record again** on a saved recording (Recordings) deletes it and records its row again: what it filled in that nobody checked is emptied for the new recording; checked or typed values stay.
+- **No "Stopped following the vessel" message** when Spyhop opens (or a device connects). An active survey that follows the vessel keeps following it; the ⤢ button still says so when it stops following.
+- **Drop-downs:** press and hold a cell to open it (phones and tablets too); slide onto a choice and let go to pick it. With a mouse, press a drop-down cell and drag down.
+- **Phones and tablets:** a cell is edited in a bar at the top of the screen, above the keyboard. Drop-down cells show their list under it with no keyboard (⌨ to type instead); **Done** and **✕**.
+- **Small screens (a phone upright or on its side):** the pane's tabs, Error check and _ □ share one swipeable row, the toolbar and the status bar are one swipeable row each, and the column help line is left out, so the table keeps its height.
+- **Custom tables have no written description** any more (not in the toolbar, not in Templates → Tables); a tab's tooltip says what its rows are and link to.
+
 ## 0.70.1 — 2026-11-30
 
 - **Fixed:** a device trusted to enter data couldn't type in cells or open their drop-downs (it said "View only"); only Add row and the Now buttons worked. Cells, drop-downs, link pickers and Yes/no boxes now work in the tables its access covers.

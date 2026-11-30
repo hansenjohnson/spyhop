@@ -389,5 +389,18 @@ def row_tabs() -> list[str]:
     return ["sightings", "effort", *CUSTOM]
 
 
-_mark_base()
-BASE_COLUMNS = {k: __import__("copy").deepcopy(TABS[k]["columns"]) for k in ("sightings", "effort")}   # 0.69: before any template's changes
+BASE_COLUMNS: dict | None = None      # 0.69: Sightings and Effort before any template's changes
+
+
+def _finish():
+    global BASE_COLUMNS
+    _mark_base()
+    BASE_COLUMNS = {k: __import__("copy").deepcopy(TABS[k]["columns"]) for k in ("sightings", "effort")}
+
+
+try:                                    # tables.py imported first (it imports this): it calls _finish() at its end
+    from . import tables as _tables
+    _tables.EDITABLE
+    _finish()
+except (ImportError, AttributeError):
+    pass

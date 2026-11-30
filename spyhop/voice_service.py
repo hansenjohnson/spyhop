@@ -314,7 +314,9 @@ class VoiceService:
         if not ok:
             raise ValueErrorMsg(msg)
 
-    def start(self, table: str, observer: str = "") -> dict:
+    def start(self, table: str, observer: str = "", row_id: str = "", clear: list | None = None) -> dict:
+        """A new recording. row_id (0.70.2, Record again): for that row instead of a new one; its values in clear
+        (those the last recording filled in and nobody checked) are emptied for this one to fill."""
         if table == "events":
             table = self.rec._events_target()          # 0.68: an event with no table of its own → Other events
         if table not in (*schema.voice_tabs(), "note"):
@@ -339,7 +341,9 @@ class VoiceService:
         name = f"{prefix}_rec{recno:03d}_{now.strftime('%H%M%S')}.{ext}"
         observer = str(observer or "")
         row = None
-        if table != "note":
+        if row_id and table != "note":
+            row = self.rec.voice_rebind(table, row_id, recno, clear or [])
+        elif table != "note":
             prefill = {"Observer": observer} if table == "sightings" and observer else None
             row = self.rec.new_row(table, prefill, _extra={"DateTime": iso, "Voice": f"rec={recno}"})["row"]
         cont = self.engine.cont_where()
@@ -363,9 +367,61 @@ class VoiceService:
                         "press": iso, "t0": time.time(), "observer": observer, "file": name, "mode": mode,
                         "lat": rr["Lat"], "lon": rr["Lon"], "hdg": row.get("VesHdg", "") if row else "",
                         "effort": self.rec.effort_at(now) if self.rec.tables["effort"].rows else "",
-                        "preroll_s": info["preroll_s"], "draft": self._draft(row)}
+                        "preroll_s": info["preroll_s"], "draft": {} if row_id else self._draft(row), "again": bool(row_id)}
         self.broadcast(event="start")
         return self.status()
+
+    def restart(self) -> dict:
+        """0.70.2: start the recording in progress over (a slip): its audio so far is dropped; the same recording,
+        row, time and position go on, without the pre-roll (it had the slip in it)."""
+        c = self.current
+        if not c:
+            raise ValueErrorMsg("Nothing is being recorded.")
+        self.engine.stop_clip(discard=True)
+        a = self.audio_dir()
+        for name in (c["file"], Path(c["file"]).with_suffix(".wav").name, Path(c["file"]).with_suffix(".json").name):
+            try:
+                (a / name).unlink()
+            except (OSError, TypeError):
+                pass
+        try:
+            info = self.engine.start_clip(c["rec_id"], a / c["file"], self.st.get("voice_format", "wav16"),
+                                          quiet_s=float(self.st.get("voice_quiet_s", 4) or 0),
+                                          max_s=float(self.st.get("voice_max_s", 120) or 0), preroll=False)
+        except Exception as e:  # noqa: BLE001
+            self.current = None
+            self.rec.system_update("recordings", c["rec_id"], {"Status": "failed", "Notes": f"Couldn't record: {e}"})
+            raise ValueErrorMsg(f"Couldn't record: {e}") from None
+        c["t0"], c["preroll_s"] = time.time(), info["preroll_s"]
+        c["restarts"] = c.get("restarts", 0) + 1
+        self.broadcast(event="restart")
+        return self.status()
+
+    def record_again(self, rec_id: str) -> dict:
+        """0.70.2: a recording with a mistake in it: delete it and record its row again. The values it filled in that
+        nobody has checked (still marked from speech) are emptied for the new recording to fill; checked or typed
+        values stay."""
+        try:
+            r = dict(self.rec.table("recordings").get(rec_id))
+        except KeyError:
+            raise ValueErrorMsg("That recording no longer exists.") from None
+        tab, rid = r.get("LinkedTab"), r.get("LinkedRowID")
+        if self.current:
+            raise ValueErrorMsg("Something is being recorded: stop it first.")
+        if r.get("Status") in ("recording", "transcribing"):
+            raise ValueErrorMsg("Wait until it has been transcribed.")
+        try:
+            row = self.rec.table(tab).get(rid) if tab in schema.voice_tabs() and rid else None
+        except KeyError:
+            row = None
+        if row is None:
+            raise ValueErrorMsg("It has no row to record again: make a row from it, or record a new one.")
+        f = voice_parse.flags(row.get("Voice"))
+        clear = [k for k in f["u"] + f["q"]] if f.get("rec") == str(r.get("RecNo")) else []
+        self._check_can_record()
+        st = self.start(tab, r.get("Obs", ""), row_id=rid, clear=clear)        # a new number, then the old one goes
+        self.delete_recording(rec_id)
+        return self.status() if st else st
 
     def stop(self, discard: bool = False, delete_row: bool = True, why: str = "") -> dict:
         c = self.current

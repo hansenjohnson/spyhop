@@ -105,8 +105,7 @@ export class TablesEditor {
         inp('Number column', t.number.column, (v) => { t.number.column = v; this.mark(); }, { id: 'tbl-numcol' }),
         inp('Number prefix (e.g. D → D1)', t.number.prefix, (v) => { t.number.prefix = v; this.mark(); }, { id: 'tbl-prefix' }),
         this.eventField(t, lock, ets),
-        this.perParentField(t, lock),
-        inp('Description', t.description, (v) => set('description', v))),
+        this.perParentField(t, lock)),
       el('div', { class: 'grid2 checks' }, std),
       el('h4', {}, 'Columns'),
       el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'tbl-columns' },
@@ -173,7 +172,7 @@ export class TablesEditor {
     const opts = parents.flatMap((k) => [`one per ${name(k)}`, `many per ${name(k)}`]);
     const cur = t.per_parent || '';
     return el('label', { class: 'row' }, 'Rows per parent',
-      el('select', { id: 'tbl-per-parent', disabled: lock, title: 'Shown in the table’s toolbar: how its rows go with the rows it links to (add a link column for more choices)',
+      el('select', { id: 'tbl-per-parent', disabled: lock, title: 'Shown in the tab’s tooltip: how its rows go with the rows it links to (add a link column for more choices)',
         onchange: (e) => { t.per_parent = e.target.value; this.mark(); } },
         el('option', { value: '', selected: !cur }, parents.length ? '—' : '— (no link columns)'),
         opts.map((o) => el('option', { value: o, selected: cur === o }, o[0].toUpperCase() + o.slice(1))),

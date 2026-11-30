@@ -2067,6 +2067,27 @@ class Recorder:
             self.emit_tab(tab)
         return {"applied": applied, "skipped": skipped}
 
+    def voice_rebind(self, tab: str, row_id: str, recno, clear: list) -> dict:
+        """0.70.2, Record again: the row is the new recording's (Voice rec=N, no flags), and the values in clear
+        (filled by the last recording, never checked) are emptied. One undo step."""
+        self._require_survey(tab)
+        t = self.table(tab)
+        try:
+            row = dict(t.get(row_id))
+        except KeyError:
+            raise ValueErrorMsg("That row no longer exists.") from None
+        changed = set()
+        for k in clear:
+            c = schema.column(tab, k)
+            if c and not c.get("readonly") and row.get(k):
+                row[k] = ""
+                changed.add(k)
+        self.compute(tab, row, changed, old=t.get(row_id))
+        row["Voice"] = f"rec={recno}"
+        self._write(lambda: t.replace(row_id, row))
+        self.emit_tab(tab)
+        return dict(t.get(row_id))
+
     def validate(self, tab: str, row_id: str, columns=None) -> dict:
         """Mark a row's voice values (or these columns') as checked: their flags are cleared (one undo step)."""
         self._require_survey(tab)

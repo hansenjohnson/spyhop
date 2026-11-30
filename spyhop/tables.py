@@ -52,7 +52,6 @@ PRESETS = {
     "other_events": {                           # 0.68: events with no table of their own (in the default template)
         "key": "other_events", "label": "Other events", "file": "other_events", "number": {"column": "EventNo", "prefix": "O"},
         "event": {"column": "EventType"},
-        "description": "Events with no table of their own: their time, position, type, ID and notes.",
         "standard": {"time": True, "position": True, "heading": True, "notes": True},
         "columns": [
             _c("EventType", "choice", "Event", list="event_types", required=True, help="What happened (Templates → Dropdowns → Event types)."),
@@ -60,7 +59,6 @@ PRESETS = {
         ]},
     "follows": {
         "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "Rec", "prefix": ""},
-        "description": "Focal follow records: many per sighting, grouped by Follow (F1, F2…).",
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": True, "notes": True},
         "columns": [
@@ -83,7 +81,6 @@ PRESETS = {
     "drones": {
         "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "Flight", "prefix": "D"},
         "event": {"type": "Drone flight"}, "per_parent": "one per event",
-        "description": "One row per drone flight; each has its Drone flight event.",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             _c("Launch", "time", now_button=True, help="Time the aircraft left the deck."),
@@ -106,7 +103,6 @@ PRESETS = {
     "acoustics": {
         "key": "acoustics", "label": "Acoustics", "file": "acoustics", "number": {"column": "Drifter", "prefix": "AD"},
         "event": {"type": "Acoustic drifter"}, "per_parent": "one per event",
-        "description": "Acoustic drifter deployments: one row per deployment, the recovery on the same row.",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             _c("Recorder", help="Model and serial.", copy_forward=True),
@@ -123,7 +119,6 @@ PRESETS = {
     "casts": {
         "key": "casts", "label": "Casts", "file": "casts", "number": {"column": "Cast", "prefix": "C"},
         "event": {"type": "CTD cast"}, "per_parent": "one per event",
-        "description": "CTD casts: one row per cast; each has its CTD cast event.",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             _c("Station"),
@@ -146,7 +141,7 @@ PRESETS = {
         ]},
     "blow": {
         "key": "blow", "label": "Blow", "file": "blow", "number": {"column": "No", "prefix": "B"},
-        "description": "Blow samples: many per sighting, optionally from a drone flight.", "per_parent": "many per sighting",
+        "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             _c("SampleID", label="Sample ID", skip=True), SIG, FLIGHT,
@@ -157,7 +152,7 @@ PRESETS = {
         ]},
     "poop": {
         "key": "poop", "label": "Poop", "file": "poop", "number": {"column": "No", "prefix": "P"},
-        "description": "Fecal samples: many per sighting, optionally from a drone flight.", "per_parent": "many per sighting",
+        "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             _c("SampleID", label="Sample ID", skip=True), SIG, FLIGHT,
@@ -172,7 +167,7 @@ PRESETS = {
         ]},
     "biopsy": {
         "key": "biopsy", "label": "Biopsy", "file": "biopsy", "number": {"column": "Attempt", "prefix": ""},
-        "description": "Biopsy attempts, misses included: many per sighting.", "per_parent": "many per sighting",
+        "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             SIG, FLIGHT,
@@ -455,7 +450,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a time column.")
         out.append({"key": key, "label": label, "file": file, "number": {"column": ncol, "prefix": prefix},
                     **({"event": ev} if ev else {}),
-                    "per_parent": str(t.get("per_parent") or "")[:40], "description": str(t.get("description") or "")[:300],
+                    "per_parent": str(t.get("per_parent") or "")[:40],         # 0.70.2: no description
                     "standard": std, "columns": cols})
     # 0.69: Sightings and Effort first, and only when they differ from the default
     return [b for k, b in builtins.items() if b != builtin_default(k)] + out, problems
@@ -612,6 +607,10 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     cols.append(col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=schema.VOICE_HELP))
     ev = t.get("event") or {}
     tab = {"title": t["label"], "custom": True, "columns": cols, "seq": n["column"], "file": t["file"],
-           "description": t.get("description", ""), "per_parent": t.get("per_parent", ""),
+           "per_parent": t.get("per_parent", ""),
            "event": dict(ev), "event_type": ev.get("type", ""), "event_column": ev.get("column", ""), "prefix": n["prefix"]}
     return tab, fixed
+
+
+if schema.BASE_COLUMNS is None:          # imported before schema.py finished (it imports this module)
+    schema._finish()

@@ -920,14 +920,17 @@ export class MapView {
   }
 
   // Zoom to the whole open survey (its trackline, sightings and events), e.g. after opening an old one.
-  fitSurvey() {
+  // 0.70.2: quiet (opening Spyhop, or a survey): no message about following the vessel; an active survey that
+  // follows the vessel isn't zoomed out at all when Spyhop opens
+  fitSurvey({ quiet = false, startup = false } = {}) {
     const S = this.app.S, pts = [];
+    if (startup && S.survey?.active && S.config.settings.follow_vessel) return false;
     for (const p of S.track || []) { const a = +p.Lat, b = +p.Lon; if (Number.isFinite(a) && Number.isFinite(b) && (a || b)) pts.push([a, b]); }
     for (const tab of ['sightings', 'events']) {
       for (const r of S.tables[tab]?.rows || []) { const ll = this.rowPos(tab, r); if (ll) pts.push(ll); }
     }
     if (!pts.length) return false;
-    if (S.config.settings.follow_vessel) { this.setFollow(false, true); toast('Stopped following the vessel to show the whole survey (⌖ turns it back on).', 'info', 5000); }
+    if (S.config.settings.follow_vessel) { this.setFollow(false, true); if (!quiet) toast('Stopped following the vessel to show the whole survey (⌖ turns it back on).', 'info', 5000); }
     const b = L.latLngBounds(pts);
     if (b.getNorth() - b.getSouth() < 1e-4 && b.getEast() - b.getWest() < 1e-4) this.map.setView(b.getCenter(), 13);
     else this.map.fitBounds(b.pad(0.1), { maxZoom: 14 });

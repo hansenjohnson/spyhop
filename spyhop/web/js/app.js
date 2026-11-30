@@ -86,7 +86,7 @@ class App {
     this.showTab(this.topTabs().includes(saved.data) ? saved.data : 'sightings', { reveal: false });
     if (!this.S.survey) this.showTab('survey', { reveal: false });
     // a survey open at startup (active or ended): show all of it, once the panes have their sizes
-    if (this.S.survey) setTimeout(() => { this.map.map.invalidateSize(); this.map.fitSurvey(); }, 300);
+    if (this.S.survey) setTimeout(() => { this.map.map.invalidateSize(); this.map.fitSurvey({ quiet: true, startup: true }); }, 300);
     if (this.S.resume_prompt) this.askResume();
     if (this.S.startup_update) this.offerUpdate(this.S.startup_update);
   }
@@ -176,7 +176,7 @@ class App {
     this.showTab(utilTab, { reveal: false });
     this.showTab(dataTab, { reveal: false });
     this.showTab(this.allTabs().includes(tab) ? tab : 'sightings', { reveal: tab !== dataTab && tab !== utilTab });
-    if (this.pendingFit) { this.pendingFit = false; this.map.fitSurvey(); }
+    if (this.pendingFit) { this.pendingFit = false; this.map.fitSurvey({ quiet: true }); }
   }
 
   // distances on the map, in popups, routes and the Summary (Settings → General: never reticles)
@@ -303,6 +303,7 @@ class App {
       f('sf-nav', 'Speed / course / heading'),
       f('sf-rec', 'Voice recording (Entry → Voice)'),
       f('sf-backup', 'Recording the whole survey as a backup'),
+      f('sf-stt', 'Speech to text at work'),                       // 0.70.2: a spinner while a recording is transcribed
       f('sf-remind', 'Reminders (Tools → Reminders): the time until each is due'),
       f('sf-survey', 'Current survey'),
       f('sf-track', 'Internal trackline (recorded while a survey is active)'),
@@ -316,6 +317,8 @@ class App {
     $('#sf-remind').addEventListener('click', (e) => this.reminders?.onStatusClick(e));
     $('#sf-rec').addEventListener('click', () => this.voice?.onStatusClick());         // 0.64
     $('#sf-backup').addEventListener('click', () => this.showTab('voicesettings'));
+    $('#sf-stt').addEventListener('click', () => this.showTab('recordings'));
+    $('#sf-stt').hidden = true;
     $('#sf-rec').hidden = $('#sf-backup').hidden = true;
     this.voice?.updateStatusBar();
     // 0.63.1: no battery percentage in the status bar (the computer shows it); the warnings stay
@@ -331,7 +334,7 @@ class App {
     // the data pane: Sightings, Effort, Events
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
       role: 'tab', 'data-tab': t, onclick: () => this.showTab(t),
-      title: combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : t === 'events' ? 'Every event, made from the tables whose rows are events' : this.S.schema.tabs[t].custom ? (this.S.schema.tabs[t].description || 'A table of this template (Templates → Tables)') : ''),
+      title: combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : t === 'events' ? 'Every event, made from the tables whose rows are events' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
       class: [t === 'events' || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
         // 0.67: a color for each group: the built-in tables, the template's tables, what's made from them (0.68: Events and Recordings)
         t === 'recordings' || t === 'events' ? 'tab-g-rec' : this.S.schema.tabs[t].custom ? 'tab-g-custom' : 'tab-g-core'].filter(Boolean).join(' ') },
@@ -399,10 +402,7 @@ class App {
     if (spec?.custom) {                       // 0.65: what the table is (0.67.1: its button just says Add row; the title says what it does)
       const from = spec.columns.find((c) => isLink(c) && c.from_selection);
       bar.children[0].title = (from ? `Add a row for the selected ${from.target === 'sightings' ? 'sighting' : `${this.S.schema.tabs[from.target]?.title || from.target} row`}` : 'Add a row') + sc(`add:${tab}`);
-      const links = spec.columns.filter(isLink).map((c) => `${c.label} → ${this.S.schema.tabs[c.target]?.title || c.target}`);
-      bar.append(el('span', { class: 'table-desc hint', title: `Saved as <survey>_${spec.file}.csv` },
-        [spec.description, spec.event_type ? `Each row is a ${spec.event_type} event` : spec.event_column ? `Each row is an event (its ${spec.columns.find((c) => c.key === spec.event_column)?.label || spec.event_column})` : '',
-          links.length ? `Links: ${links.join(', ')}` : '', spec.per_parent].filter(Boolean).join(' · ')));
+      // 0.70.2: no written description in the toolbar (it took a row on a phone): the tab's tooltip says what it is
     }
     if (this.rowTabs().includes(tab) && this.links) {
       bar.append(el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !this.customTabs().length,
@@ -584,7 +584,9 @@ class App {
   // scroll a tab strip (only it, not the page) so its active tab is in view
   revealTab(strip) {
     const b = strip?.querySelector('button.active');
-    if (!b || strip.scrollWidth <= strip.clientWidth) return;
+    if (!b) return;
+    if (strip.scrollWidth <= strip.clientWidth) strip = strip.closest('.pane-head');    // 0.70.2: on a phone the whole head scrolls
+    if (!strip || strip.scrollWidth <= strip.clientWidth) return;
     const sr = strip.getBoundingClientRect(), br = b.getBoundingClientRect();
     if (br.left < sr.left) strip.scrollLeft -= sr.left - br.left + 12;
     else if (br.right > sr.right) strip.scrollLeft += br.right - sr.right + 12;
@@ -796,6 +798,15 @@ class App {
     const r = this.selectedSighting();
     b.disabled = !r || !this.S.survey;
     b.textContent = r ? `Add resight of ${new Resights(this.S.tables.sightings.rows).original(r).SightNo}` : 'Add resight';
+  }
+
+  // 0.70.2: a template table's tab tooltip: what its rows are and what they link to (no description line any more)
+  customTabTitle(t) {
+    const spec = this.S.schema.tabs[t];
+    const links = spec.columns.filter(isLink).map((c) => `${c.label} → ${this.S.schema.tabs[c.target]?.title || c.target}`);
+    return [`${spec.title}: a table of this template (Templates → Tables), saved as <survey>_${spec.file}.csv`,
+      spec.event_type ? `each row is a ${spec.event_type} event` : spec.event_column ? 'each row is an event' : '',
+      links.length ? `links: ${links.join(', ')}` : '', spec.per_parent].filter(Boolean).join(' · ');
   }
 
   // 0.68: the Events toolbar's words: which tables its rows come from

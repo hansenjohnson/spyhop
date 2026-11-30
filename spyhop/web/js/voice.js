@@ -123,6 +123,36 @@ export class VoiceUI {
     } catch {}
   }
 
+  // 0.70.2: a slip: start the recording in progress over
+  async restart() {
+    if (!this.st?.current) return;
+    try {
+      const r = await api('/api/voice/restart', {});
+      this.S.voice = r.voice;
+      const k = $('#voice-rec')?.dataset.k;
+      if (k) this.ticks[k] = new Set();
+      $$('#voice-rec .rec-script li.done').forEach((li) => li.classList.remove('done'));
+      this.beep(true);
+      this.update();
+      toast('Started over: say it again.', 'info', 2500);
+    } catch {}
+  }
+
+  // 0.70.2: delete a recording and record its row again
+  async recordAgain(r) {
+    const ok = await modal({ title: `Record ${r.Row || 'its row'} again?`, width: '30em',
+      body: el('p', {}, `Recording ${r.RecNo} is deleted and a new one starts for the same row. What it filled in that hasn’t been checked is emptied for the new recording to fill; values you checked or typed stay.`),
+      buttons: [{ label: 'Cancel', value: false }, { label: 'Record again', primary: true, value: true }] });
+    if (!ok) return;
+    try {
+      const res = await api('/api/voice/again', { id: r.RowID });
+      this.S.voice = res.voice;
+      this.mine = res.voice.current?.recno ?? null;
+      this.beep(true);
+      this.update();
+    } catch {}
+  }
+
   async discard() {
     const c = this.st?.current;
     if (!c) return;
@@ -182,6 +212,17 @@ export class VoiceUI {
       box.title = why || `Record a sighting${k ? ` (${k})` : ''} — the other record keys are in Entry → Voice`;
       box.classList.toggle('disabled', !!why);
       if (box.dataset.k !== `off|${k}`) { box.dataset.k = `off|${k}`; box.replaceChildren(el('span', { class: 'rec-dot' }, '●'), ` Record${k ? ` · ${k}` : ''}`); }
+    }
+    // 0.70.2: busy while a recording is transcribed
+    const sp = $('#sf-stt');
+    if (sp) {
+      const t = st?.stt, busy = !this.viewer && !!(t?.now || t?.waiting);
+      sp.hidden = !busy;
+      if (busy) {
+        const txt = t.now ? `Transcribing ${t.now.recno}${t.waiting ? ` · ${t.waiting} waiting` : ''}` : `${t.waiting} waiting to transcribe`;
+        if (sp.dataset.k !== txt) { sp.dataset.k = txt; sp.replaceChildren(el('span', { class: 'spinner', 'aria-hidden': 'true' }), ` ${txt}`); }
+        sp.title = t.now ? `Speech to text is reading recording ${t.now.recno} (on this laptop, offline). Click for Recordings.` : (t.why || 'Waiting for speech to text');
+      }
     }
     if (bk) {
       const on = !this.viewer && !!st?.backup?.on;
@@ -262,6 +303,8 @@ export class VoiceUI {
           el('b', {}, pr.label), pr.example ? el('span', { class: 'hint' }, ` “${pr.example}”`) : null))) : null,
       el('div', { class: 'btnrow' },
         el('button', { class: 'primary', onclick: () => this.stop() }, 'Stop and save'),
+        el('button', { id: 'rec-restart', title: 'Start this recording over: what was said so far is dropped (same row, time and position)',
+          onclick: () => this.restart() }, '↺ Start over'),
         el('button', { class: 'danger', onclick: () => this.discard() }, 'Discard'),
         el('span', { class: 'hint' }, this.set.voice_mode === 'hold' ? 'Let go of the key to stop.' : `Esc or the same key stops it${+this.set.voice_quiet_s ? `; it stops by itself after ${this.set.voice_quiet_s} s of quiet` : ''}.`)));
     document.body.append(box);
@@ -633,6 +676,8 @@ export class VoiceUI {
           el('button', { class: 'rec-make', 'data-table': k, onclick: async () => { try { const res = await api('/api/voice/make-row', { id, table: k }); this.app.showTab(k); setTimeout(() => this.app.grids[k]?.select(res.row.RowID), 50); } catch {} } }, `Make a ${l.toLowerCase()} row`)) : null,
         this.viewer || !r.File || ['recording', 'waiting', 'transcribing'].includes(r.Status) ? null : el('button', { id: 'rec-transcribe', title: 'Transcribe it (again) and fill in what is still empty or not checked in its row',
           onclick: async (e) => { e.target.disabled = true; try { await api('/api/voice/transcribe', { id }); } catch { e.target.disabled = false; } } }, r.Transcript ? 'Transcribe again' : 'Transcribe'),
+        !this.viewer && linked && !['recording', 'waiting', 'transcribing'].includes(r.Status) ? el('button', { id: 'rec-again',
+          title: 'Made a mistake? Delete this recording and record its row again', onclick: () => this.recordAgain(r) }, '↺ Record again') : null,
         this.viewer ? null : el('button', { class: 'rec-around', onclick: () => this.playAround(r.DateTime, `Recording ${r.RecNo}`) }, 'Play the backup from 30 s before'),
         this.viewer || r.Status === 'recording' ? null : el('button', { class: 'danger', id: 'rec-delete', onclick: async () => {
           const ok = await modal({ title: `Delete recording ${r.RecNo}?`, body: el('p', {}, 'Its audio file is deleted for good (this can’t be undone). Its row, if it has one, stays.'),

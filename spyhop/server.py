@@ -421,6 +421,13 @@ class App:
         return json_ok(voice=self.voice.stop(discard=bool(b.get("discard")), delete_row=b.get("delete_row", True) is not False,
                                              why=str(b.get("why") or "press")))
 
+    async def voice_restart(self, request):          # 0.70.2: start over (a slip)
+        return json_ok(voice=self.voice.restart())
+
+    async def voice_again(self, request):            # 0.70.2: delete a recording and record its row again
+        b = await request.json()
+        return json_ok(voice=self.voice.record_again(str(b.get("id") or "")))
+
     async def voice_switch(self, request):
         b = await request.json()
         return json_ok(voice=self.voice.switch(str(b.get("table") or "")))
@@ -2112,6 +2119,8 @@ class App:
         r.add_get("/api/voice/devices", self.voice_devices)
         r.add_post("/api/voice/start", self.voice_start)
         r.add_post("/api/voice/stop", self.voice_stop)
+        r.add_post("/api/voice/restart", self.voice_restart)
+        r.add_post("/api/voice/again", self.voice_again)
         r.add_post("/api/voice/switch", self.voice_switch)
         r.add_post("/api/voice/observer", self.voice_observer)
         r.add_post("/api/voice/make-row", self.voice_make_row)

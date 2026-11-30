@@ -25,6 +25,98 @@ export class Grid {
     this.wrap.addEventListener('keydown', (e) => this.onKey(e));
     this.wrap.addEventListener('mousedown', (e) => this.onMouse(e));
     this.wrap.addEventListener('dblclick', (e) => this.onDbl(e));
+    // 0.70.2: a long press opens a cell's editor (its drop-down), and the drop-down can be picked by dragging
+    this.wrap.addEventListener('pointerdown', (e) => this.onPress(e));
+    this.wrap.addEventListener('contextmenu', (e) => { if (Date.now() - (this.pressedAt || 0) < 1500) e.preventDefault(); });
+  }
+
+  // 0.70.2: a phone or tablet (no mouse): edits happen in a bar at the top of what's visible, above the keyboard
+  static touch() { return matchMedia('(hover: none) and (pointer: coarse)').matches; }
+
+  onPress(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const td = e.target.closest('td');
+    if (!td || td.classList.contains('rownum') || this.editing?.td === td || !td.closest('tbody')) return;
+    const c = this.cols.find((x) => x.key === td.dataset.key);
+    const mouse = e.pointerType === 'mouse' && (c?.type === 'choice' || c?.type === 'link');   // drag down: drop-down cells only
+    const x0 = e.clientX, y0 = e.clientY;
+    clearTimeout(this.pressT);
+    const off = () => { clearTimeout(this.pressT); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off); };
+    const move = (ev) => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (mouse && dy > 7 && Math.abs(dx) < dy) { off(); this.longPress(td); return; }      // the mouse: press and drag down
+      if (Math.hypot(dx, dy) > 8) off();                                                    // a swipe scrolls instead
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', off);
+    window.addEventListener('pointercancel', off);
+    this.pressT = setTimeout(() => { off(); this.longPress(td); }, 450);
+  }
+
+  longPress(td) {
+    if (!td.isConnected) return;
+    const col = this.cols.find((c) => c.key === td.dataset.key);
+    if (!col || col.type === 'bool') return;
+    this.pressedAt = Date.now();
+    if (this.editing) this.commit();
+    this.select(td.parentElement.dataset.id, col.key);
+    this.startEdit();
+    if (this.dropdown) { navigator.vibrate?.(10); this.dragPick(); }
+  }
+
+  // while the finger or button stays down, the item under it is highlighted; letting go on one picks it
+  dragPick() {
+    const itemAt = (x, y) => document.elementFromPoint(x, y)?.closest('.dropdown .dd-item');
+    const over = (x, y) => { const li = itemAt(x, y); if (li && this.dropdown) this.highlight(+li.dataset.i, false); };
+    const pm = (ev) => over(ev.clientX, ev.clientY);
+    const tm = (ev) => { ev.preventDefault(); const t = ev.touches[0]; if (t) over(t.clientX, t.clientY); };
+    const end = (x, y) => {
+      window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu);
+      window.removeEventListener('touchmove', tm); window.removeEventListener('touchend', te);
+      const li = itemAt(x, y);
+      if (li && this.editing) this.commit(li.dataset.name);
+    };
+    const pu = (ev) => { if (ev.pointerType === 'mouse') end(ev.clientX, ev.clientY); };
+    const te = (ev) => { const t = ev.changedTouches[0]; if (t) end(t.clientX, t.clientY); };
+    window.addEventListener('pointermove', pm);
+    window.addEventListener('pointerup', pu);
+    window.addEventListener('touchmove', tm, { passive: false });
+    window.addEventListener('touchend', te);
+  }
+
+  // the editing bar: the column's name, the input, ⌨ (for a drop-down) and Done, kept at the top of the visible area
+  touchBar(col, r, input, list) {
+    const bar = el('div', { class: 'touch-edit', role: 'group', 'aria-label': `Editing ${col.label}` },
+      el('span', { class: 'te-label' }, col.label, el('span', { class: 'hint' }, ` · ${this.spec.seq ? `${this.spec.title} ${this.spec.prefix || ''}${r[this.spec.seq] ?? ''}` : `${this.spec.title} row ${this.rows.indexOf(r) + 1}`}`)), input);
+    if (list) {
+      input.setAttribute('inputmode', 'none');       // pick from the list: no keyboard unless asked for
+      bar.append(el('button', { class: 'te-kb', title: 'Type instead (shows the keyboard)', onmousedown: (e) => e.preventDefault(),
+        onclick: () => { input.setAttribute('inputmode', 'text'); input.blur(); input.focus(); this.placeTouchBar(); } }, '⌨'));
+    }
+    bar.append(el('button', { class: 'primary te-done', onmousedown: (e) => e.preventDefault(), onclick: () => this.commit(this.pendingValue()) }, 'Done'),
+      el('button', { class: 'te-cancel', title: 'Cancel', onmousedown: (e) => e.preventDefault(), onclick: () => this.cancel() }, '✕'));
+    document.body.append(bar);
+    this.touch = { bar, onVV: () => this.placeTouchBar() };
+    window.visualViewport?.addEventListener('resize', this.touch.onVV);
+    window.visualViewport?.addEventListener('scroll', this.touch.onVV);
+    this.placeTouchBar();
+  }
+
+  placeTouchBar() {
+    const t = this.touch;
+    if (!t) return;
+    const vv = window.visualViewport;
+    Object.assign(t.bar.style, { top: `${vv ? vv.offsetTop : 0}px`, left: `${vv ? vv.offsetLeft : 0}px`, width: `${vv ? vv.width : innerWidth}px` });
+    this.positionDropdown();
+  }
+
+  endTouchBar() {
+    const t = this.touch;
+    if (!t) return;
+    this.touch = null;
+    window.visualViewport?.removeEventListener('resize', t.onVV);
+    window.visualViewport?.removeEventListener('scroll', t.onVV);
+    t.bar.remove();
   }
 
   // columns shown: not hidden, and optional ones (e.g. Altitude) only when Settings → General says so;
@@ -426,16 +518,19 @@ export class Grid {
     const original = this.editText(col, r[col.key]);
     const input = el('input', { type: 'text', class: 'cell-editor', spellcheck: 'false', autocomplete: 'off' });
     input.value = initial !== undefined ? initial : original;
-    td.replaceChildren(input);
+    const clock = (this.tab === 'sightings' && col.key === 'Bearing' && r.BrgRef === 'C')
+      || (this.tab === 'effort' && (col.key === 'GlareStart' || col.key === 'GlareEnd') && r.GlareRef === 'C');
+    const touch = Grid.touch() && initial === undefined;
+    if (touch) this.touchBar(col, r, input, col.type === 'choice' || col.type === 'link' || clock);     // 0.70.2: above the keyboard
+    else td.replaceChildren(input);
     td.classList.add('editing');
     this.editing = { td, input, col, row: r, original };
-    input.focus();
+    input.focus({ preventScroll: touch });
     if (initial === undefined) input.select();
     if (col.type === 'choice') this.openDropdown(col, input.value, initial === undefined);
     else if (col.type === 'link' && this.app.links) this.openDropdown(col, input.value, initial === undefined, this.app.links.items(col, r));   // 0.65
     // a clock bearing (Ref C): pick 1–12 o'clock from a list (or type it)
-    else if ((this.tab === 'sightings' && col.key === 'Bearing' && r.BrgRef === 'C')
-      || (this.tab === 'effort' && (col.key === 'GlareStart' || col.key === 'GlareEnd') && r.GlareRef === 'C')) this.openDropdown(col, input.value, initial === undefined, CLOCK_ITEMS, { pick: false });
+    else if (clock) this.openDropdown(col, input.value, initial === undefined, CLOCK_ITEMS, { pick: false });
     input.addEventListener('keydown', (e) => this.onEditKey(e));
     input.addEventListener('input', () => { if (this.dropdown) this.filterDropdown(input.value); });
     input.addEventListener('blur', () => setTimeout(() => {
@@ -502,8 +597,16 @@ export class Grid {
 
   positionDropdown() {
     if (!this.dropdown || !this.editing) return;
-    const r = this.editing.td.getBoundingClientRect();
     const box = this.dropdown.box;
+    if (this.touch) {            // 0.70.2: under the editing bar, down to the keyboard
+      const r = this.touch.bar.getBoundingClientRect(), vv = window.visualViewport;
+      const bottom = vv ? vv.offsetTop + vv.height : innerHeight;
+      Object.assign(box.style, { left: `${r.left}px`, top: `${r.bottom}px`, bottom: '', minWidth: `${r.width}px`, maxWidth: `${r.width}px`,
+        maxHeight: `${Math.max(120, bottom - r.bottom - 4)}px` });
+      box.classList.add('touch-list');
+      return;
+    }
+    const r = this.editing.td.getBoundingClientRect();
     box.style.minWidth = `${Math.max(r.width, 180)}px`;
     box.style.left = `${Math.min(r.left, window.innerWidth - 260)}px`;
     const below = window.innerHeight - r.bottom;
@@ -568,6 +671,7 @@ export class Grid {
 
   cancel() {
     this.closeDropdown();
+    this.endTouchBar();
     const ed = this.editing;
     this.editing = null;
     this.render();
@@ -579,6 +683,7 @@ export class Grid {
     if (!ed) return;
     if (value === undefined) value = ed.input.value;
     this.closeDropdown();
+    this.endTouchBar();
     this.editing = null;
     const changed = value.trim() !== String(ed.original).trim();
     if (changed) await this.save(ed.row.RowID, ed.col, value);

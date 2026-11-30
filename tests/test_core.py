@@ -4396,3 +4396,58 @@ def test_trusted_devices_enter_data(tmp_path):
             other.session.cookie_jar.update_cookies({sharing.DEVICE_COOKIE: "guess"})
             assert (await other.get("/api/bootstrap")).status == 401
     asyncio.run(go())
+
+
+def test_voice_restart_and_record_again(rec, monkeypatch, tmp_path):
+    """0.70.2: Start over drops the audio so far (same recording and row, no pre-roll); Record again deletes a
+    recording and records its row again: what it filled in unchecked is emptied, checked or typed values stay."""
+    import asyncio
+    from spyhop import voice_stt
+    canned = tmp_path / "stt.json"
+    canned.write_text(json.dumps({"rec001": "Humpback, three", "rec002": "Fin whale, two"}), encoding="utf-8")
+    monkeypatch.setattr(voice_stt, "FAKE", str(canned))
+    svc = _voice_service(rec, monkeypatch, tmp_path, voice_on=True, voice_stt=True, voice_model="tiny.en")
+    svc.app.battery = None
+    md = rec.cfg.root / "models" / "tiny.en"
+    md.mkdir(parents=True)
+    (md / "spyhop-model.json").write_text("{}", encoding="utf-8")
+
+    async def wait_for(pred, t=60):
+        for _ in range(int(t * 10)):
+            if pred():
+                return True
+            await asyncio.sleep(0.1)
+        return False
+
+    async def go():
+        loop = asyncio.get_running_loop()
+        svc.app.spawn = lambda c: loop.create_task(c)
+        svc.attach(loop)
+        svc.start("sightings", "OBS1")
+        await asyncio.sleep(0.5)
+        t0 = svc.current["t0"]
+        st = svc.restart()
+        assert st["current"]["recno"] == 1 and svc.current["t0"] > t0 and len(rec.tables["sightings"].rows) == 1
+        await asyncio.sleep(0.5)
+        svc.stop()
+        assert await wait_for(lambda: rec.tables["recordings"].rows[0]["Status"] == "filled")
+        row = rec.tables["sightings"].rows[0]
+        assert (row["Species"], row["Count"]) == ("Humpback whale", "3")
+        rec.validate("sightings", row["RowID"], ["Count"])            # Count checked: it stays
+        rid = rec.tables["recordings"].rows[0]["RowID"]
+        svc.record_again(rid)
+        assert svc.current["recno"] == 2 and svc.current["row_id"] == row["RowID"] and len(rec.tables["sightings"].rows) == 1
+        r = rec.tables["sightings"].rows[0]
+        assert r["Species"] == "" and r["Count"] == "3" and r["Voice"] == "rec=2"
+        assert [x["RecNo"] for x in rec.tables["recordings"].rows] == ["2"]
+        await asyncio.sleep(0.5)
+        svc.stop()
+        assert await wait_for(lambda: rec.tables["recordings"].rows[0]["Status"] == "filled")
+        r = rec.tables["sightings"].rows[0]
+        assert (r["Species"], r["Count"]) == ("Fin whale", "3")          # the checked Count stayed
+        with pytest.raises(ValueErrorMsg, match="stop it first"):
+            svc.start("sightings")
+            svc.record_again(rec.tables["recordings"].rows[0]["RowID"])
+        svc.stop(discard=True)
+        svc.shutdown()
+    asyncio.run(go())
