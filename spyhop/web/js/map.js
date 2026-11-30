@@ -1316,11 +1316,10 @@ export class MapView {
     const item = (label, fn) => el('div', { class: 'ctx-item', onclick: () => { this.hideContext(); fn(); } }, label);
     const menu = el('div', { class: 'ctx-menu' },
       el('div', { class: 'ctx-head' }, fmtPos(ll.lat, ll.lng, fmt)),
-      ...(this.app.viewer ? [] : [                // 0.53: a viewer only looks
-        item('Add sighting here', () => this.app.addRow('sightings', {}, ll)),
-        item('Add event here', () => this.app.addRow('events', {}, ll)),
-        item('Add waypoint here', () => this.app.addRow('marks', {}, ll)),
-        item('Navigate here', () => this.app.nav.toWaypoint('Map point', ll.lat, ll.lng))]),     // 0.57
+      // 0.53: a viewer only looks; 0.70: a trusted device adds to the tables its access covers
+      ...[['sightings', 'Add sighting here'], ['events', 'Add event here'], ['marks', 'Add waypoint here']]
+        .filter(([t]) => this.app.canEdit(t)).map(([t, l]) => item(l, () => this.app.addRow(t, {}, ll))),
+      ...(this.app.viewer ? [] : [item('Navigate here', () => this.app.nav.toWaypoint('Map point', ll.lat, ll.lng))]),     // 0.57
       item('Measure from here', () => this.startMeasure(ll)),
       item('Center map here', () => this.map.panTo(ll)),
       item('Copy position', () => navigator.clipboard?.writeText(fmtPos(ll.lat, ll.lng, fmt)).then(() => toast('Position copied'))));

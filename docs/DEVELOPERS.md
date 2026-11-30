@@ -25,7 +25,7 @@ The server listens on <http://127.0.0.1:8765/>.
 spyhop/
   __main__.py     command line and start-up
   server.py       aiohttp routes, websocket push (vessel state every second, table changes as they happen)
-  sharing.py      view-only sharing (Settings → Sharing): the viewer listener, the list of requests viewers may make, the PIN, what viewers don't get
+  sharing.py      sharing (Settings → Sharing): the viewer listener, the list of requests viewers may make, the PIN, what viewers don't get; 0.70: trusted devices (access view / events / full: tabs_for, allows, allowed_list; requests, approvals, the token's SHA-256 in trusted_devices)
   recorder.py     every edit goes through here: validation, computed fields, surveys (a folder each, with their template copy), survey packages, tracker, export
   store.py        CSV tables with atomic writes and undo/redo; the track file
   schema.py       the columns of each table, and the fixed lists; set_custom_tables() adds the custom tables' tabs (CUSTOM)

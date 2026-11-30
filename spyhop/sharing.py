@@ -9,12 +9,21 @@ out (viewer_bootstrap, viewer_settings, viewer_message); a viewer never makes th
 (NO_NETWORK, read by tiles._download); messages a viewer sends on the websocket are ignored.
 
 An optional PIN (setting viewer_pin, blank = none): the PIN page sets a cookie token; wrong PINs are slowed
-down (per address). A recorder/editor role could later be another entry in ROLES with its own ALLOWED.
+down (per address).
+
+0.70: trusted devices. A device asks for data entry (POST /viewer/request, with a name); the laptop approves it
+(Settings → Sharing, or the prompt that appears) with an access level: view (view only), events (rows of the
+template's own tables: Other events, Drones, Casts, samples…) or full (every data table, waypoints, and running
+the survey: start, end, details, effort, Error check fixes). The device keeps a random token in a cookie; the
+laptop keeps only its SHA-256 (setting trusted_devices, never sent to devices). Settings, templates, inputs,
+voice, sharing, survey files and folders stay the laptop's. Approving, changing or removing a device tells its
+windows to reload.
 """
 from __future__ import annotations
 
 import asyncio
 import contextvars
+import hashlib
 import html
 import ipaddress
 import logging
@@ -49,11 +58,56 @@ ALLOWED = {
 }
 PIN_ROUTES = {("GET", "/viewer/pin"), ("POST", "/viewer/pin")}
 
+# 0.70: trusted devices
+DEVICE_COOKIE = "spyhop_device"
+ACCESS = ("view", "events", "full")
+ACCESS_LABELS = {"view": "View only", "events": "Events (the template's tables)", "full": "Full data entry"}
+DEVICE_ROUTES = {("GET", "/viewer/access"), ("POST", "/viewer/request")}
+# a table's rows (for the tables the access allows)
+TAB_ROUTES = {("POST", "/api/tab/{tab}/add"), ("POST", "/api/tab/{tab}/insert"), ("POST", "/api/tab/{tab}/edit"),
+              ("POST", "/api/tab/{tab}/delete"), ("POST", "/api/tab/{tab}/undo"), ("POST", "/api/tab/{tab}/redo"),
+              ("POST", "/api/tab/{tab}/validate"), ("GET", "/api/tab/{tab}/partner")}
+# running the survey (full only)
+FULL_ROUTES = {("POST", "/api/survey/start"), ("POST", "/api/survey/end"), ("POST", "/api/survey/meta"),
+               ("POST", "/api/toggle-effort"), ("POST", "/api/qc/fix")}
+
+
+def tabs_for(access: str) -> list[str]:
+    """The tables a device with this access may add rows to and edit."""
+    from . import schema
+    if access == "full":
+        return [*schema.row_tabs(), "events", "marks"]
+    if access == "events":
+        return [*schema.CUSTOM, "events"]         # "events": new events go to Other events; edits to their own rows
+    return []
+
+
+def allows(access: str, key: tuple, tab: str | None) -> bool:
+    if key in ALLOWED:
+        return True
+    if key in TAB_ROUTES:
+        return bool(tab) and tab in tabs_for(access)
+    return access == "full" and key in FULL_ROUTES
+
+
+def allowed_list(access: str) -> list[str]:
+    """What the page may ask for, as "METHOD path" (tables written out), for the client's own check."""
+    out = {f"{m} {p}" for m, p in ALLOWED}
+    for t in tabs_for(access):
+        out |= {f"{m} {p.replace('{tab}', t)}" for m, p in TAB_ROUTES}
+    if access == "full":
+        out |= {f"{m} {p}" for m, p in FULL_ROUTES}
+    return sorted(out)
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(str(token or "").encode()).hexdigest()
+
 # settings a viewer never gets (names, emails, inputs, web addresses, the PIN itself, this computer's folders)
 PRIVATE_SETTINGS = {"last_meta", "nmea_sources", "template_url", "template_last", "template_author", "template_current",
                     "template_fingerprints", "template_added", "viewer_pin", "online_feeds", "clock_zone_last",
                     "last_version", "check_updates_on_start", "voice_device", "voice_on",
-                    "voice_stt", "voice_model", "voice_stt_power", "voice_stt_min_pct"}
+                    "voice_stt", "voice_model", "voice_stt_power", "voice_stt_min_pct", "trusted_devices"}
 PRIVATE_CONFIG = {"root", "data_dir", "default_data_dir", "current_dir", "rule_problems"}
 
 
@@ -68,8 +122,8 @@ def viewer_settings(s: dict) -> dict:
     return {k: v for k, v in (s or {}).items() if k not in PRIVATE_SETTINGS}
 
 
-def viewer_bootstrap(data: dict) -> dict:
-    """The bootstrap for a viewer: no private or machine details."""
+def viewer_bootstrap(data: dict, access: str = "view", device: dict | None = None) -> dict:
+    """The bootstrap for a viewer: no private or machine details. 0.70: with its access (a trusted device's)."""
     out = dict(data)
     cfg = dict(out.get("config") or {})
     for k in PRIVATE_CONFIG:
@@ -87,7 +141,9 @@ def viewer_bootstrap(data: dict) -> dict:
     if sv:
         out["survey"] = {k: v for k, v in sv.items() if k not in ("data_dir", "template")}
     out["viewer"] = True
-    out["viewer_allowed"] = sorted(f"{m} {p}" for m, p in ALLOWED)
+    out["access"] = access
+    out["device"] = {"name": device.get("name", ""), "access": access} if device else None
+    out["viewer_allowed"] = allowed_list(access)
     return out
 
 
@@ -163,6 +219,7 @@ class Sharing:
         self.tokens: set[str] = set()
         self.failures: dict[str, tuple[int, float]] = {}
         self.session_port: int | None = None   # --viewers PORT: on for this session
+        self.pending: dict[str, dict] = {}     # 0.70: devices asking for data entry, by id
 
     # -- settings
     def settings(self) -> dict:
@@ -176,7 +233,12 @@ class Sharing:
         return {"enabled": st["enabled"], "port": st["port"], "listening": self.runner is not None, "listening_port": self.port,
                 "error": self.error, "pin_set": bool(st["pin"]), "session": self.session_port is not None,
                 "addresses": [f"http://{a}:{self.port or st['port']}/" for a in addresses()],
-                "viewers": [{"address": v["address"], "browser": v["browser"], "since": v["since"]} for v in self.viewers.values()]}
+                "viewers": [{"address": v["address"], "browser": v["browser"], "since": v["since"], "device": v.get("device", "")}
+                            for v in self.viewers.values()],
+                # 0.70: trusted devices (never their token hashes) and devices asking
+                "devices": [{k: d.get(k, "") for k in ("id", "name", "access", "browser", "added", "seen")} | {"online": self.online(d["hash"])}
+                            for d in self.devices()],
+                "pending": [{k: p[k] for k in ("id", "name", "browser", "address", "since")} for p in self.pending.values()]}
 
     # -- the listener
     async def sync(self):
@@ -228,10 +290,121 @@ class Sharing:
         """Tell the laptop's windows (not viewers) how many viewers there are."""
         self.owner._broadcast_soon({"type": "sharing", "sharing": self.status()})
 
+    # -- 0.70: trusted devices
+    def devices(self) -> list[dict]:
+        return [d for d in self.owner.rec.cfg.settings.get("trusted_devices") or [] if isinstance(d, dict) and d.get("hash")]
+
+    def _save_devices(self, devs: list[dict]):
+        self.owner.rec.cfg.save_settings({"trusted_devices": devs})
+
+    def device_of(self, request) -> dict | None:
+        tok = request.cookies.get(DEVICE_COOKIE)
+        if not tok:
+            return None
+        h = token_hash(tok)
+        return next((d for d in self.devices() if d["hash"] == h), None)
+
+    def access_of(self, request) -> str:
+        d = self.device_of(request)
+        return d.get("access") if d and d.get("access") in ACCESS else "view"
+
+    def online(self, h: str) -> bool:
+        return any(v.get("hash") == h for v in self.viewers.values())
+
+    async def tell_device(self, h: str, msg: dict):
+        """Send a message to a device's open windows (e.g. its access changed: they reload)."""
+        import json as _json
+        for ws, v in list(self.viewers.items()):
+            if v.get("hash") == h:
+                try:
+                    await ws.send_str(_json.dumps(msg))
+                except Exception:  # noqa: BLE001
+                    pass
+
+    async def device_action(self, action: str, did: str, access: str = "", name: str = "") -> dict:
+        """The laptop: approve or deny a request; change a device's access or name; remove it."""
+        access = access if access in ACCESS else "view"
+        name = " ".join(str(name or "").split())[:40]
+        devs = self.devices()
+        if action in ("approve", "deny"):
+            p = self.pending.pop(did, None)
+            if p is None:
+                raise ValueError("That request is no longer waiting (the device may have asked again).")
+            if action == "approve":
+                devs = [d for d in devs if d["hash"] != p["hash"]]
+                devs.append({"id": p["id"], "name": name or p["name"] or p["browser"], "access": access, "hash": p["hash"],
+                             "browser": p["browser"], "added": time.strftime("%Y-%m-%d %H:%M"), "seen": time.strftime("%Y-%m-%d %H:%M")})
+                self._save_devices(devs)
+                log.info("device trusted: %s (%s), %s", name or p["name"], p["browser"], access)
+            else:
+                log.info("device request denied: %s (%s)", p["name"], p["address"])
+            await self.tell_device(p["hash"], {"type": "access", "access": access if action == "approve" else "view",
+                                               "denied": action == "deny"})
+        else:
+            d = next((x for x in devs if x["id"] == did), None)
+            if d is None:
+                raise ValueError("There's no such device.")
+            if action == "remove":
+                devs = [x for x in devs if x is not d]
+                log.info("device removed: %s", d["name"])
+                await self.tell_device(d["hash"], {"type": "access", "access": "view", "removed": True})
+            elif action == "set":
+                if name:
+                    d["name"] = name
+                if access != d.get("access"):
+                    d["access"] = access
+                    await self.tell_device(d["hash"], {"type": "access", "access": access})
+                log.info("device %s: %s", d["name"], access)
+            else:
+                raise ValueError(f"Unknown action {action}.")
+            self._save_devices(devs)
+        self.changed()
+        return self.status()
+
+    async def device_request(self, request):
+        """A device asks the laptop for data entry (after the PIN, when there is one)."""
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001
+            body = {}
+        tok = request.cookies.get(DEVICE_COOKIE) or secrets.token_urlsafe(24)
+        h = token_hash(tok)
+        name = " ".join(str(body.get("name") or "").split())[:40]
+        d = next((x for x in self.devices() if x["hash"] == h), None)
+        if d is None:
+            for k in [k for k, p in self.pending.items() if p["hash"] == h]:
+                self.pending.pop(k)
+            if len(self.pending) >= 10:
+                return web.json_response({"ok": False, "error": "Too many devices are waiting: ask at the laptop."}, status=429)
+            pid = secrets.token_hex(4)
+            self.pending[pid] = {"id": pid, "hash": h, "name": name, "address": request.remote or "?",
+                                 "browser": browser_name(request.headers.get("User-Agent", "")), "since": time.strftime("%H:%M:%S")}
+            log.info("device asks for data entry: %s (%s, %s)", name or "?", self.pending[pid]["browser"], request.remote)
+            self.changed()
+        resp = web.json_response({"ok": True, "pending": d is None, "access": d["access"] if d else "view"})
+        resp.set_cookie(DEVICE_COOKIE, tok, httponly=True, samesite="Lax", max_age=365 * 86400)
+        return resp
+
+    async def device_access(self, request):
+        d = self.device_of(request)
+        tok = request.cookies.get(DEVICE_COOKIE)
+        waiting = bool(tok) and any(p["hash"] == token_hash(tok) for p in self.pending.values())
+        return web.json_response({"ok": True, "access": d["access"] if d else "view", "name": d["name"] if d else "",
+                                  "trusted": d is not None, "pending": waiting})
+
     # -- the websocket
     def add_viewer(self, ws, request):
+        d = self.device_of(request)
         self.viewers[ws] = {"address": request.remote or "?", "browser": browser_name(request.headers.get("User-Agent", "")),
-                            "since": time.strftime("%H:%M:%S")}
+                            "since": time.strftime("%H:%M:%S"), "device": d["name"] if d else "",
+                            # its token's hash, trusted or still waiting (so an approval reaches it)
+                            "hash": token_hash(request.cookies[DEVICE_COOKIE]) if request.cookies.get(DEVICE_COOKIE) else ""}
+        if d:                                  # last seen
+            devs = self.devices()
+            for x in devs:
+                if x["hash"] == d["hash"]:
+                    x["seen"] = time.strftime("%Y-%m-%d %H:%M")
+            self._save_devices(devs)
         log.info("viewer connected: %s (%s); %d watching", self.viewers[ws]["address"], self.viewers[ws]["browser"], len(self.viewers))
         self.changed()
 
@@ -249,14 +422,24 @@ class Sharing:
             pin = self.settings()["pin"]
             if key in PIN_ROUTES:
                 return await handler(request)
-            if pin and request.cookies.get(COOKIE) not in self.tokens:
+            device = self.device_of(request)              # 0.70: a trusted device needs no PIN
+            if pin and device is None and request.cookies.get(COOKIE) not in self.tokens:
                 if key == ("GET", "/"):
                     raise web.HTTPFound("/viewer/pin")
                 return web.json_response({"ok": False, "error": "View only: type the PIN first.", "pin": True}, status=401)
+            if key in DEVICE_ROUTES:
+                return await handler(request)
+            access = device.get("access") if device and device.get("access") in ACCESS else "view"
+            if not allows(access, key, request.match_info.get("tab")):
+                log.info("viewer request refused: %s %s (%s)", request.method, key[1] or request.path, access)
+                msg = ("View only: this can only be done on the laptop running Spyhop." if access == "view" else
+                       f"{device.get('name') or 'This device'} has Events access: it adds and edits rows of the template's tables "
+                       "(Other events, Drones…) only. Its access is changed in Settings → Sharing on the laptop." if access == "events" else
+                       f"{device.get('name') or 'This device'} has Full access, which covers the data and the survey: settings, templates, "
+                       "inputs, voice and survey files are changed on the laptop running Spyhop.")
+                return web.json_response({"ok": False, "error": msg, "viewer": True}, status=403)
             if key not in ALLOWED:
-                log.info("viewer request refused: %s %s", request.method, key[1] or request.path)
-                return web.json_response({"ok": False, "error": "View only: this can only be done on the laptop running Spyhop.",
-                                          "viewer": True}, status=403)
+                log.info("device %s: %s %s", device.get("name"), request.method, request.path)
             tok = NO_NETWORK.set(True)
             try:
                 return await handler(request)

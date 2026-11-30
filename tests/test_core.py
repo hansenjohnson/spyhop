@@ -3117,7 +3117,7 @@ def test_viewer_port_allows_only_its_list(tmp_path):
 
     async def go():
         async with TestClient(TestServer(va)) as c:
-            for method, path in sorted(routes - sharing.ALLOWED - sharing.PIN_ROUTES):
+            for method, path in sorted(routes - sharing.ALLOWED - sharing.PIN_ROUTES - sharing.DEVICE_ROUTES):
                 resp = await c.request(method, fill(path), json={})
                 assert resp.status == 403, (method, path, resp.status)
             r = await c.get("/api/bootstrap")
@@ -3136,8 +3136,8 @@ def test_viewer_port_allows_only_its_list(tmp_path):
             await ws.send_str(json.dumps({"type": "edit", "tab": "sightings"}))
             a._broadcast_soon({"type": "settings", "settings": a.rec.cfg.settings})
             a._broadcast_soon({"type": "vessel", "vessel": {}, "nmea": {"sources": [{"port": 4800}]}})
-            m1 = json.loads((await ws.receive()).data)
-            m2 = json.loads((await ws.receive()).data)
+            m1 = json.loads((await ws.receive(timeout=3)).data)
+            m2 = json.loads((await ws.receive(timeout=3)).data)
             assert "last_meta" not in m1["settings"] and "nmea" not in m2
             await ws.close()
             await asyncio.sleep(0.05)
@@ -4324,3 +4324,75 @@ def test_now_times_heading_and_events_id(tmp_path):
     assert [(i["tab"], i["column"], i["level"]) for i in now] == [("drones", "Land", "warning")]
     assert schema.column("events", "EventNo")["label"] == "ID" and schema.column("events", "ID")["hidden"]
     assert "ID" in [c["key"] for c in R.columns("events")]
+
+
+def test_trusted_devices_enter_data(tmp_path):
+    """0.70: a device asks for data entry, the laptop approves it with an access level; events: rows of the
+    template's tables only; full: every data table and running the survey; never settings. The laptop keeps only
+    a hash of the device's token; changing or removing it applies at once."""
+    import asyncio
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop import sharing, tables as T
+    from spyhop.server import App
+    a = App(tmp_path / "a")
+    a.rec.cfg.save_tables([T.preset("other_events"), T.preset("drones")])
+    a.rec.cfg.save_settings({"viewer_pin": "2468"})
+    a.rec.start_survey("D")
+    va = a.build(viewer=True)
+
+    async def access_msg(ws):
+        while True:                                  # skip the table and vessel messages in between
+            m = json.loads((await ws.receive(timeout=3)).data)
+            if m.get("type") == "access":
+                return m
+
+    async def go():
+        async with TestClient(TestServer(va)) as tab:
+            # the PIN first (a device that isn't trusted yet is a viewer)
+            assert (await tab.post("/viewer/request", json={"name": "Back deck"})).status == 401
+            await tab.post("/viewer/pin", data={"pin": "2468"}, allow_redirects=False)
+            assert (await tab.post("/api/tab/other_events/add", json={})).status == 403
+            r = await (await tab.post("/viewer/request", json={"name": "Back deck tablet"})).json()
+            assert r["pending"] and (await (await tab.get("/viewer/access")).json())["pending"]
+            st = a.sharing.status()
+            assert st["pending"][0]["name"] == "Back deck tablet" and "hash" not in json.dumps(st)
+            ws = await tab.ws_connect("/ws")
+            await a.sharing.device_action("approve", st["pending"][0]["id"], "events", "Back deck tablet")
+            m = await access_msg(ws)
+            assert m == {"type": "access", "access": "events", "denied": False}
+            dev = a.rec.cfg.settings["trusted_devices"][0]
+            assert dev["access"] == "events" and len(dev["hash"]) == 64 and sharing.DEVICE_COOKIE not in json.dumps(dev)
+            # events: the template's tables (and Events → Other events), not Sightings, Effort or the survey
+            boot = await (await tab.get("/api/bootstrap")).json()
+            assert boot["access"] == "events" and boot["device"]["name"] == "Back deck tablet"
+            assert "POST /api/tab/drones/add" in boot["viewer_allowed"] and "POST /api/tab/sightings/add" not in boot["viewer_allowed"]
+            assert (await tab.post("/api/tab/drones/add", json={})).status == 200
+            assert (await tab.post("/api/tab/events/add", json={"prefill": {"EventType": "CTD cast"}})).status == 200
+            assert len(a.rec.tables["other_events"].rows) == 1
+            r = await tab.post("/api/tab/sightings/add", json={})
+            assert r.status == 403 and "Events" in (await r.json())["error"]
+            assert (await tab.post("/api/survey/end", json={})).status == 403
+            assert (await tab.post("/api/settings", json={"updates": {"viewer_pin": ""}})).status == 403
+            # the PIN changing doesn't lock out a trusted device
+            a.sharing.pin_changed()
+            assert (await tab.get("/api/bootstrap")).status == 200
+            # full: sightings, effort, waypoints and the survey (not settings, templates or files)
+            did = a.rec.cfg.settings["trusted_devices"][0]["id"]
+            await a.sharing.device_action("set", did, "full")
+            assert (await access_msg(ws))["access"] == "full"
+            assert (await tab.post("/api/tab/sightings/add", json={"prefill": {"Species": "Fin whale"}})).status == 200
+            assert (await tab.post("/api/toggle-effort", json={})).status == 200
+            assert (await tab.post("/api/survey/meta", json={"updates": {"platform_name": "R/V Test"}})).status == 200
+            for path in ("/api/survey/close", "/api/config/tables", "/api/survey/clear", "/api/voice/start"):
+                assert (await tab.post(path, json={})).status == 403, path
+            assert (await tab.post("/api/survey/end", json={})).status == 200
+            # removed: a viewer again (behind the PIN)
+            await a.sharing.device_action("remove", did)
+            assert (await access_msg(ws))["removed"]
+            assert (await tab.get("/api/bootstrap")).status == 401
+            await ws.close()
+        # another device can't use the first one's cookie name without its token
+        async with TestClient(TestServer(va)) as other:
+            other.session.cookie_jar.update_cookies({sharing.DEVICE_COOKIE: "guess"})
+            assert (await other.get("/api/bootstrap")).status == 401
+    asyncio.run(go())

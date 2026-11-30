@@ -16,7 +16,7 @@ import { Links, isLink } from './links.js';
 import { TablesEditor } from './tables_ui.js';
 import { ReportsTool } from './reports.js';
 import { OnlineOverlays } from './online.js';
-import { setupViewer, applyViewerPrefs, viewerRefuses, connectionBanner } from './viewer.js';
+import { setupViewer, applyViewerPrefs, viewerRefuses, connectionBanner, paintAccessPill, canEdit } from './viewer.js';
 import { qrcode } from '../vendor/qrcode/qrcode.js';
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -212,6 +212,8 @@ class App {
   // 0.64: the tables a row can be added to by hand or by a shortcut (not Recordings or Waypoints). 0.68:
   // Events is made from the tables whose rows are events; a row "for Events" goes to Other events.
   rowTabs() { return ['sightings', 'effort', ...this.customTabs()]; }
+  // 0.70: whether this window may add and edit rows of a table (a trusted device: its access; the laptop: always)
+  canEdit(tab) { return canEdit(this, tab); }
   // 0.68: the table a new event with no table of its own goes to (Other events), or null
   eventTable() { return this.customTabs().find((k) => this.S.schema.tabs[k].event_column) || null; }
   // 0.68: an Events row → its own row (key: the Events column, which is called the same there or is the table's
@@ -319,6 +321,7 @@ class App {
     // 0.63.1: no battery percentage in the status bar (the computer shows it); the warnings stay
     $('#sf-survey').addEventListener('click', () => this.showTab('survey'));
     $('#sf-viewer').hidden = !this.S.viewer;
+    paintAccessPill(this);                  // 0.70: View only, or this device's name and access
     this.updateSharingStatus();
     this.updateQcStatus();
   }
@@ -3446,7 +3449,39 @@ class App {
   // ---------------------------------------------------------------- Settings → Sharing (0.53)
   // Other devices on the vessel's network (phones, tablets, a screen on the bridge) watch in a browser,
   // view only. Only this laptop can enter or change data.
-  updateSharingStatus() {}         // 0.54: the count is in Settings → Sharing (and the Survey tab) only
+  // 0.54: the count is in Settings → Sharing (and the Survey tab) only. 0.70: a device asking for data entry
+  // brings up a prompt on the laptop (once per request)
+  updateSharingStatus() {
+    if (this.S.viewer) return;
+    this._askedDevices ||= new Set();
+    for (const p of this.S.sharing?.pending || []) {
+      if (this._askedDevices.has(p.id)) continue;
+      this._askedDevices.add(p.id);
+      this.approveDevicePrompt(p);
+    }
+  }
+
+  async deviceAction(action, id, access = '', name = '') {
+    try { const r = await api('/api/sharing/device', { action, id, access, name }); this.S.sharing = r.sharing; if (this.shown('sharing')) this.renderSharing(); return true; } catch { return false; }
+  }
+
+  accessSelect(value, attrs = {}) {
+    return el('select', { 'aria-label': 'Access', ...attrs },
+      [['view', 'View only'], ['events', 'Events: the template’s tables'], ['full', 'Full: all data and the survey']].map(([v, l]) => el('option', { value: v, selected: v === value }, l)));
+  }
+
+  async approveDevicePrompt(p) {
+    const name = el('input', { type: 'text', id: 'device-name', value: p.name || '', maxlength: 40, placeholder: 'e.g. Back deck tablet', style: { width: '16em' } });
+    const acc = this.accessSelect('events', { id: 'device-access' });
+    const v = await modal({ title: 'A device asks to enter data', width: '34em',
+      body: el('div', {},
+        el('p', {}, el('b', {}, p.name || 'A device'), ` (${p.browser}, ${p.address}) asks to add and edit data in this survey.`),
+        el('label', { class: 'row' }, 'Name ', name), el('label', { class: 'row' }, 'Access ', acc),
+        el('p', { class: 'hint' }, 'Events: rows of the template’s tables (Other events, Drones, Casts, samples…). Full: every data table and waypoints, and starting and ending the survey. Settings, templates, inputs and voice stay on this laptop. Only approve a device you know.')),
+      buttons: [{ label: 'Deny', value: 'deny' }, { label: 'Later', value: null }, { label: 'Approve', primary: true, value: 'approve' }] });
+    if (!v) return;
+    if (await this.deviceAction(v, p.id, acc.value, name.value) && v === 'approve') toast(`${name.value || p.name || 'The device'} can now enter data (${acc.selectedOptions[0].textContent}).`, 'info');
+  }
 
   async renderSharing() {
     const pane = $('#pane-sharing');
@@ -3463,9 +3498,9 @@ class App {
       : sh.listening ? `On: other devices can watch on port ${sh.listening_port}${sh.session ? ' (switched on for this session when Spyhop was started)' : ''}.` : 'Starting…';
     pane.replaceChildren(el('section', { class: 'settings-sec', id: 'sharing-section' },
       el('h3', {}, 'Sharing with other devices'),
-      el('p', { class: 'hint help' }, 'Phones, tablets or a screen on the bridge on the same network as this laptop can open Spyhop in a browser and follow the survey live: the map, the tables, the Summary, reports and the instruments. They can’t change anything: only this laptop enters or changes data and settings. Viewers choose their own tab, map view, text size and formats. The first time, the computer may ask whether to allow Python to accept connections: allow it (on Windows, on private networks). Keep this laptop awake while others are watching (Settings → General → Keep the computer awake).'),
+      el('p', { class: 'hint help' }, 'Phones, tablets or a screen on the bridge on the same network as this laptop can open Spyhop in a browser and follow the survey live: the map, the tables, the Summary, reports and the instruments. They watch only, unless you trust a device to enter data (below: the back-deck tablet for events, a second laptop for sightings and effort); settings stay on this laptop. Viewers choose their own tab, map view, text size and formats. The first time, the computer may ask whether to allow Python to accept connections: allow it (on Windows, on private networks). Keep this laptop awake while others are watching (Settings → General → Keep the computer awake).'),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'sharing-on', checked: !!st.sharing_enabled, disabled: sh.session,
-        onchange: (e) => this.saveSettings({ sharing_enabled: e.target.checked }) }), 'Let other devices on this network watch (view only)'),
+        onchange: (e) => this.saveSettings({ sharing_enabled: e.target.checked }) }), 'Let other devices on this network connect (to watch, or to enter data once you trust them)'),
       el('p', { id: 'sharing-state', class: sh.error ? 'cell-err' : 'hint' }, state),
       el('div', { class: 'btnrow' },
         el('label', { class: 'inline' }, 'Port ', portBox),
@@ -3480,11 +3515,35 @@ class App {
         el('h4', {}, `Watching now (${sh.viewers.length})`),
         sh.viewers.length ? el('table', { class: 'summary', id: 'sharing-viewers' },
           el('thead', {}, el('tr', {}, ['Device', 'Browser', 'Since'].map((h) => el('th', {}, h)))),
-          el('tbody', {}, sh.viewers.map((v) => el('tr', {}, el('td', { class: 'mono' }, v.address), el('td', {}, v.browser), el('td', {}, v.since)))))
+          el('tbody', {}, sh.viewers.map((v) => el('tr', {}, el('td', { class: 'mono' }, v.device ? `${v.device} (${v.address})` : v.address), el('td', {}, v.browser), el('td', {}, v.since)))))
           : el('p', { class: 'hint' }, 'No one yet.'),
+        this.devicesSection(sh),
         el('div', { class: 'btnrow' }, el('button', { id: 'sharing-disconnect', disabled: !sh.viewers.length, title: 'Close every viewer’s connection (with a PIN, they must type it again)',
           onclick: async () => { try { const r = await api('/api/sharing/disconnect', {}); this.S.sharing = r.sharing; this.renderSharing(); } catch {} } }, 'Disconnect all viewers')),
         el('p', { class: 'hint help' }, 'Can’t connect? Both devices must be on the same network; some Wi-Fi networks (often guest or hotel Wi-Fi) keep devices apart, and a small travel router on board avoids that. Check that the computer’s firewall allows Python. Viewers reconnect by themselves when this laptop wakes up or Spyhop restarts.')) : null));
+  }
+
+  // 0.70: devices approved for data entry, and devices asking
+  devicesSection(sh) {
+    const pend = sh.pending || [], devs = sh.devices || [];
+    return el('div', { id: 'sharing-devices' },
+      el('h4', {}, 'Devices that enter data'),
+      el('p', { class: 'hint' }, 'A device asks from its own screen (tap “View only” at the bottom of Spyhop there); you approve it here with its access. Events: rows of the template’s tables (Other events, Drones, Casts, samples…), e.g. a tablet on the back deck. Full: every data table and waypoints, and running the survey, e.g. a second laptop on the flying bridge. Settings, templates, inputs and voice recording stay on this laptop. A trusted device doesn’t need the PIN; remove it to take its access away.'),
+      pend.length ? el('table', { class: 'summary', id: 'sharing-pending' },
+        el('thead', {}, el('tr', {}, ['Asking', 'Device', 'Since', ''].map((h) => el('th', {}, h)))),
+        el('tbody', {}, pend.map((p) => el('tr', { 'data-id': p.id }, el('td', {}, p.name || '—'), el('td', {}, `${p.browser} · ${p.address}`), el('td', {}, p.since),
+          el('td', {}, el('button', { class: 'primary', onclick: () => this.approveDevicePrompt(p) }, 'Approve…'), ' ',
+            el('button', { onclick: () => this.deviceAction('deny', p.id) }, 'Deny')))))) : null,
+      devs.length ? el('table', { class: 'summary', id: 'sharing-trusted' },
+        el('thead', {}, el('tr', {}, ['Name', 'Access', 'Device', 'Last connected', ''].map((h) => el('th', {}, h)))),
+        el('tbody', {}, devs.map((d) => el('tr', { 'data-id': d.id },
+          el('td', {}, el('span', { class: `dev-dot${d.online ? ' on' : ''}`, title: d.online ? 'Connected now' : 'Not connected' }), ' ',
+            el('input', { type: 'text', class: 'dev-name', value: d.name, maxlength: 40, style: { width: '12em' }, onchange: (e) => this.deviceAction('set', d.id, d.access, e.target.value) })),
+          el('td', {}, this.accessSelect(d.access, { class: 'dev-access', onchange: (e) => this.deviceAction('set', d.id, e.target.value, d.name) })),
+          el('td', {}, d.browser), el('td', {}, d.seen),
+          el('td', {}, el('button', { class: 'danger', title: 'Take its access away (it becomes a viewer again, behind the PIN if there is one)',
+            onclick: async () => { if (await confirmBox('Remove this device?', `${d.name} will only be able to watch (after the PIN, if there is one). It can ask again.`, 'Remove', true)) this.deviceAction('remove', d.id); } }, 'Remove'))))))
+        : el('p', { class: 'hint' }, 'No trusted devices yet.'));
   }
 
   async saveRules() {

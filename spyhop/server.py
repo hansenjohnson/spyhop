@@ -712,7 +712,8 @@ class App:
         last = cfg.settings.get("last_version")
         data["about"]["updated_from"] = last if last and last != __version__ else ""
         if self.is_viewer(request):
-            return json_ok(sharing_mod.viewer_bootstrap(data))
+            dev = self.sharing.device_of(request)
+            return json_ok(sharing_mod.viewer_bootstrap(data, self.sharing.access_of(request), dev))
         data["sharing"] = self.sharing.status()
         data["voice"] = self.voice.status()             # 0.64 (not for viewers)
         if last != __version__:
@@ -726,6 +727,16 @@ class App:
     async def sharing_disconnect(self, request):
         await self.sharing.disconnect_all()
         return json_ok(sharing=self.sharing.status())
+
+    async def sharing_device(self, request):
+        """0.70: approve or deny a device's request; change a trusted device's access or name; remove it."""
+        b = await request.json()
+        try:
+            st = await self.sharing.device_action(str(b.get("action") or ""), str(b.get("id") or ""),
+                                                  str(b.get("access") or ""), str(b.get("name") or ""))
+        except ValueError as e:
+            raise ValueErrorMsg(str(e)) from None
+        return json_ok(sharing=st)
 
     async def tab_add(self, request):
         tab = request.match_info["tab"]
@@ -1999,8 +2010,11 @@ class App:
         if viewer:
             r.add_get("/viewer/pin", self.sharing.pin_page)
             r.add_post("/viewer/pin", self.sharing.pin_post)
+            r.add_get("/viewer/access", self.sharing.device_access)          # 0.70: trusted devices
+            r.add_post("/viewer/request", self.sharing.device_request)
         r.add_get("/api/sharing", self.sharing_status)
         r.add_post("/api/sharing/disconnect", self.sharing_disconnect)
+        r.add_post("/api/sharing/device", self.sharing_device)
         r.add_get("/ws", self.ws_handler)
         r.add_get("/api/bootstrap", self.bootstrap)
         r.add_post("/api/tab/{tab}/add", self.tab_add)

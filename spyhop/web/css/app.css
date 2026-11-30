@@ -730,7 +730,11 @@ h2.route-group { font-size: 1.15em; margin: 0.2em 0 0.5em; }
 #conn-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 3000; background: #a1271c; color: #fff; text-align: center;
   padding: 0.45em 1em; font-weight: 600; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
 #sf-viewer { background: #0b5c8a; color: #fff; border-radius: 9px; padding: 0 0.6em; font-weight: 600; }
-body.viewer .toolbar > button:not(.columns-btn):not(.showcols-btn) { display: none; }
+#sf-viewer { cursor: pointer; }
+#sf-viewer.editor { background: #1d7a46; }          /* 0.70: a trusted device that enters data */
+.dev-dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; background: #bbb; }
+.dev-dot.on { background: #1d7a46; }
+body.viewer .toolbar > button.view-locked { display: none; }       /* 0.70: a trusted device keeps those of its tables */
 body.viewer .view-locked { cursor: not-allowed; }
 .share-addrs { display: flex; flex-wrap: wrap; gap: 1em 2em; margin: 0.5em 0 1em; }
 .share-addr { display: flex; flex-direction: column; align-items: center; gap: 0.3em; }

@@ -6,6 +6,20 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.70.0 — 2026-11-30
+
+**Devices that enter data.** Besides watching, a device on the vessel's network can now be trusted to enter data (Settings → Sharing).
+
+- **Asking:** on the device, tap **View only** in the status bar, name it (*Back deck tablet*) and tap **Ask the laptop**.
+- **Approving:** the laptop shows a prompt with the device's name; you pick its access and press **Approve**. Requests also wait in Settings → Sharing → *Devices that enter data*.
+- **Access levels:**
+  - *View only*.
+  - *Events:* rows of the template's own tables, such as Other events, Drones, Casts and the sample tables. Good for a tablet on the back deck.
+  - *Full:* every data table and waypoints, plus starting and ending the survey, the survey details, the effort toggle and the Error check's fixes. Good for a second laptop on the flying bridge.
+- **What stays on the laptop:** settings, templates, inputs, voice recording, sharing, and opening, closing or deleting surveys.
+- **Managing devices:** in Settings → Sharing, rename a device, change its access or remove it; the device follows at once. A trusted device doesn't need the PIN. The laptop keeps only a fingerprint of each device's key.
+- The device's status bar shows its name and access, and its map menu offers the *Add … here* items its access allows.
+
 ## 0.69.1 — 2026-11-30
 
 - **Events tab:** the number column is now called **ID** (O3, D1…), and the separate ID column is gone. Rules can still test the row's own ID (e.g. "CTD casts need an ID"), and the all-events CSV leaves it out.

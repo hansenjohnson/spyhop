@@ -410,6 +410,7 @@ DEFAULT_SETTINGS = {
     "sharing_enabled": False,       # 0.53: Settings → Sharing: other devices on the network can watch (view only)
     "viewer_port": 8766,            # … on this port (0.0.0.0); Spyhop itself stays on 127.0.0.1:8765
     "viewer_pin": "",               # … with this PIN (blank: anyone on the network)
+    "trusted_devices": [],          # 0.70: devices approved for data entry: [{id, name, access, hash, browser, added, seen}]
     "check_updates_on_start": True,   # look on GitHub for a newer Spyhop when it starts (0.45: on; quick, silent offline; always asks before installing)
     "pane_layout": {},              # this computer's panes: {fx, fy, min: {map, util, data}, max} (app.js)
     "follow_vessel": True,

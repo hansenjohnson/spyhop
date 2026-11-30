@@ -551,9 +551,9 @@ Only one table can be the second kind (new events with no table of their own go 
 
 ## Sharing with other devices
 
-Phones, tablets or a screen on the bridge or in the galley can follow the survey live, **view only**: the map, the tables, the Summary, Reports, the instruments, resights, the Error check and this guide. Only the laptop running Spyhop enters or changes data and settings.
+Phones, tablets or a screen on the bridge or in the galley can follow the survey live, **view only**: the map, the tables, the Summary, Reports, the instruments, resights, the Error check and this guide. Devices you trust can also **enter data** (see *Devices that enter data* below). Otherwise only the laptop running Spyhop enters or changes data and settings.
 
-1. On the laptop, open **Settings → Sharing** and tick **Let other devices on this network watch**.
+1. On the laptop, open **Settings → Sharing** and tick **Let other devices on this network connect**.
 2. On the other device, join the same network (Wi-Fi or cable) and scan the QR code shown there, or type the address under it (for example `http://192.168.1.20:8766`).
 
 Settings → Sharing lists who is watching. **Disconnect all viewers** closes their connections.
@@ -565,6 +565,33 @@ Settings → Sharing lists who is watching. **Disconnect all viewers** closes th
 - **The firewall:** the first time sharing is switched on, the computer may ask whether Python may accept incoming connections. Allow it. On Windows, allow it on **private networks**, and set the vessel's network to Private.
 - **Can't connect?** Both devices must be on the same network. Many guest, hotel and some ship Wi-Fi networks keep devices apart ("client isolation"); a small travel router on board avoids that. The laptop's address can change from one trip to the next: scan the code again.
 - **Keep the laptop awake** while others are watching: Settings → General → Keep the computer awake (during a survey, by default). A sleeping laptop stops sharing.
+### Devices that enter data
+
+A device on the network can be **trusted to enter data**. Two common set-ups on a large vessel:
+
+- The main laptop on the flying bridge; a **view-only** screen on the bridge for the map and routes; a **tablet on the back deck** for CTD casts, drone flights and drifter deployments (*Events* access).
+- The main laptop on the bridge, plugged into the vessel's NMEA data; a **second laptop on the flying bridge** for sightings and effort (*Full* access). New rows still take their time and position from the main laptop's GPS.
+
+To set one up:
+
+1. On the device, open Spyhop as a viewer (above), tap **View only** in the status bar at the bottom, give the device a name (e.g. *Back deck tablet*) and tap **Ask the laptop**.
+2. The laptop shows **A device asks to enter data**: check the name, pick its **Access** and press **Approve**. (A request also waits in Settings → Sharing → *Devices that enter data* if nobody's at the laptop.)
+3. The device reloads with its name and access in the status bar.
+
+Access levels:
+
+- **View only:** watches, as any viewer.
+- **Events:** adds and edits rows of the template's own tables (Other events, Drones, Casts, Acoustics, and sample tables such as Blow, Poop and Biopsy). *Add event* and the map's **Add event here** add an Other events row. It can't change Sightings or Effort.
+- **Full:** every data table (Sightings, Effort, the template's tables) and waypoints, and running the survey: Start and End survey, the survey details, the effort toggle and the Error check's fixes.
+
+Neither changes settings, templates, inputs, voice recording, sharing, or opens, closes or deletes surveys: those stay on the laptop. A trusted device doesn't need the PIN. In Settings → Sharing the laptop renames a device, changes its access, or **Removes** it (it becomes a viewer again); the device follows at once. Each device is remembered by a random key in its browser and a fingerprint of that key on the laptop: clearing the browser's data, using another browser, or the laptop's address changing means asking again.
+
+Good to know:
+
+- **Undo** works per table and is shared: Undo in Drones on the tablet undoes the last change to Drones, wherever it was made.
+- **Voice recording** stays on the laptop running Spyhop, with its microphone: a device that enters data types its rows. (A browser lets a page use the device's own microphone only over a secure https connection, which sharing on the vessel's network doesn't have.)
+- The laptop's log (Settings → About → diagnostics) records each change a device makes.
+
 - On a phone, the panes are small: maximize one (□ on its heading) to use it full-screen. Tables scroll sideways, the map pans and pinch-zooms, and markers open their popup with a tap.
 
 ## Error check

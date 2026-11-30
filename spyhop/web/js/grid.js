@@ -259,7 +259,7 @@ export class Grid {
         } else if (this.tab === 'events' && c.key === 'Table' && v && r.SrcTab) {        // 0.68: goes to the event's own row
           td.append(el('button', { class: 'link-chip owner', title: `Go to its row in ${v} (Events are made from the tables: edit them there)`,
             onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.goToEventRow(r); } }, v));
-        } else if (c.now_button && !v && !this.app.S.viewer) {
+        } else if (c.now_button && !v && this.app.canEdit(this.tab)) {
           td.append(el('button', { class: 'now-btn', title: `${c.label}: now`, onmousedown: (e) => e.stopPropagation(),
             onclick: (e) => { e.stopPropagation(); this.save(r.RowID, c, 'now'); } }, 'Now'));
         } else if (this.tab === 'recordings' && c.key === 'Status' && v) {
@@ -590,7 +590,7 @@ export class Grid {
 
   // 0.66: a value from speech is kept as it is: its flag is cleared (one undo step)
   async confirmVoice(id, key) {
-    if (this.app.S.viewer) return;
+    if (!this.app.canEdit(this.tab)) return;
     try { await api(`/api/tab/${this.tab}/validate`, { id, columns: [key] }); } catch { this.render(); }
   }
 
