@@ -6,6 +6,22 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.67.1 — 2026-11-29
+
+- **Speech into rows:**
+  - A value said after a **column's name** now goes to that column: its label or key ("numconf definite", "IDrel probable", "images none"), also with a comma between ("calves, zero", "bearing, ten, relative"). Whisper's "**ID rail**" and "**I.D.**" are read as IDrel.
+  - "ID" alone now means IDrel in Sightings, so it no longer puts the next word in FieldID ("field ID HW seven" → FieldID HW7).
+  - Definite / probable / possible (and definitely, probably, possibly) go to **NumConf** when said next to the number and to **IDrel** next to the species.
+  - "None" after a list column fills None where the list has it.
+  - A word that starts a list entry ("cue, body") is taken as a guess.
+  - Column names said on their own are no longer offered as unused words.
+- **Whisper Small is now the default and recommended model** (Base for slower computers).
+- **● Record** next to **Add row** in Sightings, Effort and Events records a new row of that table (**■ Stop** while it records). The status bar no longer has a Record button; it shows the red REC pill only while recording.
+- The template's own tables all say **Add row** (what it adds, e.g. the Drone flight event or the selected sighting, is in its tooltip).
+- **The recorder now closes after Stop and save.** It stayed open when stopped with its own button.
+- **Deleting a recording** also removes its link from the row (and from Undo), so the row no longer shows a ▶.
+- **Rebuild from the table's columns** (voice scripts) follows the table's column order on this computer and leaves out columns hidden with Columns….
+
 ## 0.67.0 — 2026-11-29
 
 - **New Templates tab** (the utility tabs are now **Survey, Settings, Templates, Tools, Entry**). It holds what changes how data are recorded, and so is fixed during a survey: **Data collection** (the track point interval and magnetic variation, moved from Settings → General), **Dropdowns**, **Tables**, and **Saved & shared** (using, saving and sharing templates, was Settings → Templates). A yellow note over these tabs says when a survey is under way. Everything in Settings can be changed at any time; the clock check stays in Settings → General.

@@ -503,6 +503,7 @@ class VoiceService:
                 except OSError:
                     pass
         self.rec.system_delete("recordings", rec_id)
+        self.rec.forget_recording(r.get("RecNo"))        # 0.67.1: its row no longer offers ▶
 
     def audio_path(self, name: str, continuous: bool = False) -> Path | None:
         from .server import plain_file
@@ -569,7 +570,7 @@ class VoiceService:
             return False, "Speech to text is off on this computer."
         if not self.stt.installed():
             return False, "The speech-to-text engine isn't installed yet (Settings → Voice)."
-        m = st.get("voice_model") or "base.en"
+        m = st.get("voice_model") or "small.en"
         if not self.stt.has_model(m):
             info = voice_stt.model_info(m) or {"label": m}
             return False, f"The {info['label']} model isn't downloaded yet (Settings → Voice)."
@@ -690,7 +691,7 @@ class VoiceService:
         if path is None:
             self.rec.system_update("recordings", rid, {"Status": "failed", "Notes": "The audio file is missing."})
             return
-        model = self.st.get("voice_model") or "base.en"
+        model = self.st.get("voice_model") or "small.en"
         tab = r.get("LinkedTab") if r.get("LinkedTab") in schema.DATA_TABS else ("sightings" if r.get("For") == "Note" else r.get("LinkedTab") or "sightings")
         job = {"path": str(path), "model_dir": str(self.stt.model_dir(model)), "prompt": self.vocabulary(tab),
                "highpass": bool(self.st.get("voice_highpass", True)), "threads": max(1, (os.cpu_count() or 2) // 2),

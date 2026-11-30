@@ -41,11 +41,11 @@ MODELS = [
     {"key": "tiny.en", "repo": "Systran/faster-whisper-tiny.en", "mb": 75, "label": "Tiny",
      "note": "Fastest and smallest, least accurate. For slow or old computers."},
     {"key": "base.en", "repo": "Systran/faster-whisper-base.en", "mb": 145, "label": "Base",
-     "note": "Fast, good for short clear phrases. A good first choice."},
+     "note": "Fast and small, for slower or older computers. Less accurate than Small."},
     {"key": "distil-small.en", "repo": "Systran/faster-distil-whisper-small.en", "mb": 335, "label": "Distil small",
      "note": "Nearly as accurate as Small, about twice as fast."},
     {"key": "small.en", "repo": "Systran/faster-whisper-small.en", "mb": 485, "label": "Small",
-     "note": "More accurate, also in wind and engine noise; a few seconds per clip."},
+     "note": "The recommended model, if there's room: much more accurate than Base, also in wind and engine noise. A few seconds for a 30 s clip on a recent laptop."},
     {"key": "medium.en", "repo": "Systran/faster-whisper-medium.en", "mb": 1530, "label": "Medium",
      "note": "Most accurate; slow unless the computer is fast."},
 ]

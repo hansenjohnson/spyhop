@@ -368,11 +368,9 @@ class App {
       el('button', { id: `showcols-${tab}`, class: 'showcols-btn hidden', onclick: () => this.showHiddenColumns(tab),
         title: 'Show the columns hidden with Columns… (they are kept in the data either way)' }, 'Show hidden columns'));
     const spec = this.S.schema.tabs[tab];
-    if (spec?.custom) {                       // 0.65: what the table is, and what its Add does
+    if (spec?.custom) {                       // 0.65: what the table is (0.67.1: its button just says Add row; the title says what it does)
       const from = spec.columns.find((c) => isLink(c) && c.from_selection);
-      const unit = spec.title.replace(/s$/, '');
-      bar.children[0].textContent = spec.owns_event ? `+ ${unit} (adds its ${spec.owns_event} event)`
-        : from ? `+ ${unit} for the selected ${from.target === 'sightings' ? 'sighting' : 'event'}` : `+ ${unit}`;
+      bar.children[0].title = (spec.owns_event ? `Add a row, with its ${spec.owns_event} event` : from ? `Add a row for the selected ${from.target === 'sightings' ? 'sighting' : 'event'}` : 'Add a row') + sc(`add:${tab}`);
       const links = spec.columns.filter(isLink).map((c) => `${c.label} → ${this.S.schema.tabs[c.target]?.title || c.target}`);
       bar.append(el('span', { class: 'table-desc hint', title: `Saved as <survey>_${spec.file}.csv` },
         [spec.description, links.length ? `Links: ${links.join(', ')}` : '', spec.per_parent].filter(Boolean).join(' · ')));
@@ -388,6 +386,9 @@ class App {
     if (this.rowTabs().includes(tab)) {         // 0.64: the whole-survey backup around the selected row's time
       bar.append(el('button', { id: `backup-${tab}`, hidden: true, onclick: () => this.voice?.playAroundSelected(tab),
         title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Voice)' }, '▶ Backup'));
+    }
+    if (['sightings', 'effort', 'events'].includes(tab) && this.voice && !this.S.viewer) {     // 0.67.1: record a new row of this table
+      bar.insertBefore(this.voice.recButton(tab), bar.children[1]);
     }
     if (tab === 'sightings') {
       bar.insertBefore(el('button', { id: 'btn-add-resight', disabled: true, onclick: () => this.addResight(),
@@ -919,6 +920,7 @@ class App {
         if (this.shown('resights') && m.tab === 'sightings') this.resightTool.render();
         this.reportsTool.onData(m.tab);
         // 0.65: link chips and Details show other tables' rows: draw the tables that show this one
+        if (m.tab === 'recordings') for (const k of ['sightings', 'effort', 'events']) this.grids[k]?.render();   // 0.67.1: their ▶
         if (this.customTabs().length) {
           const show = this.S.schema.tabs[m.tab]?.custom ? ['events'] : (m.tab === 'sightings' || m.tab === 'events') ? this.customTabs() : [];
           for (const k of show) this.renderTab(k);

@@ -233,7 +233,7 @@ export class Grid {
       const num = el('td', { class: 'rownum', title: 'Select row' }, i + 1);
       const rowHit = qc?.get(`${r.RowID}|#`);
       if (rowHit) mark(num, rowHit);
-      if (r.Voice && /rec=\d+/.test(r.Voice) && !this.app.S.viewer) {      // 0.64: made by a recording: ▶ plays it
+      if (r.Voice && /rec=\d+/.test(r.Voice) && !this.app.S.viewer && this.app.voice?.hasRecording(/rec=(\d+)/.exec(r.Voice)[1])) {      // 0.64: made by a recording: ▶ plays it
         num.append(el('button', { class: 'voice-play', title: `Play its recording (${/rec=(\d+)/.exec(r.Voice)[0].replace('rec=', 'recording ')})`,
           onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.voice?.playRow(this.tab, r); } }, '▶'));
       }

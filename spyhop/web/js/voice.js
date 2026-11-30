@@ -55,11 +55,13 @@ export class VoiceUI {
 
   // every second (app.updateStatus)
   tick() {
+    this.updateRecButtons();          // 0.67.1: a survey started or ended changes what they can do
     const c = this.st?.current;
     if (c) {
       const t = Date.now() / 1000 - c.t0;
       const txt = fmtDuration(t);
       const pill = $('#sf-rec .rec-time'); if (pill) pill.textContent = txt;
+      const tb = $(`#rec-${c.tab} .rec-time`); if (tb) tb.textContent = txt;
       const pt = $('#voice-rec .rec-time'); if (pt) pt.textContent = txt;
     }
   }
@@ -103,8 +105,14 @@ export class VoiceUI {
   }
 
   async stop(opts = {}) {
-    if (!this.st?.current) return;
-    try { const r = await api('/api/voice/stop', opts); this.S.voice = r.voice; this.update(); } catch {}
+    const c = this.st?.current;
+    if (!c) return;
+    try {
+      const r = await api('/api/voice/stop', opts);
+      this.S.voice = r.voice;
+      if (!r.voice.current) this.closePopup(opts.discard ? 'Discarded' : `Saved · recording ${c.recno}`);
+      this.update();
+    } catch {}
   }
 
   async discard() {
@@ -148,7 +156,8 @@ export class VoiceUI {
     const box = $('#sf-rec'), bk = $('#sf-backup');
     if (!box) return;
     const st = this.st, c = st?.current;
-    box.hidden = this.viewer || !st;
+    box.hidden = this.viewer || !st || !c;           // 0.67.1: only while recording (Record is in each table's toolbar)
+    this.updateRecButtons();
     if (c) {
       box.className = 'sf rec-on';
       box.title = 'Recording — click to stop and save (Entry → Voice)';
@@ -175,6 +184,32 @@ export class VoiceUI {
     }
   }
 
+  // 0.67.1: ● Record in the toolbar of Sightings, Effort and Events: a new row of that table, recorded; ■ Stop while it records
+  recButton(tab) {
+    const b = el('button', { id: `rec-${tab}`, class: 'rec-btn', onclick: () => {
+      const c = this.st?.current;
+      if (c && c.tab === tab) this.stop(); else this.press(tab);
+    } });
+    this.paintRecButton(b, tab);
+    return b;
+  }
+
+  paintRecButton(b, tab) {
+    const c = this.st?.current, on = !!c && c.tab === tab;
+    const k = this.keyOf(tab), why = on ? '' : this.why();
+    const key = `${on}|${k}|${why}`;
+    if (b.dataset.k === key) return;
+    b.dataset.k = key;
+    b.classList.toggle('recording', on);
+    b.classList.toggle('disabled', !!why);
+    b.title = on ? `Stop and save recording ${c.recno}${k ? ` (${k})` : ''}` : why || `Record a new ${FOR_LABEL[tab].toLowerCase()} row: it's added now, and what you say is kept with it${k ? ` (${k})` : ''}`;
+    b.replaceChildren(el('span', { class: 'rec-dot' }, on ? '■' : '●'), on ? ' Stop ' : ' Record', on ? el('span', { class: 'rec-time' }, fmtDuration(Date.now() / 1000 - c.t0)) : '');
+  }
+
+  updateRecButtons() {
+    for (const tab of ['sightings', 'effort', 'events']) { const b = $(`#rec-${tab}`); if (b) this.paintRecButton(b, tab); }
+  }
+
   onStatusClick() {
     if (this.st?.current) this.stop();
     else this.press('sightings');
@@ -183,7 +218,10 @@ export class VoiceUI {
   // ---------------------------------------------------------------- the floating recorder
   syncPopup() {
     const c = this.st?.current;
-    if (!c || this.viewer) return;
+    // 0.67.1: no recording any more but the recorder still shows one (stopped with its own button: the reply came
+    // before the broadcast, so onMessage saw nothing to close) → close it
+    if (!c) { const open = $('#voice-rec'); if (open?.dataset.k) this.closePopup(`Saved · recording ${open.dataset.k.split('|')[0]}`); return; }
+    if (this.viewer) return;
     let box = $('#voice-rec');
     const key = `${c.recno}|${c.tab}`;
     if (box && box.dataset.k === key) { const o = box.querySelector('select.rec-obs'); if (o && document.activeElement !== o) o.value = c.observer || ''; return; }
@@ -409,7 +447,7 @@ export class VoiceUI {
       el('label', { class: 'row block' }, 'Extra words the transcriber should know (place names, IDs, vessel names…), besides the Dropdowns lists',
         el('textarea', { id: 'voice-words', rows: 2, disabled: view, placeholder: 'e.g. Stellwagen, Jeffreys Ledge, R/V Shearwater',
           onchange: (e) => save('voice_words', e.target.value) }, s.voice_words || '')),
-      el('p', { class: 'hint help' }, 'Speech to text runs on this computer, without the internet, using OpenAI’s Whisper speech recognition (the faster-whisper engine). It isn’t installed with Spyhop: install the engine and download a model here once, while you have internet (at the dock); each computer that transcribes needs them. After each recording, Spyhop transcribes it in the background (one at a time, at low priority, so recording and data entry never wait) and reads the values into its row using the table’s script and the Dropdowns lists. Cells filled from speech are tinted until someone checks them: editing a cell checks it, and so does pressing Enter on it. A ? means a guess (e.g. “about forty”); “not heard” means a value the script asks for wasn’t heard. Speech never overwrites a value someone typed. Words that weren’t used are shown in the recording’s panel, to add to Notes. Larger models are more accurate but slower: try Base first, and use Test speed to see how long a clip takes here.'));
+      el('p', { class: 'hint help' }, 'Speech to text runs on this computer, without the internet, using OpenAI’s Whisper speech recognition (the faster-whisper engine). It isn’t installed with Spyhop: install the engine and download a model here once, while you have internet (at the dock); each computer that transcribes needs them. After each recording, Spyhop transcribes it in the background (one at a time, at low priority, so recording and data entry never wait) and reads the values into its row using the table’s script and the Dropdowns lists. Cells filled from speech are tinted until someone checks them: editing a cell checks it, and so does pressing Enter on it. A ? means a guess (e.g. “about forty”); “not heard” means a value the script asks for wasn’t heard. Speech never overwrites a value someone typed. Words that weren’t used are shown in the recording’s panel, to add to Notes. Larger models are more accurate but slower: Small is recommended when there’s room (Base for slower computers); Test speed shows how long a clip takes here.'));
   }
 
   sttLive() {
@@ -521,7 +559,11 @@ export class VoiceUI {
         el('thead', {}, el('tr', {}, ['#', 'Prompt', 'Columns it fills', 'Example', ''].map((h) => el('th', {}, h)))), el('tbody', {}, rows))),
       view ? null : el('div', { class: 'btnrow' },
         el('button', { id: 'script-add', onclick: () => { (d[tab] ||= []).push({ label: 'New prompt', columns: [], example: '' }); this.redrawScripts(); } }, '+ Prompt'),
-        el('button', { id: 'script-rebuild', title: 'One prompt per column of the table, in its order', onclick: () => { d[tab] = cols.filter((c) => c.type !== 'seq').map((c) => ({ label: c.label, columns: [c.key], example: '' })); this.redrawScripts(); } }, 'Rebuild from the table’s columns'),
+        el('button', { id: 'script-rebuild', title: 'One prompt per column of the table, in the order the table shows them here, leaving out the columns hidden with Columns…', onclick: () => {
+          // 0.67.1: the table's own column order on this computer, without the columns hidden with Columns…
+          const shown = this.app.grids[tab]?.visibleCols?.() || cols;
+          d[tab] = shown.filter((c) => cols.some((x) => x.key === c.key) && c.type !== 'seq').map((c) => ({ label: c.label, columns: [c.key], example: '' }));
+          this.redrawScripts(); } }, 'Rebuild from the table’s columns'),
         el('button', { id: 'script-defaults', onclick: () => { this.scriptDraft = null; this.app.saveSettings({ voice_scripts: null }).then(() => this.redrawScripts()); } }, 'Use the defaults'),
         el('button', { class: 'primary', id: 'script-save', onclick: () => this.saveScripts() }, 'Save')),
       el('p', { class: 'hint help' }, 'The script is what the observer says, in order: the recorder shows it as numbered prompts with an example of the phrasing, as a memory aid (tap a prompt to tick it). Speech to text also uses it: a number said with no keyword (“humpback, three”) goes to the script’s number columns in order, and the examples help the transcriber with the words. Scripts are part of the template, so the whole team uses the same ones; changing them only affects new recordings.'));
@@ -629,6 +671,8 @@ export class VoiceUI {
     }).catch(() => {});
     return box;
   }
+
+  hasRecording(n) { return this.recRows().some((x) => String(x.RecNo) === String(n)); }
 
   // ▶ in a row of Sightings / Effort / Events made by a recording
   playRow(tab, row) {

@@ -400,7 +400,7 @@ DEFAULT_SETTINGS = {
     "voice_on": False,              # 0.64: the microphone is on (this computer)
     "voice_device": "",             # 0.64: the microphone (its name and host API; "" = the system default)
     "voice_stt": False,             # 0.66: transcribe recordings on this computer (needs the engine and a model: Settings → Voice)
-    "voice_model": "base.en",       # 0.66: the Whisper model used here (voice_stt.MODELS)
+    "voice_model": "small.en",      # 0.66: the Whisper model used here (voice_stt.MODELS); 0.67.1: Small by default
     "voice_stt_power": "any",       # 0.66: any | plugged (only when plugged in) | battery (… or above voice_stt_min_pct)
     "voice_stt_min_pct": 30,            # 0.63: when each reminder (by id) was last marked done here: {id: ISO time}
     "tracking_enabled": False,

@@ -69,7 +69,7 @@ ONES = {"zero": 0, "oh": 0, "o": 0, "nought": 0, "one": 1, "two": 2, "three": 3,
         "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19}
 TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 HOMOPHONES = {"to": 2, "too": 2, "for": 4, "won": 1, "ate": 8, "tree": 3, "free": 3}   # only inside a number
-APPROX = {"about", "around", "approximately", "approx", "roughly", "maybe", "perhaps", "like", "circa", "ish", "possibly", "estimated"}
+APPROX = {"about", "around", "approximately", "approx", "roughly", "maybe", "perhaps", "like", "circa", "ish", "estimated"}
 COUNT_WORDS = {"single": 1, "lone": 1, "solo": 1, "pair": 2, "couple": 2, "both": 2, "trio": 3}
 BREAK = ","
 HESITATIONS = {"uh", "um", "er", "erm", "ah", "hmm", "mm"}
@@ -80,6 +80,7 @@ FILLER = {"uh", "um", "er", "erm", "ah", "okay", "ok", "so", "and", "the", "a", 
 def tokens(text: str) -> list[str]:
     t = str(text or "").lower().replace("’", "'")
     t = re.sub(r"o'\s*clock|o clock|oclock", " oclock ", t)
+    t = re.sub(r"\bi\.\s?d\b\.?|\beye dee\b", " id ", t)          # 0.67.1: "I.D." → id
     t = re.sub(r"(\d),(\d{3})", r"\1\2", t)                      # 1,200 → 1200
     t = re.sub(r"(\d)\s*°", r"\1 degrees ", t)
     t = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", t)
@@ -256,6 +257,10 @@ def _aliases(entry: dict, kind: str) -> list[tuple[str, bool]]:
     if kind == "behaviors":
         for part in re.split(r"\s*/\s*", name):
             add(part)
+    if kind in ("numconf", "idrel"):                    # 0.67.1: "definitely", "probably", "possibly"
+        for a in {"definite": ["definitely", "for sure", "certain", "sure"], "probable": ["probably", "likely"],
+                  "possible": ["possibly"]}.get(name.lower(), []):
+            add(a)
     if kind == "effort":
         up = name.upper()
         if up in ("ON", "OFF"):
@@ -318,6 +323,15 @@ class Lists:
             return None
         return best[1], best[2], best[3], best[4]
 
+    def prefix(self, ws, kind, j, used=None):
+        """A word that starts a list entry ("body" → Body at surface): (value, j, 1) of the first such entry, or None."""
+        if j >= len(ws) or (used and j in used) or ws[j] == BREAK or len(ws[j]) < 3:
+            return None
+        for form, val, _sure in self.forms_of(kind):
+            if len(form) > 1 and stem(form[0]) == stem(ws[j]):
+                return val, j, 1
+        return None
+
     def find_all(self, ws, kind, start=0, end=None, used=None):
         found, used = [], set(used or ())
         while True:
@@ -332,18 +346,22 @@ class Lists:
 # keywords before a value ("bearing 270") and after a number ("three animals")
 KEYWORDS = {
     "sightings": {
-        "Bearing": (["bearing", "bearings", "brg", "heading"], []),
+        "Bearing": (["bearing", "bearings", "brg"], []),
         "Distance": (["distance", "range", "dist"], []),
         "Count": (["number", "count", "num", "total"], ["animals", "animal", "individuals", "individual", "whales",
                                                          "dolphins", "porpoises", "seals", "of them", "adults", "adult", "head"]),
         "Calves": (["calves", "calf"], ["calves", "calf", "juveniles", "juvenile"]),
         "Observer": (["observer", "obs", "observed by", "seen by"], []),
-        "Cue": (["cue", "cued by", "cue was"], []),
+        "Cue": (["cue", "cued by", "cue was", "q", "queue"], []),
         "Behaviors": (["behavior", "behaviour", "behaviors", "behaviours", "doing", "activity"], []),
-        "FieldID": (["field id", "id"], []),
+        # 0.67.1: IDrel before NumConf and FieldID (FieldID only with "field"); Whisper writes "ID rail" for IDrel
+        "IDrel": (["idrel", "id rel", "id rail", "id rails", "id real", "id reel", "id reliability", "id reliable",
+                   "id confidence", "id certainty", "identification", "id is", "id"], []),
+        "NumConf": (["numconf", "num conf", "number confidence", "num confidence", "count confidence", "confidence",
+                     "number conf", "numb conf"], []),
+        "FieldID": (["field id", "fieldid", "field i d"], []),
         "Altitude": (["altitude"], ["feet", "ft"]),
-        "IDrel": (["id is", "identification", "id reliability"], []),
-        "Images": (["images", "photos", "photo"], []),
+        "Images": (["images", "image", "photos", "photo", "pictures"], []),
     },
     "effort": {
         "SeaState": (["beaufort", "sea state", "seastate", "seas", "sea"], []),
@@ -402,11 +420,38 @@ def parse(text: str, table: str, ctx: Ctx) -> dict:
     return {"values": P.values, "leftover": P.leftover(), "tokens": ws}
 
 
+SKIP_KEYWORD_COLS = {"RowID", "DateTime", "Lat", "Lon", "VesHdg", "Voice", "Map", "SigLat", "SigLon", "Details", "Owner", "ResightOf"}
+
+
+def column_keywords(table: str, columns: dict) -> dict:
+    """The table's keywords: the built-in ones, then each column's key and label as said ("NumConf" → "numconf",
+    "num conf"; "Alt (ft)" → "alt"), so a relabelled or new column can be spoken to by its name (0.67.1)."""
+    kw = {k: (list(b), list(a)) for k, (b, a) in KEYWORDS.get(table, {}).items()}
+    taken = {w for b, _a in kw.values() for w in b}
+    for k, c in columns.items():
+        if k in SKIP_KEYWORD_COLS or c.get("type") in ("seq", "id", "datetime", "bool") or c.get("hidden") or c.get("readonly"):
+            continue
+        words = []
+        for name in (k, str(c.get("label") or "")):
+            name = re.sub(r"\(.*?\)", "", name).strip()
+            split = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
+            for form in (name.lower(), split.lower()):
+                form = " ".join(w for w in tokens(form) if w != ",")
+                if form and len(form) >= 3 and form not in taken and form not in words:
+                    words.append(form)
+        if words:
+            b, a = kw.setdefault(k, ([], []))
+            b.extend(words)
+            taken.update(words)
+    return kw
+
+
 class _Parser:
     def __init__(self, ws, table, ctx):
         self.ws, self.table, self.ctx = ws, table, ctx
         self.used: set[int] = set()
         self.values: dict[str, dict] = {}
+        self.kw = column_keywords(table, ctx.columns)
 
     # -- helpers
     def put(self, col, value, i, n, sure=True, force=False):
@@ -488,6 +533,66 @@ class _Parser:
         elif t == "events":
             self.events()
         self.order_fallback()
+        # the column names said on their own ("species, …", "cue") aren't left over for Notes
+        for i in range(len(self.ws)):
+            for before, _after in self.kw.values():
+                n = self.keyword_at(i, before)
+                if n:
+                    self.used.update(range(i, i + n))
+                    j = i + n + (1 if i + n < len(self.ws) and self.ws[i + n] == BREAK else 0)
+                    r = number_at(self.ws, j) if self.free(j) else None
+                    col = next((k for k, (b, _a) in self.kw.items() if b is before), None)
+                    if r and col in self.values and fmt_num(r[0]) == str(self.values[col]["value"]):
+                        self.used.update(range(j, j + r[1]))     # "number 1" again after "1 harbor seal"
+                    break
+        self.values = {k: v for k, v in self.values.items() if not v.get("empty")}
+
+    def _confidence(self, after_species=False):
+        """0.67.1: "definite / probable / possible" said without a keyword: next to the number → NumConf ("three,
+        probable", "probably three"), next to the species → IDrel ("probably a humpback", "humpback, definite"),
+        otherwise the first one NumConf and the next IDrel."""
+        cols = [c for c in ("NumConf", "IDrel") if self.ctx.has(c)]
+        if not cols:
+            return
+        kind = {c: self.ctx.list_of(c) for c in cols}
+        k0 = kind[cols[0]]
+        ws = self.ws
+        for _ in range(4):
+            m = self.ctx.lists.find(ws, k0, used=self.used, near=False)
+            if not m or all(c in self.values for c in cols):
+                return
+            i, n = m[1], m[2]
+            def near(j):
+                return 0 <= j < len(ws) and ws[j] != BREAK and j not in self.used
+            def num_at(j):
+                return 0 <= j < len(ws) and ws[j] != BREAK and number_at(ws, j) is not None
+            sp = self.values.get("Species")
+            species_next = False
+            if after_species and sp:
+                heard = sp["heard"].split()
+                for j in (i - len(heard), i + n, i + n + 1):
+                    if j >= 0 and ws[j:j + len(heard)] == heard and not any(ws[x] == BREAK for x in range(min(i, j), max(i, j))):
+                        species_next = True
+                    if j >= 0 and j + 1 < len(ws) and ws[j] in ("a", "an") and ws[j + 1:j + 1 + len(heard)] == heard:
+                        species_next = True
+            number_next = num_at(i - 1) or num_at(i + n) or (near(i - 1) and ws[i - 1] in ("animals", "whales", "individuals"))
+            if species_next and "IDrel" in cols and "IDrel" not in self.values:
+                col = "IDrel"
+            elif number_next and "NumConf" not in self.values:
+                col = "NumConf"
+            elif not after_species:
+                return                                  # wait until the species is known
+            else:
+                col = next((c for c in cols if c not in self.values), None)
+            if col is None:
+                return
+            val = m[0]
+            if kind[col] != k0:
+                names = [str(e.get("name") if isinstance(e, dict) else e) for e in self.ctx.lists.raw.get(kind[col]) or []]
+                if val not in names:
+                    self.used.update(range(i, i + n))
+                    continue
+            self.put(col, val, i, n, m[3])
 
     def lists_for(self, cols):
         """Values from lists anywhere, for these choice columns (no keyword needed)."""
@@ -510,7 +615,8 @@ class _Parser:
                 self.put(col, m[0], m[1], m[2], m[3])
 
     def keyword_values(self, kw_table):
-        """keyword + number / list value, and number + after-word."""
+        """keyword + number / list value, and number + after-word. 0.67.1: a comma may come between
+        ("calves, zero"); "none" after a list keyword is None if the list has it, else nothing."""
         ws = self.ws
         for col, (before, after) in kw_table.items():
             if not self.ctx.has(col) or col in self.values:
@@ -521,13 +627,26 @@ class _Parser:
                 n = self.keyword_at(i, before)
                 if n:
                     j = i + n
-                    while j < len(ws) and ws[j] in ("is", "of", "was", "about", ":", "at", "the") and ws[j] not in APPROX:
+                    while j < len(ws) and (ws[j] in ("is", "of", "was", ":", "the", "was") or ws[j] == BREAK):
                         j += 1
                     if kind:
                         m = self.ctx.lists.find(ws, kind, j, min(len(ws), j + 5), self.used)
                         if m and m[1] <= j + 1:
                             self.used.update(range(i, i + n))
                             self.put(col, m[0], m[1], m[2], m[3])
+                            break
+                        if j < len(ws) and ws[j] in ("none", "nothing", "no", "nil") and self.free(j):
+                            self.used.update(range(i, j + 1))
+                            names = [str(e.get("name") if isinstance(e, dict) else e) for e in (self.ctx.lists.raw.get(kind) or [])]
+                            if "None" in names:
+                                self.put(col, "None", j, 1, True)
+                            else:
+                                self.values.setdefault(col, {"value": "", "sure": True, "heard": ws[j], "empty": True})
+                            break
+                        m = self.ctx.lists.prefix(ws, kind, j, self.used)
+                        if m:                                    # "cue, body" → Body at surface (unsure)
+                            self.used.update(range(i, i + n))
+                            self.put(col, m[0], m[1], m[2], False)
                             break
                         r = self.num_after(j)
                         if r and kind in ("seastate",) and 0 <= r[0] <= 12:
@@ -543,6 +662,8 @@ class _Parser:
                             break
                         continue
                     if c.get("type") == "text":
+                        if j < len(ws) and ws[j] == BREAK:
+                            j += 1
                         k = j
                         out = []
                         while k < len(ws) and ws[k] != BREAK and len(out) < 6:
@@ -608,7 +729,8 @@ class _Parser:
         for i, w in enumerate(ws):
             if w in COUNT_WORDS and self.free(i) and "Count" not in self.values:
                 self.put("Count", str(COUNT_WORDS[w]), i, 1, w not in ("couple",))
-        self.keyword_values(KEYWORDS["sightings"])
+        self.keyword_values(self.kw)
+        self._confidence()
         # bearing reference words
         for i, w in enumerate(ws):
             if w in REFS and self.free(i) and "BrgRef" not in self.values and "Bearing" in self.values:
@@ -620,7 +742,8 @@ class _Parser:
                 if r and i + r[1] < len(ws) and ws[i + r[1]] in ("degrees", "degree") and 0 <= r[0] <= 360:
                     self.put("Bearing", r[2] or fmt_num(r[0]), r[4], i + r[1] + 1 - r[4], r[3])
                     break
-        self.lists_for(["Species", "Observer", "NumConf", "Cue", "Behaviors"])
+        self.lists_for(["Species", "Observer", "Cue", "Behaviors"])
+        self._confidence(after_species=True)
 
     def _distance(self):
         ws = self.ws
@@ -702,7 +825,7 @@ class _Parser:
                     self.put("Glare", "None", i, 2)
         # visibility as distances: "visibility one to two miles", "visibility five miles", "vis more than ten"
         self._visibility()
-        self.keyword_values(KEYWORDS["effort"])
+        self.keyword_values(self.kw)
         self.lists_for(["Effort", "Weather", "Visibility", "Glare"])
 
     def _visibility(self):
@@ -762,7 +885,7 @@ class _Parser:
     # -- Events
     def events(self):
         self.lists_for(["EventType"])
-        self.keyword_values(KEYWORDS["events"])
+        self.keyword_values(self.kw)
 
     # -- numbers with no keyword, in the script's order
     LIMITS = {"Bearing": (0, 360), "SeaState": (0, 12), "Calves": (0, 1e9), "Count": (1, 1e9), "Distance": (0, 1e9)}
@@ -809,9 +932,9 @@ def _id_text(words: list[str]) -> str:
     out = ""
     prev_short = False
     for w in words:
-        short = len(w) == 1 or w.isdigit()
+        short = (w.isalpha() and len(w) <= 3) or w.isdigit()
         if out and not (short and prev_short):
             out += " "
-        out += w.upper() if len(w) == 1 and w.isalpha() else w
+        out += w.upper() if w.isalpha() and len(w) <= 3 else w
         prev_short = short
     return out

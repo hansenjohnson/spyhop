@@ -143,7 +143,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 
 - the time, with its zone (e.g. `14:31:05 EST`; choose the clock in Settings → General), and the position, with a warning if there is **NO GPS**, the **GPS is LOST** (no fix for 10 s), or the position is **NOT MOVING** (the GPS stopped updating while under way). A stationary survey with a station position shows **STATION**.
 - speed, course and heading
-- **● Record · F9** (click to record a sighting), or while recording a red **● REC 0:07 · Sighting · JS** (click to stop and save); and **● Backup** while the whole survey is being recorded (see [Voice recording](#voice-recording))
+- While recording, a red **● REC 0:07 · Sighting · JS** (click to stop and save; start recording with the record keys or **● Record** in a data table's toolbar); and **● Backup** while the whole survey is being recorded (see [Voice recording](#voice-recording))
 - the **reminders** (Tools → Reminders): the time until each is due, e.g. `Weather 12:30 · Watch change 41:05`. A due one turns red and flashes (`Visual scan DUE 1:20`). Click **Weather** to open the Effort table; click another due one when it's done to start its count again (any other click opens Tools → Reminders). See [Reminders and battery](#reminders-and-battery).
 - the survey name, whether the trackline is being recorded (always while a survey is active), and the effort in force
 - **Clock N s ahead of / behind the GPS**, only when the computer's clock is more than 2 s off (click it; see [Clock check](#clock-check))
@@ -431,7 +431,7 @@ With **speech to text** on (see below), each recording is then transcribed on th
 ### Recording
 
 - **Keys:** **F9** records a sighting, **F10** effort and conditions, **Shift+F9** an event, **Shift+F10** a note only (no row). Change them in Settings → Shortcuts (actions `record:sightings`, `record:effort`, `record:events`, `record:note`). A USB foot pedal or a presenter clicker that sends one of these keys works as a record button. On a Mac, F9 and F10 may need the fn key (or System Settings → Keyboard → *Use F1, F2, etc. keys as standard function keys*).
-- **Buttons:** **Entry → Voice** has a big button for each, and the status bar's **● Record** records a sighting.
+- **Buttons:** **● Record** next to **Add row** in Sightings, Effort and Events records a new row of that table (it turns into **■ Stop** while it records), and **Entry → Voice** has a big button for each.
 - **Stopping:** press the same key again (or Esc, or **Stop and save**). It also stops by itself after a few seconds of quiet and at the longest recording (Settings → Voice). With **Hold the key to talk**, it records while the key (or button) is held down.
 - **A new press while recording** saves that recording and starts the next: useful when sightings come quickly.
 - **The recorder** (a small window at the bottom right, which you can drag; it never stops you typing in the tables) shows what it's for (change it, and the row moves to that table, keeping the time and position), the time, position, heading and effort taken at the press, the observer (for sightings), the microphone level, and the table's **script**: the numbered prompts of what to say, with examples (tap one to tick it off). **Discard** deletes the recording and, if you like, the row it made.
@@ -469,7 +469,7 @@ The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav
 Spyhop can turn each recording into text and fill in its row, on the laptop itself, with no internet: it uses OpenAI's **Whisper** speech recognition (through the faster-whisper engine). It isn't installed with Spyhop, because it's large and not every team needs it. Set it up once per computer, while it has internet (at the dock), in **Settings → Voice → Speech to text**:
 
 1. **Install the engine** (about 100 MB to download). It's added to Spyhop's own Python and can be removed again (**Remove the engine**).
-2. **Download a model.** There are five, from **Tiny** (75 MB, fastest, least accurate) to **Medium** (1.5 GB, most accurate, slow). **Base** (145 MB) is a good first choice; **Small** and **Distil small** cope better with wind and engine noise. **Test speed** shows how long a 10-second clip takes on this computer. Choose the one to use with the button in its row; delete the others to save space.
+2. **Download a model.** There are five, from **Tiny** (75 MB, fastest, least accurate) to **Medium** (1.5 GB, most accurate, slow). **Small** (485 MB) is recommended when there's room: it's much more accurate than Base, also in wind and engine noise, and takes a few seconds for a 30-second clip on a recent laptop. **Base** (145 MB) is for slower computers; **Distil small** is in between. **Test speed** shows how long a 10-second clip takes on this computer. Choose the one to use with the button in its row; delete the others to save space.
 3. Tick **Transcribe recordings on this computer**.
 
 After each recording stops, it waits its turn and is transcribed in the background, one at a time, at a low priority, so recording and entering data never wait. **Transcribe** can be limited to when the computer is plugged in, or plugged in or above a battery level. Recordings made while it was off can be transcribed later with **Transcribe the N recordings not transcribed yet**.
@@ -477,9 +477,10 @@ After each recording stops, it waits its turn and is transcribed in the backgrou
 **How the words become values.** Spyhop reads the transcript using the table's **script** and the Dropdowns lists:
 
 - **Lists:** species, behaviors, cues, observers, event types, effort, weather and glare are found by their name, code or short name ("humpback" for *Humpback whale*, "right whale", "travelling" for *Travel*), also when slightly misheard. Nothing outside a list is ever filled in.
-- **Keywords:** a number after **bearing**, **distance**, **Beaufort** or **sea state**, **visibility**, **glare**, **port / recorder / starboard** (the observers in Effort), **ID** (Events) goes to that column; a number before **animals**, **calf/calves** or a unit (**reticles**, **meters**, **miles**, **nautical miles**, **yards**, **kilometers**, or a reticle's name: "two big eyes reticles") too.
+- **Keywords:** a value after a column's name goes to that column: its label or key as written in the table ("**numconf** definite", "**IDrel** probable", "**images** none", "**cue** blow"), also after a comma ("calves, zero"), and the usual words: **bearing**, **distance**, **number**, **observer**, **Beaufort** or **sea state**, **visibility**, **glare**, **port / recorder / starboard** (the observers in Effort), **field ID**, **ID** (IDrel in Sightings; the ID column in Events). Whisper's spellings "ID rail" and "I.D." are understood. "**None**" fills None where the list has it, else leaves the cell empty. A word that starts a list entry ("cue, body") is a guess at that entry. A number a number before **animals**, **calf/calves** or a unit (**reticles**, **meters**, **miles**, **nautical miles**, **yards**, **kilometers**, or a reticle's name: "two big eyes reticles") too.
 - **Numbers** can be said digit by digit ("two seven zero"), the usual way ("two seventy", "one fifty", "two hundred and seventy") or as fractions ("two and a half", "half a mile"). "**Two o'clock**" is a clock bearing (Ref C). "**At least five**" sets NumConf; "**no calves**" is 0, "**with a calf**" 1; "**single**" is 1, "**pair**" 2. A bearing followed by **relative**, **true** or **magnetic** sets Ref.
 - **A number said with no keyword** ("humpback, three") goes to the script's number columns in order: Num first, then Calves, Bearing, Distance.
+- **Definite / probable / possible** (or *definitely, probably, possibly*) said without a keyword go by where they're said: next to the number to **NumConf** ("three, probable", "probably three"), next to the species to **IDrel** ("probably a humpback", "humpback, definite"); otherwise the first to NumConf and the next to IDrel.
 - "**About forty**" (or *around, roughly, maybe*) is a **guess**, as are near matches and anything from a clip Whisper wasn't sure of.
 
 **Checking.** Cells filled from speech are tinted in the tables until someone checks them: pale orange for a value from speech, darker orange with **?** for a guess, and pale red reading **not heard** for a value the script asks for that wasn't said (only for required columns). A **•** beside the table's count shows it has values to check. To check a value, **press Enter** on it to keep it as it is, or edit it. Undo brings the mark back. Hover a tinted cell for what it is. When nothing is left to check in a row, its recording says **checked**.
@@ -518,7 +519,7 @@ A **link** column holds the number of a sighting (SightNo) or an event (EventNo)
 - In the table a link shows as a **chip**, e.g. `14 · HW-07` or `#24 Drone flight`; click it to go to that row. A link to a row that isn't there (deleted, or a typo) is **struck through**, and kept until you fix it.
 - Editing a link opens a picker of the rows it can point to, newest first, resights indented under their first sighting. A link column can be limited to some rows, e.g. Blow's **Flight** offers only Drone flight events. **Links** opens a checklist.
 - A link to a resight keeps the resight's number; it also counts for the original sighting.
-- **Blow for the selected sighting:** a table whose link to Sightings is filled from the selection adds its row with the selected sighting's number.
+- **For the selected sighting:** a table whose link to Sightings is filled from the selection (Blow, Poop, Biopsy, Follows) adds its row (**Add row**) with the selected sighting's number.
 - **Links** (in the toolbar) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table. The rows linked to the selected one are tinted.
 - **Renumbering** a sighting or an event that something links to asks whether to change the links as well (**Change it and the links**) or only the number.
 
@@ -526,7 +527,7 @@ A **link** column holds the number of a sighting (SightNo) or an event (EventNo)
 
 A table such as Drones, Acoustics or Casts **owns an event type**: each of its rows has an event in Events (Drone flight, Acoustic drifter, CTD cast), so the flights show on the map and in the Events table like any other event.
 
-- **+ Drone** adds the flight and its Drone flight event together; adding a **Drone flight** event in Events (or changing an event to that type) adds its Drones row. The event keeps the time and position of when the row was added.
+- **Add row** in Drones adds the flight and its Drone flight event together; adding a **Drone flight** event in Events (or changing an event to that type) adds its Drones row. The event keeps the time and position of when the row was added.
 - The flight's **Event** column and the event's **Details** column are chips to each other; the event's map popup names the flight.
 - **Deleting** either asks whether to delete **only this row** or **both**; one Undo brings back both.
 - If the event type isn't in Templates → Dropdowns → Event types, Spyhop offers to add it when you add the table.

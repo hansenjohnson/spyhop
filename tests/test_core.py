@@ -4159,3 +4159,41 @@ def test_real_whisper_transcribes_a_clip():
     from spyhop import stt_worker
     r = stt_worker.transcribe({"path": wav, "model_dir": model, "prompt": "Humpback whale, fin whale", "highpass": True, "threads": 2})
     assert r["text"] and r["words"] and r["speech"] > 0.3
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Bearing, Ten, Relative, Distance, 500 meters, Species, Mola Mola, Cue, Body, Number one, calves, zero, numconf definite, "
+     "idrel definite, observer, HDJ, images, none, behaviors, none.",
+     {"Bearing": "10", "BrgRef": "R", "Distance": "500", "DistUnit": "m", "Species": "Mola mola", "Cue": "Body at surface", "Count": "1",
+      "Calves": "0", "NumConf": "Definite", "IDrel": "Definite", "Observer": "HDJ", "Images": "None"}),
+    ("1 o'clock, 500 meters, 1 Harbor seal, Cue body, number 1, calves, zero, numconf, definite, ID rail, definite, observer, HDJ, "
+     "images, none, behaviors, none.",
+     {"Bearing": "1", "BrgRef": "C", "Distance": "500", "DistUnit": "m", "Species": "Harbor seal", "Cue": "Body at surface", "Count": "1",
+      "Calves": "0", "NumConf": "Definite", "IDrel": "Definite", "Observer": "HDJ", "Images": "None"}),
+    ("Humpback, ID definite, three, probably, field ID HW seven, bearing two seven zero",
+     {"Species": "Humpback whale", "IDrel": "Definite", "Count": "3", "NumConf": "Probable", "FieldID": "HW7", "Bearing": "270"}),
+    ("Fin whale, I.D. probable, two animals, definitely", {"Species": "Fin whale", "IDrel": "Probable", "Count": "2", "NumConf": "Definite"}),
+    ("probably a humpback, three, possible", {"Species": "Humpback whale", "IDrel": "Probable", "Count": "3", "NumConf": "Possible"}),
+])
+def test_voice_parse_column_names_and_confidence(text, want):
+    """0.67.1 (the user's transcripts): column names as keywords ("numconf", "idrel", "ID rail", "I.D."), a comma
+    between keyword and value, "none", a word that starts a list entry ("cue, body"), NumConf vs IDrel by position."""
+    from spyhop import voice_parse as V
+    ctx = _parse_ctx("sightings")
+    ctx.lists.raw["observers"].append({"name": "HDJ", "full_name": "Hansen Johnson"})
+    ctx.lists.raw["species"].append({"name": "Mola mola", "species_code": "MOMO"})
+    ctx.lists.forms = {}
+    r = V.parse(text, "sightings", ctx)
+    assert {k: v["value"] for k, v in r["values"].items()} == want
+    assert r["values"].get("Cue", {"sure": False})["sure"] is False or "Cue" not in want
+
+
+def test_deleted_recording_unlinks_its_row(rec):
+    """0.67.1: deleting a recording clears rec=N (and its flags) from its row, also in Undo, so no ▶ is left."""
+    row = rec.new_row("sightings", None, _extra={"Voice": "rec=5; u=Species"})["row"]
+    other = rec.new_row("sightings", None, _extra={"Voice": "rec=6"})["row"]
+    rec.edit("sightings", row["RowID"], {"Species": "Fin whale"})
+    assert rec.forget_recording(5) == 1
+    assert rec.tables["sightings"].get(row["RowID"])["Voice"] == "" and rec.tables["sightings"].get(other["RowID"])["Voice"] == "rec=6"
+    rec.undo("sightings")
+    assert rec.tables["sightings"].get(row["RowID"])["Voice"] == ""

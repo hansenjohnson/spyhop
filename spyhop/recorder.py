@@ -1595,6 +1595,39 @@ class Recorder:
             self.emit_tab(tab)
         return r
 
+    def forget_recording(self, recno) -> int:
+        """0.67.1: a deleted recording: rows (and the rows kept in Undo / Redo) that point to it lose their Voice link
+        and flags, without a new undo step. Returns how many rows changed."""
+        want = str(recno)
+
+        def scrub(x):
+            n = 0
+            if isinstance(x, dict):
+                if "Voice" in x and voice_parse.flags(x.get("Voice"))["rec"] == want:
+                    x["Voice"] = ""
+                    n += 1
+                for v in x.values():
+                    if isinstance(v, (dict, list, tuple)):
+                        n += scrub(v)
+            elif isinstance(x, (list, tuple)):
+                for v in x:
+                    n += scrub(v)
+            return n
+
+        changed = 0
+        for tab in schema.DATA_TABS:
+            t = self.tables.get(tab)
+            if not t:
+                continue
+            n = sum(scrub(r) for r in t.rows)
+            scrub(t.undo_stack)
+            scrub(t.redo_stack)
+            if n:
+                changed += n
+                self._write(t.save)
+                self.emit_tab(tab)
+        return changed
+
     def system_delete(self, tab: str, row_id: str):
         t = self.table(tab)
         try:
