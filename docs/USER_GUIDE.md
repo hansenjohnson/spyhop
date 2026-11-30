@@ -93,7 +93,7 @@ If Spyhop is closed or crashes during a survey, it reopens the survey the next t
 
 - **Effort:**
   - choose the effort value (ON, TRANSECT, DIRECTED, PHOTO-ID, FOLLOW or OFF by default, from Templates → Dropdowns → Effort), or add a row with Ctrl/⌘+Shift+F, which toggles between on effort and OFF and copies the current conditions
-  - fill in visibility, sea state, weather, glare and who is at Port, Recorder and Starboard
+  - fill in visibility, sea state, weather, glare and who is at each watch position (Port, Recorder and Starboard unless the template has others)
   - a countdown in the status bar reminds you to update the conditions (**Weather**, every 30 minutes; Tools → Reminders also has your own, such as a watch change)
 - **Sightings:**
   - press **Add row**, Ctrl/⌘+Shift+S, or a species shortcut; the time and vessel position fill in
@@ -514,7 +514,18 @@ Besides Sightings and Effort, a template has **its own tables**: other events, d
 - Every table has a RowID, the time, position and heading of the row (switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell; latitude; longitude), *Links* (to a sighting or a row of another table, or to several: see below) and *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal). A column can be required, hidden, or copied forward.
 - Drag a table or a column by its **⠿** handle to put it in order (or focus the handle and press ↑ / ↓); **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
 
-### Links between tables
+### Sightings and Effort columns
+
+**Sightings** and **Effort** are at the top of the Templates → Tables list. Click one to change its columns for your team (before the survey, like the other tables):
+
+- **Always there** columns (Sightings: SigNo, Time, Lat, Lon, Species, Num, SigLat, SigLon, Notes; Effort: Time, Lat, Lon, Effort, Notes) can only be **renamed**.
+- **Built in** columns (Calves, NumConf, IDrel, Behaviors, Cue, Obs, ResNo, Images, FieldID, Alt…; Seg, Vis, SeaSt, Weather, Glare…) can be renamed or switched **off**. A column that's off isn't in the table, the CSV, the merged CSV or the voice script. Some go together (**· set**): Bearing, Ref, Dist and Unit are on or off together, and so are Glare, Gstart, Gend and Gref.
+- **Watch positions** (Effort): who's on watch where, Port, Recorder and Starboard by default. Add (**+ Watch position**), rename or remove them: the Error check (an observer in two positions, hours on watch, a sighting's observer on watch), the Summary's *Observers on watch* and voice ("bow J S") use the template's positions.
+- **Columns of your own** (**+ Column of your own**): text, numbers, choices (their own options or a Dropdowns list), yes / no, a time, a position. Give each a CSV name and a label.
+- **Required:** every column (in these and in your own tables) has a Required box. The Error check lists a required cell left blank, and a voice recording marks it **not heard** when it wasn't said.
+- **A new name is only the label**: the CSV keeps the column's own name (Species, Count…), so scripts and pipelines that read the CSVs don't change. Drag the rows to change the order of the columns in the CSV. **Back to the built-in columns** undoes all the changes to a table.
+
+
 
 A **link** column holds the number of a sighting (SightNo) or of a row of another of the template's tables (its number column, e.g. Drones' Flight); **links** holds several (`18; 19`). They're plain numbers in the CSV, so the tables join on them in R, Python or a spreadsheet.
 
@@ -567,7 +578,7 @@ Settings → Sharing lists who is watching. **Disconnect all viewers** closes th
 It checks:
 
 - **Survey details:** every field filled in (the station position and altitude only when needed), and a valid email.
-- **Required fields:** Sightings: everything except Behaviors, Cue, Bearing, Ref, Dist, Unit, Alt, ResNo, FieldID and Notes. Effort: everything except Notes (Start and End rows need only the time and position). Events: the time, the position and the event type. The template's tables: the columns marked Required.
+- **Required fields:** the columns marked Required in Templates → Tables. By default, Sightings: everything except Behaviors, Cue, Bearing, Ref, Dist, Unit, Alt, ResNo, FieldID and Notes; Effort: everything except Notes and the glare bearings (Start and End rows need only the time and position). Events: the time, the position and the event type. Your own tables: the columns marked Required.
 - **Valid values:** choices are in their lists; numbers, positions and times can be read; no time is in the future; nothing is before Start or after End; rows are in time order; no SigNo or table number is used twice; the survey starts with Start and has an End.
 - **Plausible values:** Num a whole number of at least 1 (flagged over 500); Calves a whole number (or NA), with a warning when every animal is a calf; Bearing 0–360° and Dist not negative, given together and with their Ref and Unit; relative bearings have a heading; animals within 10 nm of the vessel and no further than the visibility; vessel positions within 0.5 nm of the trackline; positions not on land (by the bundled coastline, ignoring the first 0.5 km); glare bearings given when there's glare.
 - **Trackline:** a jump faster than **50 kn** (shipboard, and when the platform type isn't set), **30 kn** (stationary) or **200 kn** (aerial and other), or a gap with no position for over **120 s** (or 3 track intervals, if longer). The limits are fixed, so every check of every survey uses the same ones. Each jump or gap has a **Fix** button that adds an **ERROR** row to the Effort table one second after the last good track point, plus a row at its end that puts the effort and conditions back. The trackline is broken there (see *Trackline breaks* in [Map](#map)), and ERROR counts as off effort.
@@ -607,7 +618,7 @@ The last one is the rule Spyhop starts with: there can't be more calves than ani
 - the time spent in each on-effort value
 - counts by species (sightings, number, calves) and by event type. Resights aren't counted again: each sighting counts once, with the largest number and calves seen on it or any of its resights.
 - **North Atlantic right whale sightings:** each one, with time, position, number, calves, field ID and notes
-- **observers on watch:** the time each observer spent at Port, Recorder and Stbd while on effort, and their total
+- **observers on watch:** the time each observer spent at each watch position (Port, Recorder and Stbd by default) while on effort, and their total
 - the range of environmental conditions (visibility, sea state, weather, glare) for the whole survey and on effort only
 - While on effort, *Time on effort*, the distances and the watch times count up live (marked ●).
 
@@ -831,7 +842,7 @@ The survey data folder is always `data/` inside Spyhop's folder, so every comput
 **Export Data…** (Survey tab) asks which formats you want (it remembers your choice):
 
 - **Separate CSV files:** sightings, effort, events, track, instrument readings, other inputs' tracks, survey details and waypoints, one file each, as Spyhop records them (without RowID). The track's Effort values are recalculated from the final Effort table.
-- **Merged CSV file** (`<survey>_merged.csv`): sightings, effort, events and the track points in one table, in time order, one row per record. `Record` says which it is (Sighting, Effort, Event or Track). Every row also has the Spyhop version, the survey details, and the effort and conditions in force at that time (Effort, Segment, Visibility, SeaState, Weather, Glare, GlareStart, GlareEnd, GlareRef, Port, Recorder, Starboard), so each sighting can be analyzed with its conditions without a join. `Lat`/`Lon` is the vessel position; sightings keep SigLat/SigLon too.
+- **Merged CSV file** (`<survey>_merged.csv`): sightings, effort, events and the track points in one table, in time order, one row per record. `Record` says which it is (Sighting, Effort, Event or Track). Every row also has the Spyhop version, the survey details, and the effort and conditions in force at that time (Effort, Segment, Visibility, SeaState, Weather, Glare, GlareStart, GlareEnd, GlareRef and the watch positions, Port, Recorder and Starboard by default; columns the template switches off are left out, and its own Effort and Sightings columns are in), so each sighting can be analyzed with its conditions without a join. `Lat`/`Lon` is the vessel position; sightings keep SigLat/SigLon too.
 - **GPX file:** the track and waypoints, for GPS units and mapping apps.
 - **GeoJSON file:** the track split by effort, and points with all their columns, for QGIS or ArcGIS.
 - **Summary report:** the same page as Tools → Summary, as HTML, PDF or both.

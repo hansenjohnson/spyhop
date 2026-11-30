@@ -749,7 +749,7 @@ def compare(cfg, t: dict) -> list[dict]:
             mine, theirs = T.load_text(here), T.load_text(text)
             st = "new" if here is None else ("same" if mine == theirs else "changed")
             out.append({"file": name, "status": st, "here": len(mine) if here is not None else None, "in_template": len(theirs),
-                        "unit": "tables", "detail": ", ".join(x["label"] for x in theirs) or "none"})
+                        "unit": "tables", "detail": ", ".join(x.get("label") or f"{x['key'].title()} (changed)" for x in theirs) or "none"})
             continue
         st = "new" if here is None else ("same" if _norm(here) == _norm(text) else "changed")
         row = {"file": name, "status": st, "here": _count(here), "in_template": _count(text), "unit": "rows"}

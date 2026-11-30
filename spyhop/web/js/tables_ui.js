@@ -1,5 +1,7 @@
 // Templates → Tables (0.65): the template's own data tables (tables.json, its data part). Edited as a draft;
 // Save checks everything and lists every problem at once. Locked while a survey is active.
+// 0.69: Sightings and Effort too: their columns' labels, which are on, which are required, Effort's watch
+// positions and the team's own columns (tables.py: core / feature / position / own).
 import { $, el, api, toast, modal, rowHandle } from './util.js';
 
 // 0.67: the column types, grouped in the Type menu
@@ -11,14 +13,25 @@ const TYPE_GROUPS = [
   ['Calculated', [['derived', 'Calculated (duration, time since)']]]];
 const PRESETS = [['other_events', 'Other events'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
+const OWN_TYPES = new Set(['text', 'int', 'float', 'choice', 'multi', 'bool', 'time', 'lat', 'lon']);
+const KIND_LABEL = { core: 'Always there', feature: 'Built in', position: 'Watch position' };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export class TablesEditor {
-  constructor(app) { this.app = app; this.draft = null; this.sel = 0; this.dirty = false; }
+  constructor(app) { this.app = app; this.draft = null; this.builtin = null; this.sel = 0; this.selB = null; this.dirty = false; }
   get S() { return this.app.S; }
   get locked() { return !!this.S.survey?.active || !!this.S.viewer; }
+  get B() { return this.S.config.table_builtins || {}; }
 
   start() {
-    if (!this.draft || !this.dirty) { this.draft = clone(this.S.config.tables || []); this.dirty = false; }
+    if (!this.draft || !this.dirty) {
+      const all = clone(this.S.config.tables || []);
+      this.draft = all.filter((x) => !x.builtin);
+      // 0.69: Sightings and Effort as the template has them (the default when it doesn't change them)
+      this.builtin = {};
+      for (const k of ['sightings', 'effort']) this.builtin[k] = all.find((x) => x.builtin && x.key === k) || clone(this.B[k]?.default || { key: k, builtin: true, columns: [] });
+      this.dirty = false;
+    }
     if (this.sel >= this.draft.length) this.sel = Math.max(0, this.draft.length - 1);
   }
 
@@ -34,12 +47,15 @@ export class TablesEditor {
     this.start();
     const lock = this.locked;
     const d = this.draft;
-    const t = d[this.sel];
+    const t = this.selB ? null : d[this.sel];
     const list = el('div', { class: 'tbl-list' },
-      el('div', { class: 'tbl-item builtin', title: 'Built in (always there)' }, 'Sightings · Effort'),
-      d.map((x, i) => el('div', { class: `tbl-item drag-row${i === this.sel ? ' sel' : ''}`, 'data-key': x.key },
+      // 0.69: Sightings and Effort, built in: their columns can change within limits
+      ['sightings', 'effort'].map((k) => el('div', { class: `tbl-item builtin-tab${this.selB === k ? ' sel' : ''}`, 'data-key': k },
+        el('button', { class: 'tbl-name', onclick: () => { this.selB = k; this.render(); } }, this.B[k]?.title || k,
+          el('span', { class: 'hint' }, same(this.builtin[k], this.B[k]?.default) ? ' · built in' : ' · built in, changed')))),
+      d.map((x, i) => el('div', { class: `tbl-item drag-row${!this.selB && i === this.sel ? ' sel' : ''}`, 'data-key': x.key },
         lock ? null : rowHandle(i, d.length, (from, to) => { const cur = d[this.sel]; d.splice(to, 0, d.splice(from, 1)[0]); this.sel = d.indexOf(cur); this.mark(); this.render(); }),
-        el('button', { class: 'tbl-name', onclick: () => { this.sel = i; this.render(); } }, x.label || x.key,
+        el('button', { class: 'tbl-name', onclick: () => { this.sel = i; this.selB = null; this.render(); } }, x.label || x.key,
           x.event ? el('span', { class: 'hint' }, ` · events${x.event.type ? `: ${x.event.type}` : ''}`) : null),
         lock ? null : el('span', { class: 'inline' },
           el('button', { class: 'danger', title: 'Remove this table from the template (old surveys keep their files)', onclick: () => { d.splice(i, 1); this.sel = Math.max(0, i - 1); this.mark(); this.render(); } }, '✕')))),
@@ -54,9 +70,10 @@ export class TablesEditor {
       el('section', { class: 'settings-sec', id: 'tables-section' }, el('h3', {}, 'Tables'),
         lock ? el('p', { class: 'warnbox', id: 'tables-locked' }, this.S.viewer ? 'View only.'
           : 'A survey is under way, so the tables can’t change until it ends: they’re part of the template’s data part, and the survey records into them.') : null,
-        el('p', { class: 'hint help' }, 'Your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Other events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
+        el('p', { class: 'hint help' }, 'Sightings and Effort are built in: rename their columns, switch off the ones your team doesn’t record, say which are required, set Effort’s watch positions and add columns of your own (click them in the list). The tables after them are your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Other events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
         (this.S.config.table_problems || []).length ? el('div', { class: 'warnbox' }, el('b', {}, 'tables.json has problems: '), this.S.config.table_problems.join(' ')) : null,
-        el('div', { class: 'tbl-layout' }, list, t ? this.tableForm(t, lock) : el('p', { class: 'hint' }, 'No tables of your own yet: add one from a preset, or a blank one.')),
+        el('div', { class: 'tbl-layout' }, list, this.selB ? this.builtinForm(this.selB, lock)
+          : t ? this.tableForm(t, lock) : el('p', { class: 'hint' }, 'No tables of your own yet: add one from a preset, or a blank one.')),
         el('div', { id: 'tables-errors' }),
         lock ? null : el('div', { class: 'btnrow' },
           el('button', { class: `primary${this.dirty ? ' dirty' : ''}`, id: 'tables-save', disabled: !this.dirty, onclick: () => this.save() }, this.dirty ? 'Save — unsaved changes' : 'Save'),
@@ -142,6 +159,69 @@ export class TablesEditor {
         el('button', { class: 'danger', title: 'Remove the column', onclick: () => { cols.splice(i, 1); ch(); this.render(); } }, '✕')]));
   }
 
+  // 0.69: Sightings or Effort: each column's label, on/off, required; watch positions; the team's own columns
+  builtinForm(tab, lock) {
+    const item = this.builtin[tab];
+    const info = this.B[tab]?.info || {};
+    const groups = this.B._groups || {};
+    const cols = item.columns;
+    const ch = () => { this.mark(); this.render(); };
+    const typeLabel = (ty) => TYPE_GROUPS.flatMap(([, ts]) => ts).find(([v]) => v === ty)?.[1] || ty;
+    const rows = cols.map((c, i) => {
+      const inf = info[c.key];
+      const kind = inf ? inf.kind : c.position ? 'position' : 'own';
+      const g = inf?.group;
+      const move = (from, to) => { cols.splice(to, 0, cols.splice(from, 1)[0]); this.mark(); this.render(); setTimeout(() => document.querySelectorAll('#tbl-builtin .drag-handle')[to]?.focus(), 0); };
+      const setOn = (on) => {
+        for (const x of cols) if (x === c || (g && info[x.key]?.group === g)) { if (on) delete x.off; else x.off = true; }
+        ch();
+      };
+      const own = kind === 'own';
+      let details = null;
+      if (own) {
+        const lists = Object.keys(this.S.config.lists || {});
+        details = el('span', { class: 'inline' },
+          el('select', { 'aria-label': 'Type', class: 'tbl-type', disabled: lock, onchange: (e) => { c.type = e.target.value; ch(); } },
+            TYPE_GROUPS.map(([gl, types]) => types.some(([v]) => OWN_TYPES.has(v)) ? el('optgroup', { label: gl }, types.filter(([v]) => OWN_TYPES.has(v)).map(([v, l]) => el('option', { value: v, selected: c.type === v }, l))) : null)),
+          c.type === 'choice' || c.type === 'multi' ? el('select', { 'aria-label': 'From', disabled: lock, onchange: (e) => { if (e.target.value === '_own') { delete c.list; c.options ||= ['Other']; } else { c.list = e.target.value; delete c.options; } ch(); } },
+            el('option', { value: '_own', selected: !c.list }, 'Its own options'), lists.map((n) => el('option', { value: n, selected: c.list === n }, `Dropdowns: ${n}`))) : null,
+          (c.type === 'choice' || c.type === 'multi') && !c.list ? el('input', { type: 'text', class: 'tbl-options', value: (c.options || []).join('; '), placeholder: 'A; B; Other', disabled: lock, style: 'width:12em',
+            title: 'The choices, separated by ;', oninput: (e) => { c.options = e.target.value.split(';').map((x) => x.trim()).filter(Boolean); this.mark(); } }) : null,
+          c.type === 'float' ? el('input', { type: 'text', value: c.unit || '', placeholder: 'unit (m, kn…)', disabled: lock, style: 'width:6em', oninput: (e) => { c.unit = e.target.value; this.mark(); } }) : null);
+      }
+      return el('tr', { class: `${c.off ? 'col-off' : ''} kind-${kind}`, 'data-key': c.key },
+        el('td', { class: 'drag-cell' }, lock ? null : rowHandle(i, cols.length, move)),
+        el('td', {}, own || (kind === 'position' && !inf) ? el('input', { type: 'text', class: 'b-key', value: c.key, disabled: lock, style: 'width:8em', title: 'Its name in the CSV (letters, digits and _)',
+          oninput: (e) => { c.key = e.target.value.trim(); this.mark(); } }) : el('code', { title: 'Its name in the CSV: it doesn’t change' }, c.key)),
+        el('td', {}, el('input', { type: 'text', class: 'b-label', value: c.label || '', disabled: lock || c.off, style: 'width:8em', placeholder: inf?.label || '',
+          title: inf ? `Shown as… (built in: ${inf.label}). The CSV keeps ${c.key}.` : 'Shown as…', oninput: (e) => { c.label = e.target.value; this.mark(); } })),
+        el('td', { class: 'hint b-kind', title: [g ? `On or off together: ${groups[g] || g}.` : '', inf?.help || ''].filter(Boolean).join(' ') },
+          own ? `Own · ${typeLabel(c.type)}` : KIND_LABEL[kind], g ? el('span', { class: 'b-group' }, ' · set') : null),
+        el('td', {}, kind === 'feature' ? el('label', { class: 'check', title: g ? `On or off together: ${groups[g] || g}` : 'Off: left out of the table and the CSV' },
+          el('input', { type: 'checkbox', class: 'b-on', checked: !c.off, disabled: lock, onchange: (e) => setOn(e.target.checked) }), el('span', {}, 'On')) : null),
+        el('td', {}, el('label', { class: 'check', title: 'The Error check flags it when blank, and a voice recording marks it “not heard”' },
+          el('input', { type: 'checkbox', class: 'b-req', checked: !!c.required, disabled: lock || c.off, onchange: (e) => { c.required = e.target.checked; this.mark(); } }), el('span', {}, 'Required'))),
+        el('td', {}, details),
+        el('td', {}, lock || !(own || kind === 'position') ? null : el('button', { class: 'danger', title: kind === 'position' ? 'Remove this watch position' : 'Remove the column', onclick: () => { cols.splice(i, 1); ch(); } }, '✕')));
+    });
+    const newKey = (base) => { let n = 1; while (cols.some((x) => x.key === `${base}${n}`) || info[`${base}${n}`]) n++; return `${base}${n}`; };
+    return el('div', { class: 'tbl-form tbl-builtin-form', 'data-key': tab },
+      el('p', { class: 'hint' }, tab === 'sightings'
+        ? 'Built in. “Always there” columns can only be renamed; the others can be switched off (left out of the table and the CSV) or renamed. A new name is only the label: the CSV keeps its own name, so scripts reading it don’t change. Drag to change the order in the CSV.'
+        : 'Built in. “Always there” columns can only be renamed; the others can be switched off or renamed (the CSV keeps their names). The watch positions are who’s on watch where (observers from the Observers list): add, rename or remove them. Drag to change the order in the CSV.'),
+      el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'tbl-builtin' },
+        el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Kind', 'On', 'Required', 'Type', ''].map((h) => el('th', {}, h)))),
+        el('tbody', {}, rows))),
+      lock ? null : el('div', { class: 'btnrow' },
+        el('button', { id: 'tbl-add-own', onclick: () => { const k = newKey('Col'); cols.push({ key: k, label: k, type: 'text', required: false }); ch(); } }, '+ Column of your own'),
+        tab === 'effort' ? el('button', { id: 'tbl-add-pos', onclick: () => {
+          const at = cols.reduce((a, x, j) => (x.position ? j + 1 : a), cols.findIndex((x) => x.key === 'Notes'));
+          const k = newKey('Position');
+          cols.splice(at < 0 ? cols.length : at, 0, { key: k, label: k, position: true, required: true }); ch();
+        } }, '+ Watch position') : null,
+        el('button', { id: 'tbl-builtin-reset', disabled: same(item, this.B[tab]?.default), onclick: () => { this.builtin[tab] = clone(this.B[tab].default); ch(); } }, 'Back to the built-in columns')));
+  }
+
   // 0.68: whether its rows are events: no, all of one type (Drones: Drone flight), or the type in a column (Other events)
   eventField(t, lock, ets) {
     const mode = t.event?.column ? 'column' : t.event?.type ? 'type' : '';
@@ -205,6 +285,7 @@ export class TablesEditor {
     }
     this.draft.push(...add);
     this.sel = this.draft.length - 1;
+    this.selB = null;
     this.mark();
     this.render();
   }
@@ -216,6 +297,7 @@ export class TablesEditor {
     this.draft.push({ key: `table${n}`, label: `Table ${n}`, file: `table${n}`, number: { column: 'No', prefix: '' },
       standard: { time: true, position: true, heading: false, notes: true }, columns: [] });
     this.sel = this.draft.length - 1;
+    this.selB = null;
     this.mark();
     this.render();
   }
@@ -223,14 +305,15 @@ export class TablesEditor {
   async save() {
     const box = $('#tables-errors');
     try {
-      const r = await fetch('/api/config/tables', { method: 'POST', body: JSON.stringify({ tables: this.draft }) }).then((x) => x.json());
+      // 0.69: Sightings and Effort first (the server leaves them out when they're the default)
+      const r = await fetch('/api/config/tables', { method: 'POST', body: JSON.stringify({ tables: [this.builtin.sightings, this.builtin.effort, ...this.draft] }) }).then((x) => x.json());
       if (!r.ok) {
         box.replaceChildren(el('div', { class: 'warnbox', id: 'tables-problems' }, el('b', {}, 'Not saved — please fix:'), el('ul', {}, String(r.error || '').split('\n').map((p) => el('li', {}, p)))));
         return;
       }
       box.replaceChildren();
       this.draft = null; this.dirty = false;
-      toast(`Tables saved (${r.tables.length}). They’re used from the next survey you start.`, 'info');
+      toast(`Tables saved (${r.tables.filter((x) => !x.builtin).length} of your own${r.tables.some((x) => x.builtin) ? ', with your changes to ' + r.tables.filter((x) => x.builtin).map((x) => this.B[x.key]?.title || x.key).join(' and ') : ''}). They’re used from the next survey you start.`, 'info');
     } catch { toast('Saving the tables failed.', 'error'); }
   }
 }

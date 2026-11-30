@@ -3444,7 +3444,7 @@ def test_sighting_cue_column_and_list(tmp_path):
     assert [r["name"] for r in cfg.lists["cues"]] == ["Blow", "Body at surface", "Body subsurface", "Water disturbance", "Breach", "Other"]
     assert (cfg.current_dir / "cues.csv").exists() and templates.part_of("cues.csv") == "data"
     keys = [c["key"] for c in schema.TABS["sightings"]["columns"]]
-    assert keys.index("Cue") == keys.index("Behaviors") + 1 and "Cue" in qc.OPTIONAL["sightings"]
+    assert keys.index("Cue") == keys.index("Behaviors") + 1 and not schema.column("sightings", "Cue")["required"]
     a.rec.start_survey("C", meta={"platform_type": "Shipboard"})
     r = a.rec.new_row("sightings", prefill={"Species": "Humpback whale", "Count": "2", "Cue": "Blow"})
     assert r["row"]["Cue"] == "Blow"
@@ -3876,6 +3876,7 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     assert not r.tables["drones"].rows and len(r.tables["events"].rows) == 1
     # links point at any table: Blow's Flight at a Drones row
     f2 = r.new_row("drones")["row"]
+    r.edit("drones", f2["RowID"], {"DateTime": "11:10:00"})            # after O1 (11:05), whatever the time now
     b = r.new_row("blow", {"Flight": f2["Flight"]})["row"]
     assert r.tables["blow"].get(b["RowID"])["Flight"] == f2["Flight"]
     assert any("no Drones row 9" in w for w in r.edit("blow", b["RowID"], {"Flight": "9"})["warnings"])
@@ -3937,7 +3938,7 @@ def test_custom_tables_in_templates_and_locked(tmp_path):
     k = _run(a.reload_config(_Req()))
     assert "tables.json" in k["kept"] and [x["key"] for x in a.rec.cfg.tables] == ["casts"]
     # a template with a broken tables.json has problems
-    bad = templates.read_template({"tables.json": b'{"tables": [{"key": "effort"}]}', "species.csv": b"name\nX\n"})
+    bad = templates.read_template({"tables.json": b'{"tables": [{"key": "events"}]}', "species.csv": b"name\nX\n"})
     assert any("built-in" in p for p in bad["problems"])
 
 
@@ -4231,3 +4232,74 @@ def test_deleted_recording_unlinks_its_row(rec):
     assert rec.tables["sightings"].get(row["RowID"])["Voice"] == "" and rec.tables["sightings"].get(other["RowID"])["Voice"] == "rec=6"
     rec.undo("sightings")
     assert rec.tables["sightings"].get(row["RowID"])["Voice"] == ""
+
+
+# ---------------------------------------------------------------- 0.69: Sightings and Effort in Templates → Tables
+def test_sightings_and_effort_columns_from_the_template(tmp_path):
+    """Core columns: label only; features: off (left out of the CSV), renamed, required or not; watch positions
+    a list of the template; the team's own columns; Required used by the Error check; the survey keeps its copy."""
+    from spyhop import qc, tables as T
+    from spyhop.voice_parse import Ctx, parse
+    r = Recorder(tmp_path)
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    cfg = r.cfg
+    assert not any(t.get("builtin") for t in cfg.tables)              # the default isn't written
+    assert T.builtin_info("sightings")["Species"]["kind"] == "core" and T.builtin_info("effort")["Port"]["kind"] == "position"
+    # problems, all at once
+    with pytest.raises(ValueError) as e:
+        cfg.save_tables([{"key": "sightings", "columns": [{"key": "Calves", "type": "int"}, {"key": "Bow", "position": True},
+                                                           {"key": "W", "type": "link", "target": "sightings"}, {"key": "Voice"}]},
+                         {"key": "effort", "columns": [{"key": "Bad key", "position": True}]}])
+    for m in ("is one of its built-in columns", "Only Effort has watch positions", "can't be added to this table", "Spyhop's own columns", "CSV name of its own"):
+        assert m.lower() in str(e.value).lower(), m
+    cfg.save_tables([
+        {"key": "sightings", "columns": [{"key": "Species", "label": "Sp"}, {"key": "Calves", "off": True}, {"key": "Bearing", "off": True},
+                                         {"key": "IDrel", "required": False}, {"key": "Depth", "label": "Depth", "type": "float", "required": True}]},
+        {"key": "effort", "columns": [{"key": "Port", "label": "Port", "position": True}, {"key": "Starboard", "label": "Stbd", "position": True},
+                                      {"key": "Bow", "label": "Bow", "position": True},
+                                      {"key": "Swell", "type": "choice", "options": ["Low", "High"]}]},
+        T.preset("other_events")])
+    s_item, e_item = cfg.tables[0], cfg.tables[1]
+    assert s_item["builtin"] and [t["key"] for t in cfg.tables] == ["sightings", "effort", "other_events"]
+    # a column left out comes back where it was; Ref, Dist and Unit go off with Bearing
+    keys = [c["key"] for c in s_item["columns"]]
+    assert keys.index("Count") == keys.index("Species") + 1 and keys[-1] == "Depth"
+    assert all(c.get("off") for c in s_item["columns"] if c["key"] in ("Bearing", "BrgRef", "Distance", "DistUnit"))
+    assert [c["key"] for c in e_item["columns"] if c.get("position")] == ["Port", "Starboard", "Bow"]
+    r.start_survey("S69")
+    S, E = schema.TABS["sightings"], schema.TABS["effort"]
+    assert schema.column("sightings", "Species")["label"] == "Sp" and schema.column("sightings", "Calves") is None
+    assert schema.OFF["sightings"] == ["Calves", "Bearing", "BrgRef", "Distance", "DistUnit"]
+    assert [c["key"] for c in schema.positions()] == ["Port", "Starboard", "Bow"] and schema.column("effort", "Recorder") is None
+    assert schema.headers("sightings")[:5] == ["RowID", "SightNo", "DateTime", "Lat", "Lon"] and schema.headers("sightings")[-2:] == ["Voice", "Map"]
+    # rows: the switched-off columns are blank in memory and left out of the CSV
+    row = r.new_row("sightings", {"Species": "Humpback whale", "Count": "2", "Calves": "1", "Depth": "40",
+                                        "NumConf": "Definite", "Observer": "JS", "Images": "None"})["row"]
+    assert row["Calves"] == "" and row["Depth"] == "40"
+    hdr = read_csv(r._path("sightings"))[0].keys()
+    assert "Calves" not in hdr and "Bearing" not in hdr and "Depth" in hdr
+    assert "Recorder" not in read_csv(r._path("effort"))[0].keys() if read_csv(r._path("effort")) else True
+    # the Error check: Depth required, IDrel not; Bow in two positions
+    r.edit("sightings", row["RowID"], {"Depth": ""})
+    e1 = r.new_row("effort", {"Effort": "ON", "Port": "JS", "Bow": "JS", "Swell": "Low"})["row"]
+    issues = qc.run_qc(r)["issues"]
+    mine = [i for i in issues if i["row_id"] == row["RowID"] and i["check"] == "Required fields filled"]
+    assert [i["column"] for i in mine] == ["Depth"]
+    assert any(i["check"] == "Observers in one position at a time" and "Port / Stbd / Bow" in i["message"] for i in issues)
+    # the merged CSV follows the template
+    hdr, rows = r.merged_rows([])
+    assert "Bow" in hdr and "Swell" in hdr and "Depth" in hdr and "Recorder" not in hdr and "Calves" not in hdr
+    # voice: a watch position by its name
+    ctx = Ctx(E["columns"], {"observers": [{"name": "JS"}, {"name": "AB"}]}, [])
+    assert parse("bow A B, port J S", "effort", ctx)["values"]["Bow"]["value"] == "AB"
+    # the survey keeps its template copy: the template going back to the default doesn't change it
+    r.close_survey()
+    cfg.save_tables([T.preset("other_events")])
+    r.sync_tables()
+    assert schema.column("sightings", "Calves") is not None and schema.column("effort", "Recorder") is not None
+    r.open_survey("S69")
+    assert schema.column("sightings", "Calves") is None and schema.column("sightings", "Depth")["own"]
+    assert r.tables["sightings"].rows[0]["Calves"] == ""
+    r.close_survey()
+    r.sync_tables()
+    assert schema.OFF["sightings"] == []

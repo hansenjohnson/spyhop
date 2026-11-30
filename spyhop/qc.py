@@ -48,12 +48,9 @@ def track_limit_defaults(rec) -> dict:
     return {"gap_s": TRACK_GAP_S, "speed_kn": TRACK_SPEED_KN.get(ptype, TRACK_SPEED_DEFAULT), "platform_type": ptype}
 
 
-# columns that may be left blank (everything else visible in the table is required)
-OPTIONAL = {
-    "sightings": {"Behaviors", "Cue", "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "ResightOf", "FieldID", "Notes"},
-    "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef"},
-    "events": {"ID", "Notes"},
-}
+# 0.69: which columns are required is each column's own switch (Templates → Tables: c["required"]); the Events
+# tab, made from the event tables, needs its time, position and type
+OPTIONAL = {"events": {"ID", "Notes"}}
 # survey details that may be blank
 META_OPTIONAL = {"survey_notes", "platform_lat", "platform_lon"}   # station: Stationary only, optional
 # Start and End rows need only their time and position
@@ -233,7 +230,8 @@ def visibility_nm(v) -> float | None:
 def snapshot(rec) -> tuple:
     """Copies of the rows and track points the check reads (take them on the server's event loop)."""
     return ([dict(r) for r in rec.tables["sightings"].rows], [dict(r) for r in rec.tables["effort"].rows],
-            [dict(r) for r in rec.tables["events"].rows], list(rec.track.points) if rec.track else [])
+            [dict(r) for r in rec.tables["events"].rows], list(rec.track.points) if rec.track else [],
+            {k: [dict(r) for r in rec.tables[k].rows] for k in schema.CUSTOM if k in rec.tables})     # 0.69: the template's tables
 
 
 def run_qc(rec, data: tuple | None = None) -> dict:
@@ -249,13 +247,17 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     now = datetime.now(timezone.utc)
     if data is None:
         data = snapshot(rec)
-    S, E, V, T = data
+    S, E, V, T = data[:4]
+    X = data[4] if len(data) > 4 else {}
 
     def lab(tab, r, i):
         if tab == "sightings":
             return f"Sighting {r.get('SightNo') or '?'}"
         if tab == "events":
             return f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}"
+        if tab in schema.CUSTOM:                     # 0.69
+            sp = schema.TABS[tab]
+            return f"{sp['title']} {sp.get('prefix') or ''}{r.get(sp['seq']) or '?'}"
         return f"Effort row {i + 1}" + (f" ({r.get('Effort')})" if r.get("Effort") else "")
 
     # ---- survey details
@@ -277,16 +279,25 @@ def run_qc(rec, data: tuple | None = None) -> dict:
         add("warning", "Survey ended", "The survey has no End row yet. Use End Survey… when the survey is finished.",
             "survey", label="Survey")
 
-    for tab, rows in (("sightings", S), ("effort", E), ("events", V)):
+    for tab, rows in (("sightings", S), ("effort", E), ("events", V), *((k, X.get(k) or []) for k in schema.CUSTOM)):
         cols = [c for c in schema.TABS[tab]["columns"] if c["key"] not in NOT_DATA]
+        if tab in schema.CUSTOM:
+            # 0.69: the template's tables: their required columns and values; an event table's time, position
+            # and type are checked in Events
+            sp = schema.TABS[tab]
+            if sp.get("event_type") or sp.get("event_column"):
+                cols = [c for c in cols if c["key"] not in ("DateTime", "Lat", "Lon", sp.get("event_column"))]
+            cols = [c for c in cols if c["key"] != sp.get("seq") and c["type"] != "seq"]
         last_t = None
         for i, r in enumerate(rows):
             name = lab(tab, r, i)
             # required fields
             if tab == "effort" and r.get("Effort") in ("Start", "End", "ERROR"):
                 need = EFFORT_START_END_REQUIRED
-            else:
+            elif tab in OPTIONAL:
                 need = {c["key"] for c in cols} - OPTIONAL[tab]
+            else:
+                need = {c["key"] for c in cols if c.get("required")}
             for c in cols:
                 v = (r.get(c["key"]) or "").strip()
                 if c["key"] in need and v == "":
@@ -324,7 +335,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                         add("error", "Valid times", f"Time “{v}” can't be read.", tab, r, c["key"], name)
             # times
             t = _t(r.get("DateTime"))
-            if t is None:
+            if t is None or tab in schema.CUSTOM:
                 continue
             if t > now + timedelta(minutes=L["future_min"]):
                 add("error", "Times not in the future", "The time is later than now — check the date and time.", tab, r, "DateTime", name)
@@ -402,17 +413,20 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     full = {o.get("name", ""): o.get("full_name", "") for o in cfg.lists.get("observers", [])}
     def person(o):
         return bool(o) and not is_placeholder_observer(o, full.get(o, ""))
+    # 0.69: the watch positions are the template's (Port, Recorder, Starboard by default)
+    pos_keys = [c["key"] for c in schema.positions()]
+    pos_words = " / ".join(c["label"] for c in schema.positions()) or "the watch positions"
     watch: dict[str, datetime] = {}             # observer -> on watch since (while effort ON)
     watch_flagged = set()
     for t0, t1, r, i in eff:
         name = lab("effort", r, i)
         st = r.get("Effort")
-        obs = [(pos, r.get(pos, "").strip()) for pos in ("Port", "Recorder", "Starboard")]
+        obs = [(pos, r.get(pos, "").strip()) for pos in pos_keys]
         names = [o for _, o in obs if person(o)]
         dups = {o for o in names if names.count(o) > 1}
         for o in dups:
-            add("error", "Observers in one position at a time", f"{o} is in more than one position (Port / Recorder / Stbd).",
-                "effort", r, "Port", name)
+            add("error", "Observers in one position at a time", f"{o} is in more than one position ({pos_words}).",
+                "effort", r, next(p for p, x in obs if x == o), name)
         if schema.is_on(st):
             gap = (t1 - t0).total_seconds() / 60
             if gap > remind_min * L["conditions_gap_factor"]:
@@ -437,7 +451,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                 if hours > L["max_watch_h"] and o not in watch_flagged:
                     watch_flagged.add(o)
                     add("info", "Observer rest", f"{o} was on watch for {_fmt_dur(hours * 3600)} without a break "
-                        f"(from {watch[o].astimezone().strftime('%H:%M')}).", "effort", r, "Port", name)
+                        f"(from {watch[o].astimezone().strftime('%H:%M')}).", "effort", r, next((p for p, x in obs if x == o), "DateTime"), name)
         else:
             watch.clear()
 
@@ -627,10 +641,11 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                 add("info", "Sightings on effort", f"Recorded {'off effort' if effort else 'before any Effort row'} — fine if intended.",
                     "sightings", r, "DateTime", name)
             elif r.get("Observer") and not resight:
-                on = {stt.get(k) for k in ("Port", "Recorder", "Starboard")}
-                if r["Observer"] not in on:
+                on = {stt.get(c["key"]) for c in schema.positions()}
+                if r["Observer"] not in on and schema.positions():
                     add("warning", "Sighting observer on watch",
-                        f"Obs {r['Observer']} isn't on watch (Port / Recorder / Stbd) at this time.", "sightings", r, "Observer", name)
+                        f"{schema.column('sightings', 'Observer')['label']} {r['Observer']} isn't on watch "
+                        f"({' / '.join(c['label'] for c in schema.positions())}) at this time.", "sightings", r, "Observer", name)
             # sighted further away than the visibility recorded at the time
             vis_nm = visibility_nm((stt or {}).get("Visibility"))
             far_nm = None

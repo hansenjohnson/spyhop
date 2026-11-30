@@ -744,7 +744,6 @@ class VoiceService:
     def _fill(self, tab: str, row_id: str, sc: dict):
         """Read the transcript into the row: only cells that are empty, still as the press left them, or still
         flagged; unsure ones as a guess (q) or left empty (m), as Settings → Voice says."""
-        from .qc import OPTIONAL
         ctx = self.parse_ctx(tab)
         p = voice_parse.parse(sc.get("transcript") or "", tab, ctx)
         row = self.rec.table(tab).get(row_id)
@@ -768,7 +767,7 @@ class VoiceService:
         for prompt in voice_scripts(self.st).get(tab) or []:
             for col in prompt.get("columns") or []:
                 c = schema.column(tab, col)
-                required = c.get("required") if schema.is_custom(tab) else col not in OPTIONAL.get(tab, set())   # 0.68
+                required = bool(c.get("required"))          # 0.69: each column's switch (Templates → Tables)
                 if c and not c.get("hidden") and required and col not in need:
                     need.append(col)
         for col in need:

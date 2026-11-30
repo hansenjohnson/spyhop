@@ -332,18 +332,22 @@ class Recorder:
 
     def sync_tables(self) -> bool:
         """Put the right custom tables in schema.TABS and open their files; True if they changed."""
+        from . import tables as T
         defs = self.table_defs()
-        want = [d["key"] for d in defs]
+        want = [d["key"] for d in defs if not d.get("builtin")]
         same = want == schema.CUSTOM and all(json.dumps(schema.tables_source.get(k)) == json.dumps(d)
-                                            for k, d in zip(want, defs))
-        if same:
+                                            for k, d in zip(want, [d for d in defs if not d.get("builtin")]))
+        # 0.69: Sightings and Effort as the template has them
+        bi = T.builtin_items(defs)
+        same_bi = all(json.dumps(schema.tables_source.get(f"builtin:{k}")) == json.dumps(v) for k, v in bi.items())
+        if same and same_bi:
             return False
         schema.set_custom_tables(defs)
-        schema.tables_source = {d["key"]: d for d in defs}
+        schema.tables_source = {**{d["key"]: d for d in defs if not d.get("builtin")}, **{f"builtin:{k}": v for k, v in bi.items()}}
         for k in list(self.tables):
             if k not in schema.TABS:
                 del self.tables[k]
-        for k in schema.CUSTOM:
+        for k in [*schema.CUSTOM, *([] if same_bi else T.EDITABLE)]:
             t = Table(k, self._path(k))
             if t.notice:
                 self.notices.append(t.notice)
@@ -353,9 +357,11 @@ class Recorder:
     def _open_tables(self):
         if self.survey is not None:
             self.cfg.survey_dir(self.survey["prefix"]).mkdir(parents=True, exist_ok=True)
+        from . import tables as T
         defs = self.table_defs()
         schema.set_custom_tables(defs)
-        schema.tables_source = {d["key"]: d for d in defs}
+        schema.tables_source = {**{d["key"]: d for d in defs if not d.get("builtin")},
+                                **{f"builtin:{k}": v for k, v in T.builtin_items(defs).items()}}
         self.tables = {}
         for tab in schema.TABS:
             if schema.TABS[tab].get("derived"):
@@ -2436,6 +2442,17 @@ class Recorder:
                        "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "SigLat", "SigLon", "VesHdg", "Images", "FieldID"]
     MERGED_EVENT = ["EventNo", "EventType", "EventID", "EventTable"]
 
+    @staticmethod
+    def merged_columns() -> tuple[list[str], list[str]]:
+        """0.69: the merged CSV's effort and sighting columns as the template has them: the switched-off ones
+        left out, the watch positions and the team's own columns in."""
+        have = {t: [c["key"] for c in schema.TABS[t]["columns"]] for t in ("effort", "sightings")}
+        skip = {"RowID", "DateTime", "Lat", "Lon", "Notes", "Voice", "Map"}
+        eff = [k for k in have["effort"] if k not in skip]
+        sig = [k for k in Recorder.MERGED_SIGHTING if k in have["sightings"]]
+        sig += [k for k in have["sightings"] if k not in skip and k not in sig and k not in eff]
+        return eff, sig
+
     def merged_rows(self, pts: list[dict] | None = None) -> tuple[list[str], list[dict]]:
         """Sightings, effort, events and track points in one time-ordered table.
 
@@ -2453,8 +2470,9 @@ class Recorder:
         from . import __version__
         meta_cols = [("Survey", self.survey["prefix"]), ("SpyhopVersion", __version__)] + [
             ("".join(w.capitalize() for w in k.split("_")), meta.get(k, "")) for k, _, _ in schema.SURVEY_META]
-        header = ([k for k, _ in meta_cols] + ["Record", "DateTime", "Lat", "Lon", "SOG", "COG"] + self.MERGED_EFFORT
-                  + self.MERGED_SIGHTING + self.MERGED_EVENT + ["Notes"])
+        m_eff, m_sig = self.merged_columns()
+        header = ([k for k, _ in meta_cols] + ["Record", "DateTime", "Lat", "Lon", "SOG", "COG"] + m_eff
+                  + m_sig + self.MERGED_EVENT + ["Notes"])
 
         when = lambda r: parse_time(r.get("DateTime", ""))  # noqa: E731
 
@@ -2469,7 +2487,7 @@ class Recorder:
             recs.append((when(p), 3, i, "Track", p))
         far = datetime.max.replace(tzinfo=timezone.utc)
         recs.sort(key=lambda x: (x[0] or far, x[1], x[2]))
-        state = {k: "" for k in self.MERGED_EFFORT}
+        state = {k: "" for k in m_eff}
         state["Effort"] = "no effort row yet"
         out = []
         for t, _, _, kind, r in recs:
@@ -2481,13 +2499,13 @@ class Recorder:
                            Effort=r.get("Effort", ""), Notes="")
             elif kind == "Effort":
                 if t is not None:
-                    state = {k: r.get(k, "") for k in self.MERGED_EFFORT}
-                row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), **{k: r.get(k, "") for k in self.MERGED_EFFORT})
+                    state = {k: r.get(k, "") for k in m_eff}
+                row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), **{k: r.get(k, "") for k in m_eff})
             else:
                 row.update(state)
                 if kind == "Sighting":
                     row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""),
-                               **{k: r.get(k, "") for k in self.MERGED_SIGHTING})
+                               **{k: r.get(k, "") for k in m_sig})
                 else:
                     row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), EventNo=r.get("EventNo", ""),
                                EventType=r.get("EventType", ""), EventID=r.get("ID", ""), EventTable=r.get("Table", ""))

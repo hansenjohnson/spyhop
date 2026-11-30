@@ -1358,6 +1358,7 @@ class Config:
             "rules_info": rules_info(),
             "tables": self.tables, "table_problems": self.table_problems,     # 0.65: custom tables
             "table_presets": _table_presets(), "table_event_types": _table_event_types(),
+            "table_builtins": _table_builtins(),                              # 0.69: Sightings and Effort
             "display": self.display,
             "settings": self.settings,
             "tile_sources": self.tile_sources,
@@ -1367,6 +1368,12 @@ class Config:
             "default_data_dir": str(self.default_data_dir),
             "current_dir": str(self.current_dir),
         }
+
+
+def _table_builtins() -> dict:
+    from . import tables as T
+    return {k: {"default": T.builtin_default(k), "info": T.builtin_info(k), "title": schema.TABS[k]["title"]}
+            for k in T.EDITABLE} | {"_groups": T.GROUP_LABELS, "_own_types": list(T.OWN_TYPES)}
 
 
 def _table_presets() -> dict:

@@ -781,8 +781,8 @@ class _Parser:
     def effort(self):
         ws = self.ws
         # observers by position: "port J S, recorder A B, starboard C D"
-        for col in ("Port", "Recorder", "Starboard"):
-            before = KEYWORDS["effort"][col][0]
+        for col in [k for k, c in self.ctx.columns.items() if c.get("position")] or ["Port", "Recorder", "Starboard"]:
+            before = self.kw.get(col, ([], []))[0]          # 0.69: the template's watch positions, by their names too
             for i in range(len(ws)):
                 n = self.keyword_at(i, before)
                 if n:

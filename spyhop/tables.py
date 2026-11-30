@@ -198,6 +198,173 @@ def preset(key: str) -> dict:
     return copy.deepcopy(PRESETS[key])
 
 
+# -------------------------------------------------------------- 0.69: Sightings and Effort
+# Their columns can be changed in Templates → Tables too, within limits:
+#   core      always there; only its label can change (the CSV name never does)
+#   feature   can be switched off (left out of the CSV), renamed (label only) or made required
+#   position  Effort's watch positions (Port, Recorder, Starboard…): a list of the template, added or removed
+#   own       the team's own columns, as in a table of its own (no links or calculated columns)
+#   fixed     internal ones the designer doesn't show (RowID, VesHdg, Voice, Map)
+# A tables.json item {"key": "sightings", "builtin": true, "columns": [...]} holds them, in their order; it's left
+# out of the file when it's the same as the default.
+EDITABLE = ("sightings", "effort")
+FIXED_COLS = {"RowID", "VesHdg", "Voice", "Map"}
+CORE = {"sightings": ("SightNo", "DateTime", "Lat", "Lon", "Species", "Count", "SigLat", "SigLon", "Notes"),
+        "effort": ("DateTime", "Lat", "Lon", "Effort", "Notes")}
+POSITIONS = ("Port", "Recorder", "Starboard")          # Effort's default watch positions
+# columns switched on and off together (Ref goes with Bearing, Unit with Dist…)
+GROUPS = {"sightings": {"Bearing": "bearing", "BrgRef": "bearing", "Distance": "bearing", "DistUnit": "bearing"},
+          "effort": {"Glare": "glare", "GlareStart": "glare", "GlareEnd": "glare", "GlareRef": "glare"}}
+GROUP_LABELS = {"bearing": "Bearing, Ref, Dist and Unit", "glare": "Glare, Gstart, Gend and Gref"}
+# the built-in columns that may be blank (all the others are required by default; the Error check's old rule)
+NOT_REQUIRED = {"sightings": {"Behaviors", "Cue", "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "ResightOf", "FieldID", "Notes"},
+                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef"}}
+OWN_TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon")
+
+
+def base_columns(tab: str) -> list[dict]:
+    """The built-in columns as schema.py defines them (copied when schema.py is first loaded)."""
+    return schema.BASE_COLUMNS[tab]
+
+
+def kind(tab: str, key: str) -> str:
+    if key in FIXED_COLS:
+        return "fixed"
+    if key in CORE[tab]:
+        return "core"
+    if tab == "effort" and key in POSITIONS:
+        return "position"
+    return "feature"
+
+
+def builtin_default(tab: str) -> dict:
+    """A built-in table's columns as they come, in the form an item of tables.json has."""
+    cols = []
+    for c in base_columns(tab):
+        k = kind(tab, c["key"])
+        if k == "fixed":
+            continue
+        d = {"key": c["key"], "label": c["label"], "required": c["key"] not in NOT_REQUIRED[tab] and not c.get("readonly")}
+        if k == "position":
+            d["position"] = True
+        cols.append(d)
+    return {"key": tab, "builtin": True, "columns": cols}
+
+
+def builtin_info(tab: str) -> dict:
+    """For Templates → Tables: each built-in column's kind, default label, help and group."""
+    out = {}
+    for c in base_columns(tab):
+        k = kind(tab, c["key"])
+        if k != "fixed":
+            out[c["key"]] = {"kind": k, "label": c["label"], "help": c.get("help", ""), "type": c["type"],
+                             "group": GROUPS[tab].get(c["key"], ""), "readonly": bool(c.get("readonly"))}
+    return out
+
+
+def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
+    """A Sightings or Effort item of tables.json, checked (problems added) and complete: every core and
+    feature column is in it (one left out comes back where it was), in the item's order."""
+    tab = t["key"]
+    title = schema.TABS[tab]["title"] if tab in schema.TABS else tab.title()
+    where = f"Table “{title}”"
+    base = {c["key"]: c for c in builtin_default(tab)["columns"]}
+    used = {c["key"] for c in base_columns(tab)} | STANDARD_KEYS
+    out, seen = [], set()
+    for ci, c in enumerate(t.get("columns") or [], 1):
+        if not isinstance(c, dict):
+            problems.append(f"{where}, column {ci}: not an object.")
+            continue
+        k = str(c.get("key") or "").strip()
+        label = re.sub(r"\s+", " ", str(c.get("label") or "")).strip()[:30]
+        if k in seen:
+            problems.append(f"{where}: the column “{k}” is listed twice.")
+            continue
+        if k in base and c.get("type"):
+            problems.append(f"{where}: “{k}” is one of its built-in columns: give your own column another CSV name.")
+            continue
+        if k in base:
+            b = base[k]
+            d = {"key": k, "label": label or b["label"], "required": bool(c.get("required", b["required"]))}
+            if kind(tab, k) == "feature" and c.get("off"):
+                d["off"] = True
+            if b.get("position"):
+                d["position"] = True
+        elif k in FIXED_COLS:
+            problems.append(f"{where}: “{k}” is one of Spyhop's own columns and can't be changed.")
+            continue
+        elif c.get("position"):
+            if tab != "effort":
+                problems.append(f"{where}: only Effort has watch positions.")
+                continue
+            if not KEY_RE.match(k) or k in used:
+                problems.append(f"{where}: the watch position “{label or k}” needs a CSV name of its own (letters, digits and _, starting with a letter).")
+                continue
+            d = {"key": k, "label": label or k, "required": bool(c.get("required", True)), "position": True}
+        else:
+            d = _clean_col(c, ci, where, problems, lists, {}, set(used), types=OWN_TYPES)
+            if d is None:
+                continue
+        used.add(k)
+        seen.add(k)
+        out.append(d)
+    # a core or feature column left out comes back, after the column it follows by default
+    order = [c["key"] for c in builtin_default(tab)["columns"]]
+    for i, k in enumerate(order):
+        if k in seen or base[k].get("position"):
+            continue
+        prev = next((p for p in reversed(order[:i]) if p in seen), None)
+        at = next((j + 1 for j, x in enumerate(out) if x["key"] == prev), 0) if prev else 0
+        out.insert(at, dict(base[k]))
+        seen.add(k)
+    # columns that go together are on or off together
+    for g in set(GROUPS[tab].values()):
+        mem = [d for d in out if GROUPS[tab].get(d["key"]) == g]
+        off = any(d.get("off") for d in mem)
+        for d in mem:
+            if off:
+                d["off"] = True
+            else:
+                d.pop("off", None)
+    return {"key": tab, "builtin": True, "columns": out}
+
+
+def builtin_items(tabs: list[dict]) -> dict[str, dict]:
+    """The Sightings and Effort items of a list of tables (cleaned), the default for one not there."""
+    have = {t["key"]: t for t in tabs if t.get("builtin")}
+    return {k: have.get(k) or builtin_default(k) for k in EDITABLE}
+
+
+def builtin_schema(tab: str, item: dict) -> tuple[list[dict], list[str], dict]:
+    """(schema columns, the switched-off columns' keys, fixed lists) for Sightings or Effort as the item has it.
+    The fixed columns keep their places: RowID first, VesHdg after Lon, Voice and Map last."""
+    base = {c["key"]: c for c in base_columns(tab)}
+    cols, off, fixed = [copy.deepcopy(base["RowID"])], [], {}
+    for d in item["columns"]:
+        k = d["key"]
+        if d.get("off"):
+            off.append(k)
+            continue
+        if k in base:
+            c = copy.deepcopy(base[k])
+            c["label"] = d["label"]
+        elif d.get("position"):
+            c = schema.col(k, "choice", d["label"], list="observers", help=f"Observer at the {d['label']} position. List: observers.csv.")
+        else:
+            c = _schema_col(tab, d, fixed)
+            c["own"] = True
+        c["required"] = bool(d.get("required"))
+        if d.get("position"):
+            c["position"] = True
+        cols.append(c)
+        if k == "Lon" and "VesHdg" in base:
+            cols.append(copy.deepcopy(base["VesHdg"]))
+    if "VesHdg" in base and not any(c["key"] == "VesHdg" for c in cols):
+        cols.insert(1, copy.deepcopy(base["VesHdg"]))
+    cols += [copy.deepcopy(base[k]) for k in ("Voice", "Map") if k in base]
+    return cols, off, fixed
+
+
 # -------------------------------------------------------------- checking a tables.json
 def _bool(v, default=False) -> bool:
     return default if v is None else bool(v)
@@ -217,12 +384,18 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
     out, keys, files, owned = [], set(), set(), {}
     # 0.68: links may point at any table of the file: their keys and columns, known first
     known_tables = {str(t.get("key") or "").strip().lower(): t for t in items if isinstance(t, dict)}
+    builtins = {}
     for ti, t in enumerate(items, 1):
         if not isinstance(t, dict):
             problems.append(f"Table {ti} isn't an object.")
             continue
         where = f"Table {ti}"
         key = str(t.get("key") or "").strip().lower()
+        if key in EDITABLE:                         # 0.69: Sightings or Effort
+            if key in builtins:
+                problems.append(f"Table “{key.title()}” is listed twice.")
+            builtins[key] = clean_builtin({**t, "key": key}, lists, problems)
+            continue
         label = str(t.get("label") or "").strip()[:30] or key.title()
         if label:
             where = f"Table “{label}”"
@@ -266,89 +439,9 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 ev = {"type": et}
         cols, ckeys = [], {ncol}
         for ci, c in enumerate(t.get("columns") or [], 1):
-            if not isinstance(c, dict):
-                problems.append(f"{where}, column {ci}: not an object.")
-                continue
-            ck = str(c.get("key") or "").strip()
-            cl = str(c.get("label") or ck).strip()[:30] or ck
-            cw = f"{where}, column “{cl or ci}”"
-            ty = c.get("type") or "text"
-            if not KEY_RE.match(ck):
-                problems.append(f"{cw}: its key must start with a letter and use only letters, digits and _ (up to 30).")
-            elif ck in STANDARD_KEYS:
-                problems.append(f"{cw}: “{ck}” is a standard column (time, position, heading, notes, event).")
-            elif ck in ckeys:
-                problems.append(f"{cw}: the key “{ck}” is used twice in this table.")
-            ckeys.add(ck)
-            if ty not in TYPES:
-                problems.append(f"{cw}: unknown type “{ty}”.")
-                continue
-            d = {"key": ck, "label": cl, "type": ty}
-            for k in ("required", "copy_forward", "skip", "hidden_by_default", "now_button", "na", "from_selection"):
-                if c.get(k):
-                    d[k] = True
-            for k in ("help", "unit", "group"):
-                if c.get(k):
-                    d[k] = str(c[k]).strip()[:200 if k == "help" else 30]
-            if ty in ("choice", "multi"):
-                opts = c.get("options")
-                if opts:
-                    if isinstance(opts, str):
-                        opts = [o.strip() for o in re.split(r"[;\n]", opts)]
-                    opts = [str(o).strip() for o in opts if str(o).strip()]
-                    if len(set(o.lower() for o in opts)) != len(opts):
-                        problems.append(f"{cw}: an option is listed twice.")
-                    d["options"] = opts[:100]
-                elif c.get("list"):
-                    ln = str(c["list"])
-                    if lists is not None and ln not in lists and ln not in schema.FIXED_LISTS:
-                        problems.append(f"{cw}: there's no Dropdowns list “{ln}”.")
-                    d["list"] = ln
-                else:
-                    problems.append(f"{cw}: give its options, or a Dropdowns list.")
-            if ty in ("link", "links"):
-                tg = c.get("target")
-                if tg not in TARGETS and tg not in known_tables:
-                    problems.append(f"{cw}: a link points at Sightings or at another table of the template"
-                                    + (f" (there's no table “{tg}”)." if tg else "."))
-                d["target"] = tg
-                wh = str(c.get("where") or "").strip()
-                if wh and (tg in TARGETS or tg in known_tables):
-                    try:
-                        conds = R.parse_conditions(wh)
-                        if not conds:
-                            raise ValueError("empty")
-                        if tg in TARGETS:
-                            known = {x["key"] for x in schema.TABS[tg]["columns"]}
-                        else:
-                            kt = known_tables[tg]
-                            known = STANDARD_KEYS | {str((kt.get("number") or {}).get("column") or "No")} | {
-                                str(x.get("key")) for x in kt.get("columns") or [] if isinstance(x, dict)}
-                        bad = [x["column"] for x in conds if x["column"] not in known]
-                        if bad:
-                            raise ValueError(f"{tg} has no column {', '.join(bad)}")
-                    except Exception as e:  # noqa: BLE001
-                        problems.append(f"{cw}: its condition “{wh}” can't be read ({e}). Write it as in Settings → Rules, e.g. EventType is Drone flight.")
-                if wh:
-                    d["where"] = wh
-                if c.get("show_in_links_panel") is False:
-                    d["show_in_links_panel"] = False
-            if ty == "derived":
-                der = c.get("derive") if isinstance(c.get("derive"), dict) else {}
-                if "duration" in der:
-                    pair = der["duration"]
-                    if not (isinstance(pair, list) and len(pair) == 2):
-                        problems.append(f"{cw}: a duration is between two time columns.")
-                    d["derive"] = {"duration": list(pair) if isinstance(pair, list) else []}
-                elif "since_prev" in der:
-                    grp = der["since_prev"] if isinstance(der["since_prev"], list) else []
-                    d["derive"] = {"since_prev": [str(g) for g in grp]}
-                else:
-                    problems.append(f"{cw}: say what it works out (a duration, or the time since the previous row).")
-            for k in ("fill", "suggest"):           # Phase 2 of the spec: kept, not used yet
-                if c.get(k):
-                    d[k] = str(c[k])[:100]
-            cols.append(d)
+            d = _clean_col(c, ci, where, problems, lists, known_tables, ckeys)
+            if d is not None:
+                cols.append(d)
         # derived columns refer to columns of this table
         for d in cols:
             der = d.get("derive") or {}
@@ -363,7 +456,96 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                     **({"event": ev} if ev else {}),
                     "per_parent": str(t.get("per_parent") or "")[:40], "description": str(t.get("description") or "")[:300],
                     "standard": std, "columns": cols})
-    return out, problems
+    # 0.69: Sightings and Effort first, and only when they differ from the default
+    return [b for k, b in builtins.items() if b != builtin_default(k)] + out, problems
+
+
+def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
+    """One column of a table's own: its cleaned definition, or None (problems added). ckeys: the keys used so far."""
+    from . import rules as R
+    if not isinstance(c, dict):
+        problems.append(f"{where}, column {ci}: not an object.")
+        return None
+    ck = str(c.get("key") or "").strip()
+    cl = str(c.get("label") or ck).strip()[:30] or ck
+    cw = f"{where}, column “{cl or ci}”"
+    ty = c.get("type") or "text"
+    if not KEY_RE.match(ck):
+        problems.append(f"{cw}: its key must start with a letter and use only letters, digits and _ (up to 30).")
+    elif ck in STANDARD_KEYS:
+        problems.append(f"{cw}: “{ck}” is a standard column (time, position, heading, notes, event).")
+    elif ck in ckeys:
+        problems.append(f"{cw}: the key “{ck}” is used twice in this table.")
+    ckeys.add(ck)
+    if ty not in types:
+        problems.append(f"{cw}: " + (f"unknown type “{ty}”." if ty not in TYPES else f"a “{TYPE_LABELS[ty]}” column can't be added to this table."))
+        return None
+    d = {"key": ck, "label": cl, "type": ty}
+    for k in ("required", "copy_forward", "skip", "hidden_by_default", "now_button", "na", "from_selection"):
+        if c.get(k):
+            d[k] = True
+    for k in ("help", "unit", "group"):
+        if c.get(k):
+            d[k] = str(c[k]).strip()[:200 if k == "help" else 30]
+    if ty in ("choice", "multi"):
+        opts = c.get("options")
+        if opts:
+            if isinstance(opts, str):
+                opts = [o.strip() for o in re.split(r"[;\n]", opts)]
+            opts = [str(o).strip() for o in opts if str(o).strip()]
+            if len(set(o.lower() for o in opts)) != len(opts):
+                problems.append(f"{cw}: an option is listed twice.")
+            d["options"] = opts[:100]
+        elif c.get("list"):
+            ln = str(c["list"])
+            if lists is not None and ln not in lists and ln not in schema.FIXED_LISTS:
+                problems.append(f"{cw}: there's no Dropdowns list “{ln}”.")
+            d["list"] = ln
+        else:
+            problems.append(f"{cw}: give its options, or a Dropdowns list.")
+    if ty in ("link", "links"):
+        tg = c.get("target")
+        if tg not in TARGETS and tg not in known_tables:
+            problems.append(f"{cw}: a link points at Sightings or at another table of the template"
+                            + (f" (there's no table “{tg}”)." if tg else "."))
+        d["target"] = tg
+        wh = str(c.get("where") or "").strip()
+        if wh and (tg in TARGETS or tg in known_tables):
+            try:
+                conds = R.parse_conditions(wh)
+                if not conds:
+                    raise ValueError("empty")
+                if tg in TARGETS:
+                    known = {x["key"] for x in schema.TABS[tg]["columns"]}
+                else:
+                    kt = known_tables[tg]
+                    known = STANDARD_KEYS | {str((kt.get("number") or {}).get("column") or "No")} | {
+                        str(x.get("key")) for x in kt.get("columns") or [] if isinstance(x, dict)}
+                bad = [x["column"] for x in conds if x["column"] not in known]
+                if bad:
+                    raise ValueError(f"{tg} has no column {', '.join(bad)}")
+            except Exception as e:  # noqa: BLE001
+                problems.append(f"{cw}: its condition “{wh}” can't be read ({e}). Write it as in Settings → Rules, e.g. EventType is Drone flight.")
+        if wh:
+            d["where"] = wh
+        if c.get("show_in_links_panel") is False:
+            d["show_in_links_panel"] = False
+    if ty == "derived":
+        der = c.get("derive") if isinstance(c.get("derive"), dict) else {}
+        if "duration" in der:
+            pair = der["duration"]
+            if not (isinstance(pair, list) and len(pair) == 2):
+                problems.append(f"{cw}: a duration is between two time columns.")
+            d["derive"] = {"duration": list(pair) if isinstance(pair, list) else []}
+        elif "since_prev" in der:
+            grp = der["since_prev"] if isinstance(der["since_prev"], list) else []
+            d["derive"] = {"since_prev": [str(g) for g in grp]}
+        else:
+            problems.append(f"{cw}: say what it works out (a duration, or the time since the previous row).")
+    for k in ("fill", "suggest"):           # Phase 2 of the spec: kept, not used yet
+        if c.get(k):
+            d[k] = str(c[k])[:100]
+    return d
 
 
 def load_text(text: str | None) -> list[dict]:
@@ -386,6 +568,25 @@ def option_list(table: str, col: str) -> str:
     return f"{OPTION_PREFIX}{table}.{col}"
 
 
+def _schema_col(table: str, d: dict, fixed: dict) -> dict:
+    """A column of a table's own (cleaned) in schema.py's form; its inline options go in fixed."""
+    ty = d["type"]
+    stype = {"time": "datetime", "derived": "text"}.get(ty, ty)
+    lst = d.get("list")
+    if d.get("options"):
+        lst = option_list(table, d["key"])
+        fixed[lst] = list(d["options"])
+    label = d["label"] + (f" ({d['unit']})" if d.get("unit") else "")
+    c = schema.col(d["key"], stype, label, list=lst, copy=bool(d.get("copy_forward")), skip=bool(d.get("skip")),
+                   help=d.get("help", ""), readonly=ty == "derived", na=bool(d.get("na")), width=110 if ty in ("links", "multi") else None)
+    for k in ("target", "where", "derive", "now_button", "required", "from_selection", "hidden_by_default", "show_in_links_panel", "group", "unit"):
+        if k in d:
+            c[k] = d[k]
+    c["required"] = bool(d.get("required"))
+    c["custom_type"] = ty
+    return c
+
+
 def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     """(schema tab, fixed lists for its inline options)."""
     col = schema.col
@@ -403,20 +604,7 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     if std["heading"]:
         cols.append(col("VesHdg", "float", "VesHdg", hidden=True, copy=False))
     for d in t["columns"]:
-        ty = d["type"]
-        stype = {"time": "datetime", "derived": "text"}.get(ty, ty)
-        lst = d.get("list")
-        if d.get("options"):
-            lst = option_list(t["key"], d["key"])
-            fixed[lst] = list(d["options"])
-        label = d["label"] + (f" ({d['unit']})" if d.get("unit") else "")
-        c = col(d["key"], stype, label, list=lst, copy=bool(d.get("copy_forward")), skip=bool(d.get("skip")),
-                help=d.get("help", ""), readonly=ty == "derived", na=bool(d.get("na")), width=110 if ty in ("links", "multi") else None)
-        for k in ("target", "where", "derive", "now_button", "required", "from_selection", "hidden_by_default", "show_in_links_panel", "group", "unit"):
-            if k in d:
-                c[k] = d[k]
-        c["custom_type"] = ty
-        cols.append(c)
+        cols.append(_schema_col(t["key"], d, fixed))
     if std["notes"]:
         cols.append(col("Notes", "text", "Notes", width=220, copy=False, help="Free-text notes."))
     # 0.68: rows of these tables can be recorded by voice too

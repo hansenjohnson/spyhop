@@ -286,7 +286,24 @@ TRACK_COLUMNS = ["DateTime", "Lat", "Lon", "SOG", "COG", "Effort"]
 
 
 def headers(tab: str) -> list[str]:
+    """The CSV's columns (0.69: without the Sightings / Effort columns the template switches off)."""
     return [c["key"] for c in TABS[tab]["columns"]]
+
+
+def row_keys(tab: str) -> list[str]:
+    """The keys every row has in memory: the CSV's, and (0.69) the switched-off columns, always blank, so code
+    that reads e.g. Calves still finds it."""
+    return headers(tab) + [k for k in OFF.get(tab, ()) if k not in headers(tab)]
+
+
+def positions() -> list[dict]:
+    """0.69: Effort's watch positions (Port, Recorder, Starboard by default), in the template's order."""
+    return [c for c in TABS["effort"]["columns"] if c.get("position")]
+
+
+def own_columns(tab: str) -> list[dict]:
+    """0.69: the team's own columns of Sightings or Effort."""
+    return [c for c in TABS[tab]["columns"] if c.get("own")]
 
 
 UNIT_NAMES = {"m": "meters", "km": "kilometers", "nm": "nautical miles", "mi": "statute miles", "yd": "yards"}
@@ -310,6 +327,17 @@ def column(tab: str, key: str) -> dict | None:
 CUSTOM: list[str] = []                 # the custom tables' keys, in the template's order
 tables_source: dict = {}               # their definitions as given (tables.py), by key
 _BASE_FIXED = dict(FIXED_LISTS)
+OFF: dict[str, list[str]] = {"sightings": [], "effort": []}     # 0.69: columns the template switches off
+
+
+def _mark_base():
+    """0.69: the built-in columns' required flags (the Error check's old rule) and Effort's watch positions."""
+    from . import tables as T
+    for tab in T.EDITABLE:
+        for c in TABS[tab]["columns"]:
+            c["required"] = c["key"] not in T.NOT_REQUIRED[tab] and not c.get("readonly") and T.kind(tab, c["key"]) != "fixed"
+            if T.kind(tab, c["key"]) == "position":
+                c["position"] = True
 
 
 def set_custom_tables(defs: list[dict]):
@@ -322,6 +350,13 @@ def set_custom_tables(defs: list[dict]):
     CUSTOM.clear()
     for k in [k for k in FIXED_LISTS if k.startswith(T.OPTION_PREFIX)]:
         FIXED_LISTS.pop(k)
+    # 0.69: Sightings and Effort as the template has them
+    for k, item in T.builtin_items(defs).items():
+        cols, off, fixed = T.builtin_schema(k, item)
+        TABS[k]["columns"] = cols
+        OFF[k] = off
+        FIXED_LISTS.update(fixed)
+    defs = [d for d in defs if not d.get("builtin")]
     items = list(TABS.items())
     TABS.clear()
     for k, v in items:
@@ -350,3 +385,7 @@ def is_custom(tab: str) -> bool:
 def row_tabs() -> list[str]:
     """The tables rows are added to by hand: Sightings, Effort and the custom ones (0.68: Events is made from them)."""
     return ["sightings", "effort", *CUSTOM]
+
+
+_mark_base()
+BASE_COLUMNS = {k: __import__("copy").deepcopy(TABS[k]["columns"]) for k in ("sightings", "effort")}   # 0.69: before any template's changes

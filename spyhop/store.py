@@ -59,6 +59,7 @@ class Table:
         self.tab = tab
         self.path = path
         self.header = schema.headers(tab)
+        self.off = [k for k in schema.row_keys(tab) if k not in self.header]     # 0.69: switched off: blank, not in the CSV
         self.rows: list[dict] = []
         self.undo_stack: list[tuple] = []
         self.redo_stack: list[tuple] = []
@@ -92,6 +93,7 @@ class Table:
                     lost = [h for h in dropped if any(r.get(h) for r in old_rows)]
                     for r in old_rows:
                         row = {k: r.get(k, "") or "" for k in self.header}
+                        row.update({k: "" for k in self.off})
                         row["RowID"] = row["RowID"] or uuid.uuid4().hex[:12]
                         self.rows.append(row)
                     atomic_write_csv(self.path, self.header, self.rows)
@@ -109,6 +111,7 @@ class Table:
                 if not any(rec):
                     continue
                 row = {k: (rec[i] if i < len(rec) else "") for i, k in enumerate(self.header)}
+                row.update({k: "" for k in self.off})
                 if not row.get("RowID"):
                     row["RowID"] = uuid.uuid4().hex[:12]
                 self.rows.append(row)
@@ -140,6 +143,7 @@ class Table:
     # -- operations ------------------------------------------------------------
     def add(self, row: dict, index: int | None = None) -> dict:
         row = {k: str(row.get(k, "") if row.get(k) is not None else "") for k in self.header}
+        row.update({k: "" for k in self.off})
         row["RowID"] = row.get("RowID") or uuid.uuid4().hex[:12]
         if index is None:
             index = len(self.rows)
@@ -152,6 +156,7 @@ class Table:
         i = self.index_of(row_id)
         old = dict(self.rows[i])
         new = {k: str(new_row.get(k, "")) for k in self.header}
+        new.update({k: "" for k in self.off})
         new["RowID"] = row_id
         if new == old:
             return old

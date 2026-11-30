@@ -2274,7 +2274,8 @@ class App {
 
     // range of environmental conditions logged in the Effort tab
     const fixed = S.schema.fixed_lists;
-    const cond = [['Visibility', 'visibility', true], ['SeaState', 'seastate', true], ['Weather', 'weather', false], ['Glare', 'glare', true]];
+    const effCols = new Set((S.schema.tabs.effort?.columns || []).map((c) => c.key));      // 0.69: those the template switches off are left out
+    const cond = [['Visibility', 'visibility', true], ['SeaState', 'seastate', true], ['Weather', 'weather', false], ['Glare', 'glare', true]].filter(([k]) => effCols.has(k));
     const labels = { Visibility: 'Visibility', SeaState: 'Sea state', Weather: 'Weather', Glare: 'Glare' };
     const condRows = [];
     for (const [key, list, ordered] of cond) {
@@ -2291,7 +2292,8 @@ class App {
 
     // observers on watch: time in each position while effort was ON
     const fullName = Object.fromEntries((S.config.lists.observers || []).map((o) => [o.name, o.full_name]));
-    const posKeys = [['Port', 'Port'], ['Recorder', 'Recorder'], ['Starboard', 'Stbd']];
+    // 0.69: the template's watch positions (Port, Recorder, Starboard by default)
+    const posKeys = (S.schema.tabs.effort?.columns || []).filter((c) => c.position).map((c) => [c.key, c.label]);
     const watch = {};
     eff.forEach((r, i) => {
       if (!isOn(r.Effort)) return;
@@ -2300,15 +2302,15 @@ class App {
       const dt = Math.max(0, (t1 - t0) / 1000);
       for (const [k] of posKeys) {
         if (!r[k] || isPlaceholderObs(r[k], fullName[r[k]])) continue;   // NA (None): an empty position
-        const w = watch[r[k]] || (watch[r[k]] = { Port: 0, Recorder: 0, Starboard: 0 });
+        const w = watch[r[k]] || (watch[r[k]] = Object.fromEntries(posKeys.map(([p]) => [p, 0])));
         w[k] += dt;
       }
     });
     const dur = (sec) => (sec ? fmtDuration(sec) : '—');
     const obsRows = Object.entries(watch)
-      .map(([n, w]) => [n, w, w.Port + w.Recorder + w.Starboard])
+      .map(([n, w]) => [n, w, posKeys.reduce((a, [p]) => a + w[p], 0)])
       .sort((a, b) => b[2] - a[2])
-      .map(([n, w, tot]) => [fullName[n] && fullName[n] !== n ? `${n} (${fullName[n]})` : n, dur(w.Port), dur(w.Recorder), dur(w.Starboard), dur(tot)]);
+      .map(([n, w, tot]) => [fullName[n] && fullName[n] !== n ? `${n} (${fullName[n]})` : n, ...posKeys.map(([p]) => dur(w[p])), dur(tot)]);
 
     const sv = S.survey, meta = sv.meta || {};
     const fmtT = (iso) => { const t = iso && timeParts(iso, this.clock()); return t ? `${t.date} ${t.time} ${t.abbr}` : '—'; };
@@ -2369,7 +2371,7 @@ class App {
       riwhTable ? el('div', { class: 'table-scroll' }, riwhTable) : el('p', { class: 'hint' }, 'No North Atlantic right whales sighted.'),
       riwhTable ? el('p', { class: 'hint' }, riwhTotals) : null,
       el('h3', {}, 'Observers on watch'),
-      obsRows.length ? tbl(['Observer', 'Port', 'Recorder', 'Stbd', 'Total'], obsRows) : el('p', { class: 'hint' }, 'No observers logged on effort yet (Port / Recorder / Stbd in the Effort tab).'),
+      obsRows.length ? tbl(['Observer', ...posKeys.map(([, l]) => l), 'Total'], obsRows) : el('p', { class: 'hint' }, `No observers logged on effort yet (${posKeys.map(([, l]) => l).join(' / ') || 'the watch positions'} in the Effort tab).`),
       obsRows.length ? el('p', { class: 'hint' }, `Time in each position while on effort (${ON_EFFORT.join(', ')}), from the Effort tab.`) : null,
       el('h3', {}, 'Environmental conditions'),
       condRows.length ? tbl(['Condition', 'Whole survey', 'On effort'], condRows) : el('p', { class: 'hint' }, 'No conditions logged yet.'),
@@ -3289,7 +3291,7 @@ class App {
       event_types: 'The Event drop-down in Events. The code labels events on the map and is used by reports.',
       behaviors: 'The Behaviors drop-down in Sightings (several can be chosen).',
       cues: 'The Cue drop-down in Sightings: what first drew the observer’s eye to the animals. Each cue’s definition is shown in the drop-down.',
-      observers: 'The observer drop-downs (Obs in Sightings; Port, Recorder and Stbd in Effort). The initials are what’s recorded; NA means nobody in that position.',
+      observers: 'The observer drop-downs (Obs in Sightings; the watch positions, Port, Recorder and Stbd by default, in Effort). The initials are what’s recorded; NA means nobody in that position.',
       visibility: 'The Vis drop-down in Effort. The Error check reads distances from the names (e.g. “1-2 nm” is at most 2 nm, “<0.5 nm” at most 0.5; km, m and mi are understood) to flag sightings beyond the visibility.',
       weather: 'The Weather drop-down in Effort.',
       effort: 'The Effort drop-down in Effort. Status decides whether a value counts as on or off effort: for the track on the map (drawn in the value’s color, with the on- or off-effort width and line from Settings → General → Map display), the Summary’s time on effort and distances, reports and the Error check. Start, End and ERROR are needed by Spyhop and can’t be renamed or removed: Start and End are the first and last rows (Start / End survey in the Survey tab), and Error check → Fix adds ERROR rows to mark a trackline break.',

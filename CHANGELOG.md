@@ -6,6 +6,18 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.69.0 — 2026-11-30
+
+**Sightings and Effort columns can be set for your team** (Templates → Tables, at the top of the list).
+
+- **Always there** columns (Species, Num, Time, the positions, Effort, Notes…) can be renamed; the name is only the label, so the CSVs keep their column names.
+- **Built in** columns can be renamed or **switched off**: off, they're left out of the table, the CSV, the merged CSV and the voice script. Bearing, Ref, Dist and Unit go together, and so do Glare, Gstart, Gend and Gref.
+- **Watch positions:** Effort's Port, Recorder and Starboard are now a list of the template: add, rename or remove positions. The Error check, the Summary's *Observers on watch*, the merged CSV and voice ("bow J S") follow them.
+- **Columns of your own** in Sightings and Effort: text, numbers, choices, yes / no, times and positions.
+- **Required** is a box on every column, in Sightings, Effort and your own tables. The Error check lists required cells left blank (now in your own tables too), and voice marks them *not heard*. The defaults are as before.
+- Drag the columns to change their order in the CSV; **Back to the built-in columns** undoes the changes to a table.
+- A survey keeps the columns it started with (from its copy of the template). Templates without these changes work as before.
+
 ## 0.68.0 — 2026-11-29
 
 **Events are made from the tables.** Every event is now a row of one of the template's tables, and the **Events** tab shows them all.
