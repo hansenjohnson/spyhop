@@ -426,7 +426,8 @@ SKIP_KEYWORD_COLS = {"RowID", "DateTime", "Lat", "Lon", "VesHdg", "Voice", "Map"
 def column_keywords(table: str, columns: dict) -> dict:
     """The table's keywords: the built-in ones, then each column's key and label as said ("NumConf" → "numconf",
     "num conf"; "Alt (ft)" → "alt"), so a relabelled or new column can be spoken to by its name (0.67.1)."""
-    kw = {k: (list(b), list(a)) for k, (b, a) in KEYWORDS.get(table, {}).items()}
+    base = KEYWORDS.get(table) or (KEYWORDS["events"] if "ID" in columns or "EventType" in columns else {})
+    kw = {k: (list(b), list(a)) for k, (b, a) in base.items() if k in columns or table in KEYWORDS}
     taken = {w for b, _a in kw.values() for w in b}
     for k, c in columns.items():
         if k in SKIP_KEYWORD_COLS or c.get("type") in ("seq", "id", "datetime", "bool") or c.get("hidden") or c.get("readonly"):
@@ -530,8 +531,8 @@ class _Parser:
             self.sightings()
         elif t == "effort":
             self.effort()
-        elif t == "events":
-            self.events()
+        else:
+            self.generic()                  # 0.68: Other events and the template's own tables
         self.order_fallback()
         # the column names said on their own ("species, …", "cue") aren't left over for Notes
         for i in range(len(self.ws)):
@@ -882,10 +883,12 @@ class _Parser:
                 self.put("Visibility", best[0], j, end - j, best[1])
             return
 
-    # -- Events
-    def events(self):
-        self.lists_for(["EventType"])
+    # -- Other events and the template's own tables (0.68): column-name keywords, then list values anywhere
+    def generic(self):
+        self._distance()
         self.keyword_values(self.kw)
+        self.lists_for([k for k, c in self.ctx.columns.items() if c.get("type") in ("choice", "multi") and c.get("list")
+                        and not c.get("hidden") and not c.get("readonly")])
 
     # -- numbers with no keyword, in the script's order
     LIMITS = {"Bearing": (0, 360), "SeaState": (0, 12), "Calves": (0, 1e9), "Count": (1, 1e9), "Distance": (0, 1e9)}

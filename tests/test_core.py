@@ -158,9 +158,9 @@ def test_validation(rec):
 
 
 def test_time_edit_keeps_date(rec):
-    row = rec.new_row("events", {"EventType": "ctd cast"})["row"]
+    row = rec.new_row("events", {"EventType": "ctd cast"})["row"]          # 0.68: goes to Other events
     assert row["EventType"] == "CTD cast" and row["EventNo"] == "1"
-    r = rec.edit("events", row["RowID"], {"DateTime": "07:05"})["row"]
+    r = rec.edit("other_events", row["RowID"], {"DateTime": "07:05"})["row"]
     assert r["DateTime"][:10] == row["DateTime"][:10]
     assert r["DateTime"][11:19] == "07:05:00"
 
@@ -417,7 +417,7 @@ def test_utc_clock(rec):
     rec.cfg.settings["timezone"] = "UTC"
     row = rec.new_row("events")["row"]
     assert row["DateTime"].endswith("+00:00")
-    r = rec.edit("events", row["RowID"], {"DateTime": "07:05"})["row"]
+    r = rec.edit("events", f"other_events:{row['RowID']}", {"DateTime": "07:05"})["row"]      # 0.68: via Events
     assert r["DateTime"][11:] == "07:05:00+00:00"
 
 
@@ -434,7 +434,7 @@ def test_column_order_and_help():
 def test_reordered_columns_migrate(tmp_path):
     r = Recorder(tmp_path)
     r.start_survey("S")
-    p = r.tables["events"].path
+    p = r.tables["other_events"].path
     old = ["RowID", "EventNo", "DateTime", "Lat", "Lon", "EventType", "ID", "Observer", "Notes", "Map"]
     with open(p, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
@@ -617,7 +617,7 @@ def test_export_leaves_out_rowid(rec):
     rec.new_row("events", {"EventType": "CTD cast"})
     rec.new_row("marks", {"Name": "Buoy"}, lat=41.9, lon=-70.3)
     z = rec.export(["csv", "merged"])
-    for name in ("Test_sightings.csv", "Test_effort.csv", "Test_events.csv", "waypoints.csv", "Test_merged.csv"):
+    for name in ("Test_sightings.csv", "Test_effort.csv", "Test_other_events.csv", "waypoints.csv", "Test_merged.csv"):
         rows = zcsv(z, "/" + name)
         assert rows and "RowID" not in rows[0], name
     assert zcsv(z, "/Test_sightings.csv")[0]["Species"] == "Fin whale"
@@ -833,7 +833,7 @@ def test_past_survey_as_overlay(rec):
     assert "LineString" in kinds and kinds.count("Point") == 2
     sight = next(f for f in gj["features"] if f["properties"]["name"].startswith("S1"))
     assert sight["properties"]["number"] == "3 + 1 calves" and sight["properties"]["FieldID"] == "Eg-1"
-    ev = next(f for f in gj["features"] if f["properties"]["name"].startswith("E1"))
+    ev = next(f for f in gj["features"] if f["properties"]["name"].startswith("O1"))      # 0.68: Other events O1
     assert ev["properties"]["ID"] == "X1"
     on = [f for f in gj["features"] if f["geometry"]["type"] == "LineString" and f["properties"]["Effort"] == "ON"]
     assert on and on[0]["properties"]["dash"] is None
@@ -1867,7 +1867,7 @@ def test_template_carries_settings_feeds_waypoints_routes_overlays(tmp_path):
         names = set(z.namelist())
         doc = json.loads(z.read("spyhop-config.json"))
     assert names == {"spyhop-config.json", "species.csv", "event_types.csv", "observers.csv", "behaviors.csv", "shortcuts.csv",
-                     "visibility.csv", "weather.csv", "cues.csv", "reticles.csv", "effort.csv", "rules.csv",
+                     "visibility.csv", "weather.csv", "cues.csv", "reticles.csv", "effort.csv", "rules.csv", "tables.json",
                      "waypoints.csv", "routes/Line 1.gpx", "overlays/zones.geojson"}      # no feed data, no display.csv
     assert doc["min_spyhop"] == "0.28.0" and doc["includes"] == ["waypoints", "routes", "overlays"] and doc["made_with"] == __version__
     # 0.41: serial inputs are in templates too, named; which are in use stays with each computer
@@ -3061,7 +3061,7 @@ def test_rules_parse_evaluate_and_template(rec, tmp_path):
     rec.new_row("events", {"EventType": "CTD cast", "ID": "C1"})
     r = run_qc(rec)
     ru = [x for x in r["issues"] if x["check"] == "Rules"]
-    assert {(x["tab"], x["column"], x["level"]) for x in ru} >= {("events", "ID", "error"), ("effort", "Glare", "warning"), ("sightings", "Calves", "error")}
+    assert {(x["tab"], x["column"], x["level"]) for x in ru} >= {("other_events", "ID", "error"), ("effort", "Glare", "warning"), ("sightings", "Calves", "error")}
     assert sum(1 for x in ru if x["tab"] == "sightings") == 1          # the resight is skipped
     assert any(x["message"].startswith("CTD casts need an ID.") for x in ru)
     assert not any("Notes" == x["column"] for x in ru)                 # the rule that's off
@@ -3074,7 +3074,7 @@ def test_rules_api_and_changeable_during_survey(tmp_path):
     a = App(tmp_path / "a")
     pub = a.rec.cfg.public()
     assert pub["rules"][0]["table"] == "sightings" and "includes" in pub["rules_info"]["tests"]
-    assert [c["key"] for c in pub["rules_info"]["columns"]["events"]] == ["EventNo", "EventType", "ID", "Notes"]
+    assert [c["key"] for c in pub["rules_info"]["columns"]["events"]] == ["EventType", "ID", "Notes"]     # 0.68: the derived Events
     rule = {"table": "events", "if": "EventType is CTD cast", "then": "ID is not blank"}
     assert _run(a.save_rules(_Req({"rules": [rule]})))["ok"]
     with pytest.raises(ValueErrorMsg, match="Open a survey"):
@@ -3662,7 +3662,7 @@ def test_voice_press_makes_a_draft_row_and_a_recording(rec, monkeypatch, tmp_pat
         assert note["Status"] == "note" and not note["LinkedTab"]
         made = svc.make_row(note["RowID"], "events")
         assert made["row"]["DateTime"] == note["DateTime"] and made["row"]["Voice"] == "rec=3"
-        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "Event 1"
+        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "Other events O1"
         # discard: the clip, its recording and (by default) its draft row go
         n_s = len(rec.tables["sightings"].rows)
         svc.start("sightings")
@@ -3737,13 +3737,13 @@ def test_voice_backup_chunks_and_play_around(rec, monkeypatch, tmp_path):
 def test_voice_settings_and_libraries(tmp_path, monkeypatch):
     from spyhop import voice
     from spyhop.config import Config, voice_scripts, DEFAULT_VOICE_SCRIPTS
-    cfg = Config(tmp_path)
+    cfg = Recorder(tmp_path).cfg                       # 0.68: with the template's tables (Other events) in the schema
     assert voice_scripts(cfg.settings) == DEFAULT_VOICE_SCRIPTS
-    cfg.save_settings({"voice_mode": "hold", "voice_preroll_s": 3, "voice_scripts": {"events": [{"label": "What", "columns": ["EventType", "Nope"]}]},
+    cfg.save_settings({"voice_mode": "hold", "voice_preroll_s": 3, "voice_scripts": {"other_events": [{"label": "What", "columns": ["EventType", "Nope"]}]},
                        "voice_device": "USB mic (Core Audio)", "voice_on": True})
     sc = voice_scripts(cfg.settings)
-    assert sc["events"] == [{"label": "What", "columns": ["EventType"], "example": ""}] and sc["sightings"] == DEFAULT_VOICE_SCRIPTS["sightings"]
-    for bad in ({"voice_mode": "shout"}, {"voice_preroll_s": 2}, {"voice_max_s": 5}, {"voice_scripts": {"events": [{"label": ""}]}}):
+    assert sc["other_events"] == [{"label": "What", "columns": ["EventType"], "example": ""}] and sc["sightings"] == DEFAULT_VOICE_SCRIPTS["sightings"]
+    for bad in ({"voice_mode": "shout"}, {"voice_preroll_s": 2}, {"voice_max_s": 5}, {"voice_scripts": {"other_events": [{"label": ""}]}}):
         with pytest.raises(ValueError):
             cfg.save_settings(bad)
     shared = json.loads(cfg.config_path.read_text(encoding="utf-8"))["settings"]
@@ -3770,21 +3770,26 @@ def test_custom_tables_presets_and_validation(tmp_path):
         {"key": "events", "label": "Ev", "columns": []},
         {"key": "a", "columns": [{"key": "Lat", "type": "text"}, {"key": "x", "type": "choice", "list": "nope"},
                                  {"key": "x", "type": "text"}, {"key": "L", "type": "link", "target": "effort"},
-                                 {"key": "W", "type": "link", "target": "events", "where": "Nope is X"},
+                                 {"key": "W", "type": "link", "target": "sightings", "where": "Nope is X"},
                                  {"key": "D", "type": "derived", "derive": {"duration": ["x", "Zz"]}}]},
-        {"key": "a", "owns_event": {"type": "Kayak"}, "columns": []}]}
+        {"key": "a", "event": {"type": "Kayak"}, "columns": []},
+        {"key": "b2", "event": {"column": "T"}, "columns": [{"key": "T", "type": "text"}]}]}
     _, probs = T.clean(bad, lists=set(DEFAULT_LISTS), event_types=ets)
     joined = "\n".join(probs)
     for want in ("must start with a letter", "built-in", "standard column", "no Dropdowns list “nope”", "used twice",
-                 "Sightings or Events", "has no column Nope", "isn't a column", "used by another table", "Kayak"):
+                 "Sightings or at another table", "has no column Nope", "isn't a column", "used by another table", "Kayak",
+                 "must be a choice column from the Event types list"):
         assert want in joined, (want, joined)
     with pytest.raises(ValueError, match="Kayak"):
-        cfg.save_tables(bad["tables"][3:])
+        cfg.save_tables(bad["tables"][3:4])
+    with pytest.raises(ValueError, match="no table “drones”"):             # 0.68: Blow's Flight links to Drones
+        cfg.save_tables([T.preset("blow")])
     cfg.save_tables([T.preset("drones"), T.preset("blow")])
     assert [t["key"] for t in cfg.tables] == ["drones", "blow"] and cfg.tables_path.exists()
+    assert [t["key"] for t in Config(tmp_path / "new").tables] == ["other_events"]    # 0.68: the default template
 
 
-def _custom_rec(tmp_path, keys=("drones", "blow", "follows")):
+def _custom_rec(tmp_path, keys=("other_events", "drones", "blow", "follows")):
     from spyhop import tables as T
     r = Recorder(tmp_path)
     d = r.decoder
@@ -3797,7 +3802,8 @@ def _custom_rec(tmp_path, keys=("drones", "blow", "follows")):
 def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     from spyhop import tables as T
     r = _custom_rec(tmp_path)
-    assert schema.CUSTOM == ["drones", "blow", "follows"] and list(schema.TABS)[3:7] == ["drones", "blow", "follows", "recordings"]
+    assert schema.CUSTOM == ["other_events", "drones", "blow", "follows"]
+    assert list(schema.TABS)[2:8] == ["other_events", "drones", "blow", "follows", "events", "recordings"]
     s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
     b = r.new_row("blow", {"SigNo": s1["SightNo"], "Plates": "3"})["row"]
     assert b["No"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["Lat"]
@@ -3806,7 +3812,7 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     d = r.cfg.survey_dir("Test")                        # 0.67: the tables are in the survey's template copy only
     assert not (d / "Test_tables.json").exists()
     with zipfile.ZipFile(d / "Test_template.zip") as z:
-        assert [t["key"] for t in T.load_text(z.read(next(n for n in z.namelist() if n.endswith("tables.json"))).decode())] == ["drones", "blow", "follows"]
+        assert [t["key"] for t in T.load_text(z.read(next(n for n in z.namelist() if n.endswith("tables.json"))).decode())] == ["other_events", "drones", "blow", "follows"]
     # links: numbers only; a missing target is saved with a warning
     w = r.edit("blow", b["RowID"], {"SigNo": "7"})["warnings"]
     assert any("no sighting 7" in x for x in w)
@@ -3824,52 +3830,75 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     r.end_survey()
     r.cfg.save_tables([T.preset("casts")])
     r.sync_tables()
-    assert schema.CUSTOM == ["drones", "blow", "follows"]
+    assert schema.CUSTOM == ["other_events", "drones", "blow", "follows"]
     r.close_survey()
     r.sync_tables()
     assert schema.CUSTOM == ["casts"]
     r.open_survey("Test")
-    assert schema.CUSTOM == ["drones", "blow", "follows"] and len(r.tables["blow"].rows) == 1
+    assert schema.CUSTOM == ["other_events", "drones", "blow", "follows"] and len(r.tables["blow"].rows) == 1
     # an empty survey table refuses rows when no survey is open
     r.close_survey()
     with pytest.raises(ValueErrorMsg):
         r.new_row("casts")
 
 
-def test_custom_tables_owned_events_both_ways_and_undo(tmp_path):
-    r = _custom_rec(tmp_path, ("drones",))
+def test_events_are_made_from_the_event_tables(tmp_path):
+    """0.68: Events is read-only, made from every table whose rows are events (Other events: its Event column;
+    Drones: Drone flight), in time order; edits, deletes and new rows go to the rows' own tables; nothing is paired."""
+    r = _custom_rec(tmp_path, ("other_events", "drones", "blow"))
+    assert schema.event_tabs() == ["other_events", "drones"] and schema.event_table() == "other_events"
     f = r.new_row("drones", {"Aircraft": "Other"})["row"]
-    ev = r.tables["events"].rows[-1]
-    assert ev["EventType"] == "Drone flight" and ev["Owner"] == f"drones:{f['RowID']}" and f["Event"] == ev["EventNo"]
-    assert ev["Details"] == "Drones D1" and ev["DateTime"] == f["DateTime"]
-    assert schema.column("events", "Details")["hidden"] is False
-    # one undo removes both; redo brings both back
-    r.undo("drones")
-    assert not r.tables["drones"].rows and not r.tables["events"].rows
-    r.redo("events")
-    assert len(r.tables["drones"].rows) == 1 and len(r.tables["events"].rows) == 1
-    # an event of the owned type added in Events brings its Drones row
-    e2 = r.new_row("events", {"EventType": "Drone flight"})["row"]
-    f2 = r.tables["drones"].rows[-1]
-    assert f2["Event"] == e2["EventNo"] and e2["Owner"] == f"drones:{f2['RowID']}"
-    # ... and so does changing an event's type to it
-    e3 = r.new_row("events", {"EventType": "Other"})["row"]
-    r.edit("events", e3["RowID"], {"EventType": "Drone flight"})
-    assert len(r.tables["drones"].rows) == 3 and r.tables["drones"].rows[-1]["Event"] == e3["EventNo"]
-    r.undo("events")
-    assert len(r.tables["drones"].rows) == 2 and r.tables["events"].get(e3["RowID"])["EventType"] == "Other"
-    # deleting both, as one step; deleting one leaves the other (its Details blank)
-    assert r.partner("drones", f2["RowID"]) == ("events", e2["RowID"])
-    r.delete("drones", f2["RowID"], both=True)
-    assert not any(x["RowID"] == e2["RowID"] for x in r.tables["events"].rows)
-    r.undo("events")
-    assert any(x["RowID"] == f2["RowID"] for x in r.tables["drones"].rows)
-    r.delete("drones", f2["RowID"])
-    assert r.tables["events"].get(e2["RowID"])["Details"] == ""
+    o = r.new_row("events", {"EventType": "CTD cast", "ID": "C7"})["row"]        # "for Events" → Other events
+    assert r.tables["other_events"].get(o["RowID"])["ID"] == "C7"
+    r.edit("drones", f["RowID"], {"DateTime": "11:00:00"})
+    r.edit("other_events", o["RowID"], {"DateTime": "11:05:00"})
+    f = r.tables["drones"].get(f["RowID"])
+    ev = r.tables["events"].rows
+    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("D1", "Drone flight", "Drones", ""), ("O1", "CTD cast", "Other events", "C7")]
+    assert ev[0]["RowID"] == f"drones:{f['RowID']}" and ev[0]["DateTime"] == f["DateTime"]
+    # an edit to Events goes to the row (e.g. its marker moved); a fixed type can't change
+    r.edit("events", ev[1]["RowID"], {"EventType": "Tag deployed", "Lat": "42.1"})
+    assert r.tables["other_events"].get(o["RowID"])["EventType"] == "Tag deployed"
+    assert r.tables["events"].rows[1]["Lat"] == "42.100000"
+    with pytest.raises(ValueErrorMsg, match="can't change"):
+        r.edit("events", ev[0]["RowID"], {"EventType": "Other"})
+    assert r.undo("events") is False                 # undo is in the row's own table
+    r.undo("other_events")
+    assert r.tables["events"].rows[1]["EventType"] == "CTD cast"
+    # Error check issues on Events point at the row's own table
+    r.edit("other_events", o["RowID"], {"Lat": "42.35", "Lon": "-71.06"})       # Boston: on land
+    from spyhop import qc
+    land = [i for i in qc.run_qc(r)["issues"] if i["row_id"] == o["RowID"]]
+    assert land and all(i["tab"] == "other_events" for i in land) and "O1" in land[0]["label"]
+    r.undo("other_events")
+    # deleting an Events row deletes its own row (only that: nothing is paired any more)
+    r.delete("events", ev[0]["RowID"])
+    assert not r.tables["drones"].rows and len(r.tables["events"].rows) == 1
+    # links point at any table: Blow's Flight at a Drones row
+    f2 = r.new_row("drones")["row"]
+    b = r.new_row("blow", {"Flight": f2["Flight"]})["row"]
+    assert r.tables["blow"].get(b["RowID"])["Flight"] == f2["Flight"]
+    assert any("no Drones row 9" in w for w in r.edit("blow", b["RowID"], {"Flight": "9"})["warnings"])
+    r.undo("blow")
+    r.edit("drones", f2["RowID"], {"Flight": "5"}, relink=True)            # renumbering follows the links
+    assert r.tables["blow"].get(b["RowID"])["Flight"] == "5"
+    # the separate CSVs have each table; the optional events CSV is the Events tab
+    z = r.export(["csv", "events", "merged"])
+    names = zipfile.ZipFile(z).namelist()
+    assert any(n.endswith("Test_other_events.csv") for n in names) and any(n.endswith("/Test_events.csv") for n in names)
+    rows = zcsv(z, "Test_events.csv".join(["/", ""]))
+    assert [x["EventNo"] for x in rows] == ["O1", "D5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Other events"
+    m = [x for x in zcsv(z, "_merged.csv") if x["Record"] == "Event"]
+    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("O1", "Other events"), ("D5", "Drones")]
+    assert not any(n.endswith("/Test_events.csv") for n in zipfile.ZipFile(r.export(["csv"])).namelist())
+    # with no Other events table, an event with no table of its own has nowhere to go
+    r2 = _custom_rec(tmp_path / "b", ("drones",))
+    with pytest.raises(ValueErrorMsg, match="Other events"):
+        r2.new_row("events", {"EventType": "Other"})
 
 
 def test_custom_tables_renumbering_updates_links(tmp_path):
-    r = _custom_rec(tmp_path, ("blow", "drones"))
+    r = _custom_rec(tmp_path, ("drones", "blow"))
     s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
     s2 = r.new_row("sightings", {"Species": "Humpback whale", "ResightOf": "1"})["row"]
     b = r.new_row("blow", {"SigNo": "1"})["row"]
@@ -3897,7 +3926,7 @@ def test_custom_tables_in_templates_and_locked(tmp_path):
     assert "tables.json" in t["csv"] and templates.part_of("tables.json") == "data"
     b = App(tmp_path / "b")
     plan = {x["file"]: x for x in templates.compare(b.rec.cfg, t)}
-    assert plan["tables.json"]["status"] == "new" and plan["tables.json"]["detail"] == "Casts"
+    assert plan["tables.json"]["status"] == "changed" and "Casts" in plan["tables.json"]["detail"]   # 0.68: b has Other events
     templates.apply_all(b.rec.cfg, t)
     assert [x["key"] for x in b.rec.cfg.tables] == ["casts"]
     # locked during a survey; a hand edit is put back on reload
@@ -3919,7 +3948,12 @@ def _parse_ctx(tab):
     lists = {k: [dict(zip(h, r)) for r in rows] for k, (h, rows) in DEFAULT_LISTS.items()}
     for k, v in schema.FIXED_LISTS.items():
         lists.setdefault(k, [{"name": x} for x in v])
-    return V.Ctx(schema.TABS[tab]["columns"], lists, DEFAULT_VOICE_SCRIPTS[tab], [e["name"] for e in lists["reticles"]])
+    if tab in schema.TABS:
+        cols = schema.TABS[tab]["columns"]
+    else:                                          # 0.68: Other events, a template table
+        from spyhop import tables as T
+        cols = T.schema_tab(T.clean([T.preset(tab)])[0][0])[0]["columns"]
+    return V.Ctx(cols, lists, DEFAULT_VOICE_SCRIPTS[tab], [e["name"] for e in lists["reticles"]])
 
 
 @pytest.mark.parametrize("tab,text,want,unsure,left", [
@@ -3948,8 +3982,8 @@ def _parse_ctx(tab):
     ("effort", "off effort, sea state two, haze, no glare", {"Effort": "OFF", "SeaState": "2", "Weather": "Haze", "Glare": "None"}, set(), ""),
     ("effort", "transect, visibility more than ten miles, rain, 4",
      {"Effort": "TRANSECT", "Visibility": ">10 nm", "Weather": "Rain", "SeaState": "4"}, set(), ""),
-    ("events", "CTD cast, station C seven", {"EventType": "CTD cast", "ID": "C7"}, set(), ""),
-    ("events", "tag deployed ID four five six", {"EventType": "Tag deployed", "ID": "456"}, set(), ""),
+    ("other_events", "CTD cast, station C seven", {"EventType": "CTD cast", "ID": "C7"}, set(), ""),
+    ("other_events", "tag deployed ID four five six", {"EventType": "Tag deployed", "ID": "456"}, set(), ""),
 ])
 def test_voice_parse_phrases(tab, text, want, unsure, left):
     """0.66: the offline grammar: numbers, clock bearings, units and reticles, lists (near matches, word endings), keywords."""

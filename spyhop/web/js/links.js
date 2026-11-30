@@ -1,10 +1,8 @@
 // Custom linked tables (0.65): link cells as chips, the row pickers for link cells, the Links panel and the
-// linked-row tint. Links hold plain numbers: SightNo for Sightings, EventNo for Events. A link to a resight
-// is kept as picked, and counted for its original.
+// linked-row tint. Links hold plain numbers: SightNo for Sightings, the table's number column for the
+// template's tables (0.68: e.g. Blow's Flight → Drones). A link to a resight is kept as picked, and counted
+// for its original. The Events tab is made from the tables, so a selected Events row stands for its own row.
 import { $, el, timeParts } from './util.js';
-
-const KEY = { sightings: 'SightNo', events: 'EventNo' };
-const NAME = { sightings: 'sighting', events: 'event' };
 
 export function isLink(c) { return c && (c.type === 'link' || c.type === 'links'); }
 export function linkNums(v) { return String(v || '').split(';').map((s) => s.trim()).filter(Boolean); }
@@ -19,7 +17,27 @@ export class Links {
   rows(tab) { return this.S.tables[tab]?.rows || []; }
   custom() { return this.S.schema.custom || Object.keys(this.S.schema.tabs).filter((k) => this.S.schema.tabs[k].custom); }
 
-  byNo(tab, no) { const k = KEY[tab]; return this.rows(tab).find((r) => String(r[k]) === String(no)); }
+  key(tab) { return tab === 'sightings' ? 'SightNo' : this.S.schema.tabs[tab]?.custom ? this.S.schema.tabs[tab].seq : null; }
+  name(tab, no = '') {
+    if (tab === 'sightings') return `sighting ${no}`.trim();
+    const t = this.S.schema.tabs[tab];
+    return t ? `${t.title} row ${t.prefix || ''}${no}`.trim() : `${tab} ${no}`.trim();
+  }
+  byNo(tab, no) { const k = this.key(tab); return k ? this.rows(tab).find((r) => String(r[k]) === String(no)) : undefined; }
+  // 0.68: an Events row stands for its own row (a Drones row, an Other events row)
+  source(row) {
+    if (!row || !row.SrcTab) return null;
+    const r = this.rows(row.SrcTab).find((x) => x.RowID === row.SrcRowID);
+    return r ? { tab: row.SrcTab, row: r } : null;
+  }
+  // a custom row in a few words: "D3 · 10:58 · Drone flight"
+  rowWords(tab, r) {
+    const t = this.S.schema.tabs[tab];
+    const p = timeParts(r.DateTime, this.app.clock());
+    const ev = t.event_column ? r[t.event_column] : t.event_type;
+    const id = t.columns.find((c) => c.key === 'ID') ? r.ID : '';
+    return [`${t.prefix || ''}${r[t.seq] ?? ''}`, p ? p.time.slice(0, 5) : '', ev || '', id || ''].filter(Boolean).join(' · ');
+  }
 
   // the original of a sighting (itself when it isn't a resight)
   originalNo(no) {
@@ -27,11 +45,12 @@ export class Links {
     return r && r.ResightOf && this.byNo('sightings', r.ResightOf) ? String(r.ResightOf) : String(no);
   }
 
-  // what a chip says: "14 · HW-07", "19 · HW-07 (resight of 18)", "#24 Drone flight"
+  // what a chip says: "14 · HW-07", "19 · HW-07 (resight of 18)", "D3 · 10:58 · Drone flight"
   label(tab, no) {
     const r = this.byNo(tab, no);
-    if (!r) return { text: `${tab === 'events' ? '#' : ''}${no}`, broken: true, title: `There's no ${NAME[tab]} ${no} (it may have been deleted or renumbered)` };
-    if (tab === 'events') return { text: `#${no} ${r.EventType || ''}`.trim(), row: r, title: `Event ${no}${r.EventType ? `: ${r.EventType}` : ''} — click to go there` };
+    const pre = this.S.schema.tabs[tab]?.prefix || '';
+    if (!r) return { text: `${tab === 'sightings' ? '' : pre}${no}`, broken: true, title: `There's no ${this.name(tab, no)} (it may have been deleted or renumbered)` };
+    if (tab !== 'sightings') return { text: this.rowWords(tab, r), row: r, title: `${this.S.schema.tabs[tab].title} ${pre}${no} — click to go there` };
     const sp = (this.S.config.lists.species || []).find((x) => x.name === r.Species);
     const tag = r.FieldID || sp?.species_code || r.Species || '';
     const re = r.ResightOf && this.byNo('sightings', r.ResightOf);
@@ -47,17 +66,6 @@ export class Links {
   }
 
   chips(c, v) { return linkNums(v).map((n) => this.chip(c.target, n)); }
-
-  // the Events Details chip: the custom row that owns the event (e.g. Drones D1)
-  ownerChip(ev) {
-    const [k, rid] = String(ev.Owner || '').split(':');
-    const t = this.S.schema.tabs[k];
-    const r = t && this.rows(k).find((x) => x.RowID === rid);
-    if (!r) return el('span', { class: 'link-chip broken', title: 'Its row is missing (deleted?)' }, ev.Details || k || '?');
-    return el('button', { class: 'link-chip owner', title: `${t.title} ${t.prefix || ''}${r[t.seq]} — click to go there`,
-      onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.selectRow(k, rid, null, { flash: true }); } },
-    ev.Details || `${t.title} ${t.prefix || ''}${r[t.seq]}`);
-  }
 
   // the rows a link cell can pick, newest first; resights indented under their original
   // a link column's "where" (Rules wording): the simple tests are checked here (is, is not, is one of)
@@ -76,9 +84,11 @@ export class Links {
   items(c, row) {
     const tab = c.target;
     const rows = [...this.rows(tab)].reverse().filter((r) => this.matches(c, r));
-    if (tab === 'events') {
-      return rows.map((r) => { const p = timeParts(r.DateTime, this.app.clock());
-        return { name: String(r.EventNo), code: r.EventType || '', extra: p ? p.time : '', definition: `${r.EventType || 'Event'}${p ? ` at ${p.time}` : ''}${r.Details ? ` · ${r.Details}` : ''}` }; });
+    if (tab !== 'sightings') {             // 0.68: a row of one of the template's tables
+      const t = this.S.schema.tabs[tab];
+      if (!t) return [];
+      return rows.map((r) => { const w = this.rowWords(tab, r);
+        return { name: String(r[t.seq] ?? ''), code: `${t.prefix || ''}${r[t.seq] ?? ''}`, extra: w, definition: w }; });
     }
     const out = [];
     const orig = rows.filter((r) => !(r.ResightOf && this.byNo('sightings', r.ResightOf)));
@@ -106,8 +116,8 @@ export class Links {
   // ---------------------------------------------------------------- what links to a row
   // [{tab, col, row}] of custom rows whose link cells point at this row (a sighting's resights included)
   linkedFrom(tab, row) {
-    if (!KEY[tab]) return [];
-    const no = String(row[KEY[tab]]);
+    if (!this.key(tab)) return [];
+    const no = String(row[this.key(tab)]);
     const nos = new Set([no]);
     if (tab === 'sightings') for (const r of this.rows('sightings')) if (String(r.ResightOf) === no) nos.add(String(r.SightNo));
     const out = [];
@@ -129,17 +139,20 @@ export class Links {
     if (!s) return null;
     const set = new Set();
     for (const x of this.linkedFrom(s.tab, s.row)) set.add(x.row.RowID);
-    if (s.tab === 'events' && s.row.Owner) set.add(String(s.row.Owner).split(':')[1]);
+    if (s.via) set.add(s.via);              // the Events row it was selected from
     return set;
   }
 
   onSelect(tab, id) {
     const row = this.rows(tab).find((r) => r.RowID === id);
     const prev = this.focus;
-    this.focus = row && (tab === 'sightings' || tab === 'events') ? { tab, row } : (row ? this.focus : null);
+    // what other rows link to: a sighting, a row of a table that is linked to, an Events row's own row
+    const src = tab === 'events' ? this.source(row) : null;
+    const target = (k) => k === 'sightings' || this.custom().some((x) => this.S.schema.tabs[x].columns.some((c) => isLink(c) && c.target === k));
+    this.focus = src && target(src.tab) ? { ...src, via: row.RowID } : row && tab !== 'events' && target(tab) ? { tab, row } : (row && tab !== 'events' ? this.focus : null);
     this.selected = row ? { tab, row } : null;
     if ((prev?.row?.RowID || null) !== (this.focus?.row?.RowID || null)) {
-      for (const k of this.custom()) this.app.grids[k]?.render();
+      for (const k of [...this.custom(), 'events']) this.app.grids[k]?.render();
     }
     this.renderPanel();
   }
@@ -159,24 +172,23 @@ export class Links {
     document.querySelectorAll('.tab-pane.with-links').forEach((p) => p.classList.remove('with-links'));
     const sel = this.selected;
     if (!this.panelOn || !sel || !this.hasLinks()) return;
-    const { tab } = sel;
-    const row = this.rows(tab).find((r) => r.RowID === sel.row.RowID);
-    if (!row) return;
-    const pane = $(`#pane-${tab}`);
-    if (!pane || !(tab === 'sightings' || tab === 'events' || this.S.schema.tabs[tab]?.custom)) return;
+    const pane = $(`#pane-${sel.tab}`);
+    let { tab } = sel;
+    let row = this.rows(tab).find((r) => r.RowID === sel.row.RowID);
+    if (tab === 'events') ({ tab, row } = this.source(row) || {});    // 0.68: the Events row's own row
+    if (!row || !pane || !(tab === 'sightings' || this.S.schema.tabs[tab]?.custom)) return;
     const spec = this.S.schema.tabs[tab];
-    const title = tab === 'sightings' ? `Sighting ${row.SightNo}` : tab === 'events' ? `Event ${row.EventNo}${row.EventType ? ` · ${row.EventType}` : ''}`
-      : `${spec.title} ${spec.prefix || ''}${row[spec.seq] ?? ''}`;
+    const title = tab === 'sightings' ? `Sighting ${row.SightNo}` : `${spec.title} ${spec.prefix || ''}${row[spec.seq] ?? ''}`;
     const to = [];
     const problems = [];
     if (spec.custom) {
       for (const c of spec.columns.filter(isLink)) {
         const nums = linkNums(row[c.key]);
         to.push(el('div', { class: 'lp-line' }, el('span', { class: 'lp-col' }, c.label), nums.length ? this.chips(c, row[c.key]) : el('span', { class: 'hint' }, '—')));
-        for (const n of nums) if (!this.byNo(c.target, n)) problems.push(`${c.label}: there's no ${NAME[c.target]} ${n}.`);
+        for (const n of nums) if (!this.byNo(c.target, n)) problems.push(`${c.label}: there's no ${this.name(c.target, n)}.`);
       }
     }
-    if (tab === 'events' && row.Owner) to.push(el('div', { class: 'lp-line' }, el('span', { class: 'lp-col' }, 'Belongs to'), this.ownerChip(row)));
+    if (sel.tab === 'events') to.unshift(el('div', { class: 'lp-line' }, el('span', { class: 'lp-col' }, 'Its row'), this.chip(tab, row[spec.seq])));
     if (tab === 'sightings' && row.ResightOf) to.push(el('div', { class: 'lp-line' }, el('span', { class: 'lp-col' }, 'Resight of'), this.chip('sightings', row.ResightOf)));
     // linked from: grouped by table (and by column when a table links here twice)
     const from = this.linkedFrom(tab, row);

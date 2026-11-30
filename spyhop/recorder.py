@@ -68,6 +68,60 @@ def _pdf_bytes(page: str, wait_ms: int = 3000) -> bytes:
         return p.read_bytes()
 
 
+class DerivedEvents:
+    """0.68: the Events tab: every row of the tables whose rows are events (schema.event_tabs()), read-only,
+    in time order. RowID "<table>:<RowID>"; EventNo the row's number with its table's prefix (O3, D1);
+    EventType the table's own type, or the row's (Other events). Looks like a store.Table to readers."""
+
+    path = None
+    notice = None
+    dirty = False
+
+    def __init__(self, rec):
+        self.rec = rec
+        self.undo_stack: list = []
+        self.redo_stack: list = []
+        self.header = [c["key"] for c in schema.TABS["events"]["columns"]]
+
+    @property
+    def rows(self) -> list[dict]:
+        out = []
+        for k in schema.event_tabs():
+            t = self.rec.tables.get(k)
+            if t is None:
+                continue
+            spec = schema.TABS[k]
+            ecol, etype = spec.get("event_column"), spec.get("event_type")
+            for r in t.rows:
+                out.append({"RowID": f"{k}:{r['RowID']}", "EventNo": f"{spec.get('prefix') or ''}{r.get(spec['seq'], '')}",
+                            "DateTime": r.get("DateTime", ""), "Lat": r.get("Lat", ""), "Lon": r.get("Lon", ""),
+                            "EventType": r.get(ecol, "") if ecol else etype, "ID": r.get("ID", ""), "Table": spec["title"],
+                            "Notes": r.get("Notes", ""), "SrcTab": k, "SrcRowID": r["RowID"]})
+
+        def when(r):
+            try:
+                return datetime.fromisoformat(r["DateTime"]).timestamp()
+            except (TypeError, ValueError):
+                return float("inf")
+        out.sort(key=when)
+        return out
+
+    def get(self, row_id: str) -> dict:
+        for r in self.rows:
+            if r["RowID"] == row_id:
+                return r
+        raise KeyError(row_id)
+
+    def save(self):
+        pass
+
+    def next_seq(self, _key) -> int:
+        return 1
+
+    def clear(self):
+        pass
+
+
 class Recorder:
     def __init__(self, root: Path):
         self.cfg = Config(root)
@@ -112,16 +166,14 @@ class Recorder:
         t = self.tables[tab]
         if tab == "effort":
             self._number_segments()
-        if tab in schema.DATA_TABS and tab in self.tables:
+        if tab in schema.voice_tabs() and tab in self.tables:
             self.voice_links()
         if schema.is_custom(tab):                                   # 0.65
             self.derive_columns(tab)
-            if schema.TABS[tab].get("owns_event") and self.owned_links():
-                self._emit_rows("events")
-        elif tab == "events" and schema.CUSTOM:
-            self.owned_links()
         self.emit({"type": "tab", "tab": tab, "rows": t.rows,
                    "can_undo": bool(t.undo_stack), "can_redo": bool(t.redo_stack)})
+        if tab in schema.event_tabs():                              # 0.68: Events is made from these
+            self._emit_rows("events")
 
     def _emit_rows(self, tab: str):
         t = self.tables[tab]
@@ -179,7 +231,7 @@ class Recorder:
         return datetime.now(self.tz()).replace(microsecond=0)
 
     # -- surveys -------------------------------------------------------------
-    SURVEY_FILES = ("sightings", "effort", "events", "track")
+    SURVEY_FILES = ("sightings", "effort", "track")       # 0.68: no events.csv (Events is made from the tables)
     NO_SURVEY = "No survey is open. Start a new survey or open one in the Survey tab."
 
     def _make_survey(self, name: str) -> dict:
@@ -257,19 +309,23 @@ class Recorder:
     def table_defs(self) -> list[dict]:
         """The custom tables in force: those of the survey's own template copy (<survey>_template.zip, 0.67;
         0.65–0.66 kept a separate <survey>_tables.json), else the current template's (a survey starting)."""
-        from . import tables as T
         p = self.template_copy_path() if self.survey is not None else None
         if p is not None and p.is_file():
-            try:
-                with zipfile.ZipFile(p) as z:
-                    name = next((n for n in z.namelist() if n == "tables.json" or n.endswith("/tables.json")), None)
-                    return T.load_text(z.read(name).decode("utf-8")) if name else []
-            except (OSError, zipfile.BadZipFile, KeyError, UnicodeDecodeError):
-                log.warning("couldn't read the tables from %s", p.name)
-                return []
+            return self._tables_in_zip(p)
         if self.survey is not None and self.survey_has_files():
             return []                                   # a survey without a template copy
         return list(self.cfg.tables)
+
+    @staticmethod
+    def _tables_in_zip(p: Path) -> list[dict]:
+        from . import tables as T
+        try:
+            with zipfile.ZipFile(p) as z:
+                name = next((n for n in z.namelist() if n == "tables.json" or n.endswith("/tables.json")), None)
+                return T.load_text(z.read(name).decode("utf-8")) if name else []
+        except (OSError, zipfile.BadZipFile, KeyError, UnicodeDecodeError):
+            log.warning("couldn't read the tables from %s", p.name)
+            return []
 
     def survey_has_files(self) -> bool:
         return bool(self.survey) and self._file(self.survey["prefix"], "sightings").exists()
@@ -302,6 +358,9 @@ class Recorder:
         schema.tables_source = {d["key"]: d for d in defs}
         self.tables = {}
         for tab in schema.TABS:
+            if schema.TABS[tab].get("derived"):
+                self.tables[tab] = DerivedEvents(self)                # 0.68
+                continue
             t = Table(tab, self._path(tab))
             if t.notice:
                 self.notices.append(t.notice)
@@ -1186,8 +1245,10 @@ class Recorder:
             try:
                 v = float(p)
             except ValueError:
+                tgs = schema.TABS.get(c.get("target"), {})
                 raise ValueErrorMsg(f"{c['label']}: {'numbers' if c['type'] == 'links' else 'a number'} "
-                                    f"({'SigNo' if c.get('target') == 'sightings' else 'EventNo'}){', separated by ;' if c['type'] == 'links' else ''}") from None
+                                    f"({'SigNo' if c.get('target') == 'sightings' else tgs.get('title', '') + ' ' + tgs.get('seq', '')})"
+                                    f"{', separated by ;' if c['type'] == 'links' else ''}") from None
             if v != int(v) or v < 1:
                 raise ValueErrorMsg(f"{c['label']}: whole numbers from 1")
             if str(int(v)) not in nums:
@@ -1195,11 +1256,11 @@ class Recorder:
         if c["type"] == "link" and len(nums) > 1:
             raise ValueErrorMsg(f"{c['label']} links one row (a single number).")
         tg = c.get("target")
-        key = "SightNo" if tg == "sightings" else "EventNo"
+        key = "SightNo" if tg == "sightings" else schema.TABS.get(tg, {}).get("seq", "")     # 0.68: any table's number
         have = {r.get(key) for r in self.tables[tg].rows} if tg in self.tables else set()
         missing = [n for n in nums if n not in have]
-        warn = (f"{c['label']}: there's no {'sighting' if tg == 'sightings' else 'event'} {', '.join(missing)} — saved anyway."
-                if missing else None)
+        what = "sighting" if tg == "sightings" else f"{schema.TABS.get(tg, {}).get('title', tg)} row"
+        warn = (f"{c['label']}: there's no {what} {', '.join(missing)} — saved anyway." if missing else None)
         return "; ".join(nums), warn
 
     def _reference_coord(self, tab: str, row: dict, is_lat: bool):
@@ -1433,15 +1494,7 @@ class Recorder:
             raise ValueErrorMsg(f"Unknown tab {tab}")
         return self.tables[tab]
 
-    # -- 0.65: custom tables: owned events, undo groups, links -----------------------------------------
-    def owner_table(self, event_type: str) -> str | None:
-        """The custom table that owns this event type (Drone flight → drones), if any."""
-        et = (event_type or "").strip().lower()
-        for k in schema.CUSTOM:
-            if et and (schema.TABS[k].get("owns_event") or "").lower() == et:
-                return k
-        return None
-
+    # -- 0.65: custom tables: undo groups, links (0.68: no owned events: Events is made from the tables) ----------
     def _group(self, *pairs):
         """Operations in several tables that undo and redo together (e.g. a flight and its event)."""
         if not hasattr(self, "_groups"):
@@ -1462,31 +1515,6 @@ class Recorder:
                 self._write(lambda t2=t2: getattr(t2, fn)())
                 done.append(tab2)
         return done
-
-    def owned_links(self) -> bool:
-        """Each owned event's Details names its row (e.g. Drones D1): kept in step, without undo entries."""
-        ev = self.tables.get("events")
-        if not ev or not ev.rows:
-            return False
-        changed = False
-        for r in ev.rows:
-            own = r.get("Owner", "")
-            label = ""
-            if own and ":" in own:
-                k, rid = own.split(":", 1)
-                t = self.tables.get(k)
-                if t is not None:
-                    try:
-                        o = t.get(rid)
-                        spec = schema.TABS[k]
-                        label = f"{spec['title']} {spec.get('prefix', '')}{o.get(spec['seq'], '')}"
-                    except KeyError:
-                        label = ""
-            if r.get("Details", "") != label:
-                r["Details"], changed = label, True
-        if changed:
-            self._write(ev.save)
-        return changed
 
     @staticmethod
     def _fmt_span(sec: float) -> str:
@@ -1615,7 +1643,7 @@ class Recorder:
             return n
 
         changed = 0
-        for tab in schema.DATA_TABS:
+        for tab in schema.voice_tabs():
             t = self.tables.get(tab)
             if not t:
                 continue
@@ -1645,9 +1673,10 @@ class Recorder:
         """How a recording names the row it made: Sighting 12, Event 3, Effort 14:02:11."""
         if tab == "sightings":
             return f"Sighting {row.get('SightNo', '')}"
-        if tab == "events":
-            return f"Event {row.get('EventNo', '')}"
-        return f"Effort {(row.get('DateTime') or '')[11:19]}"
+        if tab == "effort":
+            return f"Effort {(row.get('DateTime') or '')[11:19]}"
+        spec = schema.TABS.get(tab, {})                  # 0.68: a custom table's row: "Drones D3"
+        return f"{spec.get('title', tab)} {spec.get('prefix') or ''}{row.get(spec.get('seq') or '', '')}".strip()
 
     def voice_links(self):
         """Keep each recording's Row and Status in step with its row: deleted (or undone) → no-row; back → saved."""
@@ -1657,7 +1686,7 @@ class Recorder:
         changed = False
         for r in t.rows:
             tab, rid = r.get("LinkedTab"), r.get("LinkedRowID")
-            if tab not in schema.DATA_TABS or not rid:
+            if tab not in schema.voice_tabs() or not rid:
                 continue
             try:
                 row = self.tables[tab].get(rid)
@@ -1704,11 +1733,13 @@ class Recorder:
                                 "To end the survey, use End survey in the Survey tab.")
 
     def new_row(self, tab: str, prefill: dict | None = None, lat=None, lon=None, _allow_start=False,
-                _index: int | None = None, _extra: dict | None = None, _row_id: str | None = None,
-                _pair: bool = True) -> dict:
+                _index: int | None = None, _extra: dict | None = None, _row_id: str | None = None) -> dict:
         """A new row with the time and position now (prefill may give others). _index: insert it there,
         copying forward from the row before it and not using the live GPS (insert_row). _extra (0.64, voice):
-        values set as they are, read-only columns included (the press time, the Voice link)."""
+        values set as they are, read-only columns included (the press time, the Voice link).
+        0.68: a row "for Events" goes to the Other events table (Events itself is made from the tables)."""
+        if tab == "events":
+            tab = self._events_target()
         self._require_survey(tab)
         if tab != "marks" and self.survey_ended() and _index is None:     # inserting to fix a gap is allowed
             raise ValueErrorMsg("This survey has ended, so no rows can be added. To continue it, "
@@ -1779,29 +1810,7 @@ class Recorder:
             self._check_effort_value(t, at, row.get("Effort", ""), adding=True)
         if _row_id:
             row["RowID"] = _row_id
-        # 0.65: an event-owning table's row comes with its event, and an owned type's event with its row
-        owner_tab = spec.get("owns_event") and tab
-        if tab == "events" and _pair:
-            owner_tab = self.owner_table(row.get("EventType", ""))
-        pair, orid = None, None
-        if _pair and owner_tab and tab != "events":
-            row["RowID"] = row.get("RowID") or uuid.uuid4().hex[:12]
-            ev = self.new_row("events", {"EventType": spec["owns_event"]}, row.get("Lat") or lat, row.get("Lon") or lon,
-                              _extra={"Owner": f"{tab}:{row['RowID']}", "DateTime": row.get("DateTime") or None}, _pair=False)
-            row["Event"] = ev["row"]["EventNo"]
-            pair = ("events", self.tables["events"].undo_stack[-1])
-        elif _pair and owner_tab and tab == "events" and not row.get("Owner"):
-            row["RowID"] = row.get("RowID") or uuid.uuid4().hex[:12]
-            orid = uuid.uuid4().hex[:12]
-            row["Owner"] = f"{owner_tab}:{orid}"
         added = self._write(lambda: t.add(row, at))
-        if pair:
-            self._group((tab, t.undo_stack[-1]), pair)
-        elif orid:
-            ev_op = t.undo_stack[-1]
-            self.new_row(owner_tab, None, row.get("Lat") or lat, row.get("Lon") or lon, _row_id=orid,
-                         _extra={"Event": row["EventNo"], "DateTime": row.get("DateTime")}, _pair=False)
-            self._group(("events", ev_op), (owner_tab, self.tables[owner_tab].undo_stack[-1]))
         if tab == "effort":
             self._sync_tracking()
         self.emit_tab(tab)
@@ -1961,8 +1970,11 @@ class Recorder:
                     row[k] = ""
 
     def edit(self, tab: str, row_id: str, updates: dict, relink: bool = False) -> dict:
-        """relink (0.65): a changed SightNo / EventNo also changes every cell that linked to the old one
-        (custom tables' links, an original's resights), as one undo step."""
+        """relink (0.65): a changed row number also changes every cell that linked to the old one
+        (custom tables' links, an original's resights), as one undo step.
+        0.68: an edit to an Events row (e.g. its marker moved on the map) is made to its own row."""
+        if tab == "events":
+            tab, row_id, updates = self._event_source(row_id, updates)
         self._require_survey(tab)
         t = self.table(tab)
         try:
@@ -1990,21 +2002,11 @@ class Recorder:
         if tab == "effort" and "Effort" in changed:
             self._check_effort_value(t, t.index_of(row_id), row.get("Effort", ""), adding=False)
         old_row = dict(t.get(row_id))
-        orid = None
-        if tab == "events" and "EventType" in changed and not row.get("Owner"):
-            owner = self.owner_table(row.get("EventType", ""))       # 0.65: an owned type: its row comes too
-            if owner:
-                orid = uuid.uuid4().hex[:12]
-                row["Owner"] = f"{owner}:{orid}"
         n_before = len(t.undo_stack)
         new = self._write(lambda: t.replace(row_id, row))
         op = t.undo_stack[-1] if len(t.undo_stack) > n_before else None
-        if orid and op is not None:
-            self.new_row(owner, None, row.get("Lat") or None, row.get("Lon") or None, _row_id=orid,
-                         _extra={"Event": row.get("EventNo", ""), "DateTime": row.get("DateTime")}, _pair=False)
-            self._group((tab, op), (owner, self.tables[owner].undo_stack[-1]))
         seq = schema.TABS[tab].get("seq")
-        if relink and op is not None and tab in ("sightings", "events") and seq in changed and old_row.get(seq):
+        if relink and op is not None and (tab == "sightings" or schema.is_custom(tab)) and seq in changed and old_row.get(seq):
             self._relink(tab, old_row[seq], row.get(seq, ""), op)
         if tab == "effort":
             self._sync_tracking()
@@ -2066,39 +2068,42 @@ class Recorder:
             self.emit_tab(tab)
         return {"row": row}
 
-    def partner(self, tab: str, row_id: str) -> tuple[str, str] | None:
-        """0.65: an owned event's row, or an owning row's event: (tab, RowID), if it's there."""
-        t = self.table(tab)
-        try:
-            r = t.get(row_id)
-        except KeyError:
-            return None
-        if tab == "events" and ":" in (r.get("Owner") or ""):
-            k, rid = r["Owner"].split(":", 1)
-            if k in self.tables and any(x["RowID"] == rid for x in self.tables[k].rows):
-                return k, rid
-        elif schema.is_custom(tab) and schema.TABS[tab].get("owns_event"):
-            own = f"{tab}:{row_id}"
-            e = next((x for x in self.tables["events"].rows if x.get("Owner") == own), None)
-            if e:
-                return "events", e["RowID"]
-        return None
+    # -- 0.68: the Events tab is made from the tables whose rows are events --------------------------
+    def _events_target(self) -> str:
+        k = schema.event_table()
+        if k is None:
+            raise ValueErrorMsg("Events are kept in the template's tables: add the Other events table "
+                                "(Templates → Tables → add a preset) for events with no table of their own.")
+        return k
+
+    def _event_source(self, row_id: str, updates: dict | None = None):
+        """An Events row ("<table>:<RowID>") → (its table, its RowID, the updates in that table's columns)."""
+        k, _, rid = str(row_id).partition(":")
+        if k not in schema.event_tabs() or not rid:
+            raise ValueErrorMsg("That event no longer exists.")
+        spec = schema.TABS[k]
+        out = {}
+        for c, v in (updates or {}).items():
+            if c == "EventType":
+                if not spec.get("event_column"):
+                    raise ValueErrorMsg(f"Every row of {spec['title']} is a {spec['event_type']}: its type can't change.")
+                out[spec["event_column"]] = v
+            elif c == "EventNo":
+                out[spec["seq"]] = str(v).lstrip(spec.get("prefix") or "")
+            elif schema.column(k, c) is not None:
+                out[c] = v
+        return k, rid, out
 
     def delete(self, tab: str, row_id: str, both: bool = False):
-        """both (0.65): also delete the row's owned event (or the event's row), as one undo step."""
+        """0.68: an Events row is deleted from its own table (both is no longer used: nothing is paired)."""
+        if tab == "events":
+            tab, row_id, _ = self._event_source(row_id)
         self._require_survey(tab)
         t = self.table(tab)
         if tab == "effort" and t.rows and t.rows[0]["RowID"] == row_id:
             raise ValueErrorMsg("The Start row can't be deleted — it marks when the survey began.")
         was_ended = tab == "effort" and self.survey_ended()
-        other = self.partner(tab, row_id) if both else None
         self._write(lambda: t.delete(row_id))
-        if other:
-            op = t.undo_stack[-1]
-            t2 = self.tables[other[0]]
-            self._write(lambda: t2.delete(other[1]))
-            self._group((tab, op), (other[0], t2.undo_stack[-1]))
-            self.emit_tab(other[0])
         if tab == "effort":
             self._sync_tracking()
         self.emit_tab(tab)
@@ -2106,6 +2111,8 @@ class Recorder:
             self.emit({"type": "reload"})
 
     def _undo_redo(self, tab: str, fn: str) -> bool:
+        if schema.TABS.get(tab, {}).get("derived"):
+            return False                     # 0.68: Events: undo in the table the row is in
         self._require_survey(tab)
         t = self.table(tab)
         before = self.survey_ended()
@@ -2283,6 +2290,7 @@ class Recorder:
     EXPORT_FORMATS = {
         "csv": "Separate CSV files",
         "merged": "Merged CSV file",
+        "events": "All events in one CSV file (made from the event tables)",       # 0.68
         "gpx": "GPX file",
         "geojson": "GeoJSON file",
         "html": "Summary report",
@@ -2366,6 +2374,9 @@ class Recorder:
                 files[ip.name] = ip.read_bytes()
             for xp in self._ext_files():                     # 0.43: each recorded external's track
                 files[xp.name] = xp.read_bytes()
+        if "events" in formats:                         # 0.68: the Events tab as a file
+            hdr = [h for h in self.tables["events"].header if h not in ("RowID", "SrcTab", "SrcRowID")]
+            files[f"{prefix}_events.csv"] = csv_bytes(hdr, self.tables["events"].rows)
         if "merged" in formats:
             header, rows = self.merged_rows(pts)
             files[f"{prefix}_merged.csv"] = csv_bytes(header, rows)
@@ -2423,7 +2434,7 @@ class Recorder:
     MERGED_EFFORT = ["Effort", "Segment", "Visibility", "SeaState", "Weather", "Glare", "GlareStart", "GlareEnd", "GlareRef", "Port", "Recorder", "Starboard"]
     MERGED_SIGHTING = ["SightNo", "ResightOf", "Species", "Count", "Calves", "NumConf", "IDrel", "Behaviors", "Cue", "Observer",
                        "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "SigLat", "SigLon", "VesHdg", "Images", "FieldID"]
-    MERGED_EVENT = ["EventNo", "EventType", "EventID"]
+    MERGED_EVENT = ["EventNo", "EventType", "EventID", "EventTable"]
 
     def merged_rows(self, pts: list[dict] | None = None) -> tuple[list[str], list[dict]]:
         """Sightings, effort, events and track points in one time-ordered table.
@@ -2479,7 +2490,7 @@ class Recorder:
                                **{k: r.get(k, "") for k in self.MERGED_SIGHTING})
                 else:
                     row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), EventNo=r.get("EventNo", ""),
-                               EventType=r.get("EventType", ""), EventID=r.get("ID", ""))
+                               EventType=r.get("EventType", ""), EventID=r.get("ID", ""), EventTable=r.get("Table", ""))
             out.append(row)
         return header, out
 
@@ -2572,11 +2583,21 @@ class Recorder:
                               "properties": {"name": f"S{r.get('SightNo', '')} {r.get('Species', '')}".strip(),
                                              "survey": prefix, "time": r.get("DateTime", ""), "number": f"{n}{calves}",
                                              "FieldID": r.get("FieldID", ""), "notes": r.get("Notes", "")}})
-        for r in rows("events"):
+        # 0.68: its events are the rows of its event tables (from the copy of the template it was recorded with)
+        tp = self.template_copy_path(prefix)
+        evs = []
+        for d in self._tables_in_zip(tp) if tp and tp.is_file() else []:
+            ev = d.get("event") or {}
+            if not ev:
+                continue
+            for r in rows(d["file"]):
+                evs.append({**r, "EventNo": f"{d['number']['prefix']}{r.get(d['number']['column'], '')}",
+                            "EventType": r.get(ev["column"], "") if ev.get("column") else ev.get("type", "")})
+        for r in evs:
             pos = self._marker_pos("events", r)
             if pos:
                 feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [round(pos[1], 6), round(pos[0], 6)]},
-                              "properties": {"name": f"E{r.get('EventNo', '')} {r.get('EventType', '')}".strip(),
+                              "properties": {"name": f"{r.get('EventNo', '')} {r.get('EventType', '')}".strip(),
                                              "survey": prefix, "time": r.get("DateTime", ""), "ID": r.get("ID", ""),
                                              "notes": r.get("Notes", "")}})
         if not feats:
@@ -2588,7 +2609,7 @@ class Recorder:
         out = ['<?xml version="1.0" encoding="UTF-8"?>',
                '<gpx version="1.1" creator="Spyhop" xmlns="http://www.topografix.com/GPX/1/1">']
         for tab, name_fn in (("sightings", lambda r: f"S{r['SightNo']} {r['Species']}"),
-                             ("events", lambda r: f"E{r['EventNo']} {r['EventType']}"),
+                             ("events", lambda r: f"{r['EventNo']} {r['EventType']}"),
                              ("marks", lambda r: r["Name"])):
             for r in self.tables[tab].rows:
                 pos = self._marker_pos(tab, r)

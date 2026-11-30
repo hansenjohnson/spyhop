@@ -60,7 +60,7 @@ META_OPTIONAL = {"survey_notes", "platform_lat", "platform_lon"}   # station: St
 OTHER_LISTS = {"species": "Species", "event_types": "Events", "behaviors": "Behaviors", "cues": "Cues", "observers": "Observers",
                "effort": "Effort", "visibility": "Visibility", "weather": "Weather", "distunit": "Reticles"}
 EFFORT_START_END_REQUIRED = {"DateTime", "Lat", "Lon", "Effort"}
-NOT_DATA = {"RowID", "Map", "VesHdg", "Voice", "Details", "Owner"}  # internal / display columns (Voice: 0.64, Details/Owner: 0.65)
+NOT_DATA = {"RowID", "Map", "VesHdg", "Voice", "Table", "SrcTab", "SrcRowID", "EventNo"}  # internal / display columns (Voice: 0.64; Table, SrcTab, SrcRowID: the derived Events, 0.68)
 
 M_PER_NM = 1852.0
 
@@ -70,6 +70,12 @@ class Report:
         self.issues: list[dict] = []
 
     def add(self, level, check, message, tab="", row=None, column="", label="", fix=None):
+        if tab == "events" and row and row.get("SrcTab") in schema.TABS:     # 0.68: point at the event's own row
+            spec = schema.TABS[row["SrcTab"]]
+            column = {"EventType": spec.get("event_column") or "", "EventNo": spec.get("seq") or "", "Table": ""}.get(column, column)
+            if column and schema.column(row["SrcTab"], column) is None:
+                column = ""
+            tab, row = row["SrcTab"], {**row, "RowID": row["SrcRowID"]}
         self.issues.append({"level": level, "check": check, "message": message, "tab": tab,
                             "row_id": (row or {}).get("RowID", ""), "column": column,
                             "label": label, "time": (row or {}).get("DateTime", ""), "fix": fix})
@@ -249,7 +255,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
         if tab == "sightings":
             return f"Sighting {r.get('SightNo') or '?'}"
         if tab == "events":
-            return f"Event {r.get('EventNo') or '?'}"
+            return f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}"
         return f"Effort row {i + 1}" + (f" ({r.get('Effort')})" if r.get("Effort") else "")
 
     # ---- survey details
@@ -332,7 +338,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             last_t = t
 
     # ---- numbering
-    for tab, rows, key, word in (("sightings", S, "SightNo", "Sighting"), ("events", V, "EventNo", "Event")):
+    for tab, rows, key, word in (("sightings", S, "SightNo", "Sighting"),):      # 0.68: events are numbered in their tables
         seen = {}
         for i, r in enumerate(rows):
             n = (r.get(key) or "").strip()
@@ -698,7 +704,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
 
     order = {"error": 0, "warning": 1, "info": 2}
     tab_order = {"survey": 0, "sightings": 1, "effort": 2, "events": 3, "track": 4}
-    row_index = {r["RowID"]: i for rows in (S, E, V) for i, r in enumerate(rows) if r.get("RowID")}
+    row_index = {r["RowID"]: i for rows in (S, E) for i, r in enumerate(rows) if r.get("RowID")}
+    row_index.update({r["SrcRowID"]: i for i, r in enumerate(V) if r.get("SrcRowID")})
     issues = sorted(rep.issues, key=lambda x: (order[x["level"]], tab_order.get(x["tab"], 9),
                                                row_index.get(x["row_id"], -1)))
     counts = {k: sum(1 for x in issues if x["level"] == k) for k in order}

@@ -224,11 +224,11 @@ export class Grid {
     const qc = this.app.qcCells?.(this.tab);      // 0.51: Error check → Highlight in the tables
     const LV = { error: 'Error', warning: 'Warning', info: 'Note' };
     const mark = (td, hit) => { td.classList.add(`qc-hl`, `qc-hl-${hit.level}`); td.title = hit.msgs.map((m) => `${LV[hit.level]}: ${m}`).join('\n'); };
-    const tint = this.custom ? this.app.links?.tintSet() : null;      // 0.65: rows linked to the selected sighting / event
+    const tint = this.custom || this.tab === 'events' ? this.app.links?.tintSet() : null;      // 0.65: rows linked to the selected row (0.68: and in Events)
     rows.forEach((r, i) => {
       const re = rs?.isResight(r);
       const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs),
-        tint?.has(r.RowID) ? 'linked-tint' : ''].filter(Boolean).join(' ');
+        tint?.has(r.RowID) || (r.SrcRowID && tint?.has(r.SrcRowID)) ? 'linked-tint' : ''].filter(Boolean).join(' ');
       const tr = el('tr', { 'data-id': r.RowID, class: cls || null });
       const num = el('td', { class: 'rownum', title: 'Select row' }, i + 1);
       const rowHit = qc?.get(`${r.RowID}|#`);
@@ -256,8 +256,9 @@ export class Grid {
           if (!re) { td.classList.add('dangling'); td.title = `There is no sighting ${v}: this row is counted as a sighting of its own`; }
         } else if ((c.type === 'link' || c.type === 'links') && v && this.app.links) {     // 0.65: link chips
           td.append(...this.app.links.chips(c, v));
-        } else if (this.tab === 'events' && c.key === 'Details' && r.Owner && this.app.links) {
-          td.append(this.app.links.ownerChip(r));
+        } else if (this.tab === 'events' && c.key === 'Table' && v && r.SrcTab) {        // 0.68: goes to the event's own row
+          td.append(el('button', { class: 'link-chip owner', title: `Go to its row in ${v} (Events are made from the tables: edit them there)`,
+            onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.goToEventRow(r); } }, v));
         } else if (c.now_button && !v && !this.app.S.viewer) {
           td.append(el('button', { class: 'now-btn', title: `${c.label}: now`, onmousedown: (e) => e.stopPropagation(),
             onclick: (e) => { e.stopPropagation(); this.save(r.RowID, c, 'now'); } }, 'Now'));
@@ -418,6 +419,7 @@ export class Grid {
     const r = this.row(this.sel.id);
     const col = this.cols.find((c) => c.key === this.sel.key);
     if (!r || !col) return;
+    if (this.tab === 'events') { this.app.goToEventRow(r, col.key, true); return; }     // 0.68: edit it in its own table
     if (col.readonly) { this.app.toastReadonly?.(col); return; }
     if (col.type === 'multi' || col.type === 'links') { this.editMulti(r, col, initial); return; }
     const td = this.td(r.RowID, col.key);
@@ -597,7 +599,7 @@ export class Grid {
     if (col.type === 'seq') {
       // 0.65: what links to this number (custom tables, an original's resights) can be changed with it
       let refs = [];
-      if (this.tab === 'sightings' || this.tab === 'events') {
+      if (this.tab === 'sightings' || this.custom) {
         try { refs = (await api(`/api/tab/${this.tab}/partner?id=${encodeURIComponent(id)}`)).refs || []; } catch {}
       }
       if (refs.length) {

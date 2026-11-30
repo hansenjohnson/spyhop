@@ -7,9 +7,9 @@ const TYPE_GROUPS = [
   ['Text and numbers', [['text', 'Text'], ['int', 'Whole number'], ['float', 'Decimal number']]],
   ['Choices', [['choice', 'One choice'], ['multi', 'Several choices'], ['bool', 'Yes / no']]],
   ['Time and place', [['time', 'Time of day'], ['lat', 'Latitude'], ['lon', 'Longitude']]],
-  ['Links', [['link', 'Link to a sighting or event'], ['links', 'Links to several']]],
+  ['Links', [['link', 'Link to a row (a sighting, a flight…)'], ['links', 'Links to several']]],
   ['Calculated', [['derived', 'Calculated (duration, time since)']]]];
-const PRESETS = [['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
+const PRESETS = [['other_events', 'Other events'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export class TablesEditor {
@@ -36,13 +36,14 @@ export class TablesEditor {
     const d = this.draft;
     const t = d[this.sel];
     const list = el('div', { class: 'tbl-list' },
-      el('div', { class: 'tbl-item builtin', title: 'Built in (always there)' }, 'Sightings · Effort · Events'),
+      el('div', { class: 'tbl-item builtin', title: 'Built in (always there)' }, 'Sightings · Effort'),
       d.map((x, i) => el('div', { class: `tbl-item drag-row${i === this.sel ? ' sel' : ''}`, 'data-key': x.key },
         lock ? null : rowHandle(i, d.length, (from, to) => { const cur = d[this.sel]; d.splice(to, 0, d.splice(from, 1)[0]); this.sel = d.indexOf(cur); this.mark(); this.render(); }),
         el('button', { class: 'tbl-name', onclick: () => { this.sel = i; this.render(); } }, x.label || x.key,
-          x.owns_event ? el('span', { class: 'hint' }, ` · owns ${x.owns_event.type}`) : null),
+          x.event ? el('span', { class: 'hint' }, ` · events${x.event.type ? `: ${x.event.type}` : ''}`) : null),
         lock ? null : el('span', { class: 'inline' },
           el('button', { class: 'danger', title: 'Remove this table from the template (old surveys keep their files)', onclick: () => { d.splice(i, 1); this.sel = Math.max(0, i - 1); this.mark(); this.render(); } }, '✕')))),
+      el('div', { class: 'tbl-item builtin', title: 'Made from the tables whose rows are events (and Recordings, from the recordings)' }, 'Events · Recordings'),
       lock ? null : el('div', { class: 'tbl-add' },
         el('select', { id: 'tables-preset', 'aria-label': 'Add a table from a preset' },
           el('option', { value: '' }, 'Add a table from a preset…'),
@@ -53,7 +54,7 @@ export class TablesEditor {
       el('section', { class: 'settings-sec', id: 'tables-section' }, el('h3', {}, 'Tables'),
         lock ? el('p', { class: 'warnbox', id: 'tables-locked' }, this.S.viewer ? 'View only.'
           : 'A survey is under way, so the tables can’t change until it ends: they’re part of the template’s data part, and the survey records into them.') : null,
-        el('p', { class: 'hint help' }, 'Your template’s own data tables, after Sightings, Effort and Events in the data pane: e.g. drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. Link columns hold a sighting’s SigNo or an event’s EventNo, shown as chips you can click; the Links panel shows what links to the selected row. A table can own an event type (Drones → Drone flight): each of its rows comes with its event, and the other way round. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
+        el('p', { class: 'hint help' }, 'Your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Other events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
         (this.S.config.table_problems || []).length ? el('div', { class: 'warnbox' }, el('b', {}, 'tables.json has problems: '), this.S.config.table_problems.join(' ')) : null,
         el('div', { class: 'tbl-layout' }, list, t ? this.tableForm(t, lock) : el('p', { class: 'hint' }, 'No tables of your own yet: add one from a preset, or a blank one.')),
         el('div', { id: 'tables-errors' }),
@@ -79,9 +80,7 @@ export class TablesEditor {
         inp('File name part', t.file, (v) => set('file', v), { id: 'tbl-file', title: '<survey>_<this>.csv' }),
         inp('Number column', t.number.column, (v) => { t.number.column = v; this.mark(); }, { id: 'tbl-numcol' }),
         inp('Number prefix (e.g. D → D1)', t.number.prefix, (v) => { t.number.prefix = v; this.mark(); }, { id: 'tbl-prefix' }),
-        el('label', { class: 'row' }, 'Owns an event type', el('select', { id: 'tbl-owns', disabled: lock, onchange: (e) => set('owns_event', e.target.value ? { type: e.target.value } : undefined) },
-          el('option', { value: '' }, '— none'), ets.map((n) => el('option', { value: n, selected: t.owns_event?.type === n }, n)),
-          t.owns_event && !ets.includes(t.owns_event.type) ? el('option', { value: t.owns_event.type, selected: true }, `${t.owns_event.type} (not in Event types)`) : null)),
+        this.eventField(t, lock, ets),
         inp('Rows per parent', t.per_parent, (v) => set('per_parent', v), { placeholder: 'e.g. many per sighting' }),
         inp('Description', t.description, (v) => set('description', v))),
       el('div', { class: 'grid2 checks' }, std),
@@ -108,8 +107,10 @@ export class TablesEditor {
     } else if (c.type === 'link' || c.type === 'links') {
       details = el('span', { class: 'inline' },
         el('select', { 'aria-label': 'Links to', disabled: lock, onchange: (e) => { c.target = e.target.value; ch(); } },
-          [['sightings', 'Sightings (SigNo)'], ['events', 'Events (EventNo)']].map(([v, l]) => el('option', { value: v, selected: (c.target || 'sightings') === v }, l))),
-        txt('where', 'only where… e.g. EventType is Drone flight', '15em'));
+          [['sightings', 'Sightings (SigNo)'], ...this.draft.filter((x) => x !== t).map((x) => [x.key, `${x.label || x.key} (${x.number?.column || 'No'})`])]
+            .map(([v, l]) => el('option', { value: v, selected: (c.target || 'sightings') === v }, l)),
+          c.target && c.target !== 'sightings' && !this.draft.some((x) => x.key === c.target) ? el('option', { value: c.target, selected: true }, `${c.target} (not in this template)`) : null),
+        txt('where', c.target && c.target !== 'sightings' ? 'only where… e.g. Aircraft is M3T' : 'only where… e.g. Species is Humpback', '15em'));
       c.target ||= 'sightings';
     } else if (c.type === 'float') details = txt('unit', 'unit (m, kn…)', '6em');
     else if (c.type === 'derived') {
@@ -141,22 +142,68 @@ export class TablesEditor {
         el('button', { class: 'danger', title: 'Remove the column', onclick: () => { cols.splice(i, 1); ch(); this.render(); } }, '✕')]));
   }
 
+  // 0.68: whether its rows are events: no, all of one type (Drones: Drone flight), or the type in a column (Other events)
+  eventField(t, lock, ets) {
+    const mode = t.event?.column ? 'column' : t.event?.type ? 'type' : '';
+    const choiceCols = (t.columns || []).filter((c) => c.type === 'choice' && c.list === 'event_types');
+    const redo = () => { this.mark(); this.render(); };
+    return el('div', { class: 'row tbl-event' }, el('span', {}, 'Its rows are events'),
+      el('select', { id: 'tbl-event', disabled: lock, title: 'Event rows are shown in the Events tab and on the map',
+        onchange: (e) => {
+          const v = e.target.value;
+          if (!v) delete t.event;
+          else if (v === 'type') t.event = { type: ets.find((n) => n !== 'Other') || ets[0] || '' };
+          else {
+            let c = choiceCols[0];
+            if (!c) { c = { key: 'EventType', label: 'Event', type: 'choice', list: 'event_types', required: true }; (t.columns ||= []).unshift(c); }
+            t.event = { column: c.key };
+          }
+          redo();
+        } },
+        el('option', { value: '', selected: !mode }, 'No'),
+        el('option', { value: 'type', selected: mode === 'type' }, 'Yes, all of one type'),
+        el('option', { value: 'column', selected: mode === 'column' }, 'Yes, the type is chosen in each row')),
+      mode === 'type' ? el('select', { id: 'tbl-event-type', disabled: lock, 'aria-label': 'Event type', onchange: (e) => { t.event = { type: e.target.value }; this.mark(); } },
+        ets.map((n) => el('option', { value: n, selected: t.event.type === n }, n)),
+        !ets.includes(t.event.type) ? el('option', { value: t.event.type, selected: true }, `${t.event.type} (not in Event types)`) : null) : null,
+      mode === 'column' ? el('select', { id: 'tbl-event-col', disabled: lock, 'aria-label': 'The event type column', title: 'A One choice column from Dropdowns: event_types',
+        onchange: (e) => { t.event = { column: e.target.value }; this.mark(); } },
+        choiceCols.map((c) => el('option', { value: c.key, selected: t.event.column === c.key }, c.label || c.key)),
+        !choiceCols.some((c) => c.key === t.event.column) ? el('option', { value: t.event.column, selected: true }, `${t.event.column} (not a choice from event_types)`) : null) : null);
+  }
+
   async addPreset(key) {
     if (!key) { toast('Choose a preset first.', 'warn'); return; }
-    const p = (this.S.config.table_presets || {})[key];
+    const presets = this.S.config.table_presets || {};
+    const p = presets[key];
     if (!p) return;
-    const et = p.owns_event?.type;
+    this.start();
+    const add = [clone(p)];
+    // 0.68: a link to a table that isn't here (Blow's Flight → Drones): add that table too, or leave the column out
+    for (const c of [...add[0].columns]) {
+      const tg = (c.type === 'link' || c.type === 'links') && c.target !== 'sightings' ? c.target : null;
+      if (!tg || this.draft.some((x) => x.key === tg) || add.some((x) => x.key === tg)) continue;
+      const tl = presets[tg]?.label || tg;
+      const v = await modal({ title: `Add ${tl} too?`, width: '30em',
+        body: el('p', {}, `${p.label}’s ${c.label || c.key} column links to the ${tl} table, which isn’t in this template. Add ${tl} as well, or leave the column out?`),
+        buttons: [{ label: 'Cancel', value: null }, { label: `Leave ${c.label || c.key} out`, value: 'drop' }, presets[tg] ? { label: `Add ${tl}`, primary: true, value: 'add' } : null].filter(Boolean) });
+      if (!v) return;
+      if (v === 'add') add.unshift(clone(presets[tg]));
+      else add[0].columns = add[0].columns.filter((x) => x !== c);
+    }
+    // its event type must be in Event types
     const ets = this.S.config.lists.event_types || [];
-    if (et && !ets.some((r) => r.name === et)) {
-      const ok = await modal({ title: `Add “${et}” to Event types?`, body: el('p', {}, `The ${p.label} table owns a “${et}” event for each row, so it needs that event type in Templates → Dropdowns → Event types.`),
-        buttons: [{ label: 'Cancel', value: false }, { label: `Add ${et}`, primary: true, value: true }] });
+    const need = [...new Set(add.map((x) => x.event?.type).filter((et) => et && !ets.some((r) => r.name === et)))];
+    if (need.length) {
+      const ok = await modal({ title: `Add ${need.map((x) => `“${x}”`).join(' and ')} to Event types?`,
+        body: el('p', {}, `Each row of ${add.filter((x) => need.includes(x.event?.type)).map((x) => x.label).join(' and ')} is a ${need.join(' / ')} event, so it needs that event type in Templates → Dropdowns → Event types.`),
+        buttons: [{ label: 'Cancel', value: false }, { label: 'Add', primary: true, value: true }] });
       if (!ok) return;
-      const info = (this.S.config.table_event_types || {})[et] || ['', ''];
-      const rows = [...ets.filter((r) => r.name !== 'Other'), { name: et, color: info[0], event_code: info[1] }, ...ets.filter((r) => r.name === 'Other')];
+      const extra = need.map((et) => { const info = (this.S.config.table_event_types || {})[et] || ['', '']; return { name: et, color: info[0], event_code: info[1] }; });
+      const rows = [...ets.filter((r) => r.name !== 'Other'), ...extra, ...ets.filter((r) => r.name === 'Other')];
       try { await api('/api/config/list', { list: 'event_types', rows }); } catch { return; }
     }
-    this.start();
-    this.draft.push(clone(p));
+    this.draft.push(...add);
     this.sel = this.draft.length - 1;
     this.mark();
     this.render();

@@ -315,7 +315,9 @@ class VoiceService:
             raise ValueErrorMsg(msg)
 
     def start(self, table: str, observer: str = "") -> dict:
-        if table not in (*schema.DATA_TABS, "note"):
+        if table == "events":
+            table = self.rec._events_target()          # 0.68: an event with no table of its own → Other events
+        if table not in (*schema.voice_tabs(), "note"):
             raise ValueErrorMsg("Record for Sightings, Effort, Events or a note.")
         self._check_can_record()
         if self.current:
@@ -379,7 +381,7 @@ class VoiceService:
                 except (OSError, TypeError):
                     pass
             self.rec.system_delete("recordings", c["rec_id"])
-            if delete_row and c["tab"] in schema.DATA_TABS and c["row_id"]:
+            if delete_row and c["tab"] in schema.voice_tabs() and c["row_id"]:
                 try:
                     self.rec.delete(c["tab"], c["row_id"])
                 except Exception:  # noqa: BLE001
@@ -425,9 +427,11 @@ class VoiceService:
             raise ValueErrorMsg("Nothing is being recorded.")
         if table == c["tab"]:
             return self.status()
-        if table not in (*schema.DATA_TABS, "note"):
+        if table == "events":
+            table = self.rec._events_target()          # 0.68: an event with no table of its own → Other events
+        if table not in (*schema.voice_tabs(), "note"):
             raise ValueErrorMsg("Record for Sightings, Effort, Events or a note.")
-        if c["tab"] in schema.DATA_TABS and c["row_id"]:
+        if c["tab"] in schema.voice_tabs() and c["row_id"]:
             try:
                 self.rec.delete(c["tab"], c["row_id"])
             except Exception:  # noqa: BLE001
@@ -463,7 +467,9 @@ class VoiceService:
 
     def make_row(self, rec_id: str, table: str) -> dict:
         """A Note only (or a recording whose row was deleted) becomes a row, at the recording's time and position."""
-        if table not in schema.DATA_TABS:
+        if table == "events":
+            table = self.rec._events_target()
+        if table not in schema.voice_tabs():
             raise ValueErrorMsg("Make a Sighting, Effort or Event row.")
         self._check_can_record()
         try:
@@ -692,7 +698,7 @@ class VoiceService:
             self.rec.system_update("recordings", rid, {"Status": "failed", "Notes": "The audio file is missing."})
             return
         model = self.st.get("voice_model") or "small.en"
-        tab = r.get("LinkedTab") if r.get("LinkedTab") in schema.DATA_TABS else ("sightings" if r.get("For") == "Note" else r.get("LinkedTab") or "sightings")
+        tab = r.get("LinkedTab") if r.get("LinkedTab") in schema.voice_tabs() else ("sightings" if r.get("For") == "Note" else r.get("LinkedTab") or "sightings")
         job = {"path": str(path), "model_dir": str(self.stt.model_dir(model)), "prompt": self.vocabulary(tab),
                "highpass": bool(self.st.get("voice_highpass", True)), "threads": max(1, (os.cpu_count() or 2) // 2),
                "beam": 5, "fake": voice_stt.FAKE, "skip_silence": True}
@@ -724,7 +730,7 @@ class VoiceService:
             upd["Status"] = "no-speech"
         else:
             tab, row_id = r.get("LinkedTab"), r.get("LinkedRowID")
-            linked = tab in schema.DATA_TABS and row_id and any(x["RowID"] == row_id for x in self.rec.tables[tab].rows)
+            linked = tab in schema.voice_tabs() and row_id and any(x["RowID"] == row_id for x in self.rec.tables[tab].rows)
             if linked:
                 sc["unsure_all"] = res.get("avg_logprob") is not None and res["avg_logprob"] < -0.9
                 self._fill(tab, row_id, sc)
@@ -762,7 +768,8 @@ class VoiceService:
         for prompt in voice_scripts(self.st).get(tab) or []:
             for col in prompt.get("columns") or []:
                 c = schema.column(tab, col)
-                if c and not c.get("hidden") and col not in OPTIONAL.get(tab, set()) and col not in need:
+                required = c.get("required") if schema.is_custom(tab) else col not in OPTIONAL.get(tab, set())   # 0.68
+                if c and not c.get("hidden") and required and col not in need:
                     need.append(col)
         for col in need:
             if col not in values and col not in m and not str(row.get(col, "") or ""):
@@ -803,7 +810,7 @@ class VoiceService:
         sc = self._read_sidecar(r) or {}
         left = (sc.get("leftover") or "").strip()
         tab, row_id = r.get("LinkedTab"), r.get("LinkedRowID")
-        if not left or tab not in schema.DATA_TABS or not row_id:
+        if not left or tab not in schema.voice_tabs() or not row_id:
             raise ValueErrorMsg("There are no unused words, or the recording has no row.")
         row = self.rec.table(tab).get(row_id)
         notes = str(row.get("Notes") or "")

@@ -191,7 +191,7 @@ DEFAULT_SHORTCUTS = ["combo", "action", "prefill", "focus"], [
     ["Shift+F9", "record:events", "", ""],
     ["Shift+F10", "record:note", "", ""],
 ]
-RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<target>
+RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<target> (0.68: events → Other events; also any custom table)
 
 # what each list's columns are called in Templates → Dropdowns, and which must be unique
 LIST_COLUMNS = {
@@ -701,7 +701,7 @@ DEFAULT_VOICE_SCRIPTS = {
         {"label": "Observers", "columns": ["Port", "Recorder", "Starboard"], "example": "port J S, recorder A B, starboard C D"},
         {"label": "Anything else", "columns": ["Notes"], "example": ""},
     ],
-    "events": [
+    "other_events": [                                  # 0.68: the Other events table
         {"label": "Event", "columns": ["EventType"], "example": "CTD cast"},
         {"label": "ID", "columns": ["ID"], "example": "C seven"},
         {"label": "Anything else", "columns": ["Notes"], "example": ""},
@@ -720,12 +720,17 @@ def clean_voice_scripts(v) -> dict | None:
     if not isinstance(v, dict):
         raise ValueError("Voice scripts are one list of prompts per table.")
     out = {}
-    for tab in schema.DATA_TABS:
+    for tab in v:                       # 0.68: Sightings, Effort and the template's own tables
         items = v.get(tab)
-        if items is None:
+        if items is None or not re.fullmatch(r"[a-z][a-z0-9_]{0,29}", str(tab)):
             continue
         if not isinstance(items, list):
             raise ValueError("Voice scripts are one list of prompts per table.")
+        if tab not in schema.TABS:      # a table of another template: kept as it is
+            out[tab] = [x for x in items[:30] if isinstance(x, dict)]
+            continue
+        if tab not in schema.voice_tabs():
+            continue
         keys = {c["key"] for c in schema.TABS[tab]["columns"] if not c.get("hidden") and not c.get("readonly")}
         rows = []
         for x in items[:30]:
@@ -741,9 +746,21 @@ def clean_voice_scripts(v) -> dict | None:
 
 
 def voice_scripts(settings: dict) -> dict:
-    """The scripts in use: the saved ones, the defaults for any table without one."""
+    """The scripts in use: the saved ones, else the defaults; a table of the template without either gets one
+    prompt per column it can be given by voice (0.68)."""
+    from . import schema
     saved = settings.get("voice_scripts") or {}
-    return {t: saved.get(t, DEFAULT_VOICE_SCRIPTS[t]) for t in DEFAULT_VOICE_SCRIPTS}
+    out = {}
+    for t in dict.fromkeys([*schema.voice_tabs(), *DEFAULT_VOICE_SCRIPTS]):
+        if t in saved:
+            out[t] = saved[t]
+        elif t in DEFAULT_VOICE_SCRIPTS:
+            out[t] = DEFAULT_VOICE_SCRIPTS[t]
+        else:
+            out[t] = [{"label": c["label"], "columns": [c["key"]], "example": ""} for c in schema.TABS[t]["columns"]
+                      if not c.get("hidden") and not c.get("readonly") and c["type"] not in ("seq", "datetime", "lat", "lon")
+                      and c["key"] not in ("RowID", "VesHdg")]
+    return out
 
 
 def clean_voice_settings(updates: dict) -> dict:
@@ -906,6 +923,10 @@ class Config:
         if not self.rules_path.exists():
             from .rules import DEFAULT_RULES
             _write_csv(self.rules_path, *DEFAULT_RULES)
+        if not self.tables_path.exists():                 # 0.68: the default template has the Other events table
+            from . import tables as T
+            self.tables_path.parent.mkdir(parents=True, exist_ok=True)
+            self.tables_path.write_text(T.dump(T.clean([T.preset("other_events")])[0]), encoding="utf-8")
         if not self.config_path.exists():
             reps = {}
             for p in sorted((Path(__file__).parent / "report_defs").glob("*.json")):     # the starting reports
@@ -1050,8 +1071,9 @@ class Config:
                 problems.append(f"Row {i}: “{action or '(none)'}” isn't an action Spyhop knows.")
             if verb == "add" and tabs is not None and arg not in tabs:
                 problems.append(f"Row {i}: there's no {arg} table to add a row to.")
-            if verb == "record" and arg not in RECORD_TARGETS:
-                problems.append(f"Row {i}: record:{arg} — record:sightings, record:effort, record:events or record:note.")
+            if verb == "record" and arg not in RECORD_TARGETS and not (tabs and arg in tabs and arg not in ("marks", "recordings")):
+                problems.append(f"Row {i}: record:{arg} — record:sightings, record:effort, record:events (Other events), "
+                                f"record:<one of the template's tables> or record:note.")
             if prefill:
                 for part in prefill.split(";"):
                     k, eq, v = part.partition("=")

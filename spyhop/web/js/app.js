@@ -204,17 +204,29 @@ class App {
     const v = this.S.vessel?.mag_var;
     return v === null || v === undefined ? null : v;
   }
-  // 0.65: the template's own tables (Templates → Tables), after Events
+  // 0.65: the template's own tables (Templates → Tables), after Effort (0.68)
   customTabs() { return Object.keys(this.S.schema.tabs).filter((k) => this.S.schema.tabs[k].custom); }
   dataTabs() {
-    return ['sightings', 'effort', 'events', ...this.customTabs(), 'recordings', 'marks'];
+    return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings', 'marks'];
   }
-  // 0.64: the tables a row can be added to by hand or by a shortcut (not Recordings or Waypoints)
-  rowTabs() { return ['sightings', 'effort', 'events', ...this.customTabs()]; }
+  // 0.64: the tables a row can be added to by hand or by a shortcut (not Recordings or Waypoints). 0.68:
+  // Events is made from the tables whose rows are events; a row "for Events" goes to Other events.
+  rowTabs() { return ['sightings', 'effort', ...this.customTabs()]; }
+  // 0.68: the table a new event with no table of its own goes to (Other events), or null
+  eventTable() { return this.customTabs().find((k) => this.S.schema.tabs[k].event_column) || null; }
+  // 0.68: an Events row → its own row (key: the Events column, which is called the same there or is the table's
+  // event-type or number column)
+  goToEventRow(r, key, editing = false) {
+    const t = this.S.schema.tabs[r.SrcTab];
+    if (!t) return;
+    const k = key === 'EventType' ? t.event_column : key === 'EventNo' ? t.seq : key;
+    this.selectRow(r.SrcTab, r.SrcRowID, k, { flash: true });
+    if (editing) toast(`Events are made from the tables: this is its row in ${t.title}.`, 'info', 3000);
+  }
   // Top row: the data tabs, Survey (the pane called 'survey'), then two groups with a second row of tabs.
   // Pane keys stay as they were (so tab: shortcuts and saved tabs keep working): 'settings' is General,
   // 'nmea' is Instruments, 'marks' is the Waypoints table.
-  topTabs() { return ['sightings', 'effort', 'events', ...this.customTabs(), 'recordings']; }     // custom (0.65) and Recordings (0.64) after dividers
+  topTabs() { return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings']; }     // custom (0.65), then Events and Recordings (made from the others: 0.68), after dividers
   tabGroups() {
     // 0.67: Survey, Settings, Templates, Tools, Entry. Templates holds the template's data part (what is fixed
     // during a survey: data collection, the lists, the tables) and using, saving and sharing templates.
@@ -316,10 +328,10 @@ class App {
     // the data pane: Sightings, Effort, Events
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
       role: 'tab', 'data-tab': t, onclick: () => this.showTab(t),
-      title: combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : this.S.schema.tabs[t].custom ? (this.S.schema.tabs[t].description || 'A table of this template (Templates → Tables)') : ''),
-      class: [t === 'recordings' || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
-        // 0.67: a color for each group: the built-in tables, the template's tables, the recordings
-        t === 'recordings' ? 'tab-g-rec' : this.S.schema.tabs[t].custom ? 'tab-g-custom' : 'tab-g-core'].filter(Boolean).join(' ') },
+      title: combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : t === 'events' ? 'Every event, made from the tables whose rows are events' : this.S.schema.tabs[t].custom ? (this.S.schema.tabs[t].description || 'A table of this template (Templates → Tables)') : ''),
+      class: [t === 'events' || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
+        // 0.67: a color for each group: the built-in tables, the template's tables, what's made from them (0.68: Events and Recordings)
+        t === 'recordings' || t === 'events' ? 'tab-g-rec' : this.S.schema.tabs[t].custom ? 'tab-g-custom' : 'tab-g-core'].filter(Boolean).join(' ') },
       this.S.schema.tabs[t].title, el('span', { class: 'count', id: `count-${t}` }))));
     // Survey, then Tools and Settings, which open the tab of theirs used last
     $('#util-tabs').replaceChildren(
@@ -356,6 +368,18 @@ class App {
         el('button', { id: `columns-${tab}`, class: 'columns-btn', onclick: () => this.columnsDialog(tab), title: 'Change the order of this table’s columns, or hide some' }, 'Columns…'),
         el('button', { id: `showcols-${tab}`, class: 'showcols-btn hidden', onclick: () => this.showHiddenColumns(tab), title: 'Show the hidden columns' }, 'Show hidden columns'));
     }
+    if (tab === 'events') {           // 0.68: made from the tables whose rows are events; edited there
+      return el('div', { class: 'toolbar' },
+        el('button', { id: 'btn-event-row', onclick: () => { const g = this.grids.events, r = g?.sel && g.row(g.sel.id); if (r) this.goToEventRow(r, g.sel.key); else toast('Select an event first (click a cell).', 'warn'); },
+          title: 'Go to the selected event’s own row, to change or delete it (or click its Table)' }, 'Go to its row'),
+        el('button', { id: `columns-${tab}`, class: 'columns-btn', onclick: () => this.columnsDialog(tab), title: 'Change the order of this table’s columns, or hide some' }, 'Columns…'),
+        el('button', { id: `showcols-${tab}`, class: 'showcols-btn hidden', onclick: () => this.showHiddenColumns(tab), title: 'Show the hidden columns' }, 'Show hidden columns'),
+        this.links ? el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !this.customTabs().some((k) => this.S.schema.tabs[k].columns.some(isLink)),
+          title: 'Show or hide the Links panel: what the selected row links to, and what links to it', onclick: () => this.links.togglePanel() }, 'Links') : null,
+        el('button', { id: `backup-${tab}`, hidden: true, onclick: () => this.voice?.playAroundSelected(tab),
+          title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Voice)' }, '▶ Backup'),
+        el('span', { class: 'table-desc hint', id: 'events-desc' }, this.eventsDesc()));
+    }
     const bar = el('div', { class: 'toolbar' },
       el('button', { class: 'primary', onclick: () => this.addRow(tab), title: `Add a row${sc(`add:${tab}`)}` },
         'Add row'),
@@ -370,10 +394,11 @@ class App {
     const spec = this.S.schema.tabs[tab];
     if (spec?.custom) {                       // 0.65: what the table is (0.67.1: its button just says Add row; the title says what it does)
       const from = spec.columns.find((c) => isLink(c) && c.from_selection);
-      bar.children[0].title = (spec.owns_event ? `Add a row, with its ${spec.owns_event} event` : from ? `Add a row for the selected ${from.target === 'sightings' ? 'sighting' : 'event'}` : 'Add a row') + sc(`add:${tab}`);
+      bar.children[0].title = (from ? `Add a row for the selected ${from.target === 'sightings' ? 'sighting' : `${this.S.schema.tabs[from.target]?.title || from.target} row`}` : 'Add a row') + sc(`add:${tab}`);
       const links = spec.columns.filter(isLink).map((c) => `${c.label} → ${this.S.schema.tabs[c.target]?.title || c.target}`);
       bar.append(el('span', { class: 'table-desc hint', title: `Saved as <survey>_${spec.file}.csv` },
-        [spec.description, links.length ? `Links: ${links.join(', ')}` : '', spec.per_parent].filter(Boolean).join(' · ')));
+        [spec.description, spec.event_type ? `Each row is a ${spec.event_type} event` : spec.event_column ? `Each row is an event (its ${spec.columns.find((c) => c.key === spec.event_column)?.label || spec.event_column})` : '',
+          links.length ? `Links: ${links.join(', ')}` : '', spec.per_parent].filter(Boolean).join(' · ')));
     }
     if (this.rowTabs().includes(tab) && this.links) {
       bar.append(el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !this.customTabs().length,
@@ -387,7 +412,7 @@ class App {
       bar.append(el('button', { id: `backup-${tab}`, hidden: true, onclick: () => this.voice?.playAroundSelected(tab),
         title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Voice)' }, '▶ Backup'));
     }
-    if (['sightings', 'effort', 'events'].includes(tab) && this.voice && !this.S.viewer) {     // 0.67.1: record a new row of this table
+    if (this.rowTabs().includes(tab) && this.voice && !this.S.viewer) {     // 0.67.1: record a new row of this table (0.68: the template's tables too)
       bar.insertBefore(this.voice.recButton(tab), bar.children[1]);
     }
     if (tab === 'sightings') {
@@ -738,6 +763,12 @@ class App {
     b.textContent = r ? `Add resight of ${new Resights(this.S.tables.sightings.rows).original(r).SightNo}` : 'Add resight';
   }
 
+  // 0.68: the Events toolbar's words: which tables its rows come from
+  eventsDesc() {
+    const ks = this.customTabs().filter((k) => this.S.schema.tabs[k].event_column || this.S.schema.tabs[k].event_type);
+    if (!ks.length) return 'Made from the tables whose rows are events (Templates → Tables): this template has none.';
+    return `Made from ${ks.map((k) => this.S.schema.tabs[k].title).join(', ')}, in time order: change or delete an event in its own row (Go to its row).`;
+  }
   toastReadonly(col) { toast(`${col.label} is filled in by Spyhop and can’t be typed.`, 'info', 3000); }
 
   // Insert row…: before or after the selected row; time and position averaged or copied, with a note
@@ -920,9 +951,9 @@ class App {
         if (this.shown('resights') && m.tab === 'sightings') this.resightTool.render();
         this.reportsTool.onData(m.tab);
         // 0.65: link chips and Details show other tables' rows: draw the tables that show this one
-        if (m.tab === 'recordings') for (const k of ['sightings', 'effort', 'events']) this.grids[k]?.render();   // 0.67.1: their ▶
+        if (m.tab === 'recordings') for (const k of [...this.rowTabs(), 'events']) this.grids[k]?.render();   // 0.67.1: their ▶
         if (this.customTabs().length) {
-          const show = this.S.schema.tabs[m.tab]?.custom ? ['events'] : (m.tab === 'sightings' || m.tab === 'events') ? this.customTabs() : [];
+          const show = this.S.schema.tabs[m.tab]?.custom ? this.customTabs().filter((k) => k !== m.tab) : m.tab === 'sightings' ? this.customTabs() : [];
           for (const k of show) this.renderTab(k);
           this.links?.renderPanel();
         }
@@ -1142,6 +1173,11 @@ class App {
   // ---------------------------------------------------------------- data actions
   // focus (0.51): the column to select in the new row (a shortcut's Focus), if it's shown; else the first empty one
   async addRow(tab, prefill = {}, latlng = null, focus = '') {
+    if (tab === 'events') {        // 0.68: a new event with no table of its own goes to Other events
+      const k = this.eventTable();
+      if (!k) { toast('Events are made from the template’s tables: add the Other events table (Templates → Tables) for events with no table of their own.', 'warn', 6000); return; }
+      tab = k;
+    }
     if (!this.grids[tab]) return;
     if (tab !== 'marks' && !this.S.survey) {
       toast('No survey is open — start or open one in the Survey tab.', 'warn');
@@ -1154,7 +1190,7 @@ class App {
       prefill = { ...prefill };
       for (const c of spec.columns.filter((x) => isLink(x) && x.from_selection && !(x.key in prefill))) {
         const g = this.grids[c.target], r = g?.sel && g.row(g.sel.id);
-        if (r) prefill[c.key] = r[c.target === 'sightings' ? 'SightNo' : 'EventNo'];
+        if (r) prefill[c.key] = r[c.target === 'sightings' ? 'SightNo' : this.S.schema.tabs[c.target]?.seq];
       }
     }
     const body = { prefill };
@@ -1190,23 +1226,10 @@ class App {
     const r = g?.sel && this.S.tables[tab].rows.find((x) => x.RowID === g.sel.id);
     if (!r) { toast('Select a row first (click a cell).', 'warn'); return; }
     const n = this.S.tables[tab].rows.indexOf(r) + 1;
-    const what = r.SightNo ? `sighting ${r.SightNo}` : r.EventNo ? `event ${r.EventNo}` : `row ${n}`;
-    // 0.65: an owned event and its row (a flight and its Drone flight event) are deleted together if you like
-    let partner = null;
-    if (tab === 'events' || this.S.schema.tabs[tab]?.owns_event) {
-      try { partner = (await api(`/api/tab/${tab}/partner?id=${encodeURIComponent(r.RowID)}`)).partner; } catch {}
-    }
-    let both = false;
-    if (partner) {
-      const t2 = this.S.schema.tabs[partner.tab];
-      const r2 = this.S.tables[partner.tab]?.rows.find((x) => x.RowID === partner.id);
-      const other = partner.tab === 'events' ? `its event ${r2?.EventNo ?? ''}` : `its ${t2.title} row ${t2.prefix || ''}${r2?.[t2.seq] ?? ''}`;
-      const v = await modal({ title: 'Delete row?', width: '28em', body: el('p', {}, `Delete ${what}, and ${other} too? You can undo this.`),
-        buttons: [{ label: 'Cancel', value: null }, { label: 'Only this row', value: 'one' }, { label: 'Delete both', primary: true, value: 'both' }] });
-      if (!v) return;
-      both = v === 'both';
-    } else if (!await confirmBox('Delete row?', `Delete ${what}? You can undo this.`, 'Delete', true)) return;
-    try { await api(`/api/tab/${tab}/delete`, { id: r.RowID, both }); } catch {}
+    const spec = this.S.schema.tabs[tab];
+    const what = r.SightNo ? `sighting ${r.SightNo}` : spec?.custom && spec.seq && r[spec.seq] ? `${spec.title} ${spec.prefix || ''}${r[spec.seq]}` : `row ${n}`;
+    if (!await confirmBox('Delete row?', `Delete ${what}? You can undo this.`, 'Delete', true)) return;
+    try { await api(`/api/tab/${tab}/delete`, { id: r.RowID }); } catch {}
     const rows = this.S.tables[tab].rows;
     const next = rows[Math.min(n - 1, rows.length - 1)];
     if (next && next.RowID !== r.RowID) g.select(next.RowID, g.sel.key);
@@ -1545,8 +1568,9 @@ class App {
     const sv = this.S.survey;
     if (!sv) { toast('Open a survey to export it.', 'warn'); return; }
     const FORMATS = [
-      ['csv', 'Separate CSV files', 'Sightings, effort, events, track, instrument readings, survey details and waypoints — one file each, as Spyhop records them.'],
+      ['csv', 'Separate CSV files', 'Sightings, effort, the template’s tables (Other events, Drones…), track, instrument readings, survey details and waypoints — one file each, as Spyhop records them.'],
       ['merged', 'Merged CSV file', 'Sightings, effort, events and track points in one file in time order, with the survey details and the effort and conditions at the time on every row.'],
+      ['events', 'All events in one CSV file', 'The Events tab: every event of the tables whose rows are events (Other events, Drones…), in time order, with the table each came from.'],
       ['gpx', 'GPX file', 'Track and waypoints for GPS units, plotters and mapping apps.'],
       ['geojson', 'GeoJSON file', 'Track (split by effort) and points with all their columns, for QGIS or ArcGIS.'],
       ['html', 'Summary report', 'Tools → Summary, with an interactive map (in the HTML file).'],
@@ -1702,7 +1726,7 @@ class App {
 
   // 0.51: Error check → Highlight in the tables (this computer; off unless ticked)
   qcHighlightOn() { try { return localStorage.getItem('wsr.qc.highlight') === '1'; } catch { return false; } }
-  refreshQcHighlight() { for (const t of ['sightings', 'effort', 'events']) if (this.grids[t]) this.grids[t].render(); }
+  refreshQcHighlight() { for (const t of [...this.rowTabs(), 'events']) if (this.grids[t]) this.grids[t].render(); }
   // {`${RowID}|${column}` or `${RowID}|#` (the whole row): {level, msgs}} for a table, from the last check
   qcCells(tab) {
     const rep = this.qcReport;
@@ -2165,7 +2189,7 @@ class App {
     switch (verb) {
       case 'add': this.addRow(arg, prefill, null, focus); break;
       // the data table in view (Sightings, Effort or Events), whichever pane has the focus; never waypoints
-      case 'add-current': this.addRow(this.rowTabs().includes(this.dataTab) ? this.dataTab : 'sightings', prefill, null, focus); break;
+      case 'add-current': this.addRow(this.rowTabs().includes(this.dataTab) || (this.dataTab === 'events' && this.eventTable()) ? this.dataTab : 'sightings', prefill, null, focus); break;      // 0.68: in Events, an Other events row
       case 'record': this.voice?.press(arg); break;                       // 0.64
       case 'add-resight': this.addResight(focus); break;
       case 'toggle-effort': this.toggleEffort(); break;
@@ -3067,7 +3091,8 @@ class App {
       const canPrefill = verb === 'add' || r.action === 'add-current';
       const canFocus = canPrefill || r.action === 'add-resight';
       // 0.51: Focus: the column selected in the new row (blank: the first empty one, as without a shortcut)
-      const focusTabs = verb === 'add' ? [r.action.split(':')[1]] : r.action === 'add-resight' ? ['sightings'] : ['sightings', 'effort', 'events'];
+      const addTo = (k) => (k === 'events' ? this.eventTable() || k : k);     // 0.68: add:events adds to Other events
+      const focusTabs = verb === 'add' ? [addTo(r.action.split(':')[1])] : r.action === 'add-resight' ? ['sightings'] : [...this.rowTabs()];
       const focusCols = [...new Map(focusTabs.flatMap((tb) => (this.S.schema.tabs[tb]?.columns || [])
         .filter((c) => !c.hidden && !c.readonly && !c.auto && c.type !== 'seq' && !['RowID', 'Map'].includes(c.key))
         .map((c) => [c.key, focusTabs.length > 1 ? `${c.label || c.key} (${c.key})` : (c.label || c.key)]))).entries()];

@@ -3,8 +3,8 @@
 // is recorded by Spyhop's Python side (voice.py, voice_service.py), never by the browser.
 import { $, $$, el, api, toast, modal, fmtPos, fmtDuration, timeParts, rowHandle } from './util.js';
 
-const TARGETS = [['sightings', 'Sighting'], ['effort', 'Effort'], ['events', 'Event'], ['note', 'Note only']];
-const FOR_LABEL = { sightings: 'Sighting', effort: 'Effort', events: 'Event', note: 'Note' };
+// what a recording can be for: Sightings, Effort, the template's tables (0.68: Other events stands in for Events), a note
+const FIXED_LABEL = { sightings: 'Sighting', effort: 'Effort', events: 'Event', note: 'Note' };
 const FORMAT_OPTS = [['wav16', 'WAV, 16 kHz mono (about 115 MB an hour)'], ['flac16', 'FLAC, 16 kHz mono (about 30–60 MB an hour)'], ['wav48', 'WAV, 48 kHz mono (about 350 MB an hour)']];
 const BACKUP_OPTS = [['flac16', 'FLAC, 16 kHz mono (about 30–60 MB an hour)'], ['wav16', 'WAV, 16 kHz mono (about 115 MB an hour)']];
 const mb = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.round((b || 0) / 1024 ** 2)} MB`);
@@ -67,8 +67,16 @@ export class VoiceUI {
   }
 
   // ---------------------------------------------------------------- recording
+  // 0.68: [[tab, label]] a recording can be for
+  targets() {
+    const tabs = this.S.schema.tabs;
+    return [['sightings', 'Sighting'], ['effort', 'Effort'], ...this.app.customTabs().map((k) => [k, tabs[k].title]), ['note', 'Note only']];
+  }
+  forLabel(tab) { return FIXED_LABEL[tab] || this.S.schema.tabs[tab]?.title || tab; }
+
   keyOf(target) {
-    const s = this.S.config.shortcuts.find((x) => x.action === `record:${target}`);
+    const ev = target === this.app.eventTable?.();        // 0.68: record:events records for Other events
+    const s = this.S.config.shortcuts.find((x) => x.action === `record:${target}`) || (ev && this.S.config.shortcuts.find((x) => x.action === 'record:events'));
     return s ? s.combo.replace('Mod', navigator.platform.includes('Mac') ? '⌘' : 'Ctrl') : '';
   }
 
@@ -120,7 +128,7 @@ export class VoiceUI {
     if (!c) return;
     const hasRow = c.tab !== 'note';
     const v = await modal({ title: `Discard recording ${c.recno}?`, width: '28em',
-      body: el('p', {}, hasRow ? `Its audio is deleted. The ${FOR_LABEL[c.tab].toLowerCase()} row it made at the press can go too (it was only made by the press), or stay.` : 'Its audio is deleted.'),
+      body: el('p', {}, hasRow ? `Its audio is deleted. The ${this.forLabel(c.tab).toLowerCase()} row it made at the press can go too (it was only made by the press), or stay.` : 'Its audio is deleted.'),
       buttons: [{ label: 'Keep recording', value: null }, ...(hasRow ? [{ label: 'Discard, keep the row', value: 'keep' }] : []),
         { label: hasRow ? 'Discard it and the row' : 'Discard', primary: true, value: 'all' }] });
     if (!v) return;
@@ -165,7 +173,7 @@ export class VoiceUI {
       const key = `${c.recno}|${c.tab}|${c.observer}`;
       if (box.dataset.k !== key) {
         box.dataset.k = key;
-        box.replaceChildren(el('span', { class: 'rec-dot' }, '●'), ' REC ', el('span', { class: 'rec-time' }, t), ` · ${FOR_LABEL[c.tab]}`, c.observer ? ` · ${c.observer}` : '');
+        box.replaceChildren(el('span', { class: 'rec-dot' }, '●'), ' REC ', el('span', { class: 'rec-time' }, t), ` · ${this.forLabel(c.tab)}`, c.observer ? ` · ${c.observer}` : '');
       }
     } else if (st) {
       box.className = 'sf rec-off';
@@ -184,7 +192,7 @@ export class VoiceUI {
     }
   }
 
-  // 0.67.1: ● Record in the toolbar of Sightings, Effort and Events: a new row of that table, recorded; ■ Stop while it records
+  // 0.67.1: ● Record in the toolbar of Sightings, Effort and (0.68) the template's tables: a new row of that table, recorded; ■ Stop while it records
   recButton(tab) {
     const b = el('button', { id: `rec-${tab}`, class: 'rec-btn', onclick: () => {
       const c = this.st?.current;
@@ -202,12 +210,12 @@ export class VoiceUI {
     b.dataset.k = key;
     b.classList.toggle('recording', on);
     b.classList.toggle('disabled', !!why);
-    b.title = on ? `Stop and save recording ${c.recno}${k ? ` (${k})` : ''}` : why || `Record a new ${FOR_LABEL[tab].toLowerCase()} row: it's added now, and what you say is kept with it${k ? ` (${k})` : ''}`;
+    b.title = on ? `Stop and save recording ${c.recno}${k ? ` (${k})` : ''}` : why || `Record a new ${this.forLabel(tab).toLowerCase()} row: it's added now, and what you say is kept with it${k ? ` (${k})` : ''}`;
     b.replaceChildren(el('span', { class: 'rec-dot' }, on ? '■' : '●'), on ? ' Stop ' : ' Record', on ? el('span', { class: 'rec-time' }, fmtDuration(Date.now() / 1000 - c.t0)) : '');
   }
 
   updateRecButtons() {
-    for (const tab of ['sightings', 'effort', 'events']) { const b = $(`#rec-${tab}`); if (b) this.paintRecButton(b, tab); }
+    for (const tab of this.app.rowTabs()) { const b = $(`#rec-${tab}`); if (b) this.paintRecButton(b, tab); }
   }
 
   onStatusClick() {
@@ -237,7 +245,7 @@ export class VoiceUI {
       el('span', { class: 'rec-dot' }, '●'), el('b', {}, ` Recording ${c.recno} `), el('span', { class: 'rec-time' }, fmtDuration(Date.now() / 1000 - c.t0)),
       el('span', { class: 'grow' }),
       el('select', { class: 'rec-for', 'aria-label': 'What this recording is for', title: 'What it’s for: changing it moves its row (same time and position)',
-        onchange: (e) => this.switchTo(e.target.value) }, TARGETS.map(([k, l]) => el('option', { value: k, selected: k === c.tab }, l))));
+        onchange: (e) => this.switchTo(e.target.value) }, this.targets().map(([k, l]) => el('option', { value: k, selected: k === c.tab }, l))));
     box = el('div', { id: 'voice-rec', class: 'voice-rec', 'data-k': key, role: 'dialog', 'aria-label': `Recording ${c.recno}` },
       head,
       el('div', { class: 'rec-captured' },
@@ -312,7 +320,7 @@ export class VoiceUI {
     const pane = $('#pane-voice');
     if (!pane) return;
     const st = this.st, why = this.why(), c = st?.current;
-    const big = TARGETS.map(([k, l]) => {
+    const big = this.targets().map(([k, l]) => {
       const key = this.keyOf(k);
       const b = el('button', { class: `rec-big${c?.tab === k ? ' on' : ''}`, 'data-target': k, disabled: !!why && !c,
         title: why || (c?.tab === k ? 'Recording — press again to stop' : `Record ${k === 'note' ? 'a note (no row)' : `for ${l.toLowerCase()}s: a row is added at the press`}${key ? ` (${key})` : ''}`) },
@@ -416,7 +424,7 @@ export class VoiceUI {
         el('p', { id: 'voice-backup-status' }, this.backupLine()),
         el('p', { class: 'hint help' }, `The microphone is recorded from the survey’s start to its end, into 10-minute files in the survey folder’s audio/continuous folder, as a safety net for presses that were missed: any row’s “Play the backup” (in the data tables’ toolbar and the map popups) plays it from 30 s before that row’s time. FLAC 16 kHz mono takes about 30–60 MB an hour, WAV 16 kHz about 115 MB. Spyhop warns when under 2 GB are free and stops the backup (not the recordings) under 500 MB.${bk.free != null ? ` Free now: ${mb(bk.free)}.` : ''}`)),
       el('section', { class: 'settings-sec', id: 'voice-keys' }, el('h3', {}, 'Keys'),
-        keys.length ? el('table', { class: 'kv' }, keys.map((k) => el('tr', {}, el('th', {}, FOR_LABEL[k.action.split(':')[1]] || k.action), el('td', { class: 'mono' }, k.combo))))
+        keys.length ? el('table', { class: 'kv' }, keys.map((k) => el('tr', {}, el('th', {}, this.forLabel(k.action.split(':')[1]) || k.action), el('td', { class: 'mono' }, k.combo))))
           : el('p', { class: 'hint' }, 'No record keys yet.'),
         el('p', {}, 'Change them in ', el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.app.showTab('shortcuts'); } }, 'Settings → Shortcuts'),
           ' (actions record:sightings, record:effort, record:events, record:note).'),
@@ -538,6 +546,7 @@ export class VoiceUI {
     const view = this.viewer;
     const all = this.scripts();
     if (!this.scriptDraft) this.scriptDraft = JSON.parse(JSON.stringify(all));
+    if (!this.S.schema.tabs[this.scriptTab] || !this.app.rowTabs().includes(this.scriptTab)) this.scriptTab = 'sightings';
     const d = this.scriptDraft, tab = this.scriptTab;
     const cols = this.S.schema.tabs[tab].columns.filter((c) => !c.hidden && !c.readonly && !c.auto && !['Map', 'Lat', 'Lon'].includes(c.key));
     const labelOf = (k) => cols.find((c) => c.key === k)?.label || k;
@@ -553,7 +562,7 @@ export class VoiceUI {
       el('td', { class: 'inline' }, view ? null : [
         el('button', { class: 'danger', title: 'Remove', onclick: () => { d[tab].splice(i, 1); this.redrawScripts(); } }, '✕')])));
     return el('section', { class: 'settings-sec', id: 'voice-scripts' }, el('h3', {}, 'Scripts'),
-      el('div', { class: 'sub-tabs' }, [['sightings', 'Sightings'], ['effort', 'Effort'], ['events', 'Events']].map(([k, l]) =>
+      el('div', { class: 'sub-tabs' }, this.app.rowTabs().map((k) => [k, this.S.schema.tabs[k].title]).map(([k, l]) =>
         el('button', { class: k === tab ? 'active' : '', 'data-script': k, onclick: () => { this.scriptTab = k; this.redrawScripts(); } }, l))),
       el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'script-table' },
         el('thead', {}, el('tr', {}, ['#', 'Prompt', 'Columns it fills', 'Example', ''].map((h) => el('th', {}, h)))), el('tbody', {}, rows))),
@@ -620,7 +629,7 @@ export class VoiceUI {
       this.transcriptBlock(r, id),
       el('div', { class: 'btnrow' },
         linked ? el('button', { id: 'rec-goto', onclick: () => { this.app.showTab(r.LinkedTab); this.app.grids[r.LinkedTab]?.select(r.LinkedRowID); } }, `Go to ${r.Row || 'its row'}`) : null,
-        !this.viewer && !linked && ['note', 'no-row'].includes(r.Status) ? TARGETS.filter(([k]) => k !== 'note').map(([k, l]) =>
+        !this.viewer && !linked && ['note', 'no-row'].includes(r.Status) ? this.targets().filter(([k]) => k !== 'note').map(([k, l]) =>
           el('button', { class: 'rec-make', 'data-table': k, onclick: async () => { try { const res = await api('/api/voice/make-row', { id, table: k }); this.app.showTab(k); setTimeout(() => this.app.grids[k]?.select(res.row.RowID), 50); } catch {} } }, `Make a ${l.toLowerCase()} row`)) : null,
         this.viewer || !r.File || ['recording', 'waiting', 'transcribing'].includes(r.Status) ? null : el('button', { id: 'rec-transcribe', title: 'Transcribe it (again) and fill in what is still empty or not checked in its row',
           onclick: async (e) => { e.target.disabled = true; try { await api('/api/voice/transcribe', { id }); } catch { e.target.disabled = false; } } }, r.Transcript ? 'Transcribe again' : 'Transcribe'),
@@ -708,6 +717,6 @@ export class VoiceUI {
 
   updateBackupButtons() {
     const has = !this.viewer && !!(this.st?.backup?.wanted || this.st?.backup?.bytes);
-    for (const t of ['sightings', 'effort', 'events']) { const b = $(`#backup-${t}`); if (b) b.hidden = !has; }
+    for (const t of [...this.app.rowTabs(), 'events']) { const b = $(`#backup-${t}`); if (b) b.hidden = !has; }
   }
 }

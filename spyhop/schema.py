@@ -39,11 +39,11 @@ FIXED_LISTS = {
     "colors": ["red", "orange", "gold", "yellow", "green", "darkgreen", "teal", "cyan", "blue", "navy",
                "purple", "magenta", "pink", "brown", "black", "gray", "white"],
     "platform_type": ["Shipboard", "Aerial", "Stationary", "Other"],
-    "rec_for": ["Sighting", "Effort", "Event", "Note"],          # 0.64: what a voice recording is for
+    "rec_for": ["Sighting", "Effort", "Note"],          # 0.64: what a voice recording is for (0.68: + each custom table)
 }
 
 # 0.64: voice recordings. The table a recording is for (Recordings → For) and back.
-REC_FOR = {"sightings": "Sighting", "effort": "Effort", "events": "Event", "note": "Note"}
+REC_FOR = {"sightings": "Sighting", "effort": "Effort", "note": "Note"}   # 0.68: + "<table label>" per custom table
 REC_TAB = {v: k for k, v in REC_FOR.items() if k != "note"}
 # what a recording's Status can be (Phase 1: recording, saved, note, no-row, failed)
 REC_STATUS = ("recording", "saved", "waiting", "transcribing", "filled", "checked", "transcribed", "no-speech", "note", "no-row", "failed")
@@ -151,25 +151,26 @@ TABS = {
             col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
         ],
     },
+    # 0.68: made from the rows of every table whose rows are events (Other events, Drones, Casts…), read-only;
+    # recorder.DerivedEvents builds it. Clicking a row goes to it in its own table.
     "events": {
         "title": "Events",
         "marker": True,
-        "seq": "EventNo",
-        "columns": COMMON_HEAD + [
-            col("EventNo", "seq", "EventNo", width=60, help="Event number, assigned automatically."),
-            col("DateTime", "datetime", "Time", auto=True, help=T_HELP),
-            col("Lat", "lat", "Lat", auto=True, help="Event latitude: the vessel position when added, or the point picked on the map."),
-            col("Lon", "lon", "Lon", auto=True, help="Event longitude: the vessel position when added, or the point picked on the map."),
-            col("EventType", "choice", "Event", list="event_types", width=190,
-                help="Type of event. Type part of the name or its code to filter. List: event_types.csv."),
-            col("ID", "text", "ID", width=90, skip=True,
-                help="ID for this event, e.g. CTD cast number, tag ID, drifter ID or sample number. Shown on the map label."),
-            col("Details", "text", "Details", readonly=True, hidden=True, width=110, copy=False,
-                help="The row of a custom table (e.g. Drones D1) this event belongs to: click it to go there."),   # 0.65
-            col("Owner", "text", "Owner", hidden=True, readonly=True, copy=False),     # 0.65: <table>:<RowID>
-            col("Notes", "text", "Notes", width=280, help="Free-text notes."),
-            col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
-            col("Map", "bool", "Map", default="1", width=40, help=MAP_HELP),
+        "derived": True,
+        "seq": "",
+        "columns": [
+            col("RowID", "hidden", "RowID", hidden=True),
+            col("EventNo", "text", "No.", width=60, readonly=True, help="The row's number in its own table (O3, D1, C2…)."),
+            col("DateTime", "datetime", "Time", readonly=True, help=T_HELP),
+            col("Lat", "lat", "Lat", readonly=True, help="Where it happened (from its row)."),
+            col("Lon", "lon", "Lon", readonly=True, help="Where it happened (from its row)."),
+            col("EventType", "choice", "Event", list="event_types", width=190, readonly=True,
+                help="Type of event: the table's own type (Drones → Drone flight), or the row's Event (Other events)."),
+            col("ID", "text", "ID", width=90, readonly=True, help="The row's ID, if its table has an ID column."),
+            col("Table", "text", "Table", width=110, readonly=True, help="The table the event is in: click it to go to the row."),
+            col("Notes", "text", "Notes", width=280, readonly=True, help="The row's notes."),
+            col("SrcTab", "hidden", "SrcTab", hidden=True),
+            col("SrcRowID", "hidden", "SrcRowID", hidden=True),
         ],
     },
     # 0.64: one row per voice recording (Entry → Voice); its audio is in the survey's audio folder
@@ -225,7 +226,22 @@ MARKER_POS = {
     "marks": [("Lat", "Lon")],
     "recordings": [("Lat", "Lon")],
 }
-DATA_TABS = ("sightings", "effort", "events")     # 0.64: the tables a voice recording can make a row in
+# 0.64: the tables a voice recording can make a row in (0.68: and every custom table; see voice_tabs())
+DATA_TABS = ("sightings", "effort")
+
+
+def voice_tabs() -> tuple:
+    return (*DATA_TABS, *CUSTOM)
+
+
+def event_tabs() -> list[str]:
+    """0.68: the custom tables whose rows are events."""
+    return [k for k in CUSTOM if TABS[k].get("event")]
+
+
+def event_table() -> str | None:
+    """0.68: where an event with no table of its own goes (Other events): the first table that takes its type from a column."""
+    return next((k for k in CUSTOM if TABS[k].get("event_column")), None)
 
 # The Effort values come from the effort list (Templates → Dropdowns → Effort, 0.39): each is on or off
 # effort. Config sets these from the list whenever it is read (set_effort_list).
@@ -298,7 +314,7 @@ _BASE_FIXED = dict(FIXED_LISTS)
 
 def set_custom_tables(defs: list[dict]):
     """Swap in the custom tables (the open survey's copy, or the current template's). Their keys go in TABS
-    (after Events, before Recordings), their inline options in FIXED_LISTS."""
+    (after Effort, before the derived Events and Recordings: 0.68), their inline options in FIXED_LISTS."""
     from . import tables as T
     for k in CUSTOM:
         TABS.pop(k, None)
@@ -309,7 +325,7 @@ def set_custom_tables(defs: list[dict]):
     items = list(TABS.items())
     TABS.clear()
     for k, v in items:
-        if k == "recordings":
+        if k == "events":
             for d in defs:
                 tab, fixed = T.schema_tab(d)
                 TABS[d["key"]] = tab
@@ -318,8 +334,13 @@ def set_custom_tables(defs: list[dict]):
                 if d["standard"].get("position"):
                     MARKER_POS[d["key"]] = [("Lat", "Lon")]
         TABS[k] = v
-    det = column("events", "Details")
-    det["hidden"] = not any(d.get("owns_event") for d in defs)
+    # 0.68: recordings can be for any custom table too (For = its label)
+    for k in [k for k in REC_FOR if k not in ("sightings", "effort", "note")]:
+        REC_TAB.pop(REC_FOR.pop(k), None)
+    for d in defs:
+        REC_FOR[d["key"]] = d["label"]
+        REC_TAB[d["label"]] = d["key"]
+    FIXED_LISTS["rec_for"] = ["Sighting", "Effort", *[d["label"] for d in defs], "Note"]
 
 
 def is_custom(tab: str) -> bool:
@@ -327,5 +348,5 @@ def is_custom(tab: str) -> bool:
 
 
 def row_tabs() -> list[str]:
-    """The tables rows are added to by hand: the built-in three and the custom ones."""
-    return ["sightings", "effort", "events", *CUSTOM]
+    """The tables rows are added to by hand: Sightings, Effort and the custom ones (0.68: Events is made from them)."""
+    return ["sightings", "effort", *CUSTOM]

@@ -6,6 +6,20 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.68.0 — 2026-11-29
+
+**Events are made from the tables.** Every event is now a row of one of the template's tables, and the **Events** tab shows them all.
+
+- **New Other events table** (a preset, in the default template): time, position, **Event** (the type, from Event types), **ID** and Notes, numbered O1, O2…, for the events without a table of their own (CTD casts, tags, moorings…). Adding an event (Ctrl/⌘+Shift+V, **Add event here** on the map, Shift+F9) adds an Other events row.
+- **Events moves next to Recordings** (after the template's tables, in the same color) and is **read only**. It lists every event of the tables whose rows are events (Other events, Drones, Acoustics, Casts…) in time order, with each table's own numbers (O3, D1, C2) and a **Table** chip. **Go to its row**, the chip or typing in a cell goes to the event's own row, where it is changed or deleted. Event markers can still be dragged on the map, and an event's popup names its row.
+- **Tables whose rows are events** (Templates → Tables → *Its rows are events*): *No*, *Yes, all of one type* (Drones → Drone flight) or *Yes, the type is chosen in each row* (a One choice column from Event types, as in Other events). Replaces *Owns an event type*: there are no paired event rows any more, so no "Delete both".
+- **Links can point to any of the template's tables**, not only Sightings and Events: Blow, Poop and Biopsy's **Flight** links to a Drones row (chips like `D3 · 10:58 · Drone flight`). Adding one of these presets asks whether to add Drones too or leave the column out.
+- **● Record** is in the toolbar of every one of the template's tables, and the recorder's *For* list, the voice scripts and Entry → Voice list them. `record:events` records for Other events; `record:<table key>` records for any table.
+- **Export Data → All events in one CSV file** (off by default): the Events tab as `<survey>_events.csv`. The merged CSV gives each event's table (EventTable).
+- **Error check:** event problems point at the event's own row.
+- Events in a survey are no longer saved in `<survey>_events.csv`; each table has its own file (`<survey>_other_events.csv`, `<survey>_drones.csv`…).
+- **Older templates:** add the **Other events** preset (Templates → Tables) to a template made with an earlier version before starting a survey with it. Surveys recorded with earlier versions open without their events.
+
 ## 0.67.1 — 2026-11-29
 
 - **Speech into rows:**

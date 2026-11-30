@@ -1,9 +1,13 @@
 """Custom linked tables (0.65): extra data tables a template defines in tables.json (its data part).
 
 Each table is a survey CSV like Sightings, with a row number (shown with an optional prefix: D1, C1),
-standard columns (time, position, heading, notes) and its own columns. Link columns hold plain IDs of
-Sightings (SightNo) or Events (EventNo) rows. A table can "own" an event type (Drones → Drone flight):
-each of its rows has exactly one event of that type, made with it.
+standard columns (time, position, heading, notes) and its own columns. Link columns hold plain row numbers
+of Sightings (SightNo) or of another of these tables (0.68).
+
+0.68: a table's rows can be **events**: "event": {"type": "Drone flight"} (every row is that type) or
+{"column": "EventType"} (each row's type is in that column, from the Event types list: Other events). The
+Events tab is then made from all of them (read-only; recorder.DerivedEvents), instead of being a table of
+its own with rows paired to these tables (0.65–0.67).
 
 `clean(doc)` checks a whole tables.json and returns (tables, problems): every problem at once.
 `schema_tab(t)` turns a table into the column definitions schema.py uses for the built-in tables.
@@ -19,12 +23,12 @@ from . import schema
 
 FILE = "tables.json"
 BUILTIN = {"sightings", "effort", "events", "marks", "recordings", "summary", "survey", "settings", "tools"}
-STANDARD_KEYS = {"RowID", "DateTime", "Lat", "Lon", "VesHdg", "Notes", "Event"}
+STANDARD_KEYS = {"RowID", "DateTime", "Lat", "Lon", "VesHdg", "Notes", "Event", "Voice"}
 TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon", "link", "links", "derived")
 TYPE_LABELS = {"text": "Text", "int": "Whole number", "float": "Number", "choice": "One of a list", "multi": "Several of a list",
                "bool": "Yes / no", "time": "Time", "lat": "Latitude", "lon": "Longitude", "link": "Link to a row",
                "links": "Links to rows", "derived": "Worked out"}
-TARGETS = {"sightings": "Sightings (SigNo)", "events": "Events (EventNo)"}
+TARGETS = {"sightings": "Sightings (SigNo)"}    # 0.68: and any table of the template (by its number)
 KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
 TABLE_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
 OPTION_PREFIX = "tbl:"            # inline options are registered as fixed lists "tbl:<table>.<column>"
@@ -40,11 +44,20 @@ def _c(key, type="text", label=None, **kw):
 OBS = {"list": "observers"}
 SIG = _c("SigNo", "link", "SigNo", target="sightings", required=True, from_selection=True,
          help="The sighting (SigNo) this row belongs to. A resight counts for its original.")
-FLIGHT = _c("Flight", "link", "Flight", target="events", where="EventType is Drone flight", from_selection=False,
-            help="The drone flight's event (EventNo), when taken by drone.")
+FLIGHT = _c("Flight", "link", "Flight", target="drones", from_selection=False,
+            help="The drone flight (in Drones) it was taken from, when taken by drone.")
 STORAGE = ["−80 °C", "LN2", "Dry ice", "Ethanol", "Other"]
 
 PRESETS = {
+    "other_events": {                           # 0.68: events with no table of their own (in the default template)
+        "key": "other_events", "label": "Other events", "file": "other_events", "number": {"column": "EventNo", "prefix": "O"},
+        "event": {"column": "EventType"},
+        "description": "Events with no table of their own: their time, position, type, ID and notes.",
+        "standard": {"time": True, "position": True, "heading": True, "notes": True},
+        "columns": [
+            _c("EventType", "choice", "Event", list="event_types", required=True, help="What happened (Templates → Dropdowns → Event types)."),
+            _c("ID", help="An ID for it if it has one: a tag, a station, a sample…", skip=True),
+        ]},
     "follows": {
         "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "Rec", "prefix": ""},
         "description": "Focal follow records: many per sighting, grouped by Follow (F1, F2…).",
@@ -69,7 +82,7 @@ PRESETS = {
         ]},
     "drones": {
         "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "Flight", "prefix": "D"},
-        "owns_event": {"type": "Drone flight"}, "per_parent": "one per event",
+        "event": {"type": "Drone flight"}, "per_parent": "one per event",
         "description": "One row per drone flight; each has its Drone flight event.",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -92,7 +105,7 @@ PRESETS = {
         ]},
     "acoustics": {
         "key": "acoustics", "label": "Acoustics", "file": "acoustics", "number": {"column": "Drifter", "prefix": "AD"},
-        "owns_event": {"type": "Acoustic drifter"}, "per_parent": "one per event",
+        "event": {"type": "Acoustic drifter"}, "per_parent": "one per event",
         "description": "Acoustic drifter deployments: one row per deployment, the recovery on the same row.",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -109,7 +122,7 @@ PRESETS = {
         ]},
     "casts": {
         "key": "casts", "label": "Casts", "file": "casts", "number": {"column": "Cast", "prefix": "C"},
-        "owns_event": {"type": "CTD cast"}, "per_parent": "one per event",
+        "event": {"type": "CTD cast"}, "per_parent": "one per event",
         "description": "CTD casts: one row per cast; each has its CTD cast event.",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -176,8 +189,8 @@ PRESETS = {
             _c("Frames"),
         ]},
 }
-PRESET_ORDER = ["follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy"]
-# the event types the presets own (added to the default event types in 0.65)
+PRESET_ORDER = ["other_events", "follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy"]
+# the event types of the presets' tables (in the default event types since 0.65; 0.68: they colour the map)
 PRESET_EVENT_TYPES = {"Drone flight": ("darkviolet", "UAS"), "Acoustic drifter": ("deepskyblue", "ACDR"), "CTD cast": ("blue", "CTD")}
 
 
@@ -202,6 +215,8 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
     if not isinstance(items, list):
         return [], ["tables.json should hold {\"tables\": [ … ]}."]
     out, keys, files, owned = [], set(), set(), {}
+    # 0.68: links may point at any table of the file: their keys and columns, known first
+    known_tables = {str(t.get("key") or "").strip().lower(): t for t in items if isinstance(t, dict)}
     for ti, t in enumerate(items, 1):
         if not isinstance(t, dict):
             problems.append(f"Table {ti} isn't an object.")
@@ -231,17 +246,24 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
             problems.append(f"{where}: the number prefix is up to 4 letters (e.g. D for D1).")
         std_in = t.get("standard") if isinstance(t.get("standard"), dict) else {}
         std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("heading", False), ("notes", True))}
-        oe = t.get("owns_event") if isinstance(t.get("owns_event"), dict) else None
-        if oe:
-            et = str(oe.get("type") or "").strip()
-            if not et:
-                problems.append(f"{where}: which event type does it own?")
-            elif et in owned:
-                problems.append(f"{where}: the event type “{et}” is already owned by “{owned[et]}”.")
-            elif event_types is not None and et not in event_types:
-                problems.append(f"{where}: the event type “{et}” isn't in Templates → Dropdowns → Event types (add it there first).")
-            owned[et] = label
-            oe = {"type": et}
+        ev = t.get("event") if isinstance(t.get("event"), dict) else None
+        if ev:
+            et, ecol = str(ev.get("type") or "").strip(), str(ev.get("column") or "").strip()
+            if ecol:
+                cdef = next((c for c in t.get("columns") or [] if isinstance(c, dict) and c.get("key") == ecol), None)
+                if cdef is None or cdef.get("type") != "choice" or cdef.get("list") != "event_types":
+                    problems.append(f"{where}: its events take their type from “{ecol}”, which must be a choice column from the Event types list.")
+                ev = {"column": ecol}
+            elif not et:
+                problems.append(f"{where}: its rows are events: of which type?")
+                ev = None
+            else:
+                if et in owned:
+                    problems.append(f"{where}: the event type “{et}” is already the type of “{owned[et]}”.")
+                elif event_types is not None and et not in event_types:
+                    problems.append(f"{where}: the event type “{et}” isn't in Templates → Dropdowns → Event types (add it there first).")
+                owned[et] = label
+                ev = {"type": et}
         cols, ckeys = [], {ncol}
         for ci, c in enumerate(t.get("columns") or [], 1):
             if not isinstance(c, dict):
@@ -286,16 +308,22 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                     problems.append(f"{cw}: give its options, or a Dropdowns list.")
             if ty in ("link", "links"):
                 tg = c.get("target")
-                if tg not in TARGETS:
-                    problems.append(f"{cw}: a link points at Sightings or Events.")
+                if tg not in TARGETS and tg not in known_tables:
+                    problems.append(f"{cw}: a link points at Sightings or at another table of the template"
+                                    + (f" (there's no table “{tg}”)." if tg else "."))
                 d["target"] = tg
                 wh = str(c.get("where") or "").strip()
-                if wh and tg in TARGETS:
+                if wh and (tg in TARGETS or tg in known_tables):
                     try:
                         conds = R.parse_conditions(wh)
                         if not conds:
                             raise ValueError("empty")
-                        known = {x["key"] for x in schema.TABS[tg]["columns"]}
+                        if tg in TARGETS:
+                            known = {x["key"] for x in schema.TABS[tg]["columns"]}
+                        else:
+                            kt = known_tables[tg]
+                            known = STANDARD_KEYS | {str((kt.get("number") or {}).get("column") or "No")} | {
+                                str(x.get("key")) for x in kt.get("columns") or [] if isinstance(x, dict)}
                         bad = [x["column"] for x in conds if x["column"] not in known]
                         if bad:
                             raise ValueError(f"{tg} has no column {', '.join(bad)}")
@@ -332,7 +360,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 if rc is not None and rc["type"] != "time":
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a time column.")
         out.append({"key": key, "label": label, "file": file, "number": {"column": ncol, "prefix": prefix},
-                    **({"owns_event": oe} if oe else {}),
+                    **({"event": ev} if ev else {}),
                     "per_parent": str(t.get("per_parent") or "")[:40], "description": str(t.get("description") or "")[:300],
                     "standard": std, "columns": cols})
     return out, problems
@@ -367,12 +395,6 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     cols = [col("RowID", "hidden", "RowID", hidden=True, copy=False)]
     cols.append(col(n["column"], "seq", n["column"], width=60, copy=False, help=f"{t['label']} number" + (f" ({n['prefix']}1, {n['prefix']}2…)" if n["prefix"] else "") + "."))
     cols[-1]["prefix"] = n["prefix"]
-    if t.get("owns_event"):
-        c = col("Event", "link", "Event", readonly=True, width=110, copy=False,
-                help=f"Its {t['owns_event']['type']} event (EventNo), made with the row.")
-        c["target"] = "events"
-        c["owned"] = True
-        cols.append(c)
     if std["time"]:
         cols.append(col("DateTime", "datetime", "Time", auto=True, copy=False, help="When the row was added (it can be corrected)."))
     if std["position"]:
@@ -397,7 +419,10 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
         cols.append(c)
     if std["notes"]:
         cols.append(col("Notes", "text", "Notes", width=220, copy=False, help="Free-text notes."))
+    # 0.68: rows of these tables can be recorded by voice too
+    cols.append(col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=schema.VOICE_HELP))
+    ev = t.get("event") or {}
     tab = {"title": t["label"], "custom": True, "columns": cols, "seq": n["column"], "file": t["file"],
            "description": t.get("description", ""), "per_parent": t.get("per_parent", ""),
-           "owns_event": (t.get("owns_event") or {}).get("type", ""), "prefix": n["prefix"]}
+           "event": dict(ev), "event_type": ev.get("type", ""), "event_column": ev.get("column", ""), "prefix": n["prefix"]}
     return tab, fixed

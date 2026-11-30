@@ -65,6 +65,8 @@ def columns(table: str) -> list[dict]:
     """The columns a rule on this table can use: [{key, label, kind, list}]."""
     out = []
     for c in schema.TABS[table]["columns"]:
+        if schema.TABS[table].get("derived") and c["key"] in ("EventNo", "Table"):   # 0.68: Events' own bookkeeping
+            continue
         k = kind(c)
         if k:
             out.append({"key": c["key"], "label": c["label"], "kind": k, "list": c.get("list")})

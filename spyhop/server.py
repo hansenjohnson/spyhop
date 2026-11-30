@@ -738,6 +738,8 @@ class App:
         tab = request.match_info["tab"]
         if tab not in schema.TABS or tab == "recordings":
             raise ValueErrorMsg("Unknown table.")
+        if schema.TABS[tab].get("derived"):
+            raise ValueErrorMsg("Events are made from the event tables: insert the row in its own table.")
         body = await request.json()
         return json_ok(self.rec.insert_row(tab, str(body.get("id") or ""), str(body.get("method") or ""),
                                            "before" if body.get("where") == "before" else "after",
@@ -773,16 +775,15 @@ class App:
         if tab not in self.rec.tables:
             raise web.HTTPNotFound()
         rid = request.query.get("id", "")
-        p = self.rec.partner(tab, rid)
         refs = []
         seq = schema.TABS[tab].get("seq")
-        if tab in ("sightings", "events") and seq:
+        if (tab == "sightings" or schema.is_custom(tab)) and seq:        # 0.68: any table can be linked to
             try:
                 n = request.query.get("no") or self.rec.table(tab).get(rid).get(seq, "")
                 refs = self.rec.link_refs(tab, n) if n else []
             except KeyError:
                 refs = []
-        return json_ok(partner={"tab": p[0], "id": p[1]} if p else None, refs=refs)
+        return json_ok(partner=None, refs=refs)            # 0.68: nothing is paired any more
 
     async def tab_undo(self, request):
         return json_ok(done=self.rec.undo(request.match_info["tab"]))
@@ -1073,7 +1074,7 @@ class App:
             found.append({"level": level, "message": message, "tab": tab, "row_id": (row or {}).get("RowID", ""),
                           "column": column, "label": label})
         lab = lambda tab, r, i: (f"Sighting {r.get('SightNo') or '?'}" if tab == "sightings" else  # noqa: E731
-                                 f"Event {r.get('EventNo') or '?'}" if tab == "events" else f"Effort row {i + 1}")
+                                 f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}" if tab == "events" else f"Effort row {i + 1}")
         run_rules(rec, add, lab, tables)
         rows = [x for x in found if x["row_id"]]
         notes = [x["message"] for x in found if not x["row_id"]]
