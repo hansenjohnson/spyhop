@@ -6,6 +6,15 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.69.1 — 2026-11-30
+
+- **Events tab:** the number column is now called **ID** (O3, D1…), and the separate ID column is gone. Rules can still test the row's own ID (e.g. "CTD casts need an ID"), and the all-events CSV leaves it out.
+- **Links to resights are off by default.** A link to a resight is saved as a link to its first sighting, with a message, and the pickers list first sightings only. Switch it on under Templates → Tables: *Links to sightings may point at resights* (part of the template; fixed during a survey).
+- **Clearer wording for Sightings and Effort columns.** The **Type** of a column is *Required* (always recorded), *Default* (can be switched off; *Bearing group* and *Glare group* switch together), *Watch position* or *Custom*. The "must be filled in" box is now **Mandatory** everywhere, and the Error check's check is *Mandatory fields filled*. The tables list says *default* or *modified*; *+ Custom column*; *Restore defaults*.
+- **Rows per parent** is a menu built from the table's links (One / Many per sighting, per Drones row…).
+- **Vessel heading** is no longer a separate option for custom tables: it's kept (hidden) whenever the position is.
+- **Error check:** a blank time with a **Now** button (a drone's landing, a drifter's recovery…) is a warning, *Now times filled*.
+
 ## 0.69.0 — 2026-11-30
 
 **Sightings and Effort columns can be set for your team** (Templates → Tables, at the top of the list).

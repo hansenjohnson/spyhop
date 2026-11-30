@@ -1266,8 +1266,16 @@ class Recorder:
         have = {r.get(key) for r in self.tables[tg].rows} if tg in self.tables else set()
         missing = [n for n in nums if n not in have]
         what = "sighting" if tg == "sightings" else f"{schema.TABS.get(tg, {}).get('title', tg)} row"
-        warn = (f"{c['label']}: there's no {what} {', '.join(missing)} — saved anyway." if missing else None)
-        return "; ".join(nums), warn
+        warns = [f"{c['label']}: there's no {what} {', '.join(missing)} — saved anyway."] if missing else []
+        # 0.69.1: unless the template allows links to resights, a resight's number becomes its first sighting's
+        if tg == "sightings" and not self.cfg.settings.get("link_resights") and tg in self.tables:
+            first = {r.get("SightNo"): str(r.get("ResightOf") or "").strip() for r in self.tables[tg].rows}
+            moved = [(n, first[n]) for n in nums if first.get(n)]
+            if moved:
+                nums = list(dict.fromkeys(first.get(n) or n for n in nums))
+                warns.append(f"{c['label']}: " + "; ".join(f"sighting {n} is a resight of {o}, so it links to {o}" for n, o in moved)
+                             + " (links to resights are off: Templates → Tables).")
+        return "; ".join(nums), " ".join(warns) or None
 
     def _reference_coord(self, tab: str, row: dict, is_lat: bool):
         """A nearby coordinate (row's vessel position, else live GPS) used to pick
@@ -2381,7 +2389,7 @@ class Recorder:
             for xp in self._ext_files():                     # 0.43: each recorded external's track
                 files[xp.name] = xp.read_bytes()
         if "events" in formats:                         # 0.68: the Events tab as a file
-            hdr = [h for h in self.tables["events"].header if h not in ("RowID", "SrcTab", "SrcRowID")]
+            hdr = [h for h in self.tables["events"].header if h not in ("RowID", "SrcTab", "SrcRowID", "ID")]
             files[f"{prefix}_events.csv"] = csv_bytes(hdr, self.tables["events"].rows)
         if "merged" in formats:
             header, rows = self.merged_rows(pts)

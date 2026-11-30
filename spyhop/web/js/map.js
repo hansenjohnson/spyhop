@@ -1198,7 +1198,7 @@ export class MapView {
       const n = r.Count ? `${r.Count}${+r.Calves > 0 ? ` (${r.Calves} calf${+r.Calves === 1 ? '' : 'ves'})` : ''}` : '';
       return [['Time', time], ['Position', where], ['Species', r.Species || 'not entered'], ['Number', n]];
     }
-    if (tab === 'events') return [['Time', time], ['Position', where], ['Event', r.EventType], ['ID', r.ID]];
+    if (tab === 'events') return [['Time', time], ['Position', where], ['Event', r.EventType], ['ID', r.EventNo]];
     return [['Position', where], ['Time', time], ['Notes', r.Notes]];
   }
 

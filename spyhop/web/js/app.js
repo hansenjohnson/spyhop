@@ -1190,7 +1190,8 @@ class App {
       prefill = { ...prefill };
       for (const c of spec.columns.filter((x) => isLink(x) && x.from_selection && !(x.key in prefill))) {
         const g = this.grids[c.target], r = g?.sel && g.row(g.sel.id);
-        if (r) prefill[c.key] = r[c.target === 'sightings' ? 'SightNo' : this.S.schema.tabs[c.target]?.seq];
+        if (r) prefill[c.key] = c.target === 'sightings' && r.ResightOf && !this.S.config.settings.link_resights ? r.ResightOf   // 0.69.1: its first sighting
+          : r[c.target === 'sightings' ? 'SightNo' : this.S.schema.tabs[c.target]?.seq];
       }
     }
     const body = { prefill };

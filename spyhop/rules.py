@@ -56,7 +56,7 @@ DEFAULT_RULES = (COLUMNS, [
 
 def kind(col: dict | None) -> str | None:
     """The kind of value a column holds, for rules (None: not usable in a rule, e.g. times and positions)."""
-    if not col or col.get("hidden") or col["key"] in ("RowID", "Map"):
+    if not col or (col.get("hidden") and not col.get("rules")) or col["key"] in ("RowID", "Map"):
         return None
     return _KIND.get(col["type"])
 

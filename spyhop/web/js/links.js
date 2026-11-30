@@ -97,6 +97,7 @@ export class Links {
       const p = timeParts(r.DateTime, this.app.clock());
       const desc = [r.Species, r.FieldID, r.Count ? `×${r.Count}` : '', p ? p.time : ''].filter(Boolean).join(' · ');
       out.push({ name: String(r.SightNo), code: sp?.species_code || '', extra: desc, definition: desc });
+      if (!this.S.config.settings.link_resights) continue;      // 0.69.1: off by default: only first sightings
       for (const x of rows.filter((y) => String(y.ResightOf) === String(r.SightNo)).reverse()) {
         const q = timeParts(x.DateTime, this.app.clock());
         const d2 = `↳ resight of ${r.SightNo}${x.FieldID ? ` · ${x.FieldID}` : ''}${q ? ` · ${q.time}` : ''}`;

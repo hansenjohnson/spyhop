@@ -418,7 +418,8 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
         if prefix and not re.fullmatch(r"[A-Za-z]{1,4}", prefix):
             problems.append(f"{where}: the number prefix is up to 4 letters (e.g. D for D1).")
         std_in = t.get("standard") if isinstance(t.get("standard"), dict) else {}
-        std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("heading", False), ("notes", True))}
+        std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("notes", True))}
+        std["heading"] = std["position"]            # 0.69.1: the heading goes with the position (no option of its own)
         ev = t.get("event") if isinstance(t.get("event"), dict) else None
         if ev:
             et, ecol = str(ev.get("type") or "").strip(), str(ev.get("column") or "").strip()

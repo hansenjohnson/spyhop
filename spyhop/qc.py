@@ -301,7 +301,10 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             for c in cols:
                 v = (r.get(c["key"]) or "").strip()
                 if c["key"] in need and v == "":
-                    add("error", "Required fields filled", f"{c['label']} is blank.", tab, r, c["key"], name)
+                    add("error", "Mandatory fields filled", f"{c['label']} is blank.", tab, r, c["key"], name)
+                    continue
+                if v == "" and c.get("now_button"):          # 0.69.1: a Now button not pressed yet (a recovery…)
+                    add("warning", "Now times filled", f"{c['label']} has no time yet: its Now button hasn't been pressed.", tab, r, c["key"], name)
                     continue
                 if v == "":
                     continue
@@ -756,8 +759,9 @@ def run_rules(rec, add, lab, tables: dict) -> int:
 # What is checked, for the report's "What is checked" list.
 CHECKS = [
     ("Survey details complete", "Every survey detail is filled in (platform, organization, chief scientist and email)."),
-    ("Required fields filled", "Sightings: everything except Behaviors, Bearing, Ref, Dist, Unit, FieldID and Notes. "
-     "Effort: everything except Notes (Start and End rows: time and position only). Events: everything except ID and Notes."),
+    ("Mandatory fields filled", "The columns marked Mandatory in Templates → Tables (Sightings, Effort and the template's own tables; "
+     "Effort's Start and End rows: time and position only). Events: the time, position and type."),
+    ("Now times filled", "A time column with a Now button (a drone's recovery, a drifter's pick-up…) still blank: it may not have been pressed yet."),
     ("Values from the lists", "Choices are in their lists (species, observers, behaviors, event types, sea state…)."),
     ("Other placeholders", "Rows that use Other, the placeholder for an entry missing from a list (or the reticle reticles-Other): fill in the right entry after the survey."),
     ("Valid numbers, positions and times", "Numbers are numbers, positions are on the globe, times can be read."),

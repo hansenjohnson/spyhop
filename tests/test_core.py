@@ -740,14 +740,14 @@ def test_qc_finds_problems(rec):
     msgs = " | ".join(x["message"] for x in r["issues"])
     assert ("Survey details complete", "platform_name") in got
     assert ("Survey ended", "") in got
-    assert ("Required fields filled", "SeaState") in got
-    assert ("Required fields filled", "Count") in got and ("Required fields filled", "Observer") in got
+    assert ("Mandatory fields filled", "SeaState") in got
+    assert ("Mandatory fields filled", "Count") in got and ("Mandatory fields filled", "Observer") in got
     assert ("Observers in one position at a time", "Port") in got
     assert ("Rules", "Count") in got               # the default rule: Num ≥ Calves (0.52; a built-in check before)
     assert ("Plausible bearings and distances", "Distance") in got and "40.0 nm" in msgs
     assert ("Positions match the trackline", "Lat") in got
     assert ("Sighting observer on watch", "Observer") in got
-    assert not any(x["column"] in ("Behaviors", "FieldID", "Notes", "ID") for x in r["issues"] if x["check"] == "Required fields filled")
+    assert not any(x["column"] in ("Behaviors", "FieldID", "Notes", "ID") for x in r["issues"] if x["check"] == "Mandatory fields filled")
     assert r["counts"]["error"] >= 5 and r["issues"][0]["level"] == "error"
     first = next(x for x in r["issues"] if x["check"] == "Rules")
     assert first["tab"] == "sightings" and first["row_id"] == s["RowID"] and first["label"] == "Sighting 1"
@@ -3903,6 +3903,11 @@ def test_custom_tables_renumbering_updates_links(tmp_path):
     s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
     s2 = r.new_row("sightings", {"Species": "Humpback whale", "ResightOf": "1"})["row"]
     b = r.new_row("blow", {"SigNo": "1"})["row"]
+    # 0.69.1: off by default, a link to a resight becomes a link to its first sighting (with a warning)
+    off = r.new_row("drones", {"Animals": "2"})
+    assert off["row"]["Animals"] == "1" and "resight of 1" in " ".join(off.get("warnings") or [])
+    r.delete("drones", off["row"]["RowID"])
+    r.cfg.settings["link_resights"] = True               # Templates → Tables: links may point at resights
     f = r.new_row("drones", {"Animals": "1; 2"})["row"]
     refs = r.link_refs("sightings", "1")
     assert {(x["tab"], x["column"]) for x in refs} == {("blow", "SigNo"), ("drones", "Animals"), ("sightings", "ResightOf")}
@@ -4283,7 +4288,7 @@ def test_sightings_and_effort_columns_from_the_template(tmp_path):
     r.edit("sightings", row["RowID"], {"Depth": ""})
     e1 = r.new_row("effort", {"Effort": "ON", "Port": "JS", "Bow": "JS", "Swell": "Low"})["row"]
     issues = qc.run_qc(r)["issues"]
-    mine = [i for i in issues if i["row_id"] == row["RowID"] and i["check"] == "Required fields filled"]
+    mine = [i for i in issues if i["row_id"] == row["RowID"] and i["check"] == "Mandatory fields filled"]
     assert [i["column"] for i in mine] == ["Depth"]
     assert any(i["check"] == "Observers in one position at a time" and "Port / Stbd / Bow" in i["message"] for i in issues)
     # the merged CSV follows the template
@@ -4303,3 +4308,19 @@ def test_sightings_and_effort_columns_from_the_template(tmp_path):
     r.close_survey()
     r.sync_tables()
     assert schema.OFF["sightings"] == []
+
+
+def test_now_times_heading_and_events_id(tmp_path):
+    """0.69.1: a blank time with a Now button is a warning in the Error check; the heading goes with the
+    position; Events shows its number as ID (the row's own ID is hidden, for Rules)."""
+    from spyhop import qc, tables as T, rules as R
+    d = T.preset("drones")
+    d["standard"] = {"time": True, "position": False, "heading": True, "notes": True}
+    assert T.clean([d])[0][0]["standard"]["heading"] is False
+    r = _custom_rec(tmp_path, ("other_events", "drones"))
+    f = r.new_row("drones", {"Aircraft": "Other"})["row"]
+    r.edit("drones", f["RowID"], {"Launch": "12:00:00"})
+    now = [i for i in qc.run_qc(r)["issues"] if i["check"] == "Now times filled"]
+    assert [(i["tab"], i["column"], i["level"]) for i in now] == [("drones", "Land", "warning")]
+    assert schema.column("events", "EventNo")["label"] == "ID" and schema.column("events", "ID")["hidden"]
+    assert "ID" in [c["key"] for c in R.columns("events")]

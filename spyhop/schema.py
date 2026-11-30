@@ -160,14 +160,16 @@ TABS = {
         "seq": "",
         "columns": [
             col("RowID", "hidden", "RowID", hidden=True),
-            col("EventNo", "text", "No.", width=60, readonly=True, help="The row's number in its own table (O3, D1, C2…)."),
+            col("EventNo", "text", "ID", width=60, readonly=True, help="The event's ID: its row's number in its own table, with the table's prefix (O3, D1, C2…)."),
             col("DateTime", "datetime", "Time", readonly=True, help=T_HELP),
             col("Lat", "lat", "Lat", readonly=True, help="Where it happened (from its row)."),
             col("Lon", "lon", "Lon", readonly=True, help="Where it happened (from its row)."),
             col("EventType", "choice", "Event", list="event_types", width=190, readonly=True,
                 help="Type of event: the table's own type (Drones → Drone flight), or the row's Event (Other events)."),
-            col("ID", "text", "ID", width=90, readonly=True, help="The row's ID, if its table has an ID column."),
             col("Table", "text", "Table", width=110, readonly=True, help="The table the event is in: click it to go to the row."),
+            # 0.69.1: the row's own ID column (Other events: a tag, a station…): not shown (the event's ID is its
+            # number), but Rules can test it (e.g. CTD casts need an ID)
+            {**col("ID", "text", "ID", hidden=True, readonly=True, help="The ID column of the event's own row, if its table has one."), "rules": True},
             col("Notes", "text", "Notes", width=280, readonly=True, help="The row's notes."),
             col("SrcTab", "hidden", "SrcTab", hidden=True),
             col("SrcRowID", "hidden", "SrcRowID", hidden=True),

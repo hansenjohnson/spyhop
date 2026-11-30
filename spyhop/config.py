@@ -210,7 +210,8 @@ LIST_COLUMNS = {
 LOCKED_LISTS = ("species", "event_types", "observers", "behaviors", "cues", "effort", "visibility", "weather", "reticles")
 # settings that change recorded or calculated data: locked during an active survey too
 # (0.45: the trackline-break settings are gone: the trackline breaks only at ERROR rows in the Effort table)
-LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)"}
+LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)",
+                   "link_resights": "Links may point at resights"}       # 0.69.1
 UNIQUE_COLUMNS = {"name", "species_code", "event_code", "behavior_code"}
 # every drop-down list has "Other" (0.40): a placeholder for an entry that's missing from the list, which
 # can't be added during a survey; the Error check lists the rows that use it, to fill in afterwards
@@ -346,6 +347,7 @@ DEFAULT_SETTINGS = {
     "map_distance_unit": "nm",      # distances on the map, in popups, routes and the Summary (no reticles)
     "mag_variation": "auto",
     "tracking_interval": 1,         # 0.47: a track point every second (was 10)
+    "link_resights": False,         # 0.69.1: a link column may hold a resight's SigNo (off: its first sighting's)
     # 0.63: Tools → Reminders. Weather (the conditions check, was effort_reminder_min) is always first and is
     # reset by a new Effort row; the others are the team's own (watch change, visual scan…). every: minutes;
     # sync: due on the clock (:00, :15, :30…) rather than counted from the last one; when: survey | effort | always
@@ -438,6 +440,7 @@ SHARED_SETTINGS = {
     "unit_guess_above": "Guess: above (Dist)", "unit_guess_large": "Guess: unit above",
     "mag_variation": "Magnetic variation",
     "tracking_interval": "Track point every (s)",
+    "link_resights": "Links may point at resights",
     "reminders": "Reminders",
     "voice_mode": "Voice: start and stop",
     "voice_quiet_s": "Voice: stop after quiet (s)",
