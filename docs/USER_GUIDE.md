@@ -592,7 +592,7 @@ Good to know:
 - **Voice recording** stays on the laptop running Spyhop, with its microphone: a device that enters data types its rows. (A browser lets a page use the device's own microphone only over a secure https connection, which sharing on the vessel's network doesn't have.)
 - The laptop's log (Settings → About → diagnostics) records each change a device makes.
 
-- On a phone, the panes are small: maximize one (□ on its heading) to use it full-screen. Tables scroll sideways, the map pans and pinch-zooms, and markers open their popup with a tap.
+- On a phone, the panes are small: maximize one (□ on its heading) to use it full-screen. The tabs sit in their own row under the pane's buttons and scroll sideways: swipe them (a faded edge shows there are more). Tables scroll sideways, the map pans and pinch-zooms, and markers open their popup with a tap.
 
 ## Error check
 

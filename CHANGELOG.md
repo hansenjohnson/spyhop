@@ -6,6 +6,11 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.70.1 — 2026-11-30
+
+- **Fixed:** a device trusted to enter data couldn't type in cells or open their drop-downs (it said "View only"); only Add row and the Now buttons worked. Cells, drop-downs, link pickers and Yes/no boxes now work in the tables its access covers.
+- **Small screens:** the tab bars scroll sideways (swipe, or the mouse wheel), with a faded edge where there are more tabs, and the pane's _ and □ buttons always stay in view. On a phone the tabs get a row of their own under the buttons, and the tab you open is scrolled into view.
+
 ## 0.70.0 — 2026-11-30
 
 **Devices that enter data.** Besides watching, a device on the vessel's network can now be trusted to enter data (Settings → Sharing).

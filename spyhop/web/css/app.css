@@ -101,7 +101,18 @@ body.pane-resizing .pane { pointer-events: none; }
 
 /* ------------------------------------------------------------ tabs */
 /* the strip reaches 1px over the head's bottom border, so the active tab covers it; no vertical scroll (0.39) */
-.pane-tabs { display: flex; gap: 2px; flex: none; overflow-x: auto; overflow-y: hidden; margin-bottom: -1px; scrollbar-width: none; }
+.pane-tabs { display: flex; gap: 2px; flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; margin-bottom: -1px; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+/* 0.70.1: on a small screen the tabs scroll sideways (swipe) and the pane's buttons always stay in view */
+.pane-head > .pane-btn, .pane-head > .pane-title, .pane-head > .qc-head { flex: none; }
+/* a phone: the tabs get a row of their own under the buttons, and still scroll sideways (a laptop keeps one row) */
+@media (max-width: 760px) {
+  .pane-head { flex-wrap: wrap; row-gap: 0; }
+  .pane-head > .pane-tabs { order: 9; flex: 1 0 100%; }
+}
+.pane-tabs.scroll-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.4em); mask-image: linear-gradient(to right, transparent, #000 1.4em); }
+.pane-tabs.scroll-right { -webkit-mask-image: linear-gradient(to left, transparent, #000 1.4em); mask-image: linear-gradient(to left, transparent, #000 1.4em); }
+.pane-tabs.scroll-left.scroll-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.4em, #000 calc(100% - 1.4em), transparent); mask-image: linear-gradient(to right, transparent, #000 1.4em, #000 calc(100% - 1.4em), transparent); }
 .pane-tabs::-webkit-scrollbar { display: none; }
 .pane-tabs button { border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; background: transparent; padding: 0.35em 0.9em; color: var(--muted); white-space: nowrap; }
 .pane-tabs button.active { background: var(--panel); border-color: var(--line); color: var(--text); font-weight: 600; }

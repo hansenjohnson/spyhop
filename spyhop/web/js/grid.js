@@ -291,7 +291,7 @@ export class Grid {
       this.wrap.append(el('div', { class: 'empty' }, none
         ? 'No survey open — start a new survey or open one in the Survey tab.'
         : this.tab === 'recordings' ? 'No recordings yet. Press a record key, or use Entry → Voice.'
-        : `No ${this.spec.title.toLowerCase()} yet.${this.app.viewer ? "" : " Use “Add row” or a keyboard shortcut."}`));
+        : `No ${this.spec.title.toLowerCase()} yet.${this.app.canEdit(this.tab) ? " Use “Add row” or a keyboard shortcut." : ""}`));
     }
     [this.wrap.scrollLeft, this.wrap.scrollTop] = scroll;
     document.getElementById(`showcols-${this.tab}`)?.classList.toggle('hidden', !(this.layout().hidden || []).length);
@@ -408,18 +408,18 @@ export class Grid {
 
   // ---------------------------------------------------------------- editing
   async toggleBool(id, col) {
-    if (this.app.viewer) { viewOnlyToast(); return; }        // 0.53: view only
+    if (!this.app.canEdit(this.tab)) { viewOnlyToast(); return; }        // 0.53: view only (0.70: unless this device enters data here)
     const r = this.row(id);
     await this.save(id, col, r[col.key] === '1' ? '0' : '1');
   }
 
   startEdit(initial) {
     if (!this.sel) return;
-    if (this.app.viewer) { viewOnlyToast(); return; }
     const r = this.row(this.sel.id);
     const col = this.cols.find((c) => c.key === this.sel.key);
     if (!r || !col) return;
-    if (this.tab === 'events') { this.app.goToEventRow(r, col.key, true); return; }     // 0.68: edit it in its own table
+    if (this.tab === 'events' && this.app.canEdit(r.SrcTab)) { this.app.goToEventRow(r, col.key, true); return; }     // 0.68: edit it in its own table
+    if (!this.app.canEdit(this.tab)) { viewOnlyToast(); return; }          // 0.70: a trusted device edits the tables its access covers
     if (col.readonly) { this.app.toastReadonly?.(col); return; }
     if (col.type === 'multi' || col.type === 'links') { this.editMulti(r, col, initial); return; }
     const td = this.td(r.RowID, col.key);

@@ -345,6 +345,7 @@ class App {
     $('#subtabs').replaceChildren(...this.groupTabs().map(([k, label, g]) => el('button', {
       role: 'tab', 'data-tab': k, 'data-group': g, title: combo(k), onclick: () => this.showTab(k) }, label,
       this.S.schema.tabs[k] ? el('span', { class: 'count', id: `count-${k}` }) : null)));
+    this.wireTabStrips();                  // 0.70.1
     const dataBody = $('#data-body'), utilBody = $('#util-body');
     dataBody.replaceChildren(); utilBody.replaceChildren();
     this.grids = {};
@@ -576,6 +577,37 @@ class App {
     clearTimeout(this._paneSave);
     const send = () => api('/api/settings', { updates: { pane_layout: this.S.config.settings.pane_layout } }).catch(() => {});
     if (now) send(); else this._paneSave = setTimeout(send, 400);
+  }
+
+  // 0.70.1: tab strips too wide for the pane scroll sideways: a swipe, the mouse wheel, or the faded edge shows
+  // there's more; the pane's buttons stay in view
+  // scroll a tab strip (only it, not the page) so its active tab is in view
+  revealTab(strip) {
+    const b = strip?.querySelector('button.active');
+    if (!b || strip.scrollWidth <= strip.clientWidth) return;
+    const sr = strip.getBoundingClientRect(), br = b.getBoundingClientRect();
+    if (br.left < sr.left) strip.scrollLeft -= sr.left - br.left + 12;
+    else if (br.right > sr.right) strip.scrollLeft += br.right - sr.right + 12;
+  }
+
+  wireTabStrips() {
+    for (const strip of $$('.pane-tabs')) {
+      if (strip._wired) continue;
+      strip._wired = true;
+      const edge = () => {
+        const more = strip.scrollWidth - strip.clientWidth > 2;
+        strip.classList.toggle('scroll-left', more && strip.scrollLeft > 2);
+        strip.classList.toggle('scroll-right', more && strip.scrollLeft < strip.scrollWidth - strip.clientWidth - 2);
+      };
+      strip.addEventListener('scroll', edge, { passive: true });
+      strip.addEventListener('wheel', (e) => {
+        if (strip.scrollWidth <= strip.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        e.preventDefault(); strip.scrollLeft += e.deltaY;
+      }, { passive: false });
+      new ResizeObserver(edge).observe(strip);
+      new MutationObserver(edge).observe(strip, { childList: true });
+      edge();
+    }
   }
 
   setPaneMin(k, on) {
@@ -856,9 +888,11 @@ class App {
     } catch {}
     if (inData) {
       $$('#tabs button[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+      this.revealTab($('#tabs'));          // 0.70.1: a narrow screen
       $$('#data-body > .tab-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${tab}`));
     } else {
       $$('#util-tabs button').forEach((b) => b.classList.toggle('active', group ? b.dataset.group === group : b.dataset.tab === tab));
+      this.revealTab($('#util-tabs'));
       $$('#subtabs button').forEach((b) => { b.classList.toggle('active', b.dataset.tab === tab); b.hidden = b.dataset.group !== group; });
       $('#util-pane')?.classList.toggle('survey-group', !!group);
       this.updateTplBanner();
