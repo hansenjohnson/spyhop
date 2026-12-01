@@ -6,6 +6,18 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.73.0 — 2026-12-01
+
+**Your own drop-down lists, and small fixes.**
+
+- **Your own lists:** Survey → Dropdowns → **+ New list** makes a drop-down list of your team's own (cameras, image codes, tag types…), for the template's tables: choose it in a choice column's **From** menu in Survey → Tables. Each entry has a name, an optional code and a definition; Other is always last. Rename and delete a list beside its name (a list a table uses can't be deleted). They're kept in the template with its tables.
+- **Now cells:** Enter or Space on an empty time cell with a Now button gives it the time now; Enter again edits it; an erased time shows the Now button again.
+- **Links to resights** moved from Survey → Tables to **Settings → General → Resights**, for every table's links (and no longer fixed during a survey).
+- **Tools:** Rules now comes before Error check.
+- **Summary map (HTML and PDF):** no OpenStreetMap basemap, and the lines to the sightings go with the Sightings layer (no separate Sighting lines).
+- **Exported metadata:** the station position only for a Stationary survey.
+- **Audio:** an older survey's `_recordings.csv` is no longer renamed to `_audio.csv` (no compatibility code before 1.0).
+
 ## 0.72.0 — 2026-12-01
 
 **Survey holds the template's tabs; Rules in Tools; tidier names.**

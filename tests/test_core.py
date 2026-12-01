@@ -3907,7 +3907,7 @@ def test_custom_tables_renumbering_updates_links(tmp_path):
     off = r.new_row("drones", {"Animals": "2"})
     assert off["row"]["Animals"] == "1" and "resight of 1" in " ".join(off.get("warnings") or [])
     r.delete("drones", off["row"]["RowID"])
-    r.cfg.settings["link_resights"] = True               # Survey → Tables: links may point at resights
+    r.cfg.settings["link_resights"] = True               # Settings → General → Resights: links to resights
     f = r.new_row("drones", {"Animals": "1; 2"})["row"]
     refs = r.link_refs("sightings", "1")
     assert {(x["tab"], x["column"]) for x in refs} == {("blow", "SigNo"), ("drones", "Animals"), ("sightings", "ResightOf")}
@@ -4535,8 +4535,7 @@ def test_imagery_preset_and_rules_on_template_tables(tmp_path):
 
 
 def test_audio_csv_events_id_and_image_codes(tmp_path):
-    """0.72: the voice recordings are the Audio table, saved as <survey>_audio.csv (an older _recordings.csv is
-    renamed when the survey opens), also with the template's own Audio columns; Events keeps Table out of view but
+    """0.72: the voice recordings are the Audio table, saved as <survey>_audio.csv, also with the template's own Audio columns; Events keeps Table out of view but
     in its CSV; Imagery's Image code takes several choices."""
     from spyhop import tables as T
     r = Recorder(tmp_path)
@@ -4553,16 +4552,55 @@ def test_audio_csv_events_id_and_image_codes(tmp_path):
     s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
     im = r.new_row("imagery", {"SigNo": s["SightNo"], "Camera": "Camera 1", "ImageCode": "Left head; Left body"})["row"]
     assert im["ImageCode"] == "Left head; Left body"
-    # an older survey's recordings file is renamed when the survey opens again
-    d = r.cfg.survey_dir("A1")
     r.close_survey()
-    hdr = schema.headers("recordings")
-    (d / "A1_recordings.csv").write_text(",".join(hdr) + "\n" + ",".join("r1" if h == "RowID" else "7" if h == "RecNo" else "" for h in hdr) + "\n")
-    r.open_survey("A1")
-    assert (d / "A1_audio.csv").exists() and not (d / "A1_recordings.csv").exists()
-    assert [x["RecNo"] for x in r.tables["recordings"].rows] == ["7"]
     # with Audio's own columns in the template too
-    r.close_survey()
     r.cfg.save_tables([{"key": "recordings", "columns": [{"key": "Quality", "type": "text"}]}, T.preset("other_events")])
     r.start_survey("A2")
     assert r.tables["recordings"].path.name == "A2_audio.csv"
+
+
+def test_own_lists_metadata_and_link_resights_setting(tmp_path):
+    """0.73: the team's own drop-down lists (kept in tables.json, for the template's tables' choice columns; Other
+    added; a list in use can't be removed; travels in templates); the exported metadata has the station position
+    only for a Stationary survey; Links to resights isn't locked during a survey."""
+    from spyhop import tables as T, config as C, templates as TP
+    r = Recorder(tmp_path)
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "Nikon D850", "code": "N1"}, {"name": "Canon R5"}]}])
+    assert r.cfg.lists["cameras"][-1]["name"] == "Other" and r.cfg.public()["custom_lists"] == [{"key": "cameras", "label": "Cameras"}]
+    with pytest.raises(ValueError, match="own lists"):
+        r.cfg.save_custom_lists([{"label": "Species", "rows": [{"name": "x"}]}])
+    with pytest.raises(ValueError, match="already in row"):
+        r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}, {"name": "a"}]}])
+    im = T.preset("imagery")
+    cam = next(c for c in im["columns"] if c["key"] == "Camera")
+    cam.pop("options", None); cam["list"] = "cameras"
+    r.cfg.save_tables([T.preset("other_events"), im])
+    assert r.cfg.custom_lists and r.cfg.lists["cameras"][0]["name"] == "Nikon D850"      # kept by a tables save
+    with pytest.raises(ValueError, match="cameras"):
+        r.cfg.save_custom_lists([])                                                     # Imagery's Camera uses it
+    r.cfg.save_list("cameras", [{"name": "Nikon D850"}, {"name": "Sony A1"}])            # Survey → Dropdowns → Save
+    assert [x["name"] for x in r.cfg.lists["cameras"]] == ["Nikon D850", "Sony A1", "Other"]
+    t = TP.read_template(TP.unzip(TP.make_zip(r.cfg)))                                 # in the template
+    assert "cameras" in t["csv"]["tables.json"] and not t["problems"]
+    r.start_survey("L1", {"platform_type": "Shipboard", "platform_lat": "41.5", "platform_lon": "-70.1"})
+    s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
+    row = r.new_row("imagery", {"SigNo": s["SightNo"], "Camera": "Sony A1"})["row"]
+    assert row["Camera"] == "Sony A1"
+    from spyhop import qc
+    issues = qc.run_qc(r)["issues"]
+    assert not any(i["tab"] == "imagery" and i["column"] == "Camera" for i in issues)
+    r.edit("imagery", row["RowID"], {"Camera": "Leica"})
+    assert any(i["tab"] == "imagery" and i["column"] == "Camera" for i in qc.run_qc(r)["issues"])
+    assert "link_resights" not in C.LOCKED_SETTINGS
+    r.cfg.save_settings({"link_resights": True})                                        # during the survey
+    import zipfile
+
+    def meta_fields():
+        z = zipfile.ZipFile(r.export(["csv"]))
+        m = next(n for n in z.namelist() if n.endswith("_metadata.csv"))
+        return [x.split(",")[0] for x in z.read(m).decode().splitlines()]
+    f = meta_fields()
+    assert "platform_type" in f and "platform_lat" not in f and "platform_lon" not in f
+    r.set_meta({"platform_type": "Stationary"})
+    assert "platform_lat" in meta_fields()

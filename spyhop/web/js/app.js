@@ -240,7 +240,7 @@ class App {
         ['datacollection', 'Data collection'], ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['templates', 'Templates']]],
       ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['voicesettings', 'Voice'], ['shortcuts', 'Shortcuts'],
         ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['guide', 'Guide'], ['about', 'About']]],
-      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['rules', 'Rules'], ['summary', 'Summary'], ['reports', 'Reports']]],
+      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['rules', 'Rules'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports']]],
       ['entry', 'Entry', [['voice', 'Voice']]]];          // 0.64: ways of entering data (Focal follow, Scan later)
   }
   groupTabs() { return this.tabGroups().flatMap(([g, , tabs]) => tabs.map(([k, l]) => [k, l, g])); }
@@ -2839,7 +2839,12 @@ class App {
         el('label', { class: 'row' }, 'Resight marker fill', dsel('resight_marker_fill', [['hollow', 'Outline'], ['filled', 'Filled'], ['faded', 'Faded']], 'resight-fill')),
         dnum('resight_marker_size', 'Resight marker size (%)', 30, 150, 5)),
       el('div', { class: 'grid2 checks' },
-        dchk('resight_labels', 'Label resight markers on the map')));
+        dchk('resight_labels', 'Label resight markers on the map'),
+        // 0.73 (from Survey → Tables, 0.69.1): any table's link to a sighting may name a resight
+        el('label', { class: 'check', title: 'Off (the default): a link to a resight is saved as a link to its first sighting, and the link pickers list first sightings only' },
+          el('input', { type: 'checkbox', id: 'settings-link-resights', checked: !!this.S.config.settings.link_resights,
+            onchange: async (e) => { try { await api('/api/settings', { updates: { link_resights: e.target.checked } }); } catch { e.target.checked = !e.target.checked; } } }),
+          el('span', {}, 'Links to resights: a table’s link to a sighting may name a resight'))));
   }
 
   // ---------------------------------------------------------------- settings
@@ -3264,7 +3269,38 @@ class App {
 
   // ---------------------------------------------------------------- Survey → Dropdowns: the drop-down lists
   dropdownLists() { return [['species', 'Species'], ['event_types', 'Events'], ['behaviors', 'Behaviors'], ['cues', 'Cues'], ['observers', 'Observers'],
-    ['effort', 'Effort'], ['visibility', 'Visibility'], ['weather', 'Weather'], ['reticles', 'Reticles']]; }
+    ['effort', 'Effort'], ['visibility', 'Visibility'], ['weather', 'Weather'], ['reticles', 'Reticles'],
+    ...(this.S.config.custom_lists || []).map((x) => [x.key, x.label])]; }        // 0.73: the team's own lists
+  ownLists() { return (this.S.config.custom_lists || []).map((x) => ({ ...x, rows: (this.S.config.lists[x.key] || []).map((r) => ({ ...r })) })); }
+  async saveOwnLists(lists, ok) {
+    try { await api('/api/config/own-lists', { lists }); } catch { return false; }
+    if (ok) toast(ok, 'info');
+    return true;
+  }
+  // 0.73: + New list: a drop-down list of the team's own, for the template's tables (Survey → Tables: a choice column's “From”)
+  async newOwnList() {
+    const label = await promptBox('New list', 'A name for the list (e.g. Cameras, Image codes, Tag types). Add its entries next, then use it in a table’s choice column (Survey → Tables → its From menu).', '', 'Create');
+    if (!label || !label.trim()) return;
+    const lists = this.ownLists();
+    lists.push({ label: label.trim(), rows: [] });
+    if (await this.saveOwnLists(lists)) {
+      await this.reload?.();
+      const k = (this.S.config.custom_lists || []).find((x) => x.label === label.trim())?.key;
+      if (k) { this.ddTab = k; this.renderDropdowns(); }
+    }
+  }
+  async renameOwnList(key) {
+    const lists = this.ownLists(), x = lists.find((l) => l.key === key);
+    const label = await promptBox('Rename the list', 'Its new name (tables that use it keep using it):', x.label, 'Rename');
+    if (!label || !label.trim() || label.trim() === x.label) return;
+    x.label = label.trim();
+    if (await this.saveOwnLists(lists)) this.renderDropdowns();
+  }
+  async deleteOwnList(key) {
+    const lists = this.ownLists(), x = lists.find((l) => l.key === key);
+    if (!await confirmBox('Delete the list?', `Delete “${x.label}” and its ${x.rows.length} entries? A list a table’s column uses can’t be deleted (change the column first).`, 'Delete')) return;
+    if (await this.saveOwnLists(lists.filter((l) => l.key !== key), `Deleted “${x.label}”.`)) { delete this.ddDrafts?.[key]; this.ddTab = 'species'; this.renderDropdowns(); }
+  }
 
   renderDropdowns() {
     const pane = $('#pane-dropdowns');
@@ -3349,10 +3385,15 @@ class App {
     const body = rows.map((r, i) => el('tr', {}, el('td', { class: 'drag-cell' }, locked ? null : rowHandle(i, rows.length, move)), ...cols.map((c) => cell(r, i, c)),
       el('td', { class: 'rowbtns' },
         el('button', { title: fixedName(r) ? 'Always in the list: can’t be removed' : 'Delete', class: 'danger-outline', disabled: locked || fixedName(r), onclick: () => { edit().splice(i, 1); this.renderDropdowns(); } }, '✕'))));
+    const own = (S.config.custom_lists || []).some((x) => x.key === cur);        // 0.73: one of the team's own lists
     const pills = el('div', { class: 'report-tabs', id: 'dd-tabs' }, lists.map(([k, l]) => el('button', {
-      class: `report-tab${k === cur ? ' active' : ''}${this.ddDrafts[k] ? ' has-draft' : ''}`, 'data-list': k,
+      class: `report-tab${k === cur ? ' active' : ''}${this.ddDrafts[k] ? ' has-draft' : ''}${(S.config.custom_lists || []).some((x) => x.key === k) ? ' own-list' : ''}`, 'data-list': k,
       onclick: () => { this.ddTab = k; try { localStorage.setItem('wsr.ddtab', k); } catch {} this.renderDropdowns(); } },
-    l, el('span', { class: 'count' }, String((this.ddDrafts[k] || S.config.lists[k] || []).length)))));
+    l, el('span', { class: 'count' }, String((this.ddDrafts[k] || S.config.lists[k] || []).length)))),
+    el('button', { id: 'btn-dd-new-list', class: 'report-tab', disabled: locked, title: locked ? 'Lists can’t change during a survey' : 'A drop-down list of your own, for the template’s tables (e.g. cameras, image codes)',
+      onclick: () => this.newOwnList() }, '+ New list'));
+    const what0 = {
+      _own: 'A list of your team’s own, for the template’s tables: choose it in a choice column’s From menu (Survey → Tables). The code is optional; the definition is shown in the drop-down.' };
     const what = { species: 'The Species drop-down in Sightings. The code labels sightings on the map and is used by reports; the color is the marker color when “color by species” is on.',
       event_types: 'The Event drop-down in Events. The code labels events on the map and is used by reports.',
       behaviors: 'The Behaviors drop-down in Sightings (several can be chosen).',
@@ -3362,11 +3403,15 @@ class App {
       weather: 'The Weather drop-down in Effort.',
       effort: 'The Effort drop-down in Effort. Status decides whether a value counts as on or off effort: for the track on the map (drawn in the value’s color, with the on- or off-effort width and line from Settings → General → Map display), the Summary’s time on effort and distances, reports and the Error check. Start, End and ERROR are needed by Spyhop and can’t be renamed or removed: Start and End are the first and last rows (Start / End survey in the Survey tab), and Error check → Fix adds ERROR rows to mark a trackline break.',
       reticles: 'How reticle readings are turned into distances. Each entry is a Unit in Sightings, reticles-<name> (e.g. reticles-binos): type the reading in Dist and the animals’ position comes from the bearing, the reading and the observer altitude (the row’s Alt; new rows get the default from Settings → General), allowing for the curvature of the earth (Lerczak & Hobbs 1998). Binocular reticles: divisions counted down from the horizon, each a fixed angle (the magnification suggests one, but check the binoculars’ manual or calibrate them: many 7×50 and 10× marine binoculars have a 10-mil scale, 0.573° per division; Fujinon 25×150 big-eyes are 0.0771°, Kinzey & Gerrodette 2001). Calibrated marks: evenly spaced marks (e.g. on an aircraft’s window or strut), counted down from the horizontal (mark 0); Degrees per division is the angle between one mark and the next, so mark n is n × that angle below the horizontal (no magnification). Inclinometer degrees: the reading is the angle below the horizontal (90 = straight down). Other (reticles-Other) is the placeholder: the reading is kept, but no distance is worked out until the right reticle is put in after the survey. Names may use letters, digits, - _ and . (no spaces).' }[cur];
+    const usedBy = own ? Object.values(S.schema.tabs).flatMap((t) => (t.columns || []).filter((c) => c.list === cur).map((c) => `${t.title} → ${c.label}`)) : [];
     pane.replaceChildren(pills, el('section', { class: `settings-sec dd-sec${locked ? ' dd-locked' : ''}` },
-      el('h3', {}, Object.fromEntries(lists)[cur]),
+      el('h3', {}, Object.fromEntries(lists)[cur],
+        own && !locked ? el('span', { class: 'own-list-btns' }, ' ', el('button', { id: 'btn-dd-rename-list', class: 'small', onclick: () => this.renameOwnList(cur) }, 'Rename'), ' ',
+          el('button', { id: 'btn-dd-delete-list', class: 'small danger-outline', onclick: () => this.deleteOwnList(cur) }, 'Delete list')) : null),
+      own ? el('p', { class: 'hint' }, usedBy.length ? `Used by ${usedBy.join(', ')}.` : 'Not used by a table yet: choose it in a choice column’s From menu in Survey → Tables.') : null,
       locked ? el('p', { class: 'warnbox', id: 'dd-locked' }, el('b', {}, cols.includes('color') ? 'A survey is under way, so only the colors can be changed. ' : 'A survey is under way, so this list can’t be changed. '),
         'Use Other for anything missing from a list, and fill in the right entry after the survey (the Error check lists the rows). End the survey (in Survey) to edit the lists.') : null,
-      el('p', { class: 'hint help' }, what),
+      el('p', { class: 'hint help' }, what || (own ? what0._own : '')),
       el('table', { class: 'summary edit-table dd-edit', 'data-list': cur },
         el('thead', {}, el('tr', {}, el('th', {}, ''), ...cols.map((c) => el('th', {}, labels[c] || c)), el('th', {}, ''))),
         el('tbody', {}, body)),
@@ -3381,7 +3426,7 @@ class App {
         el('button', { id: 'btn-dd-save', class: `primary${dirty ? ' dirty' : ''}`, disabled: locked && !cols.includes('color'), onclick: () => this.saveDropdown(cur) }, dirty ? 'Save — unsaved changes' : 'Save'),
         el('button', { id: 'btn-dd-revert', disabled: !this.ddDrafts[cur] || (locked && !cols.includes('color')), onclick: () => { delete this.ddDrafts[cur]; this.renderDropdowns(); } }, 'Revert')),
       el('p', { class: 'hint help' }, 'The order here is the order in the drop-down. Renaming or removing an entry doesn’t change rows already recorded; the Error check flags values that are no longer in the list. Every list has Other, a placeholder for anything missing from it: lists can’t change during a survey (only their colors can), so record it as Other and fill in the right entry afterwards — the Error check lists the rows that use Other.'),
-      this.fileBox(`${cur}.csv`, `config:${cur}`, () => { delete this.ddDrafts[cur]; }, locked)));
+      own ? null : this.fileBox(`${cur}.csv`, `config:${cur}`, () => { delete this.ddDrafts[cur]; }, locked)));
   }
 
   // ---------------------------------------------------------------- Tools → Rules (0.52)

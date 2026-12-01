@@ -210,8 +210,8 @@ LIST_COLUMNS = {
 LOCKED_LISTS = ("species", "event_types", "observers", "behaviors", "cues", "effort", "visibility", "weather", "reticles")
 # settings that change recorded or calculated data: locked during an active survey too
 # (0.45: the trackline-break settings are gone: the trackline breaks only at ERROR rows in the Effort table)
-LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)",
-                   "link_resights": "Links may point at resights"}       # 0.69.1
+LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)"}
+# (0.73: link_resights is a preference in Settings → General → Resights, no longer locked)
 UNIQUE_COLUMNS = {"name", "species_code", "event_code", "behavior_code"}
 # every drop-down list has "Other" (0.40): a placeholder for an entry that's missing from the list, which
 # can't be added during a survey; the Error check lists the rows that use it, to fill in afterwards
@@ -441,7 +441,7 @@ SHARED_SETTINGS = {
     "unit_guess_above": "Guess: above (Dist)", "unit_guess_large": "Guess: unit above",
     "mag_variation": "Magnetic variation",
     "tracking_interval": "Track point every (s)",
-    "link_resights": "Links may point at resights",
+    "link_resights": "Links to resights",
     "reminders": "Reminders",
     "voice_mode": "Voice: start and stop",
     "voice_quiet_s": "Voice: stop after quiet (s)",
@@ -870,16 +870,39 @@ class Config:
     def save_tables(self, items) -> list[dict]:
         """Replace the custom tables (Survey → Tables). Raises ValueError listing every problem."""
         from . import tables as T
-        tabs, problems = T.clean({"tables": items}, lists=set(DEFAULT_LISTS),
+        tabs, problems = T.clean({"tables": items, "lists": self.custom_lists}, lists=set(DEFAULT_LISTS),
                                  event_types=[r["name"] for r in self.lists.get("event_types", [])])
         if problems:
             raise ValueError("\n".join(problems))
+        self._write_tables(T.dump(tabs, self.custom_lists))
+        return self.tables
+
+    def _write_tables(self, text: str):
         p = self.tables_path
+        p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + ".tmp")
-        tmp.write_text(T.dump(tabs), encoding="utf-8")
+        tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, p)
         self.reload()
-        return self.tables
+
+    def save_custom_lists(self, lists) -> list[dict]:
+        """0.73: replace the team's own drop-down lists (kept in tables.json with the tables). A list a table's
+        column uses can't be removed. Raises ValueError listing the problems."""
+        from . import tables as T
+        out, problems = T.clean_lists(lists, taken=set(DEFAULT_LISTS))
+        if not problems:
+            try:
+                doc = json.loads(self.tables_text() or "{}")
+            except ValueError:
+                doc = {}
+            items = doc.get("tables", []) if isinstance(doc, dict) else doc
+            tabs, tprobs = T.clean({"tables": items, "lists": out}, lists=set(DEFAULT_LISTS),
+                                   event_types=[r["name"] for r in self.lists.get("event_types", [])])
+            problems += tprobs
+        if problems:
+            raise ValueError("\n".join(problems))
+        self._write_tables(T.dump(tabs, out))
+        return self.custom_lists
 
     # -- survey data folder (survey CSVs, waypoints, exports) ------------------------
     @property
@@ -996,6 +1019,8 @@ class Config:
 
     def colors_only_change(self, name: str, rows: list[dict]) -> bool:
         """True if `rows` differ from the list in use only in their colors (allowed during a survey)."""
+        if name not in DEFAULT_LISTS:                 # 0.73: the team's own lists have no colors
+            return False
         hdr = self.list_header(name)
         new = [{c: str((r or {}).get(c, "") or "").strip() for c in hdr} for r in rows or []]
         new = [r for r in new if any(r.values())]
@@ -1005,6 +1030,12 @@ class Config:
     def save_list(self, name: str, rows: list[dict]) -> list[dict]:
         """Replace a drop-down list (Survey → Dropdowns). Raises ValueError listing the problems."""
         if name not in DEFAULT_LISTS:
+            mine = [dict(x) for x in self.custom_lists]           # 0.73: one of the team's own lists
+            for x in mine:
+                if x["key"] == name:
+                    x["rows"] = rows
+                    self.save_custom_lists(mine)
+                    return self.lists[name]
             raise ValueError("Unknown list")
         hdr = self.list_header(name)
         cols = LIST_COLUMNS[name]
@@ -1164,6 +1195,9 @@ class Config:
         self.rules_loaded = self.rules_text()          # as read
         from . import tables as T                      # 0.65: custom tables
         self.tables_loaded = self.tables_text()
+        self.custom_lists = T.load_lists(self.tables_loaded)      # 0.73: the team's own lists
+        for x in self.custom_lists:
+            self.lists[x["key"]] = x["rows"]
         try:
             self.tables, self.table_problems = T.clean(json.loads(self.tables_loaded), lists=set(DEFAULT_LISTS),
                                                        event_types=[r["name"] for r in self.lists.get("event_types", [])]) \
@@ -1359,8 +1393,10 @@ class Config:
         return {
             "lists": dict(self.lists),
             "shortcuts": self.shortcuts,
-            "list_columns": {k: self.list_header(k) for k in DEFAULT_LISTS},
-            "list_labels": LIST_COLUMNS,
+            "list_columns": {**{k: self.list_header(k) for k in DEFAULT_LISTS},
+                             **{x["key"]: ["name", "code", "definition"] for x in self.custom_lists}},
+            "list_labels": {**LIST_COLUMNS, **{x["key"]: {"name": "Name", "code": "Code", "definition": "Definition"} for x in self.custom_lists}},
+            "custom_lists": [{"key": x["key"], "label": x["label"]} for x in self.custom_lists],      # 0.73
             "default_shortcuts": [dict(zip(DEFAULT_SHORTCUTS[0], r)) for r in DEFAULT_SHORTCUTS[1]],
             "rules": self.rules,
             "rule_problems": self.rule_problems,

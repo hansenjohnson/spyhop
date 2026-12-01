@@ -20,6 +20,8 @@ const OWN_TYPES = new Set(['text', 'int', 'float', 'choice', 'multi', 'bool', 't
 const KIND_LABEL = { core: 'Required', feature: 'Default', position: 'Watch position' };
 const GROUP_SHORT = { bearing: 'Bearing group', glare: 'Glare group' };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// 0.73: a Dropdowns list's name as the Dropdowns tab shows it (the team's own lists too)
+const listLabel = (n) => Object.fromEntries(window.wsr?.dropdownLists?.() || [])[n] || n;
 const BLANKS_TITLE = 'Unticked: the column must be filled in (the Error check flags a blank cell, and a voice recording marks it “not heard”)';
 
 export class TablesEditor {
@@ -79,11 +81,7 @@ export class TablesEditor {
         el('div', { class: 'tbl-layout' }, list, this.selB ? this.builtinForm(this.selB, lock)
           : t ? this.tableForm(t, lock) : el('p', { class: 'hint' }, 'No custom tables yet: add one from a preset, or a blank one.')),
         el('div', { id: 'tables-errors' }),
-        // 0.69.1: a link to a sighting may point at a resight (off: it points at the first sighting)
-        el('label', { class: 'check', id: 'tables-link-resights-row', title: 'Saved at once; part of the template’s data part, so fixed during a survey' },
-          el('input', { type: 'checkbox', id: 'tables-link-resights', checked: !!this.S.config.settings.link_resights, disabled: lock,
-            onchange: async (e) => { try { await api('/api/settings', { updates: { link_resights: e.target.checked } }); } catch { e.target.checked = !e.target.checked; } } }),
-          el('span', {}, 'Links to sightings may point at resights (off: a link to a resight is saved as a link to its first sighting, and the pickers list first sightings only)')),
+        // (0.73: “Links to resights” is in Settings → General → Resights)
         lock ? null : el('div', { class: 'btnrow' },
           el('button', { class: `primary${this.dirty ? ' dirty' : ''}`, id: 'tables-save', disabled: !this.dirty, onclick: () => this.save() }, this.dirty ? 'Save — unsaved changes' : 'Save'),
           el('button', { id: 'tables-revert', disabled: !this.dirty, onclick: () => { this.draft = null; this.dirty = false; this.render(); } }, 'Revert'))));
@@ -131,7 +129,7 @@ export class TablesEditor {
       const lists = Object.keys(this.S.config.lists || {});
       details = el('span', { class: 'inline' },
         el('select', { 'aria-label': 'From', disabled: lock, onchange: (e) => { if (e.target.value === '_own') { delete c.list; c.options ||= ['Other']; } else { c.list = e.target.value; delete c.options; } ch(); this.render(); } },
-          el('option', { value: '_own', selected: !c.list }, 'Its own options'), lists.map((n) => el('option', { value: n, selected: c.list === n }, `Dropdowns: ${n}`))),
+          el('option', { value: '_own', selected: !c.list }, 'Its own options'), lists.map((n) => el('option', { value: n, selected: c.list === n }, `Dropdowns: ${listLabel(n)}`))),
         c.list ? null : el('input', { type: 'text', class: 'tbl-options', value: (c.options || []).join('; '), placeholder: 'A; B; Other', disabled: lock, style: 'width:14em',
           title: 'The choices, separated by ;', oninput: (e) => { c.options = e.target.value.split(';').map((x) => x.trim()).filter(Boolean); ch(); } }));
     } else if (c.type === 'link' || c.type === 'links') {
@@ -228,7 +226,7 @@ export class TablesEditor {
           el('select', { 'aria-label': 'Type', class: 'tbl-type', disabled: lock, onchange: (e) => { c.type = e.target.value; ch(); } },
             TYPE_GROUPS.map(([gl, types]) => types.some(([v]) => OWN_TYPES.has(v)) ? el('optgroup', { label: gl }, types.filter(([v]) => OWN_TYPES.has(v)).map(([v, l]) => el('option', { value: v, selected: c.type === v }, l))) : null)),
           c.type === 'choice' || c.type === 'multi' ? el('select', { 'aria-label': 'From', disabled: lock, onchange: (e) => { if (e.target.value === '_own') { delete c.list; c.options ||= ['Other']; } else { c.list = e.target.value; delete c.options; } ch(); } },
-            el('option', { value: '_own', selected: !c.list }, 'Its own options'), lists.map((n) => el('option', { value: n, selected: c.list === n }, `Dropdowns: ${n}`))) : null,
+            el('option', { value: '_own', selected: !c.list }, 'Its own options'), lists.map((n) => el('option', { value: n, selected: c.list === n }, `Dropdowns: ${listLabel(n)}`))) : null,
           (c.type === 'choice' || c.type === 'multi') && !c.list ? el('input', { type: 'text', class: 'tbl-options', value: (c.options || []).join('; '), placeholder: 'A; B; Other', disabled: lock, style: 'width:12em',
             title: 'The choices, separated by ;', oninput: (e) => { c.options = e.target.value.split(';').map((x) => x.trim()).filter(Boolean); this.mark(); } }) : null,
           c.type === 'float' ? el('input', { type: 'text', value: c.unit || '', placeholder: 'unit (m, kn…)', disabled: lock, style: 'width:6em', oninput: (e) => { c.unit = e.target.value; this.mark(); } }) : null);

@@ -11,7 +11,6 @@ import { shapeSvg } from './map.js';
 import { Resights } from './resights.js';
 
 const ONLINE = {
-  'OpenStreetMap (online)': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap contributors', 19],
   'Esri Ocean (online)': ['https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',
     'Esri, GEBCO, NOAA, Garmin, HERE', 13],
 };
@@ -211,7 +210,8 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
     return g;
   }
   (D.resightLines || []).forEach(function (l) { L.polyline(l[1], { color: l[0], weight: D.style.reW, dashArray: D.style.reDash, lineCap: 'round', interactive: false }).addTo(lines); });
-  var overlays = { 'Track': track, 'Sightings': markers(D.sightings), 'Sighting lines': lines, 'Events': markers(D.events) };
+  // 0.73: the lines to and through the sightings go with Sightings (as in Spyhop's map), not a layer of their own
+  var overlays = { 'Track': track, 'Sightings': L.layerGroup([markers(D.sightings), lines]), 'Events': markers(D.events) };
   Object.keys(overlays).forEach(function (k) { overlays[k].addTo(map); });
   L.control.scale({ imperial: false }).addTo(map);
   if (D.pdf) {

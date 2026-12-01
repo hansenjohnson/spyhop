@@ -16,7 +16,7 @@ The window has **three panes** under the status bar:
   - Right-click the map to add a sighting, event or waypoint there, or to measure from there.
 - **Survey, Tools and Settings** (top right):
   - **Survey** holds the survey (**Current**: start, end and export it; **Saved**: the saved surveys) and how data are recorded: **Data collection**, **Dropdowns**, **Tables** and **Templates**.
-  - **Tools** holds Waypoints, Overlays, Routes, Reminders, Instruments, Resights, Error check, Rules, Summary and Reports.
+  - **Tools** holds Waypoints, Overlays, Routes, Reminders, Instruments, Resights, Rules, Error check, Summary and Reports.
   - **Settings** holds General, Basemap, Inputs, Voice, Shortcuts, Sharing, Guide (this guide) and About.
   - The **?** beside a heading explains that section: hover to read it, click to keep it open.
 - **Data tables** (along the bottom): **Sightings**, **Effort**, the template's own tables (**Other events** in the default template), and **Events** and **Audio** (the voice recordings), made from the others.
@@ -194,7 +194,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Reminders:** Weather (the conditions check) and your own reminders, and the battery warning (see [Reminders and battery](#reminders-and-battery)).
   - **Instruments:** instrument readings (click one to plot it) and the raw NMEA log.
   - **Resights:** swim speeds and dive times of animals with resights.
-  - **Error check**, **Rules** (your team's own checks, run by the Error check; see [Rules](#rules)), **Summary** and **Reports**.
+  - **Rules** (your team's own checks, run by the Error check; see [Rules](#rules)), **Error check**, **Summary** and **Reports**.
 - **Settings** (all of it can be changed at any time, also during a survey):
   - **General:** the clock check, then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights. Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
   - **Basemap:** the map tiles, downloading areas for offline use, and the charts folder.
@@ -245,7 +245,7 @@ A resight is another sighting of animals already recorded: closing in for photos
 - Select the sighting and press **Add resight** (Ctrl/⌘+Shift+L). The new row gets the time and position as usual, **ResNo** (right after Calves; the CSV column is ResightOf) holds the first sighting's SigNo, and the species, Num, Calves, NumConf, IDrel and FieldID are copied, ready to correct. A resight of a resight is linked to the first sighting. You can also type a SigNo in **ResNo** to link rows afterwards, or clear it to unlink one.
 - Resights aren't counted again in the Summary or in reports, and the Error check doesn't list them as off-effort sightings or their observer as off watch.
 - **Resights** in the map's layers menu switches the resights on the map on or off, with the lines to them and through them (and the FieldID lines). **Sightings** switches the other sightings and their lines from the vessel.
-- **Settings → General → Resights:** list the Sightings table in time order or with each sighting's **resights nested** under it; the resight markers' shape (or hidden), fill, size and labels.
+- **Settings → General → Resights:** list the Sightings table in time order or with each sighting's **resights nested** under it; the resight markers' shape (or hidden), fill, size and labels; and **Links to resights** (whether a table's link to a sighting may name a resight; see [Links between tables](#links-between-tables)).
 - **Tools → Resights** lists each sighting that has resights: its FieldID, the number of resights, the time span, the distance along the resights, the **average swim speed**, the **net speed** (first sighting to last resight in a straight line), and the **dive times** (from a resight with a dive behavior, e.g. Fluke-up dive, to the next resight with First surfacing; choose the behaviors there). **Resights…** shows each interval and dive; **Save as CSV…** saves them all. Speeds use SigLat/SigLon worked out from bearings and distances, so distance errors show up as speed, most of all over short intervals.
 - In the merged CSV, keep the rows where **ResightOf** is blank for first detections only (e.g. for encounter rates or detection distances).
 
@@ -384,7 +384,7 @@ The details are **platform name** (vessel, aircraft or station), **platform type
   - **Other:** a dot. The trackline is recorded.
 - The observers' height above the water is **Default observer altitude (ft)** in Settings → General → Altitude and reticles (see [Sightings](#sightings)).
 - **Survey notes** (below the details): general notes or a summary of the survey, as many lines as you like. They're shown in the Summary and its HTML and PDF files.
-- The details are saved with the survey as `<survey>_metadata.csv` and included in exports and the summary.
+- The details are saved with the survey as `<survey>_metadata.csv` and included in exports and the summary (the exported file has the station position only for a Stationary survey).
 
 ### Clock check
 
@@ -514,7 +514,7 @@ Besides Sightings and Effort, a template has **its own tables**: other events, d
 
 - **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Other events** (in the default template), **Imagery** (photo and video passes of a sighting: see below), **Follows** (focal follow records), **Drones** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). Blow, Poop and Biopsy link to Drones: adding one asks whether to add Drones too or leave that column out.
 - Each table has a **label** (the tab's name), a **key** (letters, digits and `_`, used in the file name), a **number column** (counting 1, 2, 3… like SightNo) with an optional **prefix** shown in the table (D1, D2…; the file keeps the plain number). Hovering its tab says what its rows are and what they link to.
-- Every table has a RowID, the time and position of the row (with the vessel's heading, kept hidden; switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell; latitude; longitude), *Links* (to a sighting or a row of another table, or to several: see below) and *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal). A column can be mandatory, skipped by a new row's cursor, or copied forward. **Rows per parent** (e.g. *Many per sighting*) is picked from the table's links and shown in its toolbar. A time column with a **Now** button that's still blank is a warning in the Error check (a drone not yet recovered, a drifter not yet picked up).
+- Every table has a RowID, the time and position of the row (with the vessel's heading, kept hidden; switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell: click it, or press **Enter** or **Space** on the empty cell, for the time now; Enter again edits it, and an erased time shows the Now button again; latitude; longitude), *Links* (to a sighting or a row of another table, or to several: see below) and *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal). A column can be mandatory, skipped by a new row's cursor, or copied forward. **Rows per parent** (e.g. *Many per sighting*) is picked from the table's links and shown in its toolbar. A time column with a **Now** button that's still blank is a warning in the Error check (a drone not yet recovered, a drifter not yet picked up).
 - Drag a table or a column by its **⠿** handle to put it in order (or focus the handle and press ↑ / ↓); **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
 
 ### Imagery
@@ -553,7 +553,7 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 
 - In the table a link shows as a **chip**, e.g. `14 · HW-07` or `D3 · 10:58 · Drone flight`; click it to go to that row. A link to a row that isn't there (deleted, or a typo) is **struck through**, and kept until you fix it.
 - Editing a link opens a picker of the rows it can point to, newest first, resights indented under their first sighting. A link column can be limited to some rows with a rule (e.g. `Aircraft is M3T`). **Links** opens a checklist.
-- **Links to resights** are off by default (**Links to sightings may point at resights**, under the list of tables; part of the template): a link to a resight is saved as a link to its first sighting (Spyhop says so), and the pickers list first sightings only. Switched on, a link to a resight keeps the resight's number and also counts for the first sighting.
+- **Links to resights** are off by default (**Links to resights** in Settings → General → Resights; for every table's links, and it can change any time): a link to a resight is saved as a link to its first sighting (Spyhop says so), and the pickers list first sightings only. Switched on, a link to a resight keeps the resight's number and also counts for the first sighting.
 - **For the selected sighting:** a table whose link to Sightings is filled from the selection (Blow, Poop, Biopsy, Follows) adds its row (**Add row**) with the selected sighting's number.
 - **Links** (in the toolbar of a table with link columns, and of Sightings when a table links to sightings) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table. The rows linked to the selected one are tinted.
 - **Renumbering** a sighting or a row that something links to asks whether to change the links as well (**Change it and the links**) or only the number.
@@ -676,7 +676,7 @@ The last one is the rule Spyhop starts with: there can't be more calves than ani
 - the range of environmental conditions (visibility, sea state, weather, glare) for the whole survey and on effort only
 - While on effort, *Time on effort*, the distances and the watch times count up live (marked ●).
 
-**Save as HTML…** saves the summary as **one HTML file**, with an interactive map of the survey (track, sightings and events, with popups) at the top. It opens in any browser, even offline, so it's easy to email or share. **Save as PDF…** saves the same summary as a PDF, with a map made for paper: zoomed to the survey, on the **Esri Ocean** basemap when there's internet (the offline coastline otherwise), and a **legend** of the point symbols. PDFs need Google Chrome or Microsoft Edge. A copy of each goes in the survey's `exports` folder.
+**Save as HTML…** saves the summary as **one HTML file**, with an interactive map of the survey (track, sightings and their lines, and events, with popups; on the offline coastline, or Esri Ocean with internet) at the top. It opens in any browser, even offline, so it's easy to email or share. **Save as PDF…** saves the same summary as a PDF, with a map made for paper: zoomed to the survey, on the **Esri Ocean** basemap when there's internet (the offline coastline otherwise), and a **legend** of the point symbols. PDFs need Google Chrome or Microsoft Edge. A copy of each goes in the survey's `exports` folder.
 
 ## Reports
 
@@ -806,6 +806,7 @@ Every computer has a **current template**: the one in use, kept unzipped in `tem
 - **Start**, **End** and **ERROR** in the effort list can't be renamed or removed, and at least one effort entry must be on effort.
 - **Every list has Other**, the placeholder for anything missing from it (the reticles have **reticles-Other**, which keeps the reading but works out no distance). Record such a row as Other, with a note, and after the survey add the right entry and replace Other; the Error check lists every row that uses it. Other can't be renamed or removed.
 - **While a survey is under way only the colors can be changed.** End the survey to edit the lists.
+- **Your own lists:** **+ New list** (after the lists' tabs) makes a drop-down list of your team's own, e.g. cameras, image codes or tag types, with a name, an optional code and a definition for each entry (and Other, last). Choose it for a choice column of one of the template's tables (Survey → Tables → the column's **From** menu: *Dropdowns: Cameras*). **Rename** and **Delete list** sit beside its name; a list a table uses can't be deleted (it says which). Your own lists are kept in the template with its tables (`tables.json`), so they travel with it and are fixed during a survey too.
 - **Many changes at once:** each list is a CSV file in the current template (`species.csv`, `observers.csv`, `event_types.csv`, `behaviors.csv`, `cues.csv`, `effort.csv`, `visibility.csv`, `weather.csv`, `reticles.csv`). **Open** opens it in your spreadsheet program; edit it, keep the header row as it is, save it, and press **Reload from the file**.
 
 ### Editing the shortcuts

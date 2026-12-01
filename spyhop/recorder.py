@@ -371,10 +371,6 @@ class Recorder:
         schema.tables_source = {**{d["key"]: d for d in defs if not d.get("builtin")},
                                 **{f"builtin:{k}": v for k, v in T.builtin_items(defs).items()}}
         self.cfg.reload_rules()                     # 0.71: rules may be on these tables
-        if self.survey is not None:                 # 0.72: <survey>_recordings.csv is <survey>_audio.csv now
-            old, new = self._file(self.survey["prefix"], "recordings"), self._path("recordings")
-            if old.exists() and not new.exists():
-                old.rename(new)
         self.tables = {}
         for tab in schema.TABS:
             if schema.TABS[tab].get("derived"):
@@ -2415,7 +2411,12 @@ class Recorder:
                     files[t.path.name] = csv_bytes([h for h in t.header if h not in drop], t.rows)
             mp = self._meta_path()
             if mp and mp.exists():
-                files[mp.name] = mp.read_bytes()
+                # 0.73: the station position only for a Stationary survey (it means nothing for a moving platform)
+                with open(mp, newline="", encoding="utf-8-sig") as fh:
+                    mrows = list(csv.DictReader(fh))
+                still = any(r.get("field") == "platform_type" and r.get("value") == "Stationary" for r in mrows)
+                files[mp.name] = csv_bytes(["field", "label", "value"],
+                                           [r for r in mrows if still or r.get("field") not in ("platform_lat", "platform_lon")])
             files[self.track.path.name] = csv_bytes(schema.TRACK_COLUMNS, pts)
             ip = self._inst_path()
             if ip and ip.exists():

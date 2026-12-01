@@ -1058,6 +1058,20 @@ class App:
         self._broadcast_soon({"type": "reload"})
         return json_ok(tables=self.rec.cfg.tables)
 
+    async def save_own_lists(self, request):
+        """0.73: Survey → Dropdowns → + New list: the team's own lists (all of them at once), for the template's tables."""
+        if self.rec.survey_active():
+            raise ValueErrorMsg("A survey is under way, so the lists can't change until it ends.")
+        b = await request.json()
+        try:
+            self.rec.cfg.save_custom_lists(b.get("lists") or [])
+        except ValueError as e:
+            raise ValueErrorMsg(str(e))
+        self.rec.sync_tables()
+        log.info("own lists saved from Survey → Dropdowns (%d lists)", len(self.rec.cfg.custom_lists))
+        self._broadcast_soon({"type": "reload"})
+        return json_ok(lists=self.rec.cfg.public()["custom_lists"])
+
     async def save_rules(self, request):
         """0.52: Tools → Rules. 0.56: they only change what the Error check reports, so they can change during a survey."""
         b = await request.json()
@@ -2084,6 +2098,7 @@ class App:
         r.add_post("/api/config/shortcuts", self.save_shortcuts)
         r.add_post("/api/config/rules", self.save_rules)
         r.add_post("/api/config/tables", self.save_tables)          # 0.65: Survey → Tables
+        r.add_post("/api/config/own-lists", self.save_own_lists)    # 0.73: Survey → Dropdowns → + New list
         r.add_post("/api/rules/test", self.test_rule)
         r.add_get("/api/templates", self.templates_list)
         r.add_get("/api/templates/status", self.templates_status)

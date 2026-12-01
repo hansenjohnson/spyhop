@@ -413,6 +413,10 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
     problems: list[str] = []
     if isinstance(doc, dict):
         items = doc.get("tables", [])
+        own, lprobs = clean_lists(doc.get("lists"))          # 0.73: the team's own lists
+        problems.extend(lprobs)
+        if lists is not None:
+            lists = set(lists) | {x["key"] for x in own}
     else:
         items = doc
     if not isinstance(items, list):
@@ -586,6 +590,76 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
     return d
 
 
+# 0.73: the team's own drop-down lists (Survey → Dropdowns → + New list), kept in tables.json beside the tables
+# ({"tables": [...], "lists": [{"key", "label", "rows": [{"name", "code", "definition"}]}]}), for the template's
+# tables' choice columns. Like every list they end with Other, the placeholder for what's missing.
+LIST_COLUMNS = ["name", "code", "definition"]
+LIST_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
+
+
+def list_key(label: str) -> str:
+    k = re.sub(r"[^a-z0-9]+", "_", str(label or "").lower()).strip("_")[:30]
+    return k if k and k[0].isalpha() else f"list_{k}"[:30]
+
+
+def clean_lists(items, taken=()) -> tuple[list[dict], list[str]]:
+    """(lists, problems). taken: names of the built-in lists (a list can't use one)."""
+    out, problems, keys, labels = [], [], set(), set()
+    if items is None:
+        return [], []
+    if not isinstance(items, list):
+        return [], ["tables.json's lists should be a list."]
+    for i, x in enumerate(items, 1):
+        if not isinstance(x, dict):
+            problems.append(f"List {i} isn't an object.")
+            continue
+        label = str(x.get("label") or "").strip()[:40]
+        key = str(x.get("key") or list_key(label)).strip().lower()
+        where = f"List “{label or key or i}”"
+        if not label:
+            problems.append(f"List {i} has no name.")
+        if not LIST_KEY_RE.match(key):
+            problems.append(f"{where}: its key “{key}” must start with a letter and use only a–z, 0–9 and _.")
+        elif key in taken or key in schema.FIXED_LISTS:
+            problems.append(f"{where}: “{key}” is the name of one of Spyhop's own lists.")
+        elif key in keys:
+            problems.append(f"{where}: the key “{key}” is used by another list.")
+        if label and label.lower() in labels:
+            problems.append(f"{where}: another list has that name.")
+        keys.add(key)
+        labels.add(label.lower())
+        rows, seen = [], {}
+        for j, r in enumerate(x.get("rows") or [], 1):
+            r = {c: str((r or {}).get(c, "") or "").strip() for c in LIST_COLUMNS}
+            if not any(r.values()):
+                continue
+            if not r["name"]:
+                problems.append(f"{where}, row {j}: the name is empty.")
+                continue
+            if re.search(r";", r["name"]):
+                problems.append(f"{where}, row {j}: a name can't contain ; (it separates several choices).")
+            if r["name"].lower() == "other":
+                r["name"] = "Other"
+            if r["name"].lower() in seen:
+                problems.append(f"{where}, row {j}: “{r['name']}” is already in row {seen[r['name'].lower()]}.")
+            seen[r["name"].lower()] = j
+            rows.append(r)
+        other = next((r for r in rows if r["name"] == "Other"), None) or \
+            {"name": "Other", "code": "OTH", "definition": "Not in the list: fill in the right entry after the survey."}
+        rows = [r for r in rows if r is not other] + [other]          # always there, and last
+        out.append({"key": key, "label": label, "rows": rows})
+    return out, problems
+
+
+def load_lists(text: str | None) -> list[dict]:
+    """The team's own lists in a tables.json text (none if it can't be read)."""
+    try:
+        doc = json.loads(text) if text else {}
+    except ValueError:
+        return []
+    return clean_lists(doc.get("lists") if isinstance(doc, dict) else None)[0]
+
+
 def load_text(text: str | None) -> list[dict]:
     """The tables in a tables.json text (problems are left to Survey → Tables: a bad file gives no tables)."""
     if not text:
@@ -597,8 +671,8 @@ def load_text(text: str | None) -> list[dict]:
     return tabs
 
 
-def dump(tabs: list[dict]) -> str:
-    return json.dumps({"tables": tabs}, indent=2, ensure_ascii=False) + "\n"
+def dump(tabs: list[dict], lists: list[dict] | None = None) -> str:
+    return json.dumps({"tables": tabs, **({"lists": lists} if lists else {})}, indent=2, ensure_ascii=False) + "\n"
 
 
 # -------------------------------------------------------------- into schema.py's form

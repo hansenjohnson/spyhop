@@ -271,7 +271,7 @@ export class Grid {
     if (S.schema.fixed_lists[name]) return S.schema.fixed_lists[name].map((n) => ({ name: n, color: name === 'colors' ? n : undefined }));
     if (name === 'cues') return (S.config.lists.cues || []).map((r) => ({ name: r.name, extra: r.definition || '' }));   // 0.59
     return (S.config.lists[name] || []).map((r) => ({
-      name: r.name, code: r.species_code || r.behavior_code || r.event_code || '', extra: r.full_name || '', color: r.color, definition: r.definition || '' }));
+      name: r.name, code: r.species_code || r.behavior_code || r.event_code || r.code || '', extra: r.full_name || '', color: r.color, definition: r.definition || '' }));
   }
 
   display(col, v) {
@@ -484,6 +484,12 @@ export class Grid {
     if (k === 'End') { e.preventDefault(); this.move(0, 999); return; }
     if (!this.sel) return;
     const col = this.cols.find((c) => c.key === this.sel.key);
+    // 0.73: Enter or Space on an empty time cell with a Now button presses it; once it has a time, Enter edits it
+    if ((k === 'Enter' || k === ' ') && col?.now_button && this.app.canEdit(this.tab) && !this.row(this.sel.id)?.[col.key]) {
+      e.preventDefault();
+      this.save(this.sel.id, col, 'now');
+      return;
+    }
     if (k === 'Enter' || k === 'F2') {
       e.preventDefault();
       const row = this.rows.find((x) => x.RowID === this.sel.id);
