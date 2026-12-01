@@ -447,7 +447,7 @@ class App {
     const g = this.grids[tab];
     if (!g) return;
     // 0.51: hidden columns are in the list too (greyed); Hide / Show change the selected ones
-    const hidden = new Set(g.layout().hidden || []);
+    const hidden = new Set(g.hiddenKeys());
     let order = g.orderedCols().map((c) => ({ key: c.key, label: c.label || c.key, help: c.help || '' }));
     const sel = new Set();
     let anchor = null;
@@ -559,8 +559,7 @@ class App {
   async showHiddenColumns(tab) {
     const g = this.grids[tab];
     if (!g) return;
-    const { hidden: _h, ...rest } = g.layout();
-    await g.saveLayout(Object.keys(rest).length ? rest : null);
+    await g.saveLayout({ ...g.layout(), hidden: [] });          // 0.71: [] (not none: none means the table's defaults)
   }
 
   buildBottom() {
@@ -3387,7 +3386,7 @@ class App {
     const one = (c) => [cols[c.column] || c.column || '?', I.tests[c.test]?.label || c.test || '?', I.tests[c.test]?.value ? (c.value || '…') : '']
       .filter(Boolean).join(' ').replace(/\[([^\]]+)\]/g, (m, k) => `[${cols[k] || k}]`);
     const ifs = (r.if || []).filter((c) => c.column), thens = (r.then || []).filter((c) => c.column);
-    const tab = { sightings: 'a sighting', effort: 'an Effort row', events: 'an event' }[r.table] || 'a row';
+    const tab = { sightings: 'a sighting', effort: 'an Effort row', events: 'an event' }[r.table] || ((t) => `${/^[aeiou]/i.test(t) ? 'an' : 'a'} ${t} row`)(this.S.schema.tabs[r.table]?.title || 'table');
     return `${ifs.length ? `If ${tab} has ${ifs.map(one).join(' and ')}, then` : `Every ${tab.split(' ').slice(1).join(' ')} must have`} ${thens.length ? thens.map(one).join(' and ') : '…'}${ifs.length ? ' must be true' : ''}.`;
   }
   newRule(table = 'sightings') {
@@ -3407,7 +3406,9 @@ class App {
     const redraw = () => this.renderRules();
     const changed = (i) => { delete this.ruleTests[i]; const b = $('#btn-rules-save'); if (b) { b.classList.add('dirty'); b.textContent = 'Save — unsaved changes'; }
       const p = $(`#pane-rules .rule-card[data-rule="${i}"] .rule-sentence`); if (p) p.textContent = this.ruleSentence(this.rulesDraft[i]); };
-    const TABLES = [['sightings', 'Sightings'], ['effort', 'Effort'], ['events', 'Events']];
+    // 0.71: Sightings, Effort, Events and the template's own tables (rules_info.tables)
+    const TABLES = I.tables || [['sightings', 'Sightings'], ['effort', 'Effort'], ['events', 'Events']];
+    if (this.rulesAddTable && !TABLES.some(([k]) => k === this.rulesAddTable)) this.rulesAddTable = null;
     const LEVELS = [['error', 'Error'], ['warning', 'Warning'], ['info', 'Note']];
     const sel = (opts, val, attrs, onchange) => el('select', { disabled: locked, ...attrs, onchange }, opts.map(([v, l]) => el('option', { value: v, selected: v === val }, l)));
     const condRow = (ri, side, ci, c) => {
@@ -3415,15 +3416,20 @@ class App {
       const tests = col ? I.test_order.filter((t) => I.tests[t].kinds.includes(col.kind)) : [];
       const needs = I.tests[c.test]?.value;
       const dl = `rule-dl-${ri}-${side}-${ci}`;
-      const refs = col ? cols.filter((x) => x.key !== col.key && (x.kind === 'number') === (col.kind === 'number')).map((x) => `[${x.key}]`) : [];
-      const vals = col ? [...this.ruleListValues(col.list), ...(col.kind === 'number' ? ['NA'] : []), ...refs] : [];
-      const ph = !col ? '' : c.test === 'is one of' || c.test === 'is not one of' ? 'A | B | C' : col.kind === 'number' ? 'a number or [column]' : col.list ? 'choose or type' : 'text';
+      const num = (k) => k === 'number' || k === 'count';        // 0.71: a count of linked rows is a number
+      const refs = col ? cols.filter((x) => x.key !== col.key && !x.key.startsWith('@') && num(x.kind) === num(col.kind)).map((x) => `[${x.key}]`) : [];
+      const vals = col ? [...this.ruleListValues(col.list), ...(col.kind === 'number' ? ['NA'] : []), ...(col.kind === 'count' ? ['1', '0'] : []), ...refs] : [];
+      const ph = !col ? '' : c.test === 'is one of' || c.test === 'is not one of' ? 'A | B | C' : col.kind === 'count' ? 'a number, e.g. 1' : col.kind === 'number' ? 'a number or [column]' : col.list ? 'choose or type' : 'text';
       return el('div', { class: 'rule-cond', 'data-side': side, 'data-cond': ci },
         el('span', { class: 'rule-and' }, ci ? 'and' : side === 'if' ? 'If' : 'then'),
         el('select', { class: 'rule-col', disabled: locked, onchange: (e) => { const d = edit()[ri][side][ci]; d.column = e.target.value;
-          const k = cols.find((x) => x.key === d.column)?.kind; if (!k || !I.tests[d.test]?.kinds.includes(k)) d.test = k === 'multi' ? 'includes' : k === 'number' ? '>=' : k ? 'is' : '';
+          const k = cols.find((x) => x.key === d.column)?.kind; if (!k || !I.tests[d.test]?.kinds.includes(k)) d.test = k === 'multi' ? 'includes' : k === 'number' || k === 'count' ? '>=' : k ? 'is' : '';
+          if (k === 'count' && !d.value) d.value = '1';
           delete this.ruleTests[ri]; redraw(); } },
-        el('option', { value: '', selected: !c.column }, '— column —'), cols.map((x) => el('option', { value: x.key, selected: x.key === c.column }, x.label))),
+        el('option', { value: '', selected: !c.column }, '— column —'),
+        el('optgroup', { label: 'Columns' }, cols.filter((x) => x.kind !== 'count').map((x) => el('option', { value: x.key, selected: x.key === c.column }, x.label))),
+        cols.some((x) => x.kind === 'count') ? el('optgroup', { label: 'Linked rows (how many)' },
+          cols.filter((x) => x.kind === 'count').map((x) => el('option', { value: x.key, selected: x.key === c.column }, x.label))) : null),
         el('select', { class: 'rule-test', disabled: locked || !col, onchange: (e) => { const d = edit()[ri][side][ci]; d.test = e.target.value; if (!I.tests[d.test]?.value) d.value = ''; delete this.ruleTests[ri]; redraw(); } },
           !col ? el('option', { value: '' }, '—') : null, tests.map((t) => el('option', { value: t, selected: t === c.test }, I.tests[t].label))),
         needs ? el('input', { type: 'text', class: 'rule-value', value: c.value || '', disabled: locked, list: dl, placeholder: ph, size: 22,
@@ -3437,7 +3443,7 @@ class App {
       const t = this.ruleTests[i];
       if (!t) return el('span', { class: 'hint' }, S.survey ? '' : 'Open a survey to test a rule on it.');
       if (t.error) return el('span', { class: 'cell-err' }, t.error);
-      const tab = { sightings: 'sightings', effort: 'Effort rows', events: 'events' }[r.table];
+      const tab = { sightings: 'sightings', effort: 'Effort rows', events: 'events' }[r.table] || `${this.S.schema.tabs[r.table]?.title || r.table} rows`;
       return el('span', { class: 'rule-test-result' },
         `${t.applies} of ${t.total} ${tab} meet the “if”; `,
         el('b', {}, t.count ? `${t.count} break the rule` : 'none break the rule'), t.count ? ':' : '.',
@@ -3481,12 +3487,14 @@ class App {
     const probs = S.config.rule_problems || [];
     pane.replaceChildren(el('section', { class: `settings-sec rules-sec${locked ? ' dd-locked' : ''}` },
       el('h3', {}, 'Rules'),
-      el('p', { class: 'hint help' }, 'Your team’s own checks of the values in a row of Sightings, Effort or Events: if every “if” condition is true, every “then” condition must be true too. The Error check (Tools → Error check) lists each row that breaks a rule, at the rule’s level and with its message. For example: if Event is CTD cast, then ID isn’t blank; if Weather is Fog, then Glare is not Severe; if Behaviors includes Mom/calf, then Calves > 0. A value in [brackets] is another column of the same row (Num ≥ [Calves]). A condition on a blank cell is false, except “is blank”. The rules are part of the template, so every computer using it checks the same way. They only change what the Error check reports, never the data, so they can be changed during a survey too.'),
+      el('p', { class: 'hint help' }, 'Your team’s own checks of the values in a row of Sightings, Effort, Events or one of the template’s own tables (Imagery, Drones…): if every “if” condition is true, every “then” condition must be true too. A rule can also count the rows of another table that link to the row (“Imagery rows linked to it”, under Linked rows): e.g. if Images is not None, then Imagery rows linked to it ≥ 1. The Error check (Tools → Error check) lists each row that breaks a rule, at the rule’s level and with its message. For example: if Event is CTD cast, then ID isn’t blank; if Weather is Fog, then Glare is not Severe; if Behaviors includes Mom/calf, then Calves > 0. A value in [brackets] is another column of the same row (Num ≥ [Calves]). A condition on a blank cell is false, except “is blank”. The rules are part of the template, so every computer using it checks the same way. They only change what the Error check reports, never the data, so they can be changed during a survey too.'),
       probs.length ? el('div', { class: 'errbox', id: 'rules-problems' }, el('b', {}, 'rules.csv has rules that can’t be used (they aren’t checked):'), el('ul', {}, probs.map((p) => el('li', {}, p)))) : null,
       el('div', { id: 'rules-list' }, rules.length ? rules.map(card) : el('p', { class: 'hint' }, 'No rules yet.')),
+      // 0.71: one Add button, for the table chosen beside it (the template's tables too)
       el('div', { class: 'btnrow' },
-        ...TABLES.map(([k, l]) => el('button', { disabled: locked, class: 'rules-add', 'data-table': k, onclick: () => { edit().push(this.newRule(k)); redraw();
-          $$('#pane-rules .rule-card:last-child select.rule-col')[0]?.focus(); } }, `Add a ${l} rule`))),
+        el('label', { class: 'inline' }, 'New rule for ', sel(TABLES, this.rulesAddTable || 'sightings', { id: 'rules-add-table' }, (e) => { this.rulesAddTable = e.target.value; })),
+        el('button', { disabled: locked, class: 'rules-add', id: 'btn-rules-add', onclick: () => { edit().push(this.newRule(this.rulesAddTable || 'sightings')); redraw();
+          $$('#pane-rules .rule-card:last-child select.rule-col')[0]?.focus(); } }, 'Add a rule')),
       el('div', { id: 'rules-errors' }),
       el('div', { class: 'btnrow' },
         el('button', { id: 'btn-rules-save', class: `primary${dirty ? ' dirty' : ''}`, disabled: locked, onclick: () => this.saveRules() }, dirty ? 'Save — unsaved changes' : 'Save'),

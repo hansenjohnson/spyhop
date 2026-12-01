@@ -1115,6 +1115,15 @@ class Config:
         except OSError:
             return None
 
+    def reload_rules(self):
+        """The rules, checked against the tables in use (0.71: called again when the template's tables change,
+        since a rule may be on one of them or count its links)."""
+        from . import rules as R
+        try:
+            self.rules, self.rule_problems = R.load(_read_csv(self.rules_path))
+        except FileNotFoundError:
+            self.rules, self.rule_problems = [], []
+
     def save_rules(self, rows: list[dict]) -> list[dict]:
         """Replace the rules (Settings → Rules). Raises ValueError listing the problems."""
         from . import rules as R
@@ -1151,11 +1160,7 @@ class Config:
             self.shortcuts = [r for r in _read_csv(self.shortcuts_path) if r.get("combo")]
         except FileNotFoundError:
             self.shortcuts = []
-        from . import rules as R
-        try:
-            self.rules, self.rule_problems = R.load(_read_csv(self.rules_path))
-        except FileNotFoundError:
-            self.rules, self.rule_problems = [], []
+        self.reload_rules()
         self.rules_loaded = self.rules_text()          # as read
         from . import tables as T                      # 0.65: custom tables
         self.tables_loaded = self.tables_text()

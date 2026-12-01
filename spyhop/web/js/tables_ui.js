@@ -11,7 +11,7 @@ const TYPE_GROUPS = [
   ['Time and place', [['time', 'Time of day'], ['lat', 'Latitude'], ['lon', 'Longitude']]],
   ['Links', [['link', 'Link to a row (a sighting, a flight…)'], ['links', 'Links to several']]],
   ['Calculated', [['derived', 'Calculated (duration, time since)']]]];
-const PRESETS = [['other_events', 'Other events'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
+const PRESETS = [['other_events', 'Other events'], ['imagery', 'Imagery'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const BUILTINS = ['sightings', 'effort', 'events', 'recordings'];          // 0.70.3: Events and Recordings too
 const DERIVED = new Set(['events', 'recordings']);
@@ -94,9 +94,11 @@ export class TablesEditor {
     const ets = (this.S.config.lists.event_types || []).map((r) => r.name);
     t.standard ||= { time: true, position: true, heading: false, notes: true };
     t.number ||= { column: 'No', prefix: '' };
-    const std = ['time', 'position', 'notes'].map((k) => el('label', { class: 'check' },
-      el('input', { type: 'checkbox', checked: !!t.standard[k], disabled: lock, onchange: (e) => { t.standard[k] = e.target.checked; this.mark(); } }),
-      el('span', {}, { time: 'Time (when the row is added)', position: 'Vessel position (Lat, Lon; with the heading, kept hidden)', notes: 'Notes' }[k])));
+    const std = ['time', 'position', 'position_hidden', 'notes'].map((k) => el('label', { class: 'check' },
+      el('input', { type: 'checkbox', class: `tbl-std-${k}`, checked: !!t.standard[k], disabled: lock || (k === 'position_hidden' && !t.standard.position),
+        onchange: (e) => { t.standard[k] = e.target.checked; this.mark(); if (k === 'position') this.render(); } }),
+      el('span', {}, { time: 'Time (when the row is added)', position: 'Vessel position (Lat, Lon; with the heading, kept hidden)',
+        position_hidden: 'Position hidden in the table (still recorded; Columns… shows it)', notes: 'Notes' }[k])));
     const cols = t.columns || (t.columns = []);
     return el('div', { class: 'tbl-form', 'data-key': t.key },
       el('div', { class: 'grid2' },
@@ -359,6 +361,24 @@ export class TablesEditor {
       box.replaceChildren();
       this.draft = null; this.dirty = false;
       toast(`Tables saved (${r.tables.filter((x) => !x.builtin).length} custom${r.tables.some((x) => x.builtin) ? '; ' + r.tables.filter((x) => x.builtin).map((x) => this.B[x.key]?.title || x.key).join(' and ') + ' modified' : ''}). They’re used from the next survey you start.`, 'info');
+      if (r.tables.some((x) => x.key === 'imagery')) setTimeout(() => this.offerImageryRule(), 600);
     } catch { toast('Saving the tables failed.', 'error'); }
+  }
+
+  // 0.71: with an Imagery table, a rule that a sighting with images has an Imagery row linked to it (once)
+  async offerImageryRule() {
+    const rules = this.S.config.rules || [];
+    if (rules.some((x) => [...x.if, ...x.then].some((c) => c.column === '@imagery'))) return;
+    if (!(this.S.config.rules_info?.columns?.sightings || []).some((c) => c.key === '@imagery')) return;
+    if (!(this.S.schema.tabs.sightings?.columns || []).some((c) => c.key === 'Images')) return;
+    try { if (localStorage.getItem('wsr.imageryRuleAsked')) return; localStorage.setItem('wsr.imageryRuleAsked', '1'); } catch {}
+    const ok = await modal({ title: 'Add a rule for Imagery?', width: '32em',
+      body: el('div', {}, el('p', {}, 'Add a rule to Settings → Rules: when a sighting’s Images isn’t None, at least one Imagery row must link to it. The Error check then lists sightings with images but no Imagery rows.'),
+        el('p', { class: 'hint' }, 'You can change it or switch it off in Settings → Rules.')),
+      buttons: [{ label: 'No thanks', value: false }, { label: 'Add the rule', primary: true, value: true }] });
+    if (!ok) return;
+    const rule = { on: true, table: 'sightings', level: 'warning', if: [{ column: 'Images', test: 'is not', value: 'None' }],
+      then: [{ column: '@imagery', test: '>=', value: '1' }], message: 'Images were taken but no Imagery row links to this sighting.', resights: 'include' };
+    try { await api('/api/config/rules', { rules: [...rules, rule] }); toast('Rule added (Settings → Rules).', 'info'); } catch {}
   }
 }

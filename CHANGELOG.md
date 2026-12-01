@@ -6,6 +6,22 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.71.0 — 2026-12-01
+
+**Imagery, and rules on the template's tables.**
+
+- **New Imagery preset** (Templates → Tables), one row per photo pass, many per sighting. Its columns are:
+  - time and vessel position (recorded, but hidden in the table until **Columns…** shows them);
+  - **SigNo** (filled in from the selected sighting);
+  - **Camera** (choices to set to your team's devices), **First frame**, **Last frame**;
+  - an optional **Image code** (left head, left body, right head, right body, dorsal and ventral flukes, belly…);
+  - **Photographer** and Notes.
+- **Position hidden in the table:** a new box in any table's settings keeps the vessel position recorded but hidden.
+- **Rules on any table:** Settings → Rules can check the template's own tables too (Imagery, Drones, Casts…). Pick the table beside **New rule for** and press **Add a rule**.
+- **Rules can count linked rows:** e.g. if Images is not None, then *Imagery rows linked to it ≥ 1*. A resight and its first sighting share their links, and the Error check points at the sighting's number.
+- **Imagery rule offered:** saving a template with Imagery offers to add that rule.
+- **Rules follow the template's tables:** they use its relabelled columns and its own tables, and are checked again when the tables change.
+
 ## 0.70.3 — 2026-11-30
 
 - **Layers → Cursor readout:** show or hide the map's cursor position, distance and bearing from the vessel, and depth (the scale bar stays).

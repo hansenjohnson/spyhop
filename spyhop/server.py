@@ -1081,23 +1081,32 @@ class App:
         if self.rec.survey is None:
             raise ValueErrorMsg("Open a survey to test a rule on it.")
         rule["on"] = True
-        tables = {t: self.rec.tables[t].rows for t in R.TABLES}
+        tables = {t: self.rec.tables[t].rows for t in R.tables() if t in self.rec.tables}
         found = []
 
         class _Cfg:
             rules, rule_problems = [rule], []
+            settings = self.rec.cfg.settings
         rec = type("R", (), {"cfg": _Cfg, "list_values": self.rec.list_values})()
 
         def add(level, check, message, tab="", row=None, column="", label="", fix=None):
             found.append({"level": level, "message": message, "tab": tab, "row_id": (row or {}).get("RowID", ""),
                           "column": column, "label": label})
-        lab = lambda tab, r, i: (f"Sighting {r.get('SightNo') or '?'}" if tab == "sightings" else  # noqa: E731
-                                 f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}" if tab == "events" else f"Effort row {i + 1}")
+        def lab(tab, r, i):
+            if tab == "sightings":
+                return f"Sighting {r.get('SightNo') or '?'}"
+            if tab == "events":
+                return f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}"
+            if tab in schema.CUSTOM:            # 0.71
+                sp = schema.TABS[tab]
+                return f"{sp['title']} {sp.get('prefix') or ''}{r.get(sp['seq']) or '?'}"
+            return f"Effort row {i + 1}"
         run_rules(rec, add, lab, tables)
         rows = [x for x in found if x["row_id"]]
         notes = [x["message"] for x in found if not x["row_id"]]
-        applies = sum(1 for r in tables[rule["table"]]
-                      if all(R.holds(c, r, {k["key"]: k["kind"] for k in R.columns(rule["table"])}) for c in rule["if"]))
+        counter = R.LinkCounter(tables, bool(self.rec.cfg.settings.get("link_resights")))
+        kinds = {k["key"]: k["kind"] for k in R.columns(rule["table"])}
+        applies = sum(1 for r in tables[rule["table"]] if all(R.holds(c, R.with_counts(rule, r, counter), kinds) for c in rule["if"]))
         return json_ok(count=len(rows), rows=rows[:500], notes=notes, applies=applies, total=len(tables[rule["table"]]))
 
     async def reload_config(self, request):

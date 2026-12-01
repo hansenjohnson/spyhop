@@ -183,8 +183,23 @@ PRESETS = {
             _c("Shooter", "choice", **OBS),
             _c("Frames"),
         ]},
+    "imagery": {                                # 0.71: photo and video passes of a sighting (many per sighting)
+        "key": "imagery", "label": "Imagery", "file": "imagery", "number": {"column": "ImgNo", "prefix": "IM"},
+        "per_parent": "many per sighting",
+        "standard": {"time": True, "position": True, "position_hidden": True, "notes": True},
+        "columns": [
+            SIG,
+            _c("Camera", "choice", "Camera", options=["Camera 1", "Camera 2", "Drone", "Phone", "Other"], copy_forward=True, required=True,
+               help="The camera or device (change the choices in Templates → Tables → Imagery)."),
+            _c("FrameStart", "int", "First frame", help="The number of the pass's first frame (image or clip)."),
+            _c("FrameEnd", "int", "Last frame", help="The number of its last frame."),
+            _c("ImageCode", "choice", "Image code", options=["Left head", "Left body", "Right head", "Right body", "Dorsal flukes",
+                                                             "Ventral flukes", "Belly", "Dorsal fin", "Head (top)", "Peduncle", "Other"],
+               help="What the frames show (optional)."),
+            _c("Photographer", "choice", copy_forward=True, **OBS),
+        ]},
 }
-PRESET_ORDER = ["other_events", "follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy"]
+PRESET_ORDER = ["other_events", "follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy", "imagery"]
 # the event types of the presets' tables (in the default event types since 0.65; 0.68: they colour the map)
 PRESET_EVENT_TYPES = {"Drone flight": ("darkviolet", "UAS"), "Acoustic drifter": ("deepskyblue", "ACDR"), "CTD cast": ("blue", "CTD")}
 
@@ -441,6 +456,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
         std_in = t.get("standard") if isinstance(t.get("standard"), dict) else {}
         std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("notes", True))}
         std["heading"] = std["position"]            # 0.69.1: the heading goes with the position (no option of its own)
+        std["position_hidden"] = std["position"] and _bool(std_in.get("position_hidden"), False)   # 0.71: recorded, not shown
         ev = t.get("event") if isinstance(t.get("event"), dict) else None
         if ev:
             et, ecol = str(ev.get("type") or "").strip(), str(ev.get("column") or "").strip()
@@ -623,6 +639,8 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     if std["position"]:
         cols.append(col("Lat", "lat", "Lat", copy=False, help="Vessel latitude when the row was added."))
         cols.append(col("Lon", "lon", "Lon", copy=False, help="Vessel longitude when the row was added."))
+        if std.get("position_hidden"):          # 0.71: hidden in the table until Columns… shows it (still recorded)
+            cols[-1]["hidden_by_default"] = cols[-2]["hidden_by_default"] = True
     if std["heading"]:
         cols.append(col("VesHdg", "float", "VesHdg", hidden=True, copy=False))
     for d in t["columns"]:

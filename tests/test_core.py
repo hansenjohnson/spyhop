@@ -4485,3 +4485,50 @@ def test_events_and_recordings_columns_from_the_template(tmp_path):
     r.close_survey()
     r.cfg.save_tables([{"key": "events", "columns": [d for d in T.builtin_default("events")["columns"]]}, T.preset("other_events")])
     assert [t["key"] for t in r.cfg.tables] == ["other_events"]
+
+
+def test_imagery_preset_and_rules_on_template_tables(tmp_path):
+    """0.71: the Imagery preset (many rows per sighting; the position recorded but hidden by default); rules on the
+    template's tables; "@imagery", the number of Imagery rows linked to a row (a resight's links count for its first
+    sighting, and the other way round)."""
+    from spyhop import qc, rules as R, tables as T
+    r = Recorder(tmp_path)
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    r.cfg.save_tables([T.preset("other_events"), T.preset("imagery")])
+    r.sync_tables()
+    tab = schema.TABS["imagery"]
+    assert [c["key"] for c in tab["columns"] if c.get("hidden_by_default")] == ["Lat", "Lon"]
+    assert {"SigNo", "Camera", "FrameStart", "FrameEnd", "ImageCode", "Photographer", "Notes"} <= {c["key"] for c in tab["columns"]}
+    # the rules: on Imagery, and on Sightings counting Imagery rows
+    cols = {c["key"]: c for c in R.columns("sightings")}
+    assert cols["@imagery"]["kind"] == "count" and cols["@imagery"]["label"] == "Imagery rows linked to it"
+    assert "imagery" in [t for t, _ in R.schema_info()["tables"]]
+    with pytest.raises(ValueError, match="no table “drones”"):
+        r.cfg.save_rules([{"table": "drones", "if": "", "then": "Flight >= 1"}])
+    with pytest.raises(ValueError, match="doesn't work with"):
+        r.cfg.save_rules([{"table": "sightings", "if": "", "then": "@imagery is blank"}])
+    r.cfg.save_rules([
+        {"table": "sightings", "level": "warning", "if": "Images is not None", "then": "@imagery >= 1",
+         "message": "Images were taken but no Imagery row links to this sighting."},
+        {"table": "imagery", "level": "error", "if": "FrameStart >= 0", "then": "FrameEnd >= [FrameStart]", "message": "Frames backwards."}])
+    r.start_survey("IM")
+    s1 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Photo"})["row"]
+    s2 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "None"})["row"]
+    s3 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Photo", "ResightOf": s1["SightNo"]})["row"]
+
+    def broken():
+        return sorted((i["tab"], i["label"]) for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
+    assert broken() == [("sightings", "Sighting 1"), ("sightings", "Sighting 3")]
+    im = r.new_row("imagery", {"SigNo": s1["SightNo"], "Camera": "Camera 1", "FrameStart": "120", "FrameEnd": "100"})["row"]
+    # the image for 1 covers its resight 3 too (links to resights are off); the backwards frames are an error
+    assert broken() == [("imagery", "Imagery IM1")]
+    issue = next(i for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
+    assert issue["level"] == "error" and issue["column"] == "FrameEnd"
+    r.edit("imagery", im["RowID"], {"FrameEnd": "140"})
+    assert broken() == []
+    r.edit("sightings", s2["RowID"], {"Images": "Video"})
+    v = next(i for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
+    assert v["label"] == "Sighting 2" and v["column"] == "SightNo" and "no Imagery row" in v["message"]
+    # the rule's test in Settings → Rules counts too
+    st = R.LinkCounter({"sightings": r.tables["sightings"].rows, "imagery": r.tables["imagery"].rows})
+    assert [st.count("sightings", x, "imagery") for x in r.tables["sightings"].rows] == [1, 0, 1]

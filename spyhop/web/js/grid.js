@@ -122,8 +122,15 @@ export class Grid {
   // columns shown: not hidden, and optional ones (e.g. Altitude) only when Settings → General says so;
   // in this computer's order (dragged headers or Columns…), a column not in that order after the
   // column it follows in the schema
+  // 0.51: hidden with Columns… (still in the data). 0.71: until then, the columns the table hides by default
+  // (e.g. Imagery's vessel position)
+  hiddenKeys() {
+    const l = this.layout();
+    return Array.isArray(l.hidden) ? l.hidden : this.spec.columns.filter((c) => c.hidden_by_default).map((c) => c.key);
+  }
+
   visibleCols() {
-    const hide = new Set(this.layout().hidden || []);           // 0.51: hidden with Columns… (still in the data)
+    const hide = new Set(this.hiddenKeys());
     const out = this.orderedCols().filter((c) => !hide.has(c.key));
     return out.length ? out : this.orderedCols();
   }
@@ -386,7 +393,7 @@ export class Grid {
         : `No ${this.spec.title.toLowerCase()} yet.${this.app.canEdit(this.tab) ? " Use “Add row” or a keyboard shortcut." : ""}`));
     }
     [this.wrap.scrollLeft, this.wrap.scrollTop] = scroll;
-    document.getElementById(`showcols-${this.tab}`)?.classList.toggle('hidden', !(this.layout().hidden || []).length);
+    document.getElementById(`showcols-${this.tab}`)?.classList.toggle('hidden', !this.hiddenKeys().length);
   }
 
   td(id, key) {

@@ -1,4 +1,5 @@
-"""Rules (0.52): a team's own checks of the values in one row of Sightings, Effort or Events.
+"""Rules (0.52): a team's own checks of the values in one row of Sightings, Effort, Events or (0.71) one of the
+template's own tables.
 
 Each rule: "if <conditions> then <conditions>". The rule applies to a row when every "if" condition holds
 (no "if" conditions: every row); then every "then" condition must hold, or the row breaks the rule.
@@ -11,6 +12,11 @@ rules.csv columns: on (yes/no), table, level (error/warning/info), if, then, mes
 A value in [brackets] is another column of the same row, e.g.  Count >= [Calves]
 "is one of" takes values separated by " | ".
 
+0.71: a rule can also count the rows of another table that link to the row: the column "@<table>" (e.g.
+@imagery) is the number of that table's rows linking to it, e.g. if Images is not None then @imagery >= 1.
+For Sightings a link to a resight counts for its first sighting, and (links to resights off) a resight counts the
+links to its first sighting.
+
 A condition on a blank cell is false, except "is blank" (so a rule doesn't apply to a row whose "if"
 cell is blank, and a "then" test fails on a blank cell). Number tests are false unless both sides are
 numbers (so NA doesn't count as a number).
@@ -22,7 +28,11 @@ import re
 
 from . import schema
 
-TABLES = ("sightings", "effort", "events")
+TABLES = ("sightings", "effort", "events")          # the built-in ones; tables() adds the template's own (0.71)
+
+
+def tables() -> list[str]:
+    return [*TABLES, *schema.CUSTOM]
 LEVELS = ("error", "warning", "info")
 COLUMNS = ["on", "table", "level", "if", "then", "message", "resights"]
 
@@ -36,12 +46,12 @@ TESTS = {
     "does not contain": ("doesn’t contain", True, {"text", "choice"}),
     "includes": ("includes", True, {"multi"}),
     "does not include": ("doesn’t include", True, {"multi"}),
-    "=": ("=", True, {"number"}),
-    "!=": ("≠", True, {"number"}),
-    ">": (">", True, {"number"}),
-    ">=": ("≥", True, {"number"}),
-    "<": ("<", True, {"number"}),
-    "<=": ("≤", True, {"number"}),
+    "=": ("=", True, {"number", "count"}),
+    "!=": ("≠", True, {"number", "count"}),
+    ">": (">", True, {"number", "count"}),
+    ">=": ("≥", True, {"number", "count"}),
+    "<": ("<", True, {"number", "count"}),
+    "<=": ("≤", True, {"number", "count"}),
     "is blank": ("is blank", False, {"text", "choice", "multi", "number"}),
     "is not blank": ("isn’t blank", False, {"text", "choice", "multi", "number"}),
 }
@@ -61,8 +71,15 @@ def kind(col: dict | None) -> str | None:
     return _KIND.get(col["type"])
 
 
+def linking(table: str) -> list[str]:
+    """0.71: the template's tables with a link column that points at this table."""
+    return [k for k in schema.CUSTOM if any(c.get("custom_type") in ("link", "links") and (c.get("target") or "sightings") == table
+                                             for c in schema.TABS[k]["columns"])]
+
+
 def columns(table: str) -> list[dict]:
-    """The columns a rule on this table can use: [{key, label, kind, list}]."""
+    """The columns a rule on this table can use: [{key, label, kind, list}]. 0.71: and "@<table>", the number of
+    rows of a table that link to the row."""
     out = []
     for c in schema.TABS[table]["columns"]:
         if schema.TABS[table].get("derived") and c["key"] in ("EventNo", "Table"):   # 0.68: Events' own bookkeeping
@@ -70,6 +87,8 @@ def columns(table: str) -> list[dict]:
         k = kind(c)
         if k:
             out.append({"key": c["key"], "label": c["label"], "kind": k, "list": c.get("list")})
+    for k in linking(table):
+        out.append({"key": f"@{k}", "label": f"{schema.TABS[k]['title']} rows linked to it", "kind": "count", "list": None})
     return out
 
 
@@ -109,8 +128,9 @@ def clean_rule(r: dict, i: int, problems: list[str]) -> dict | None:
     """One rule from Settings → Rules or rules.csv, checked. Problems go in `problems` ("Rule i: …")."""
     g = lambda k: str((r or {}).get(k, "") or "").strip()      # noqa: E731
     table = g("table").lower()
-    if table not in TABLES:
-        problems.append(f"Rule {i}: choose the table (Sightings, Effort or Events).")
+    if table not in tables():
+        problems.append(f"Rule {i}: choose the table (Sightings, Effort, Events or one of the template's tables)"
+                        + (f": there's no table “{table}” in this template." if table else "."))
         return None
     level = (g("level").lower() or "error").replace("note", "info")
     if level not in LEVELS:
@@ -153,7 +173,7 @@ def clean_rule(r: dict, i: int, problems: list[str]) -> dict | None:
                     problems.append(f"{what}: [{rc}] isn't a column of {schema.TABS[table]['title']}.")
                     continue
                 value = f"[{rc}]"
-            elif k == "number" and test in ("=", "!=", ">", ">=", "<", "<="):
+            elif k in ("number", "count") and test in ("=", "!=", ">", ">=", "<", "<="):
                 try:
                     float(value)
                 except ValueError:
@@ -166,6 +186,9 @@ def clean_rule(r: dict, i: int, problems: list[str]) -> dict | None:
         return None
     on = g("on").lower() not in ("no", "off", "false", "0")
     res = "skip" if g("resights").lower() == "skip" and table == "sightings" else "include"
+    if not any(c["column"] for c in sides["then"]):
+        problems.append(f"Rule {i}: give at least one “then” condition (what must be true).")
+        return None
     return {"on": on, "table": table, "level": level, "if": sides["if"], "then": sides["then"],
             "message": g("message"), "resights": res}
 
@@ -250,18 +273,66 @@ def auto_message(rule: dict) -> str:
     return f"When {cond}, {then} is expected." if cond else f"{then} is expected."
 
 
-def broken(rule: dict, rows: list[dict], is_resight=None) -> list[tuple[dict, str]]:
-    """The rows that break a rule: [(row, the first "then" column that failed)]."""
+class LinkCounter:
+    """0.71: how many rows of each table link to a row (for "@<table>" in a rule). tables: {key: rows}."""
+
+    def __init__(self, tables: dict, link_resights: bool = False):
+        self.idx: dict = {}                      # (from table, to table) -> number -> {RowIDs of the linking rows}
+        for k in schema.CUSTOM:
+            for c in schema.TABS[k]["columns"]:
+                if c.get("custom_type") not in ("link", "links"):
+                    continue
+                to = c.get("target") or "sightings"
+                d = self.idx.setdefault((k, to), {})
+                for r in tables.get(k) or []:
+                    for n in re.split(r"[;,\s]+", str(r.get(c["key"]) or "")):
+                        if n:
+                            d.setdefault(n, set()).add(r.get("RowID") or id(r))
+        S = tables.get("sightings") or []
+        self.first = {str(r.get("SightNo")): str(r.get("ResightOf") or "").strip() for r in S}
+        self.resights: dict = {}
+        for n, o in self.first.items():
+            if o:
+                self.resights.setdefault(o, []).append(n)
+        self.link_resights = link_resights
+
+    def count(self, table: str, row: dict, frm: str) -> int:
+        key = "SightNo" if table == "sightings" else schema.TABS[table].get("seq")
+        n = str(row.get(key) or "").strip()
+        if not n:
+            return 0
+        nums = {n}
+        if table == "sightings":
+            nums |= set(self.resights.get(n, []))                    # links to its resights count for it
+            if self.first.get(n) and not self.link_resights:         # a resight: its first sighting's links
+                nums.add(self.first[n])
+        d = self.idx.get((frm, table), {})
+        return len(set().union(*(d.get(x, set()) for x in nums)))
+
+
+def with_counts(rule: dict, row: dict, counter: LinkCounter | None) -> dict:
+    """The row, with the "@<table>" counts the rule uses."""
+    need = {c["column"][1:] for c in rule["if"] + rule["then"] if c["column"].startswith("@")}
+    if not need:
+        return row
+    return {**row, **{f"@{k}": str(counter.count(rule["table"], row, k) if counter else 0) for k in need}}
+
+
+def broken(rule: dict, rows: list[dict], is_resight=None, counter: LinkCounter | None = None) -> list[tuple[dict, str]]:
+    """The rows that break a rule: [(row, the first "then" column that failed)]. 0.71: counter for @<table>."""
     kinds = {c["key"]: c["kind"] for c in columns(rule["table"])}
     out = []
-    for r in rows:
+    for r0 in rows:
+        r = with_counts(rule, r0, counter)
         if rule["table"] == "sightings" and rule.get("resights") == "skip" and is_resight and is_resight(r):
             continue
         if not all(holds(c, r, kinds) for c in rule["if"]):
             continue
         bad = next((c for c in rule["then"] if not holds(c, r, kinds)), None)
         if bad:
-            out.append((r, bad["column"]))
+            # a count isn't a cell: the issue points at the row's number (Sightings: SigNo)
+            col = bad["column"] if not bad["column"].startswith("@") else ("SightNo" if rule["table"] == "sightings" else schema.TABS[rule["table"]].get("seq") or "")
+            out.append((r0, col))
     return out
 
 
@@ -284,4 +355,5 @@ def unknown_values(rule: dict, list_values) -> list[str]:
 def schema_info() -> dict:
     """For the Rules tab: the tests and the columns of each table."""
     return {"tests": {k: {"label": v[0], "value": v[1], "kinds": sorted(v[2])} for k, v in TESTS.items()},
-            "test_order": list(TESTS), "columns": {t: columns(t) for t in TABLES}, "levels": list(LEVELS)}
+            "test_order": list(TESTS), "columns": {t: columns(t) for t in tables()}, "levels": list(LEVELS),
+            "tables": [[t, schema.TABS[t]["title"]] for t in tables()]}

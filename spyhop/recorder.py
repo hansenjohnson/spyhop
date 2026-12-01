@@ -348,6 +348,7 @@ class Recorder:
             return False
         schema.set_custom_tables(defs)
         schema.tables_source = {**{d["key"]: d for d in defs if not d.get("builtin")}, **{f"builtin:{k}": v for k, v in bi.items()}}
+        self.cfg.reload_rules()                     # 0.71: rules may be on these tables
         for k in list(self.tables):
             if k not in schema.TABS:
                 del self.tables[k]
@@ -369,6 +370,7 @@ class Recorder:
         schema.set_custom_tables(defs)
         schema.tables_source = {**{d["key"]: d for d in defs if not d.get("builtin")},
                                 **{f"builtin:{k}": v for k, v in T.builtin_items(defs).items()}}
+        self.cfg.reload_rules()                     # 0.71: rules may be on these tables
         self.tables = {}
         for tab in schema.TABS:
             if schema.TABS[tab].get("derived"):

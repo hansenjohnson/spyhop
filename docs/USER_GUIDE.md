@@ -511,10 +511,18 @@ Besides Sightings and Effort, a template has **its own tables**: other events, d
 
 **Templates → Tables**, before the survey starts (the tables are part of the template's data part, so they can't change during a survey; the copy of the template each survey keeps includes them, so it always opens with the tables it was recorded with).
 
-- **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Other events** (in the default template), **Follows** (focal follow records), **Drones** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). Blow, Poop and Biopsy link to Drones: adding one asks whether to add Drones too or leave that column out.
+- **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Other events** (in the default template), **Imagery** (photo and video passes of a sighting: see below), **Follows** (focal follow records), **Drones** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). Blow, Poop and Biopsy link to Drones: adding one asks whether to add Drones too or leave that column out.
 - Each table has a **label** (the tab's name), a **key** (letters, digits and `_`, used in the file name), a **number column** (counting 1, 2, 3… like SightNo) with an optional **prefix** shown in the table (D1, D2…; the file keeps the plain number). Hovering its tab says what its rows are and what they link to.
 - Every table has a RowID, the time and position of the row (with the vessel's heading, kept hidden; switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell; latitude; longitude), *Links* (to a sighting or a row of another table, or to several: see below) and *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal). A column can be mandatory, skipped by a new row's cursor, or copied forward. **Rows per parent** (e.g. *Many per sighting*) is picked from the table's links and shown in its toolbar. A time column with a **Now** button that's still blank is a warning in the Error check (a drone not yet recovered, a drifter not yet picked up).
 - Drag a table or a column by its **⠿** handle to put it in order (or focus the handle and press ↑ / ↓); **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
+
+### Imagery
+
+The **Imagery** preset records the photos and video taken of a sighting, one row per photo pass, so a sighting often has several rows (passes, several cameras): the time, the vessel position (recorded, but hidden in the table: **Columns…** shows it), **SigNo** (the sighting, filled in from the selected one), **Camera** (its choices are the preset's: change them to your team's cameras and devices in the table's settings), **First frame** and **Last frame**, an optional **Image code** (left head, left body, right head, right body, dorsal flukes, ventral flukes, belly…), the **Photographer** and Notes.
+
+Saving a template with Imagery for the first time offers a rule (Settings → Rules): when a sighting's Images isn't None, at least one Imagery row must link to it. The Error check then lists sightings with images and no Imagery rows.
+
+A table's **Position hidden in the table** box (in its settings) keeps the vessel position recorded but out of the way, as in Imagery.
 
 ### Sightings and Effort columns
 
@@ -630,7 +638,7 @@ It checks:
 
 ### Rules
 
-**Settings → Rules** holds your team's own checks of the values in one row of **Sightings**, **Effort** or **Events**. Each rule reads as a sentence: *if* every "if" condition is true, *then* every "then" condition must be true too. For example:
+**Settings → Rules** holds your team's own checks of the values in one row of **Sightings**, **Effort**, **Events** or one of the template's own tables (Imagery, Drones, Casts…). Each rule reads as a sentence: *if* every "if" condition is true, *then* every "then" condition must be true too. For example:
 
 | Table | If | Then |
 |---|---|---|
@@ -639,10 +647,14 @@ It checks:
 | Sightings | Behaviors includes Mom/calf | Calves > 0 |
 | Sightings | Species is Unid. large whale | IDrel is Definite |
 | Sightings | Calves ≥ 0 | Num ≥ [Calves] |
+| Sightings | Images is not None | Imagery rows linked to it ≥ 1 |
+| Imagery | First frame ≥ 0 | Last frame ≥ [First frame] |
 
 The last one is the rule Spyhop starts with: there can't be more calves than animals.
 
-- **Add a Sightings / Effort / Events rule**, then for each condition choose a column, a test and a value. The tests depend on the column: **is**, **is not**, **is one of**, **contains** and their opposites for text and choices; **includes** and **doesn't include** for Behaviors; **=**, **≠**, **>**, **≥**, **<** and **≤** for numbers; and **is blank** / **isn't blank** for any column. The value box offers the column's list entries.
+- Choose the table beside **New rule for** and press **Add a rule**, then for each condition choose a column, a test and a value. The tests depend on the column: **is**, **is not**, **is one of**, **contains** and their opposites for text and choices; **includes** and **doesn't include** for Behaviors; **=**, **≠**, **>**, **≥**, **<** and **≤** for numbers; and **is blank** / **isn't blank** for any column. The value box offers the column's list entries.
+- **Linked rows:** besides its columns, a rule can count the rows of another table that link to the row (under *Linked rows* in the column list), e.g. *Imagery rows linked to it ≥ 1*: a sighting whose Images isn't None must have at least one Imagery row linked to it. For Sightings, links to a resight count for its first sighting; with links to resights off, a resight counts the links to its first sighting. A broken count points at the row's number (SigNo).
+- Rules use the tables as the template has them: a relabelled column shows its new label, a column that's switched off can't be used, and a rule on a table the template doesn't have is listed as a problem (and not checked).
 - **A value in [brackets] is another column of the same row**, e.g. Num ≥ [Calves]. For **is one of**, separate the values with `|` (`Fog | Rain`).
 - **+ and** adds a condition. A rule with no "if" conditions applies to every row.
 - **A condition on a blank cell is false**, except **is blank**. So a rule doesn't apply to a row whose "if" cell is blank, and a "then" condition fails on a blank cell. Number tests are false unless both sides are numbers (NA isn't one; use **is NA**).

@@ -718,7 +718,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
         prev.append((t, r, name))
 
     # ---- rules (0.52: Settings → Rules, the template's rules.csv)
-    run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V})
+    run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V, **X})      # 0.71: and the template's tables
 
     order = {"error": 0, "warning": 1, "info": 2}
     tab_order = {"survey": 0, "sightings": 1, "effort": 2, "events": 3, "track": 4}
@@ -737,6 +737,7 @@ def run_rules(rec, add, lab, tables: dict) -> int:
     from . import rules as R
     cfg = rec.cfg
     S = tables["sightings"]
+    counter = R.LinkCounter(tables, bool(getattr(cfg, "settings", {}).get("link_resights")))   # 0.71: @<table>
     rs_index = resights.by_sightno(S)
     is_resight = lambda r: resights.original_of(r, S, rs_index) is not r      # noqa: E731
     n = 0
@@ -747,10 +748,10 @@ def run_rules(rec, add, lab, tables: dict) -> int:
             continue
         for v in R.unknown_values(rule, rec.list_values):
             add("info", "Rules", f"Rule {k} names {v}, which isn't in its list: check the rule.", "survey", label="Rules")
-        rows = tables[rule["table"]]
+        rows = tables.get(rule["table"]) or []
         index = {id(r): i for i, r in enumerate(rows)}
         msg = rule.get("message") or R.auto_message(rule)
-        for r, col in R.broken(rule, rows, is_resight):
+        for r, col in R.broken(rule, rows, is_resight, counter):
             n += 1
             add(rule["level"], "Rules", f"{msg} (rule {k})", rule["table"], r, col, lab(rule["table"], r, index[id(r)]))
     return n
