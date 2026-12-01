@@ -740,14 +740,14 @@ def test_qc_finds_problems(rec):
     msgs = " | ".join(x["message"] for x in r["issues"])
     assert ("Survey details complete", "platform_name") in got
     assert ("Survey ended", "") in got
-    assert ("Mandatory fields filled", "SeaState") in got
-    assert ("Mandatory fields filled", "Count") in got and ("Mandatory fields filled", "Observer") in got
+    assert ("Blank cells", "SeaState") in got
+    assert ("Blank cells", "Count") in got and ("Blank cells", "Observer") in got
     assert ("Observers in one position at a time", "Port") in got
     assert ("Rules", "Count") in got               # the default rule: Num ≥ Calves (0.52; a built-in check before)
     assert ("Plausible bearings and distances", "Distance") in got and "40.0 nm" in msgs
     assert ("Positions match the trackline", "Lat") in got
     assert ("Sighting observer on watch", "Observer") in got
-    assert not any(x["column"] in ("Behaviors", "FieldID", "Notes", "ID") for x in r["issues"] if x["check"] == "Mandatory fields filled")
+    assert not any(x["column"] in ("Behaviors", "FieldID", "Notes", "ID") for x in r["issues"] if x["check"] == "Blank cells")
     assert r["counts"]["error"] >= 5 and r["issues"][0]["level"] == "error"
     first = next(x for x in r["issues"] if x["check"] == "Rules")
     assert first["tab"] == "sightings" and first["row_id"] == s["RowID"] and first["label"] == "Sighting 1"
@@ -1574,7 +1574,7 @@ def test_online_feeds_fetch_and_cache(tmp_path):
 
 
 
-# ---------------------------------------------------------------- templates (Templates → Saved & shared)
+# ---------------------------------------------------------------- templates (Survey → Templates)
 class _Req:
     def __init__(self, body=None, query=None, match=None):
         self.body, self.query, self.match_info = body or {}, query or {}, match or {}
@@ -3907,7 +3907,7 @@ def test_custom_tables_renumbering_updates_links(tmp_path):
     off = r.new_row("drones", {"Animals": "2"})
     assert off["row"]["Animals"] == "1" and "resight of 1" in " ".join(off.get("warnings") or [])
     r.delete("drones", off["row"]["RowID"])
-    r.cfg.settings["link_resights"] = True               # Templates → Tables: links may point at resights
+    r.cfg.settings["link_resights"] = True               # Survey → Tables: links may point at resights
     f = r.new_row("drones", {"Animals": "1; 2"})["row"]
     refs = r.link_refs("sightings", "1")
     assert {(x["tab"], x["column"]) for x in refs} == {("blow", "SigNo"), ("drones", "Animals"), ("sightings", "ResightOf")}
@@ -4239,7 +4239,7 @@ def test_deleted_recording_unlinks_its_row(rec):
     assert rec.tables["sightings"].get(row["RowID"])["Voice"] == ""
 
 
-# ---------------------------------------------------------------- 0.69: Sightings and Effort in Templates → Tables
+# ---------------------------------------------------------------- 0.69: Sightings and Effort in Survey → Tables
 def test_sightings_and_effort_columns_from_the_template(tmp_path):
     """Core columns: label only; features: off (left out of the CSV), renamed, required or not; watch positions
     a list of the template; the team's own columns; Required used by the Error check; the survey keeps its copy."""
@@ -4288,7 +4288,7 @@ def test_sightings_and_effort_columns_from_the_template(tmp_path):
     r.edit("sightings", row["RowID"], {"Depth": ""})
     e1 = r.new_row("effort", {"Effort": "ON", "Port": "JS", "Bow": "JS", "Swell": "Low"})["row"]
     issues = qc.run_qc(r)["issues"]
-    mine = [i for i in issues if i["row_id"] == row["RowID"] and i["check"] == "Mandatory fields filled"]
+    mine = [i for i in issues if i["row_id"] == row["RowID"] and i["check"] == "Blank cells"]
     assert [i["column"] for i in mine] == ["Depth"]
     assert any(i["check"] == "Observers in one position at a time" and "Port / Stbd / Bow" in i["message"] for i in issues)
     # the merged CSV follows the template
@@ -4529,6 +4529,40 @@ def test_imagery_preset_and_rules_on_template_tables(tmp_path):
     r.edit("sightings", s2["RowID"], {"Images": "Video"})
     v = next(i for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
     assert v["label"] == "Sighting 2" and v["column"] == "SightNo" and "no Imagery row" in v["message"]
-    # the rule's test in Settings → Rules counts too
+    # the rule's test in Tools → Rules counts too
     st = R.LinkCounter({"sightings": r.tables["sightings"].rows, "imagery": r.tables["imagery"].rows})
     assert [st.count("sightings", x, "imagery") for x in r.tables["sightings"].rows] == [1, 0, 1]
+
+
+def test_audio_csv_events_id_and_image_codes(tmp_path):
+    """0.72: the voice recordings are the Audio table, saved as <survey>_audio.csv (an older _recordings.csv is
+    renamed when the survey opens), also with the template's own Audio columns; Events keeps Table out of view but
+    in its CSV; Imagery's Image code takes several choices."""
+    from spyhop import tables as T
+    r = Recorder(tmp_path)
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    assert schema.TABS["recordings"]["title"] == "Audio"
+    assert T.preset("imagery")["columns"][[c["key"] for c in T.preset("imagery")["columns"]].index("ImageCode")]["type"] == "multi"
+    r.cfg.save_tables([T.preset("other_events"), T.preset("imagery")])
+    r.start_survey("A1")
+    assert r.tables["recordings"].path.name == "A1_audio.csv"
+    assert schema.column("events", "Table")["hidden"]
+    r.new_row("other_events", {"EventType": "Other"})
+    rows = read_csv(r.export(["events"]))
+    assert rows[0]["Table"] == "Other events" and rows[0]["EventNo"] == "O1"
+    s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
+    im = r.new_row("imagery", {"SigNo": s["SightNo"], "Camera": "Camera 1", "ImageCode": "Left head; Left body"})["row"]
+    assert im["ImageCode"] == "Left head; Left body"
+    # an older survey's recordings file is renamed when the survey opens again
+    d = r.cfg.survey_dir("A1")
+    r.close_survey()
+    hdr = schema.headers("recordings")
+    (d / "A1_recordings.csv").write_text(",".join(hdr) + "\n" + ",".join("r1" if h == "RowID" else "7" if h == "RecNo" else "" for h in hdr) + "\n")
+    r.open_survey("A1")
+    assert (d / "A1_audio.csv").exists() and not (d / "A1_recordings.csv").exists()
+    assert [x["RecNo"] for x in r.tables["recordings"].rows] == ["7"]
+    # with Audio's own columns in the template too
+    r.close_survey()
+    r.cfg.save_tables([{"key": "recordings", "columns": [{"key": "Quality", "type": "text"}]}, T.preset("other_events")])
+    r.start_survey("A2")
+    assert r.tables["recordings"].path.name == "A2_audio.csv"

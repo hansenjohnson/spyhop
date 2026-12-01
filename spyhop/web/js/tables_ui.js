@@ -1,4 +1,4 @@
-// Templates → Tables (0.65): the template's own data tables (tables.json, its data part). Edited as a draft;
+// Survey → Tables (0.65): the template's own data tables (tables.json, its data part). Edited as a draft;
 // Save checks everything and lists every problem at once. Locked while a survey is active.
 // 0.69: Sightings and Effort too: their columns' labels, which are on, which are required, Effort's watch
 // positions and the team's own columns (tables.py: core / feature / position / own).
@@ -20,6 +20,7 @@ const OWN_TYPES = new Set(['text', 'int', 'float', 'choice', 'multi', 'bool', 't
 const KIND_LABEL = { core: 'Required', feature: 'Default', position: 'Watch position' };
 const GROUP_SHORT = { bearing: 'Bearing group', glare: 'Glare group' };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const BLANKS_TITLE = 'Unticked: the column must be filled in (the Error check flags a blank cell, and a voice recording marks it “not heard”)';
 
 export class TablesEditor {
   constructor(app) { this.app = app; this.draft = null; this.builtin = null; this.sel = 0; this.selB = null; this.dirty = false; }
@@ -73,7 +74,7 @@ export class TablesEditor {
       el('section', { class: 'settings-sec', id: 'tables-section' }, el('h3', {}, 'Tables'),
         lock ? el('p', { class: 'warnbox', id: 'tables-locked' }, this.S.viewer ? 'View only.'
           : 'A survey is under way, so the tables can’t change until it ends: they’re part of the template’s data part, and the survey records into them.') : null,
-        el('p', { class: 'hint help' }, 'Sightings and Effort are standard tables: relabel their columns, switch off the default columns your team doesn’t record, say which are mandatory, set Effort’s watch positions and add custom columns (click them in the list). The tables after them are your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Other events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
+        el('p', { class: 'hint help' }, 'Sightings and Effort are standard tables: relabel their columns, switch off the default columns your team doesn’t record, say which may be left blank, set Effort’s watch positions and add custom columns (click them in the list). The tables after them are your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Other events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
         (this.S.config.table_problems || []).length ? el('div', { class: 'warnbox' }, el('b', {}, 'tables.json has problems: '), this.S.config.table_problems.join(' ')) : null,
         el('div', { class: 'tbl-layout' }, list, this.selB ? this.builtinForm(this.selB, lock)
           : t ? this.tableForm(t, lock) : el('p', { class: 'hint' }, 'No custom tables yet: add one from a preset, or a blank one.')),
@@ -122,6 +123,9 @@ export class TablesEditor {
     const ch = () => this.mark();
     const txt = (k, ph, w = '8em') => el('input', { type: 'text', value: c[k] ?? '', placeholder: ph, disabled: lock, style: `width:${w}`, oninput: (e) => { c[k] = e.target.value; ch(); } });
     const flag = (k, label, title) => el('label', { class: 'check', title }, el('input', { type: 'checkbox', checked: !!c[k], disabled: lock, onchange: (e) => { if (e.target.checked) c[k] = true; else delete c[k]; ch(); } }), el('span', {}, label));
+    // 0.72: "Allow blanks" (ticked = not required; Mandatory before)
+    const blanks = () => el('label', { class: 'check tbl-blanks', title: BLANKS_TITLE }, el('input', { type: 'checkbox', checked: !c.required, disabled: lock,
+      onchange: (e) => { if (e.target.checked) delete c.required; else c.required = true; ch(); } }), el('span', {}, 'Allow blanks'));
     let details = null;
     if (c.type === 'choice' || c.type === 'multi') {
       const lists = Object.keys(this.S.config.lists || {});
@@ -149,7 +153,7 @@ export class TablesEditor {
           oninput: (e) => { c.derive = { [kind]: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }; ch(); } }));
     } else if (c.type === 'time') details = flag('now_button', 'Now button', 'An empty cell shows a Now button');
     const opts = el('span', { class: 'inline tbl-flags' },
-      flag('required', 'Mandatory', 'Must be filled in: the Error check flags it when blank, and a voice recording marks it “not heard”'),
+      blanks(),
       c.type !== 'derived' ? flag('copy_forward', 'Copy forward', 'A new row starts with the value of the row before') : null,
       flag('skip', 'Skip', 'The cursor of a new row jumps over it'),
       c.type === 'link' || c.type === 'links' ? flag('from_selection', 'From selection', 'A new row starts with the selected row of the table it links to') : null,
@@ -237,10 +241,10 @@ export class TablesEditor {
           title: inf ? `Shown as… (default: ${inf.label}). The CSV keeps ${c.key}.` : 'Shown as…', oninput: (e) => { c.label = e.target.value; this.mark(); } })),
         el('td', { class: 'hint b-kind', title: [g ? `Switched on and off together: ${groups[g] || g}.` : '', inf?.help || ''].filter(Boolean).join(' ') },
           kind === 'pulled' ? 'From the event tables' : own ? 'Custom' : KIND_LABEL[kind], g ? el('span', { class: 'b-group' }, ` · ${GROUP_SHORT[g] || 'group'}`) : null),
-        el('td', {}, kind === 'feature' ? el('label', { class: 'check', title: g ? `Switched on and off together: ${groups[g] || g}` : 'Off: left out of the table and the CSV' },
+        el('td', {}, kind === 'feature' ? el('label', { class: 'check', title: g ? `Switched on and off together: ${groups[g] || g}` : 'Unticked (off): left out of the table and the CSV' },
           el('input', { type: 'checkbox', class: 'b-on', checked: !c.off, disabled: lock, onchange: (e) => setOn(e.target.checked) }), el('span', {}, 'On')) : null),
-        el('td', {}, DERIVED.has(tab) ? el('span', { class: 'hint' }, '—') : el('label', { class: 'check', title: 'Must be filled in: the Error check flags it when blank, and a voice recording marks it “not heard”' },
-          el('input', { type: 'checkbox', class: 'b-req', checked: !!c.required, disabled: lock || c.off, onchange: (e) => { c.required = e.target.checked; this.mark(); } }), el('span', {}, 'Mandatory'))),
+        el('td', {}, DERIVED.has(tab) ? el('span', { class: 'hint' }, '—') : el('label', { class: 'check', title: BLANKS_TITLE },
+          el('input', { type: 'checkbox', class: 'b-blank', checked: !c.required, disabled: lock || c.off, onchange: (e) => { c.required = !e.target.checked; this.mark(); } }), el('span', {}, 'Yes'))),
         el('td', {}, details),
         el('td', {}, lock || !(own || kind === 'position') ? null : el('button', { class: 'danger', title: kind === 'position' ? 'Remove this watch position' : 'Remove the column', onclick: () => { cols.splice(i, 1); ch(); } }, '✕')));
     });
@@ -251,12 +255,12 @@ export class TablesEditor {
     return el('div', { class: 'tbl-form tbl-builtin-form', 'data-key': tab },
       DERIVED.has(tab) ? el('p', { class: 'hint' }, tab === 'events'
         ? 'Events is made from the tables whose rows are events. Its columns can be relabelled; a column added here shows the column of that CSV name from each event table (e.g. a Station column of Casts and Other events), blank where a table has none, and is edited in the event’s own table. The all-events CSV includes it.'
-        : 'Recordings are made by Spyhop. Their columns can be relabelled, and custom columns added for your team (e.g. a quality or review column), kept in the recordings CSV and edited in the table.') : el('p', { class: 'hint' }, 'Type: ', el('b', {}, 'Required'), ' columns are always recorded and can only be relabelled. ', el('b', {}, 'Default'),
+        : 'Audio (the voice recordings) is made by Spyhop. Its columns can be relabelled, and custom columns added for your team (e.g. a quality or review column), kept in the audio CSV and edited in the table.') : el('p', { class: 'hint' }, 'Type: ', el('b', {}, 'Required'), ' columns are always recorded and can only be relabelled. ', el('b', {}, 'Default'),
         ' columns can be relabelled or switched off (left out of the table and the CSV); a group is switched on and off together. ',
         tab === 'effort' ? [el('b', {}, 'Watch positions'), ' record who is on watch where (from the Observers list) and can be added, relabelled or removed. '] : null,
-        el('b', {}, 'Custom'), ' columns are your team’s own. ', el('b', {}, 'Mandatory'), ' columns must be filled in. A label is only what the table shows: the CSV keeps the CSV name, so scripts reading the files are unaffected. Drag the rows to set the column order in the CSV.'),
+        el('b', {}, 'Custom'), ' columns are your team’s own. ', el('b', {}, 'Status'), ': unticked is off. ', el('b', {}, 'Allow blanks'), ': unticked, the column must be filled in. A label is only what the table shows: the CSV keeps the CSV name, so scripts reading the files are unaffected. Drag the rows to set the column order in the CSV.'),
       el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'tbl-builtin' },
-        el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Type', 'On', 'Mandatory', 'Data type', ''].map((h) => el('th', {}, h)))),
+        el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Type', 'Status', 'Allow blanks', 'Data type', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, rows))),
       lock ? null : el('div', { class: 'btnrow' },
         tab === 'events' ? [pick, el('button', { id: 'tbl-add-pulled', disabled: !evCols.length, onclick: () => { const k = pick.value; if (k) { cols.push({ key: k, label: k, pulled: true }); ch(); } } }, '+ Column from the event tables')]
@@ -323,7 +327,7 @@ export class TablesEditor {
     const need = [...new Set(add.map((x) => x.event?.type).filter((et) => et && !ets.some((r) => r.name === et)))];
     if (need.length) {
       const ok = await modal({ title: `Add ${need.map((x) => `“${x}”`).join(' and ')} to Event types?`,
-        body: el('p', {}, `Each row of ${add.filter((x) => need.includes(x.event?.type)).map((x) => x.label).join(' and ')} is a ${need.join(' / ')} event, so it needs that event type in Templates → Dropdowns → Event types.`),
+        body: el('p', {}, `Each row of ${add.filter((x) => need.includes(x.event?.type)).map((x) => x.label).join(' and ')} is a ${need.join(' / ')} event, so it needs that event type in Survey → Dropdowns → Event types.`),
         buttons: [{ label: 'Cancel', value: false }, { label: 'Add', primary: true, value: true }] });
       if (!ok) return;
       const extra = need.map((et) => { const info = (this.S.config.table_event_types || {})[et] || ['', '']; return { name: et, color: info[0], event_code: info[1] }; });
@@ -373,12 +377,12 @@ export class TablesEditor {
     if (!(this.S.schema.tabs.sightings?.columns || []).some((c) => c.key === 'Images')) return;
     try { if (localStorage.getItem('wsr.imageryRuleAsked')) return; localStorage.setItem('wsr.imageryRuleAsked', '1'); } catch {}
     const ok = await modal({ title: 'Add a rule for Imagery?', width: '32em',
-      body: el('div', {}, el('p', {}, 'Add a rule to Settings → Rules: when a sighting’s Images isn’t None, at least one Imagery row must link to it. The Error check then lists sightings with images but no Imagery rows.'),
-        el('p', { class: 'hint' }, 'You can change it or switch it off in Settings → Rules.')),
+      body: el('div', {}, el('p', {}, 'Add a rule to Tools → Rules: when a sighting’s Images isn’t None, at least one Imagery row must link to it. The Error check then lists sightings with images but no Imagery rows.'),
+        el('p', { class: 'hint' }, 'You can change it or switch it off in Tools → Rules.')),
       buttons: [{ label: 'No thanks', value: false }, { label: 'Add the rule', primary: true, value: true }] });
     if (!ok) return;
     const rule = { on: true, table: 'sightings', level: 'warning', if: [{ column: 'Images', test: 'is not', value: 'None' }],
       then: [{ column: '@imagery', test: '>=', value: '1' }], message: 'Images were taken but no Imagery row links to this sighting.', resights: 'include' };
-    try { await api('/api/config/rules', { rules: [...rules, rule] }); toast('Rule added (Settings → Rules).', 'info'); } catch {}
+    try { await api('/api/config/rules', { rules: [...rules, rule] }); toast('Rule added (Tools → Rules).', 'info'); } catch {}
   }
 }

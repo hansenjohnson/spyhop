@@ -158,7 +158,7 @@ See [Starting, quitting and updating](#starting-quitting-and-updating) and, if a
     - **Mac:** `~/Library/Application Support/Spyhop`
     - **Windows:** `%APPDATA%\Spyhop`
     - **Linux:** `~/.local/share/Spyhop`
-  - Surveys are in its `data` folder, one folder per survey (**Survey → Saved Surveys → Open Data Folder**).
+  - Surveys are in its `data` folder, one folder per survey (**Survey → Saved → Open Data Folder**).
 - If you move or rename the program folder later, double-click the start file in its new place once to update the icon.
 
 ## Starting a survey
@@ -169,7 +169,7 @@ See [Starting, quitting and updating](#starting-quitting-and-updating) and, if a
    - **SIMULATOR** to practice
 
    Set its role to **Primary** and press **Apply**. The status bar shows the position once there's a fix, and **Tools → Instruments** shows everything coming in.
-2. **Check your lists** (once): species, event types, behaviors, cues, observers, effort codes, visibility, weather and reticles are in **Templates → Dropdowns**, the keyboard shortcuts in **Settings → Shortcuts**, and your own checks in **Settings → Rules**. If your team shares a template, use it from **Templates → Saved & shared** instead. The lists can't change during a survey, so set them up beforehand (each list has an **Other** entry for anything unexpected).
+2. **Check your lists** (once): species, event types, behaviors, cues, observers, effort codes, visibility, weather and reticles are in **Survey → Dropdowns**, the keyboard shortcuts in **Settings → Shortcuts**, and your own checks in **Tools → Rules**. If your team shares a template, use it from **Survey → Templates** instead. The lists can't change during a survey, so set them up beforehand (each list has an **Other** entry for anything unexpected).
 3. **Plan the route** (optional): **Tools → Routes**, then **Save route** and **Activate route**. **Navigate along this route** shows the distance, VMG and ETA to each waypoint in a box on the map.
 4. **Start:** in **Survey**, press **Start New Survey…**. Enter a name (in your team's own naming convention) and the survey details: platform name and type (for a stationary platform, its position if there's no GPS), organization and chief scientist. Spyhop then checks the GPS and the computer's clock, adds the *Start* row to Effort and starts the trackline.
 5. **Go on effort:** Ctrl+Shift+F (⌘⇧F on a Mac) adds an Effort row that switches effort ON or OFF. Fill in the conditions and the observers.

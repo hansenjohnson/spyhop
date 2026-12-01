@@ -2,7 +2,7 @@
 // result as you go, and save it (CSV, HTML, PDF). Reports are saved by name in the current template
 // (templates/current/spyhop-config.json; the server's reports.py runs them).
 // Run Reports saves several saved reports at once.
-import { $, el, api, toast, confirmBox, promptBox, modal } from './util.js';
+import { $, el, api, toast, confirmBox, promptBox, modal, rowHandle } from './util.js';
 
 const TABLES = [['sightings', 'Sightings'], ['events', 'Events'], ['effort', 'Effort']];
 const NOUN = { sightings: ['sighting', 'sightings'], events: ['event', 'events'], effort: ['effort row', 'effort rows'] };
@@ -139,17 +139,15 @@ export class ReportsTool {
         el('p', { class: 'hint' }, f.codes.length ? el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.set({ codes: [] }); } }, 'Clear (show all)') : `None picked: all ${NOUN[f.table][1]}.`));
     }
 
-    // columns: the chosen ones first, in order (with ▲ ▼), then the rest in table order
+    // columns: the chosen ones first, in order (0.72: drag their ⠿; ▲ ▼ before), then the rest in table order
     const chosen = f.columns.map((k) => cols.find((c) => c.key === k)).filter(Boolean);
     const rest = cols.filter((c) => !f.columns.includes(c.key));
-    const move = (i, d) => { const a = [...f.columns]; const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; this.set({ columns: a }); };
-    const colRow = (c, i) => el('div', { class: `flt-col${i >= 0 ? ' on' : ''}` },
+    const move = (i, j) => { const a = [...f.columns]; a.splice(j, 0, a.splice(i, 1)[0]); this.set({ columns: a }); };
+    const colRow = (c, i) => el('div', { class: `flt-col${i >= 0 ? ' on drag-row' : ''}` },
+      i >= 0 ? rowHandle(i, chosen.length, move) : null,
       el('label', {}, el('input', { type: 'checkbox', checked: i >= 0,
         onchange: () => this.set({ columns: i >= 0 ? f.columns.filter((k) => k !== c.key) : [...f.columns, c.key] }) }), ' ', c.label,
-        c.computed ? el('span', { class: 'hint' }, c.key === 'position' ? ' (formatted)' : '') : null),
-      i >= 0 ? el('span', { class: 'flt-move' },
-        el('button', { type: 'button', class: 'icon', title: 'Move up', disabled: i === 0, onclick: () => move(i, -1) }, '▲'),
-        el('button', { type: 'button', class: 'icon', title: 'Move down', disabled: i === chosen.length - 1, onclick: () => move(i, 1) }, '▼')) : null);
+        c.computed ? el('span', { class: 'hint' }, c.key === 'position' ? ' (formatted)' : '') : null));
     const colSec = el('details', { class: 'flt-sec flt-colsec', open: !!this.colsOpen, ontoggle: (e) => { this.colsOpen = e.target.open; } },
       el('summary', {}, el('b', {}, 'Columns'), ` (${chosen.length})`,
         el('span', { class: 'flt-colnames' }, chosen.length ? chosen.map((c) => c.label).join(' · ') : 'none')),
@@ -222,7 +220,7 @@ export class ReportsTool {
     }
     this.$result.replaceChildren(head, body, saveRow,
       el('p', { class: 'hint' }, survey && r?.rows?.length ? 'Click a row to show it in its table. Number columns get a total. Exports are saved in the exports folder. ' : '',
-        'Saved reports are part of the current template, so they travel with it (Templates → Saved & shared).'));
+        'Saved reports are part of the current template, so they travel with it (Survey → Templates).'));
   }
 
   // ---------------------------------------------------------------- server

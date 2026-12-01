@@ -330,7 +330,7 @@ export function renderMarkdown(md, docBase = DOC_BASE) {
   return out;
 }
 
-// The Effort values come from the effort list (Templates → Dropdowns → Effort, 0.39): each has a
+// The Effort values come from the effort list (Survey → Dropdowns → Effort, 0.39): each has a
 // status (on or off effort), a definition and a color (its track color). setEffortList is called when
 // the app loads; schema.set_effort_list does the same on the server.
 export const EFFORT_REQUIRED = ['Start', 'End', 'ERROR'];

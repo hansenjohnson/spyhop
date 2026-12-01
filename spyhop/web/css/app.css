@@ -127,13 +127,14 @@ body.pane-resizing .pane { pointer-events: none; }
 .pane-tabs button.active { background: var(--panel); border-color: var(--line); color: var(--text); font-weight: 600; }
 .pane-tabs button.overdue { color: var(--alert); }
 /* the Survey tab stands apart: a tinted, outlined tab */
-#util-tabs button[data-tab="survey"] { background: #e3eff7; border-color: #9cc3dc; color: #0b5f86; font-weight: 600; }
-#util-tabs button[data-tab="survey"].active { background: var(--panel); border-color: #0b5f86; border-bottom-color: transparent; color: #0b5f86; box-shadow: inset 0 3px 0 #0b5f86; }
+#util-tabs button[data-group="srv"] { background: #e3eff7; border-color: #9cc3dc; color: #0b5f86; font-weight: 600; }
+#util-tabs button[data-group="srv"].active { background: var(--panel); border-color: #0b5f86; border-bottom-color: transparent; color: #0b5f86; box-shadow: inset 0 3px 0 #0b5f86; }
 /* second row of tabs inside Tools and Settings */
 #subtabs { display: none; flex-wrap: wrap; gap: 0.25em; padding: 0.35em 0.5em; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
 #util-pane.survey-group:not([data-mode="vstrip"]):not([data-mode="hstrip"]) #subtabs { display: flex; }
 #subtabs button { border: 1px solid transparent; border-radius: 999px; background: transparent; padding: 0.2em 0.7em; color: var(--muted); white-space: nowrap; }
 #subtabs button:hover { background: var(--panel2); color: var(--text); }
+#subtabs button.tpl-tab.locked::after { content: '🔒︎'; margin-left: 0.3em; font-size: 0.8em; opacity: 0.7; }     /* 0.72: fixed during a survey */
 #subtabs button.active { background: var(--accent, #0b5f86); border-color: var(--accent, #0b5f86); color: #fff; font-weight: 600; }
 .pane-tabs .count { margin-left: 0.45em; font-size: 0.82em; color: var(--muted); }
 .tab-pane { position: absolute; inset: 0; display: none; flex-direction: column; }
@@ -724,7 +725,7 @@ h2.route-group { font-size: 1.15em; margin: 0.2em 0 0.5em; }
 
 .hidden { display: none !important; }
 
-/* 0.52: Settings → Rules */
+/* 0.52: Tools → Rules */
 .rule-card { border: 1px solid var(--line); border-radius: 6px; padding: 0.5em 0.7em; margin: 0.6em 0; background: var(--panel2); }
 .rule-card.rule-off { opacity: 0.6; }
 .rule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.9em; margin-bottom: 0.35em; }
@@ -745,6 +746,7 @@ h2.route-group { font-size: 1.15em; margin: 0.2em 0 0.5em; }
 #sf-qc.qc-head:hover { border-color: var(--line); background: var(--panel); }
 #sf-qc .qc-pill { font-size: 0.9em; padding: 0.05em 0.45em; }
 #sf-qc .qc-pill.none { min-width: 1.4em; text-align: center; }
+#sf-qc > * { pointer-events: none; }     /* 0.72: the counts are redrawn as a click lands (a field saving on blur): the click is the button's */
 
 /* 0.53: view-only windows and Settings → Sharing */
 #conn-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 3000; background: #a1271c; color: #fff; text-align: center;
@@ -940,7 +942,7 @@ label.row.block textarea { display: block; width: 100%; box-sizing: border-box; 
 #tabs button.tab-g-rec.active { background: var(--panel); border-color: var(--line); box-shadow: inset 0 3px 0 #8a5cc7; }
 #tabs button.tab-g-core:hover:not(.active), #tabs button.tab-g-custom:hover:not(.active), #tabs button.tab-g-rec:hover:not(.active) { filter: brightness(0.96); color: var(--text); }
 .tbl-item.sel .hint { color: rgba(255,255,255,0.85); }
-/* 0.69: Sightings and Effort in Templates → Tables */
+/* 0.69: Sightings and Effort in Survey → Tables */
 .tbl-item.builtin-tab .tbl-name { font-weight: 600; }
 .tbl-item.builtin-tab:nth-child(2) { margin-bottom: 0.5em; padding-bottom: 0.5em; border-bottom: 1px solid var(--line, #ddd); }
 #tbl-builtin tr.col-off td { opacity: 0.55; }

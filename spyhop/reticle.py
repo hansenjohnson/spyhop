@@ -3,7 +3,7 @@
 A sighting's Dist with Unit "reticles-<name>" is a reading, turned into a distance with the platform's
 altitude (the observer's eye height on a ship or station, the survey altitude on an aircraft;
 the sighting's Altitude, else the survey's Platform altitude) and the entry <name> of the reticles
-list (Templates → Dropdowns → Reticles; reticles.csv in the template, locked during a survey), whose
+list (Survey → Dropdowns → Reticles; reticles.csv in the template, locked during a survey), whose
 method is one of:
 
   binoculars    reticle divisions counted down from the horizon. Each division is a fixed angle
@@ -62,17 +62,17 @@ def angle_below_horizontal(reading: float, h_m: float, settings: dict) -> float:
     method = settings.get("reticle_method") or "binoculars"
     if method == "other":
         raise ReticleError("reticles-Other is a placeholder, so no distance is worked out: after the survey, "
-                           "add the reticle in Templates → Dropdowns → Reticles and use it in Unit.")
+                           "add the reticle in Survey → Dropdowns → Reticles and use it in Unit.")
     if method == "inclinometer":
         return math.radians(float(reading))
     per = float(settings.get("reticle_deg_per_division") or 0)
     if method == "marks":                     # evenly spaced marks, counted down from the horizontal
         if per <= 0:
-            raise ReticleError("Set the degrees between marks in Templates → Dropdowns → Reticles.")
+            raise ReticleError("Set the degrees between marks in Survey → Dropdowns → Reticles.")
         return math.radians(float(reading) * per)
     per = float(settings.get("reticle_deg_per_division") or 0)
     if per <= 0:
-        raise ReticleError("Set the angle of one reticle division in Templates → Dropdowns → Reticles.")
+        raise ReticleError("Set the angle of one reticle division in Survey → Dropdowns → Reticles.")
     return dip(h_m) + math.radians(float(reading) * per)
 
 

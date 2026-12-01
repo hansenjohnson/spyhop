@@ -48,7 +48,7 @@ def track_limit_defaults(rec) -> dict:
     return {"gap_s": TRACK_GAP_S, "speed_kn": TRACK_SPEED_KN.get(ptype, TRACK_SPEED_DEFAULT), "platform_type": ptype}
 
 
-# 0.69: which columns are required is each column's own switch (Templates → Tables: c["required"]); the Events
+# 0.69: which columns are required is each column's own switch (Survey → Tables: c["required"]); the Events
 # tab, made from the event tables, needs its time, position and type
 OPTIONAL = {"events": {"ID", "Notes"}}
 # survey details that may be blank
@@ -301,7 +301,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             for c in cols:
                 v = (r.get(c["key"]) or "").strip()
                 if c["key"] in need and v == "":
-                    add("error", "Mandatory fields filled", f"{c['label']} is blank.", tab, r, c["key"], name)
+                    add("error", "Blank cells", f"{c['label']} is blank.", tab, r, c["key"], name)
                     continue
                 if v == "" and c.get("now_button"):          # 0.69.1: a Now button not pressed yet (a recovery…)
                     add("warning", "Now times filled", f"{c['label']} has no time yet: its Now button hasn't been pressed.", tab, r, c["key"], name)
@@ -322,7 +322,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                         if x == "Other" or (c["list"] == "distunit" and x == schema.RETICLE_UNIT + "Other"):
                             where = OTHER_LISTS.get(c["list"], c["list"])
                             add("warning", "Other placeholders",
-                                f"{c['label']} is {x}, a placeholder: add the missing entry in Templates → Dropdowns → {where} "
+                                f"{c['label']} is {x}, a placeholder: add the missing entry in Survey → Dropdowns → {where} "
                                 f"(after the survey) and put it here.", tab, r, c["key"], name)
                 elif c["type"] in ("lat", "lon"):
                     n = _num(v)
@@ -717,7 +717,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                 break
         prev.append((t, r, name))
 
-    # ---- rules (0.52: Settings → Rules, the template's rules.csv)
+    # ---- rules (0.52: Tools → Rules, the template's rules.csv)
     run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V, **X})      # 0.71: and the template's tables
 
     order = {"error": 0, "warning": 1, "info": 2}
@@ -760,7 +760,7 @@ def run_rules(rec, add, lab, tables: dict) -> int:
 # What is checked, for the report's "What is checked" list.
 CHECKS = [
     ("Survey details complete", "Every survey detail is filled in (platform, organization, chief scientist and email)."),
-    ("Mandatory fields filled", "The columns marked Mandatory in Templates → Tables (Sightings, Effort and the template's own tables; "
+    ("Blank cells", "Blanks in the columns that don't allow them (Allow blanks unticked in Survey → Tables; Sightings, Effort and the template's own tables; "
      "Effort's Start and End rows: time and position only). Events: the time, position and type."),
     ("Now times filled", "A time column with a Now button (a drone's recovery, a drifter's pick-up…) still blank: it may not have been pressed yet."),
     ("Values from the lists", "Choices are in their lists (species, observers, behaviors, event types, sea state…)."),
@@ -785,6 +785,6 @@ CHECKS = [
     ("Resights linked", "Each ResNo names an existing sighting, timed before the resight and of the same species."),
     ("Glare bearings", "With Glare None, Gstart and Gend are NA; with any other glare they're given (an error if not), with a Gref, and are 0–360° (1–12 for clock bearings)."),
     ("Resight swim speeds", f"The animals don’t swim faster than {LIMITS['max_resight_kn']:g} kn from one sighting of them to the next (warning; positions from SigLat/SigLon, else the platform’s)."),
-    ("Rules", "Your team's rules (Settings → Rules, part of the template): each row that breaks one is listed with the rule's level and message. The default rule: Num is at least Calves."),
+    ("Rules", "Your team's rules (Tools → Rules, part of the template): each row that breaks one is listed with the rule's level and message. The default rule: Num is at least Calves."),
     ("No duplicate records", "A sighting with the same time, species, number and position as another (entered twice), or the same event and ID within 30 s."),
 ]

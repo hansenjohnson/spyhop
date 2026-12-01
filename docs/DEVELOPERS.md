@@ -40,17 +40,17 @@ spyhop/
   voice_parse.py  speech into rows (0.66): tokens and spoken numbers, list matching (difflib, word endings), keywords, the script-order fallback → {column: {value, sure, heard}} + leftover; the Voice column's flags (u / q / m)
   voice_stt.py    speech to text (0.66), main process: the optional engine (pip install of requirements-voice.lock, --no-deps), Whisper model downloads into <Spyhop folder>/models (Hugging Face tree API, sha256 checked), the one-process worker pool
   stt_worker.py   speech to text (0.66), worker process: the clip as 16 kHz float32 (high-pass), a silence check, faster-whisper (int8, CPU, word timings), the speed test; the only module imported there
-  voice_service.py  voice recording in the survey: a press → a draft row (Recorder.new_row with _extra) and a Recordings row (system_add: no undo entry), stop/switch/discard/note → row, the whole-survey backup and continuous.csv, the /api/voice/* routes' logic
+  voice_service.py  voice recording in the survey: a press → a draft row (Recorder.new_row with _extra) and an Audio row (table key `recordings`, file `<survey>_audio.csv`; system_add: no undo entry), stop/switch/discard/note → row, the whole-survey backup and continuous.csv, the /api/voice/* routes' logic
   trackers.py     satellite trackers (SPOT feeds, inReach MapShare): parse the feeds, poll them in the background, hand device fixes to the "other" path
   qc.py           the error check (thresholds in LIMITS); run_rules() checks the rules
-  rules.py        rules (Settings → Rules, rules.csv): parse, check and evaluate "if … then …" conditions on one row
+  rules.py        rules (Tools → Rules, rules.csv): parse, check and evaluate "if … then …" conditions on one row
   resights.py     resights: ResightOf → the first sighting, groups (the same rules as web/js/resights.js)
   reticle.py      Unit = reticle: angle below the horizon/horizontal → distance (Lerczak & Hobbs 1998), presets, calibrated marks
   reports.py      Tools → Reports: report specs → rows and columns, CSV/HTML pages; saved reports in the current template (Config.reports)
   report_defs/    the starting saved reports of a new current template
   routes.py       the routes folder (Tools → Routes): list, read, save, delete GPX files
   feeds.py        map feeds (Tools → Overlays): ArcGIS / GeoJSON fetch, presets, the saved copy in <Spyhop>/feeds
-  templates.py    templates (Templates → Saved & shared): spyhop-config.json + the list CSVs (+ waypoints, routes, overlays); read, compare, use, save (templates/saved), fetch from the web, backups (templates/backups), current_status
+  templates.py    templates (Survey → Templates): spyhop-config.json + the list CSVs (+ waypoints, routes, overlays); read, compare, use, save (templates/saved), fetch from the web, backups (templates/backups), current_status
   browser.py      finds Chrome/Edge for the app window and for PDF printing (headless --print-to-pdf)
   tzguess.py      the clock's time zone from the platform's position (tzfpy)
   diag.py         diagnostic logs, crash capture, performance snapshots, the diagnostics bundle
@@ -67,7 +67,7 @@ spyhop/
     js/depth.js          the water depth at the cursor, read from Seascape's depth tiles
     js/planning.js       Tools → Routes: the route editor, activation, and the saved routes (/api/routes*)
     js/reminders.js      Tools → Reminders (0.63): Weather and the team's reminders, the status bar countdowns, chimes; the battery warning
-    js/voice.js          voice recording (0.64): record keys and buttons, the floating recorder, Entry → Voice, Settings → Voice, the Recordings panel, the backup player, beeps
+    js/voice.js          voice recording (0.64): record keys and buttons, the floating recorder, Entry → Voice, Settings → Voice, the Audio panel, the backup player, beeps
     js/nav.js            navigation (0.57): the navigated route drawn, the arrival circle, the box on the map (/api/nav/*)
     js/online.js         online overlays: AIS (/api/ais; and AIS from the NMEA inputs, /api/ais/local), radar (NEXRAD tiles, /api/radar/rainviewer), map feeds (/api/feeds*)
     js/reports.js        Tools → Reports and Run Reports (runs reports on the server, /api/reports*)
@@ -75,7 +75,7 @@ spyhop/
     js/summary_html.js   the self-contained Summary page (HTML export)
     js/util.js           formatting, geodesy and small helpers (api() also keeps view-only windows to their allowed requests)
     js/links.js          custom tables (0.65): link chips, the link picker and checklist, the Links panel, the linked-rows tint
-    js/tables_ui.js      Templates → Tables (0.65): the table editor (presets, columns), saved with POST /api/config/tables
+    js/tables_ui.js      Survey → Tables (0.65): the table editor (presets, columns), saved with POST /api/config/tables
     js/viewer.js         view-only windows: locked controls, view preferences kept in the browser, the connection banner
     vendor/              Leaflet, the Natural Earth coastline, qrcode-generator (MIT, for Settings → Sharing)
 ## View-only sharing
@@ -105,6 +105,7 @@ CHANGELOG.md     changes in each version (shown in Settings → About)
 
 - **Definitions:** `tables.json` in the current template (templates.JSON_FILES: a JSON file in the data part, compared and fingerprinted like the CSVs). A survey's tables are those in its template copy `<prefix>_template.zip` (0.67; 0.65–0.66 kept a separate `<prefix>_tables.json`): `Recorder.table_defs` reads `tables.json` from that zip (a survey with files and no copy gets none; a survey starting gets the current template's), and `sync_tables()` rebuilds `schema.TABS` and the open tables whenever the definitions in force change (survey open/close, template use, config reload).
 - **Columns:** every custom tab has RowID, its number column (`seq`, stored as plain ints; the prefix is display only), the standard columns that are switched on, the custom columns (`custom_type`, `target`, `where`, `derive`, `now_button`), Notes and a hidden readonly Voice column. Custom tabs come after Effort and before the derived Events and Recordings (`schema.set_custom_tables`).
+- **Tabs (0.72):** app.js `tabGroups()`: `srv` Survey (Current = pane `survey`, Saved = `saved` (`renderSaved`; not for viewers), then `TPL_TABS` datacollection, dropdowns, tablesconfig, templates: `tpl-tab`, `.locked` (🔒) and `#tpl-banner` while a survey is active), `config` Settings, `tools` Tools (Rules after Error check), `entry`. Pane keys are unchanged, so `tab:` shortcuts keep working. Row order everywhere is `util.rowHandle` (⠿ drag, ↑/↓ on the focused handle).
 - **Rules (0.71):** `rules.tables()` = sightings, effort, events and `schema.CUSTOM`; `rules.columns(table)` adds `@<table>` (kind `count`, number tests) for each template table with a link column targeting it (`rules.linking`); `LinkCounter(tables, link_resights)` indexes the linking rows (Sightings: a row counts links to itself and its resights, and a resight its first sighting's when links to resights are off); `with_counts` puts the counts in the row a rule reads; `broken(rule, rows, is_resight, counter)`; a broken count points at the row's number column. `Config.reload_rules()` runs again from `Recorder._open_tables`/`sync_tables`, since rules are checked against the tables in use. `rules_info.tables` lists them for the Rules tab.
 - **Sightings and Effort from the template (0.69):** `tables.EDITABLE`; `kind(tab, key)` is core / feature / position / fixed; `builtin_default`, `builtin_info` (to the client as `config.table_builtins`), `clean_builtin` (checks, puts back a missing core or feature column, switches GROUPS together) and `builtin_schema` (→ schema columns, the off keys, inline option lists). `schema.set_custom_tables(defs)` applies the builtin items too (the default when absent); `schema.OFF[tab]` keeps the switched-off keys: `store.Table` writes `schema.headers(tab)` (without them) but every row in memory has them, blank (`schema.row_keys`), so code reading e.g. `r["Calves"]` keeps working. `schema.positions()` (Effort's watch positions) and the columns' `required` flags replace the fixed Port/Recorder/Starboard and `qc.OPTIONAL` (now only the derived Events). `Recorder.merged_columns()` builds the merged CSV's effort and sighting columns. `Recorder.sync_tables` compares `tables_source["builtin:<tab>"]` and reopens Sightings / Effort when they change.
 - **Event tables (0.68):** a table's `event` is `{"type": "Drone flight"}` (every row) or `{"column": "EventType"}` (a choice column from `event_types`; at most one such table, `schema.event_table()`, takes new events with no table of their own). `schema.event_tabs()` lists them.

@@ -748,7 +748,7 @@ class App:
     async def tab_add(self, request):
         tab = request.match_info["tab"]
         if tab == "recordings":
-            raise ValueErrorMsg("Recordings are made with the record keys or Entry → Voice.")
+            raise ValueErrorMsg("Audio rows are made with the record keys or Entry → Voice.")
         body = await request.json() if request.can_read_body else {}
         return json_ok(self.rec.new_row(tab, body.get("prefill"), body.get("lat"), body.get("lon")))
 
@@ -1030,7 +1030,7 @@ class App:
             self.rec.cfg.save_list(name, b.get("rows") or [])
         except ValueError as e:
             raise ValueErrorMsg(str(e))
-        log.info("list %s saved from Templates → Dropdowns (%d rows)", b.get("list"), len(self.rec.cfg.lists.get(b.get("list"), [])))
+        log.info("list %s saved from Survey → Dropdowns (%d rows)", b.get("list"), len(self.rec.cfg.lists.get(b.get("list"), [])))
         self._broadcast_soon({"type": "reload"})
         return json_ok()
 
@@ -1045,7 +1045,7 @@ class App:
         return json_ok()
 
     async def save_tables(self, request):
-        """0.65: Templates → Tables (the custom tables): part of the template's data part, so not during a survey."""
+        """0.65: Survey → Tables (the custom tables): part of the template's data part, so not during a survey."""
         if self.rec.survey_active():
             raise ValueErrorMsg("A survey is under way, so the tables can't change until it ends (they're part of the data it records).")
         b = await request.json()
@@ -1054,23 +1054,23 @@ class App:
         except ValueError as e:
             raise ValueErrorMsg(str(e))
         self.rec.sync_tables()
-        log.info("custom tables saved from Templates → Tables (%d tables)", len(self.rec.cfg.tables))
+        log.info("custom tables saved from Survey → Tables (%d tables)", len(self.rec.cfg.tables))
         self._broadcast_soon({"type": "reload"})
         return json_ok(tables=self.rec.cfg.tables)
 
     async def save_rules(self, request):
-        """0.52: Settings → Rules. 0.56: they only change what the Error check reports, so they can change during a survey."""
+        """0.52: Tools → Rules. 0.56: they only change what the Error check reports, so they can change during a survey."""
         b = await request.json()
         try:
             self.rec.cfg.save_rules(b.get("rules") or [])
         except ValueError as e:
             raise ValueErrorMsg(str(e))
-        log.info("rules saved from Settings → Rules (%d rules)", len(self.rec.cfg.rules))
+        log.info("rules saved from Tools → Rules (%d rules)", len(self.rec.cfg.rules))
         self._broadcast_soon({"type": "reload"})
         return json_ok(rules=self.rec.cfg.rules)
 
     async def test_rule(self, request):
-        """0.52: the rows of the open survey that break one rule (from Settings → Rules, saved or not)."""
+        """0.52: the rows of the open survey that break one rule (from Tools → Rules, saved or not)."""
         from . import rules as R
         from .qc import run_rules
         b = await request.json()
@@ -1734,7 +1734,7 @@ class App:
         self.last_reports_dir = folder
         return json_ok(folder=str(folder), files=saved)
 
-    # ---- templates (Templates → Saved & shared; templates.py)
+    # ---- templates (Survey → Templates; templates.py)
     async def templates_check(self, request):
         """Check a template before using it: from a web address ({url}), a template in the templates
         folder ({template: file name}) or a backup ({backup: file name})."""
@@ -2083,7 +2083,7 @@ class App:
         r.add_post("/api/config/list", self.save_list)
         r.add_post("/api/config/shortcuts", self.save_shortcuts)
         r.add_post("/api/config/rules", self.save_rules)
-        r.add_post("/api/config/tables", self.save_tables)          # 0.65: Templates → Tables
+        r.add_post("/api/config/tables", self.save_tables)          # 0.65: Survey → Tables
         r.add_post("/api/rules/test", self.test_rule)
         r.add_get("/api/templates", self.templates_list)
         r.add_get("/api/templates/status", self.templates_status)

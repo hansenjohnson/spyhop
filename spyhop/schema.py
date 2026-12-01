@@ -33,7 +33,7 @@ FIXED_LISTS = {
     "glare": ["None", "Slight", "Moderate", "Severe"],
     "images": ["None", "Photo", "Video", "Photo + Video", "Drone"],
     "brgref": ["M", "T", "R", "C"],              # C: clock bearing (1–12) relative to the heading
-    # plus one "reticles-<name>" for each entry of the reticles list (Templates → Dropdowns → Reticles)
+    # plus one "reticles-<name>" for each entry of the reticles list (Survey → Dropdowns → Reticles)
     "distunit": ["m", "km", "nm", "mi", "yd"],
     "shapes": ["Circle", "Diamond", "Square", "Triangle", "Star"],
     "colors": ["red", "orange", "gold", "yellow", "green", "darkgreen", "teal", "cyan", "blue", "navy",
@@ -98,16 +98,16 @@ TABS = {
             col("Behaviors", "multi", "Behaviors", list="behaviors", width=160,
                 help="Behaviors seen. Press Enter or double-click, then ↑/↓ and Space to tick several (each one’s definition is shown). List: behaviors.csv."),
             col("Cue", "choice", "Cue", list="cues", width=110,
-                help="The sighting cue: what first drew the observer’s eye to the animals (blow, body at surface, breach…). List: Templates → Dropdowns → Cues."),
+                help="The sighting cue: what first drew the observer’s eye to the animals (blow, body at surface, breach…). List: Survey → Dropdowns → Cues."),
             col("Observer", "choice", "Obs", list="observers", width=60, help="Who made the sighting. List: observers.csv."),
             col("Bearing", "float", "Bearing", width=65,
                 help="Bearing from the vessel to the animals, 0–360°; negative counts back from 360 (−10 = 350, e.g. 10° to port for a relative bearing). With Ref C, a clock bearing 1–12 (picked from a list; 3 = 90° to starboard, 12 = dead ahead). Its reference is in Ref."),
             col("BrgRef", "choice", "Ref", list="brgref", width=45,
                 help="Bearing reference: M = magnetic (compass), T = true, R = relative to the bow (000 = dead ahead), C = clock bearing relative to the bow (each hour 30°: 12 = dead ahead, 3 = starboard beam, 6 = astern, 9 = port beam)."),
             col("Distance", "float", "Dist", width=55,
-                help="Distance from the platform to the animals, in Unit. With a reticles-… Unit: the reading (reticles below the horizon, a calibrated mark, or degrees below the horizontal, as that entry of Templates → Dropdowns → Reticles says)."),
+                help="Distance from the platform to the animals, in Unit. With a reticles-… Unit: the reading (reticles below the horizon, a calibrated mark, or degrees below the horizontal, as that entry of Survey → Dropdowns → Reticles says)."),
             col("DistUnit", "choice", "Unit", list="distunit", width=60,
-                help="Unit of Dist: m, km, nm, mi, yd, or reticles-<name> (a reading taken the way that entry of Templates → Dropdowns → Reticles says, turned into a distance with the platform altitude)."),
+                help="Unit of Dist: m, km, nm, mi, yd, or reticles-<name> (a reading taken the way that entry of Survey → Dropdowns → Reticles says, turned into a distance with the platform altitude)."),
             col("Altitude", "float", "Alt (ft)", width=60, optional="altitude",
                 help="Platform altitude (ft) for this sighting: eye height, or the aircraft’s altitude. Filled in from the survey details; used to turn reticle readings into distances. Show or hide it in Settings → General."),
             col("SigLat", "lat", "SigLat",
@@ -131,12 +131,12 @@ TABS = {
             col("Lat", "lat", "Lat", auto=True, copy=False, help="Platform latitude from GPS when the row was added."),
             col("Lon", "lon", "Lon", auto=True, copy=False, help="Platform longitude from GPS when the row was added."),
             col("Effort", "choice", "Effort", list="effort", width=60,
-                help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Templates → Dropdowns → Effort."),
+                help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Survey → Dropdowns → Effort."),
             col("Segment", "int", "Seg", width=45, copy=False, skip=True, readonly=True, optional="segment",
                 help="Effort segment: numbered by Spyhop, a new number each time the effort status changes from the row before (e.g. ON → OFF). Rows with the same status in a row share it."),
-            col("Visibility", "choice", "Vis", list="visibility", help="Estimated visibility. List: Templates → Dropdowns → Visibility."),
+            col("Visibility", "choice", "Vis", list="visibility", help="Estimated visibility. List: Survey → Dropdowns → Visibility."),
             col("SeaState", "choice", "SeaSt", list="seastate", width=55, help="Sea state, 0–9."),
-            col("Weather", "choice", "Weather", list="weather", help="Weather. List: Templates → Dropdowns → Weather."),
+            col("Weather", "choice", "Weather", list="weather", help="Weather. List: Survey → Dropdowns → Weather."),
             col("Glare", "choice", "Glare", list="glare", help="Sun glare on the search area."),
             col("GlareStart", "float", "Gstart", width=55, na=True,
                 help="Glare start: where the glare starts, a bearing in Gref (0–360°, or 1–12 o'clock with C), going clockwise to Gend. NA when Glare is None (filled in by Spyhop); needed for any other glare."),
@@ -160,13 +160,14 @@ TABS = {
         "seq": "",
         "columns": [
             col("RowID", "hidden", "RowID", hidden=True),
-            col("EventNo", "text", "ID", width=60, readonly=True, help="The event's ID: its row's number in its own table, with the table's prefix (O3, D1, C2…)."),
+            col("EventNo", "text", "ID", width=60, readonly=True, help="The event's ID: its row's number in its own table, with the table's prefix (O3, D1, C2…). Click it to go to that row."),
             col("DateTime", "datetime", "Time", readonly=True, help=T_HELP),
             col("Lat", "lat", "Lat", readonly=True, help="Where it happened (from its row)."),
             col("Lon", "lon", "Lon", readonly=True, help="Where it happened (from its row)."),
             col("EventType", "choice", "Event", list="event_types", width=190, readonly=True,
                 help="Type of event: the table's own type (Drones → Drone flight), or the row's Event (Other events)."),
-            col("Table", "text", "Table", width=110, readonly=True, help="The table the event is in: click it to go to the row."),
+            # 0.72: not shown (the ID goes to the row); kept for the events CSV and the merged CSV's EventTable
+            col("Table", "text", "Table", width=110, hidden=True, readonly=True, help="The table the event is in."),
             # 0.69.1: the row's own ID column (Other events: a tag, a station…): not shown (the event's ID is its
             # number), but Rules can test it (e.g. CTD casts need an ID)
             {**col("ID", "text", "ID", hidden=True, readonly=True, help="The ID column of the event's own row, if its table has one."), "rules": True},
@@ -175,13 +176,15 @@ TABS = {
             col("SrcRowID", "hidden", "SrcRowID", hidden=True),
         ],
     },
-    # 0.64: one row per voice recording (Entry → Voice); its audio is in the survey's audio folder
+    # 0.64: one row per voice recording (Entry → Voice); its audio is in the survey's audio folder.
+    # 0.72: shown as "Audio" ("Recordings" could be taken for hydrophone recordings); <survey>_audio.csv
     "recordings": {
-        "title": "Recordings",
+        "title": "Audio",
+        "file": "audio",
         "marker": True,
         "seq": "RecNo",
         "columns": COMMON_HEAD + [
-            col("RecNo", "seq", "RecNo", width=60, help="Recording number."),
+            col("RecNo", "seq", "RecNo", width=60, help="Voice recording number."),
             col("DateTime", "datetime", "Time", auto=True, readonly=True, help="When the record key or button was pressed."),
             col("Lat", "lat", "Lat", readonly=True, help="Platform latitude at the press."),
             col("Lon", "lon", "Lon", readonly=True, help="Platform longitude at the press."),
@@ -245,7 +248,7 @@ def event_table() -> str | None:
     """0.68: where an event with no table of its own goes (Other events): the first table that takes its type from a column."""
     return next((k for k in CUSTOM if TABS[k].get("event_column")), None)
 
-# The Effort values come from the effort list (Templates → Dropdowns → Effort, 0.39): each is on or off
+# The Effort values come from the effort list (Survey → Dropdowns → Effort, 0.39): each is on or off
 # effort. Config sets these from the list whenever it is read (set_effort_list).
 EFFORT_REQUIRED = ("Start", "End", "ERROR")      # Start/End: first/last row; ERROR: added by Error check → Fix
 DEFAULT_ON_EFFORT = ("ON", "TRANSECT", "DIRECTED", "PHOTO-ID", "FOLLOW")

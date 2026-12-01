@@ -125,7 +125,7 @@ def ref(value: str) -> str | None:
 
 
 def clean_rule(r: dict, i: int, problems: list[str]) -> dict | None:
-    """One rule from Settings → Rules or rules.csv, checked. Problems go in `problems` ("Rule i: …")."""
+    """One rule from Tools → Rules or rules.csv, checked. Problems go in `problems` ("Rule i: …")."""
     g = lambda k: str((r or {}).get(k, "") or "").strip()      # noqa: E731
     table = g("table").lower()
     if table not in tables():

@@ -355,8 +355,8 @@ export class Grid {
           if (!re) { td.classList.add('dangling'); td.title = `There is no sighting ${v}: this row is counted as a sighting of its own`; }
         } else if ((c.type === 'link' || c.type === 'links') && v && this.app.links) {     // 0.65: link chips
           td.append(...this.app.links.chips(c, v));
-        } else if (this.tab === 'events' && c.key === 'Table' && v && r.SrcTab) {        // 0.68: goes to the event's own row
-          td.append(el('button', { class: 'link-chip owner', title: `Go to its row in ${v} (Events are made from the tables: edit them there)`,
+        } else if (this.tab === 'events' && c.key === 'EventNo' && v && r.SrcTab) {      // 0.68 (the Table column; 0.72 the ID): goes to the event's own row
+          td.append(el('button', { class: 'link-chip owner', title: `Go to ${v} in ${r.Table || this.app.S.schema.tabs[r.SrcTab]?.title || 'its table'} (Events are made from the tables: edit them there)`,
             onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.goToEventRow(r); } }, v));
         } else if (c.now_button && !v && this.app.canEdit(this.tab)) {
           td.append(el('button', { class: 'now-btn', title: `${c.label}: now`, onmousedown: (e) => e.stopPropagation(),
@@ -745,7 +745,7 @@ export class Grid {
     const current = new Set((r[col.key] || '').split(';').map((s) => s.trim()).filter(Boolean));
     const extra = [...current].filter((v) => !items.some((it) => it.name === v));
     const all = [...items, ...extra.map((n) => ({ name: n, code: col.type === 'links' ? 'missing' : 'not in list',
-      definition: col.type === 'links' ? 'There’s no such row (deleted?).' : 'Not in the list (Templates → Dropdowns).' }))];
+      definition: col.type === 'links' ? 'There’s no such row (deleted?).' : 'Not in the list (Survey → Dropdowns).' }))];
     // a single-column list: ↑/↓ move, Space ticks, Enter saves; typing jumps to the next entry starting with that text
     const rows = all.map((it, i) => el('div', { class: 'ms-item', 'data-i': i, role: 'option' },
       el('input', { type: 'checkbox', value: it.name, checked: current.has(it.name), tabindex: '-1' }),
@@ -759,7 +759,7 @@ export class Grid {
       rows.forEach((n, j) => n.classList.toggle('hi', j === hi));
       if (scroll) rows[hi].scrollIntoView({ block: 'nearest' });
       const it = all[hi];
-      def.replaceChildren(el('b', {}, it.name), it.definition ? ` — ${it.definition}` : el('span', { class: 'hint' }, ' — no definition (add one in Templates → Dropdowns)'));
+      def.replaceChildren(el('b', {}, it.name), it.definition ? ` — ${it.definition}` : el('span', { class: 'hint' }, ' — no definition (add one in Survey → Dropdowns)'));
     };
     const toggle = (i) => { const cb = rows[i].querySelector('input'); cb.checked = !cb.checked; };
     let typed = '', typedAt = 0;

@@ -1,4 +1,4 @@
-"""Templates (Templates → Saved & shared): a team's Spyhop settings in one small file, so every computer can
+"""Templates (Survey → Templates): a team's Spyhop settings in one small file, so every computer can
 be set up to record the same way, and a computer can switch between templates.
 
 The current template (the one in use) is kept unzipped in templates/current of Spyhop's folder:
@@ -70,7 +70,7 @@ TABLES = {
     "effort.csv": ["name", "status"],
     "reticles.csv": ["name", "method"],
     "shortcuts.csv": ["combo", "action"],
-    "rules.csv": ["table", "if", "then"],          # 0.52: Settings → Rules (rules.py)
+    "rules.csv": ["table", "if", "then"],          # 0.52: Tools → Rules (rules.py)
 }
 JSON_FILES = ("tables.json",)        # 0.65: the custom tables (tables.py), in the data part
 OPTIONAL = ("waypoints", "routes", "overlays")

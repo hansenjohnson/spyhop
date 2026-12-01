@@ -82,7 +82,7 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
         ["CTD cast", "blue", "CTD"],
         ["Drifter deployed", "deepskyblue", "DRFD"],
         ["Drifter recovered", "deepskyblue", "DRFR"],
-        ["Drone flight", "darkviolet", "UAS"],          # 0.65: one per flight (Templates → Tables → Drones)
+        ["Drone flight", "darkviolet", "UAS"],          # 0.65: one per flight (Survey → Tables → Drones)
         ["Acoustic drifter", "deepskyblue", "ACDR"],   # 0.65: one per deployment (Tables → Acoustics)
         ["Tag deployed", "crimson", "TAG"],
         ["Tagging attempt", "lightcoral", "TAGA"],
@@ -193,7 +193,7 @@ DEFAULT_SHORTCUTS = ["combo", "action", "prefill", "focus"], [
 ]
 RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<target> (0.68: events → Other events; also any custom table)
 
-# what each list's columns are called in Templates → Dropdowns, and which must be unique
+# what each list's columns are called in Survey → Dropdowns, and which must be unique
 LIST_COLUMNS = {
     "species": {"name": "Name", "species_code": "Code", "color": "Color"},
     "event_types": {"name": "Name", "event_code": "Code", "color": "Color"},
@@ -868,7 +868,7 @@ class Config:
             return ""
 
     def save_tables(self, items) -> list[dict]:
-        """Replace the custom tables (Templates → Tables). Raises ValueError listing every problem."""
+        """Replace the custom tables (Survey → Tables). Raises ValueError listing every problem."""
         from . import tables as T
         tabs, problems = T.clean({"tables": items}, lists=set(DEFAULT_LISTS),
                                  event_types=[r["name"] for r in self.lists.get("event_types", [])])
@@ -1003,7 +1003,7 @@ class Config:
         return without_colors(new) == without_colors(old)
 
     def save_list(self, name: str, rows: list[dict]) -> list[dict]:
-        """Replace a drop-down list (Templates → Dropdowns). Raises ValueError listing the problems."""
+        """Replace a drop-down list (Survey → Dropdowns). Raises ValueError listing the problems."""
         if name not in DEFAULT_LISTS:
             raise ValueError("Unknown list")
         hdr = self.list_header(name)
@@ -1125,7 +1125,7 @@ class Config:
             self.rules, self.rule_problems = [], []
 
     def save_rules(self, rows: list[dict]) -> list[dict]:
-        """Replace the rules (Settings → Rules). Raises ValueError listing the problems."""
+        """Replace the rules (Tools → Rules). Raises ValueError listing the problems."""
         from . import rules as R
         problems, out = [], []
         for i, r in enumerate(rows or [], 1):

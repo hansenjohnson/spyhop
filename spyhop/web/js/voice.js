@@ -221,7 +221,7 @@ export class VoiceUI {
       if (busy) {
         const txt = t.now ? `Transcribing ${t.now.recno}${t.waiting ? ` · ${t.waiting} waiting` : ''}` : `${t.waiting} waiting to transcribe`;
         if (sp.dataset.k !== txt) { sp.dataset.k = txt; sp.replaceChildren(el('span', { class: 'spinner', 'aria-hidden': 'true' }), ` ${txt}`); }
-        sp.title = t.now ? `Speech to text is reading recording ${t.now.recno} (on this laptop, offline). Click for Recordings.` : (t.why || 'Waiting for speech to text');
+        sp.title = t.now ? `Speech to text is reading recording ${t.now.recno} (on this laptop, offline). Click for the Audio table.` : (t.why || 'Waiting for speech to text');
       }
     }
     if (bk) {
@@ -381,7 +381,7 @@ export class VoiceUI {
         this.viewer ? el('p', { class: 'warnbox' }, 'Recording is done on the laptop running Spyhop (not on viewers).') : null,
         why && !this.viewer ? el('p', { class: 'warnbox', id: 'voice-why' }, why) : null,
         el('div', { class: 'rec-bigs' }, big),
-        el('p', { class: 'hint help' }, `Press a record key or button, speak, and press it again to stop (${this.set.voice_mode === 'hold' ? 'now set to hold to talk: let go to stop' : 'or hold to talk: Settings → Voice'}). A row is added to the table at the press, with the time, position and heading of that moment, and the audio is kept with it in the Recordings table (the data pane’s last tab), so you can fill in the row while you listen to it later. A new press while one is recording saves it and starts the next. Note only records without making a row (make one later from the Recordings table). With speech to text on (Settings → Voice), each recording is then transcribed and its values filled into the row, tinted until someone checks them.`)),
+        el('p', { class: 'hint help' }, `Press a record key or button, speak, and press it again to stop (${this.set.voice_mode === 'hold' ? 'now set to hold to talk: let go to stop' : 'or hold to talk: Settings → Voice'}). A row is added to the table at the press, with the time, position and heading of that moment, and the audio is kept with it in the Audio table (the data pane’s last tab), so you can fill in the row while you listen to it later. A new press while one is recording saves it and starts the next. Note only records without making a row (make one later from the Audio table). With speech to text on (Settings → Voice), each recording is then transcribed and its values filled into the row, tinted until someone checks them.`)),
       el('section', { class: 'settings-sec', id: 'voice-status' }, el('h3', {}, 'Microphone'),
         el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'voice-on', checked: !!this.set.voice_on, disabled: this.viewer,
           onchange: (e) => this.app.saveSettings({ voice_on: e.target.checked }) }),
@@ -391,7 +391,7 @@ export class VoiceUI {
         el('table', { class: 'kv' },
           el('tr', {}, el('th', {}, 'Speech to text'), el('td', { id: 'voice-stt-line' }, this.sttLine())),
           el('tr', {}, el('th', {}, 'Whole-survey backup'), el('td', { id: 'voice-backup-line' }, this.backupLine())),
-          el('tr', {}, el('th', {}, 'Recordings'), el('td', {}, `${(this.S.tables.recordings?.rows || []).length} in this survey${bk.clip_bytes ? ` (${mb(bk.clip_bytes)})` : ''}`))),
+          el('tr', {}, el('th', {}, 'Voice recordings'), el('td', {}, `${(this.S.tables.recordings?.rows || []).length} in this survey${bk.clip_bytes ? ` (${mb(bk.clip_bytes)})` : ''}`))),
         el('p', {}, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.app.showTab('voicesettings'); } }, 'Settings → Voice'), ': the microphone, keys, scripts and the backup.')));
   }
 
@@ -668,7 +668,7 @@ export class VoiceUI {
       el('div', { class: 'rec-panel-head' }, el('b', {}, `Recording ${r.RecNo}`), el('span', { class: `rec-status st-${r.Status}` }, r.Status),
         el('span', { class: 'grow' }), el('button', { class: 'pane-btn', title: 'Close', onclick: () => { this.app.grids.recordings.sel = null; this.showRecording(null); } }, '✕')),
       el('p', { class: 'hint' }, `${p ? `${p.date} ${p.time} ${p.abbr}` : ''} · ${r.Lat ? fmtPos(+r.Lat, +r.Lon, fmt) : 'no position'}${r.Len ? ` · ${r.Len} s` : ''}${r.Obs ? ` · ${r.Obs}` : ''}`),
-      audio || el('p', { class: 'hint' }, this.viewer ? 'Recordings are played on the laptop running Spyhop.' : r.Status === 'recording' ? 'Still recording…' : 'No audio file.'),
+      audio || el('p', { class: 'hint' }, this.viewer ? 'Voice recordings are played on the laptop running Spyhop.' : r.Status === 'recording' ? 'Still recording…' : 'No audio file.'),
       this.transcriptBlock(r, id),
       el('div', { class: 'btnrow' },
         linked ? el('button', { id: 'rec-goto', onclick: () => { this.app.showTab(r.LinkedTab); this.app.grids[r.LinkedTab]?.select(r.LinkedRowID); } }, `Go to ${r.Row || 'its row'}`) : null,
@@ -732,7 +732,7 @@ export class VoiceUI {
   playRow(tab, row) {
     const n = /rec=(\d+)/.exec(row.Voice || '')?.[1];
     const r = n && this.recRows().find((x) => x.RecNo === n);
-    if (!r) { toast('That recording isn’t in the Recordings table.', 'warn'); return; }
+    if (!r) { toast('That recording isn’t in the Audio table.', 'warn'); return; }
     this.app.showTab('recordings');
     this.app.grids.recordings.select(r.RowID);
     setTimeout(() => $('#rec-panel audio')?.play().catch(() => {}), 150);

@@ -371,6 +371,10 @@ class Recorder:
         schema.tables_source = {**{d["key"]: d for d in defs if not d.get("builtin")},
                                 **{f"builtin:{k}": v for k, v in T.builtin_items(defs).items()}}
         self.cfg.reload_rules()                     # 0.71: rules may be on these tables
+        if self.survey is not None:                 # 0.72: <survey>_recordings.csv is <survey>_audio.csv now
+            old, new = self._file(self.survey["prefix"], "recordings"), self._path("recordings")
+            if old.exists() and not new.exists():
+                old.rename(new)
         self.tables = {}
         for tab in schema.TABS:
             if schema.TABS[tab].get("derived"):
@@ -1283,7 +1287,7 @@ class Recorder:
             if moved:
                 nums = list(dict.fromkeys(first.get(n) or n for n in nums))
                 warns.append(f"{c['label']}: " + "; ".join(f"sighting {n} is a resight of {o}, so it links to {o}" for n, o in moved)
-                             + " (links to resights are off: Templates → Tables).")
+                             + " (links to resights are off: Survey → Tables).")
         return "; ".join(nums), " ".join(warns) or None
 
     def _reference_coord(self, tab: str, row: dict, is_lat: bool):
@@ -1450,7 +1454,7 @@ class Recorder:
                 if schema.reticle_name(unit) is not None:
                     entry = self.reticle_entry(unit)
                     if entry is None:
-                        warnings.append(f"There's no reticle “{schema.reticle_name(unit)}” in Templates → Dropdowns → Reticles, so the animal's position wasn't calculated.")
+                        warnings.append(f"There's no reticle “{schema.reticle_name(unit)}” in Survey → Dropdowns → Reticles, so the animal's position wasn't calculated.")
                         return warnings
                     alt = row.get("Altitude") or self.platform()[1]
                     if not alt:
@@ -2117,7 +2121,7 @@ class Recorder:
         k = schema.event_table()
         if k is None:
             raise ValueErrorMsg("Events are kept in the template's tables: add the Other events table "
-                                "(Templates → Tables → add a preset) for events with no table of their own.")
+                                "(Survey → Tables → add a preset) for events with no table of their own.")
         return k
 
     def _event_source(self, row_id: str, updates: dict | None = None):
@@ -2419,7 +2423,7 @@ class Recorder:
             for xp in self._ext_files():                     # 0.43: each recorded external's track
                 files[xp.name] = xp.read_bytes()
         if "events" in formats:                         # 0.68: the Events tab as a file
-            hdr = [c["key"] for c in schema.TABS["events"]["columns"] if not c.get("hidden") and c["key"] != "RowID"]
+            hdr = [c["key"] for c in schema.TABS["events"]["columns"] if (not c.get("hidden") or c["key"] == "Table") and c["key"] != "RowID"]
             files[f"{prefix}_events.csv"] = csv_bytes(hdr, self.tables["events"].rows)
         if "merged" in formats:
             header, rows = self.merged_rows(pts)
@@ -2690,7 +2694,7 @@ class Recorder:
 
     # -- bootstrap ---------------------------------------------------------------------
     def bootstrap(self) -> dict:
-        from . import templates          # the template's parts, for Templates → Saved & shared
+        from . import templates          # the template's parts, for Survey → Templates
         return {
             "config": self.cfg.public(),
             "schema": {"tabs": schema.TABS, "fixed_lists": schema.FIXED_LISTS, "survey_meta": schema.SURVEY_META,

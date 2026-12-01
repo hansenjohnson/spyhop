@@ -1,5 +1,5 @@
 // Main controller: layout, status bar, tabs, shortcuts, settings, summary, live updates.
-import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags } from './util.js';
+import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle } from './util.js';
 import { Grid } from './grid.js';
 import { Resights, groupCounts } from './resights.js';
 import { ResightTool } from './resight_tool.js';
@@ -21,6 +21,7 @@ import { qrcode } from '../vendor/qrcode/qrcode.js';
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = IS_MAC ? '⌘' : 'Ctrl';
+const TPL_TABS = ['datacollection', 'dropdowns', 'tablesconfig', 'templates'];     // 0.72: the template's data part, in Survey
 
 class App {
   constructor() {
@@ -37,7 +38,7 @@ class App {
     setupViewer(this);            // 0.53: a view-only window on another device
     this.voice = new VoiceUI(this);               // 0.64 (before the layout: the Recordings toolbar uses it)
     this.links = new Links(this);                 // 0.65: custom tables' link cells and the Links panel
-    this.tablesEditor = new TablesEditor(this);   // 0.65: Templates → Tables
+    this.tablesEditor = new TablesEditor(this);   // 0.65: Survey → Tables
     this.buildLayout();
     this.map = new MapView(this, $('#map'));
     this.planner = new Planner(this);
@@ -153,6 +154,7 @@ class App {
       this.map.loadOverlays(d.overlays);
       this.renderOverlays();
       if (this.shown('survey')) this.renderSurvey();
+      if (this.shown('saved')) this.renderSaved();
     } catch { /* toast shown */ }
   }
 
@@ -204,7 +206,7 @@ class App {
     const v = this.S.vessel?.mag_var;
     return v === null || v === undefined ? null : v;
   }
-  // 0.65: the template's own tables (Templates → Tables), after Effort (0.68)
+  // 0.65: the template's own tables (Survey → Tables), after Effort (0.68)
   customTabs() { return Object.keys(this.S.schema.tabs).filter((k) => this.S.schema.tabs[k].custom); }
   dataTabs() {
     return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings', 'marks'];
@@ -230,24 +232,26 @@ class App {
   // 'nmea' is Instruments, 'marks' is the Waypoints table.
   topTabs() { return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings']; }     // custom (0.65), then Events and Recordings (made from the others: 0.68), after dividers
   tabGroups() {
-    // 0.67: Survey, Settings, Templates, Tools, Entry. Templates holds the template's data part (what is fixed
-    // during a survey: data collection, the lists, the tables) and using, saving and sharing templates.
+    // 0.72: Survey, Settings, Tools, Entry. Survey holds the survey (Current: the pane called 'survey'; Saved) and
+    // the template's data part (fixed during a survey: data collection, the lists, the tables) with using, saving
+    // and sharing templates (the Templates group of 0.67–0.71). Rules moved from Settings to Tools.
     return [
-      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['voicesettings', 'Voice'], ['shortcuts', 'Shortcuts'], ['rules', 'Rules'],
+      ['srv', 'Survey', [['survey', 'Current'], ...(this.S?.viewer ? [] : [['saved', 'Saved']]),
+        ['datacollection', 'Data collection'], ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['templates', 'Templates']]],
+      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['voicesettings', 'Voice'], ['shortcuts', 'Shortcuts'],
         ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['guide', 'Guide'], ['about', 'About']]],
-      ['tpl', 'Templates', [['datacollection', 'Data collection'], ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['templates', 'Saved & shared']]],
-      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports']]],
+      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['rules', 'Rules'], ['summary', 'Summary'], ['reports', 'Reports']]],
       ['entry', 'Entry', [['voice', 'Voice']]]];          // 0.64: ways of entering data (Focal follow, Scan later)
   }
   groupTabs() { return this.tabGroups().flatMap(([g, , tabs]) => tabs.map(([k, l]) => [k, l, g])); }
   groupOf(tab) { return this.groupTabs().find(([k]) => k === tab)?.[2] || null; }
-  // "Settings → General", "Tools → Instruments", "Survey"
+  // "Settings → General", "Tools → Instruments", "Survey → Current"
   tabPath(tab) {
     const t = this.groupTabs().find(([k]) => k === tab);
-    if (!t) return tab === 'survey' ? 'Survey' : (this.S.schema.tabs[tab]?.title || tab);
+    if (!t) return this.S.schema.tabs[tab]?.title || tab;
     return `${this.tabGroups().find(([g]) => g === t[2])[1]} → ${t[1]}`;
   }
-  allTabs() { return [...this.topTabs(), 'survey', ...this.groupTabs().map(([k]) => k)]; }
+  allTabs() { return [...this.topTabs(), ...this.groupTabs().map(([k]) => k)]; }
 
   // ---------------------------------------------------------------- layout
   // Three panes: the map and Survey/Tools/Settings ("utilities") share the top; the data tables
@@ -334,19 +338,19 @@ class App {
     // the data pane: Sightings, Effort, Events
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
       role: 'tab', 'data-tab': t, onclick: () => this.showTab(t),
-      title: combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : t === 'events' ? 'Every event, made from the tables whose rows are events' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
+      title: t === 'events' ? this.eventsDesc() + (combo(t) ? ` (${combo(t)})` : '') : combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
       class: [t === 'events' || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
         // 0.67: a color for each group: the built-in tables, the template's tables, what's made from them (0.68: Events and Recordings)
         t === 'recordings' || t === 'events' ? 'tab-g-rec' : this.S.schema.tabs[t].custom ? 'tab-g-custom' : 'tab-g-core'].filter(Boolean).join(' ') },
       this.S.schema.tabs[t].title, el('span', { class: 'count', id: `count-${t}` }))));
-    // Survey, then Tools and Settings, which open the tab of theirs used last
+    // Survey, Settings, Tools, Entry: each opens the tab of its own used last (Survey: Current with no survey open)
     $('#util-tabs').replaceChildren(
-      el('button', { role: 'tab', 'data-tab': 'survey', title: 'Start, end, open and export surveys' + (combo('survey') ? ` (${combo('survey')})` : ''),
-        onclick: () => this.showTab('survey') }, 'Survey'),
-      ...this.tabGroups().map(([g, label, tabs]) => el('button', { role: 'tab', 'data-group': g, class: 'group-tab', title: tabs.map(([, l]) => l).join(', '),
-        onclick: () => { const last = this.lastSub[g]; this.showTab(tabs.some(([k]) => k === last) ? last : tabs[0][0]); } }, label)));
+      ...this.tabGroups().map(([g, label, tabs]) => el('button', { role: 'tab', 'data-group': g, class: 'group-tab',
+        title: tabs.map(([, l]) => l).join(', ') + (g === 'srv' && combo('survey') ? ` (${combo('survey')})` : ''),
+        onclick: () => { const last = this.lastSub[g]; this.showTab(g === 'srv' && !this.S.survey ? 'survey' : tabs.some(([k]) => k === last) ? last : tabs[0][0]); } }, label)));
     $('#subtabs').replaceChildren(...this.groupTabs().map(([k, label, g]) => el('button', {
-      role: 'tab', 'data-tab': k, 'data-group': g, title: combo(k), onclick: () => this.showTab(k) }, label,
+      role: 'tab', 'data-tab': k, 'data-group': g, class: TPL_TABS.includes(k) ? 'tpl-tab' : null,
+      title: combo(k) || (TPL_TABS.includes(k) ? 'Part of the template: fixed from a survey’s Start to its End' : ''), onclick: () => this.showTab(k) }, label,
       this.S.schema.tabs[k] ? el('span', { class: 'count', id: `count-${k}` }) : null)));
     this.wireTabStrips();                  // 0.70.1
     const dataBody = $('#data-body'), utilBody = $('#util-body');
@@ -358,7 +362,7 @@ class App {
       this.grids[t] = new Grid(this, t, pane);
     }
     this.voice?.updateBackupButtons();
-    utilBody.append(...['survey', ...this.groupTabs().map(([k]) => k)].filter((k) => !this.grids[k]).map((k) => el('div', { class: 'tab-pane scroll', id: `pane-${k}` })));
+    utilBody.append(...this.groupTabs().map(([k]) => k).filter((k) => !this.grids[k]).map((k) => el('div', { class: 'tab-pane scroll', id: `pane-${k}` })));
     this.updatePaneButtons();
   }
 
@@ -378,14 +382,14 @@ class App {
     if (tab === 'events') {           // 0.68: made from the tables whose rows are events; edited there
       return el('div', { class: 'toolbar' },
         el('button', { id: 'btn-event-row', onclick: () => { const g = this.grids.events, r = g?.sel && g.row(g.sel.id); if (r) this.goToEventRow(r, g.sel.key); else toast('Select an event first (click a cell).', 'warn'); },
-          title: 'Go to the selected event’s own row, to change or delete it (or click its Table)' }, 'Go to its row'),
+          title: 'Go to the selected event’s own row, to change or delete it (or click its ID)' }, 'Go to its row'),
         el('button', { id: `columns-${tab}`, class: 'columns-btn', onclick: () => this.columnsDialog(tab), title: 'Change the order of this table’s columns, or hide some' }, 'Columns…'),
         el('button', { id: `showcols-${tab}`, class: 'showcols-btn hidden', onclick: () => this.showHiddenColumns(tab), title: 'Show the hidden columns' }, 'Show hidden columns'),
         this.links ? el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !this.customTabs().some((k) => this.S.schema.tabs[k].columns.some(isLink)),
           title: 'Show or hide the Links panel: what the selected row links to, and what links to it', onclick: () => this.links.togglePanel() }, 'Links') : null,
         el('button', { id: `backup-${tab}`, hidden: true, onclick: () => this.voice?.playAroundSelected(tab),
-          title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Voice)' }, '▶ Backup'),
-        el('span', { class: 'table-desc hint', id: 'events-desc' }, this.eventsDesc()));
+          title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Voice)' }, '▶ Backup'));
+      // 0.72: no written description here (it took space): the tab's tooltip says where the events come from
     }
     const bar = el('div', { class: 'toolbar' },
       el('button', { class: 'primary', onclick: () => this.addRow(tab), title: `Add a row${sc(`add:${tab}`)}` },
@@ -754,15 +758,17 @@ class App {
     this.renderPane(this.utilTab);
   }
 
-  // 0.67: one note over the Templates tabs while a survey is active
+  // 0.67: one note over the template's tabs while a survey is active (0.72: they're in Survey; a lock on their tabs)
   updateTplBanner() {
+    const on = !!this.S.survey?.active;
     const b = $('#tpl-banner');
-    if (b) b.hidden = !(this.groupOf(this.utilTab) === 'tpl' && this.S.survey?.active);
+    if (b) b.hidden = !(TPL_TABS.includes(this.utilTab) && on);
+    $$('#subtabs button.tpl-tab').forEach((t) => t.classList.toggle('locked', on));
   }
 
   // draw one of the panes that aren't data tables
   renderPane(tab) {
-    const f = { survey: this.renderSurvey, settings: this.renderSettings, datacollection: this.renderDataCollection, shortcuts: this.renderShortcuts, dropdowns: this.renderDropdowns, rules: this.renderRules, sharing: this.renderSharing, nmea: this.renderNmea,
+    const f = { survey: this.renderSurvey, saved: this.renderSaved, settings: this.renderSettings, datacollection: this.renderDataCollection, shortcuts: this.renderShortcuts, dropdowns: this.renderDropdowns, rules: this.renderRules, sharing: this.renderSharing, nmea: this.renderNmea,
       inputs: this.renderInputs, templates: this.renderTemplates, overlays: this.renderOverlays, basemap: this.renderBasemap,
       qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), guide: this.renderGuide, about: this.renderAbout,
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
@@ -806,7 +812,7 @@ class App {
   customTabTitle(t) {
     const spec = this.S.schema.tabs[t];
     const links = spec.columns.filter(isLink).map((c) => `${c.label} → ${this.S.schema.tabs[c.target]?.title || c.target}`);
-    return [`${spec.title}: a table of this template (Templates → Tables), saved as <survey>_${spec.file}.csv`,
+    return [`${spec.title}: a table of this template (Survey → Tables), saved as <survey>_${spec.file}.csv`,
       spec.event_type ? `each row is a ${spec.event_type} event` : spec.event_column ? 'each row is an event' : '',
       links.length ? `links: ${links.join(', ')}` : '', spec.per_parent].filter(Boolean).join(' · ');
   }
@@ -814,8 +820,8 @@ class App {
   // 0.68: the Events toolbar's words: which tables its rows come from
   eventsDesc() {
     const ks = this.customTabs().filter((k) => this.S.schema.tabs[k].event_column || this.S.schema.tabs[k].event_type);
-    if (!ks.length) return 'Made from the tables whose rows are events (Templates → Tables): this template has none.';
-    return `Made from ${ks.map((k) => this.S.schema.tabs[k].title).join(', ')}, in time order: change or delete an event in its own row (Go to its row).`;
+    if (!ks.length) return 'Made from the tables whose rows are events (Survey → Tables): this template has none.';
+    return `Made from ${ks.map((k) => this.S.schema.tabs[k].title).join(', ')}, in time order: change or delete an event in its own row (click its ID).`;
   }
   toastReadonly(col) { toast(`${col.label} is filled in by Spyhop and can’t be typed.`, 'info', 3000); }
 
@@ -1225,7 +1231,7 @@ class App {
   async addRow(tab, prefill = {}, latlng = null, focus = '') {
     if (tab === 'events') {        // 0.68: a new event with no table of its own goes to Other events
       const k = this.eventTable();
-      if (!k) { toast('Events are made from the template’s tables: add the Other events table (Templates → Tables) for events with no table of their own.', 'warn', 6000); return; }
+      if (!k) { toast('Events are made from the template’s tables: add the Other events table (Survey → Tables) for events with no table of their own.', 'warn', 6000); return; }
       tab = k;
     }
     if (!this.grids[tab]) return;
@@ -1494,7 +1500,7 @@ class App {
     let current;
     if (!sv) {
       current = sec('Current survey',
-        el('p', {}, el('b', {}, 'No survey open.'), ' Start a new survey, or open one from the list below.'),
+        el('p', {}, el('b', {}, 'No survey open.'), ' Start a new survey, or open one in ', S.viewer ? 'Saved' : el('a', { href: '#', id: 'link-saved', onclick: (e) => { e.preventDefault(); this.showTab('saved'); } }, 'Saved'), '.'),
         el('div', { class: 'btnrow' }, el('button', { class: 'primary', onclick: () => this.newSurvey() }, 'Start New Survey…')));
     } else {
       const status = sv.ended ? el('span', { class: 'pill off' }, 'Ended') : el('span', { class: 'pill on' }, 'Active');
@@ -1518,9 +1524,19 @@ class App {
           el('button', { class: 'danger-outline', onclick: () => this.clearSurvey() }, 'Delete Survey Data…')),
         sv.ended ? el('p', { class: 'hint' }, 'This survey has ended, so no new rows can be added. You can still correct its data. To continue it, delete its End row in the Effort tab.') : null);
     }
+    pane.replaceChildren(current);
+  }
+
+  // 0.72: Survey → Saved (the Saved Surveys list was under the current survey before)
+  renderSaved() {
+    const pane = $('#pane-saved');
+    if (!pane) return;
+    const S = this.S;
+    const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
+    const when = (iso) => { const t = iso && timeParts(iso, this.clock()); return t ? `${t.date} ${t.time.slice(0, 5)} ${t.abbr}` : ''; };
     const rows = S.surveys || [];
     // 0.45: one Saved Surveys section (the data folder can't be changed: Open Data Folder below the list)
-    const list = sec('Saved Surveys',
+    const list = sec('Saved surveys',
       rows.length ? el('table', { class: 'summary survey-list' },
         el('thead', {}, el('tr', {}, ['Survey', 'Status', 'Started', 'Ended', 'Sightings', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, rows.map((r) => el('tr', { class: r.current ? 'current' : null },
@@ -1535,7 +1551,7 @@ class App {
         el('button', { id: 'btn-surveys-refresh', title: 'Read the survey data folder again (e.g. after copying survey folders into it)',
           onclick: () => this.refreshFolders() }, 'Refresh')),
       el('p', { class: 'hint help' }, `Surveys are saved in Spyhop’s data folder (${S.config.data_dir}), a folder each, holding its tables, survey details, instrument readings, a copy of the template it was started with, its raw NMEA logs and its exports. To open a survey from another computer, use Open Survey Package…`));
-    pane.replaceChildren(...[current, this.S.viewer ? null : list].filter(Boolean));      // 0.53: a viewer doesn't see the laptop's folders
+    pane.replaceChildren(list);       // 0.53: a viewer doesn't see the laptop's folders (no Saved tab)
   }
 
   // the template a survey was recorded with (a copy is kept in its folder since 0.36)
@@ -1570,7 +1586,7 @@ class App {
     const logs = el('input', { type: 'checkbox', id: 'pkg-logs' });
     const ok = await modal({ title: 'Save survey package', body: el('div', {},
       el('p', {}, `Saves “${sv.prefix}” as `, el('span', { class: 'mono' }, `${sv.prefix}.spyhop-survey.zip`),
-        ': its tables, survey details, instrument readings and the template it was recorded with, ready to open in Spyhop on another computer (Survey → Open Survey Package…). ',
+        ': its tables, survey details, instrument readings and the template it was recorded with, ready to open in Spyhop on another computer (Survey → Saved → Open Survey Package…). ',
         sv.active ? 'The survey is still active: the package holds it as it is now.' : ''),
       el('label', { class: 'check' }, logs, el('span', {}, 'Include the raw NMEA logs (they can be large)')),
       el('p', { class: 'hint help' }, 'Exports aren’t included. For analysis, use Export Data instead.')),
@@ -1717,7 +1733,7 @@ class App {
           'Check automatically: ',
           el('select', { id: 'qc-auto', onchange: (e) => { this.saveSettings({ qc_auto_minutes: Number(e.target.value) }); this.autoQcSince = Date.now(); this.updateQcStatus(); } },
             [0, 1, 2, 5, 10, 15, 30].map((m) => el('option', { value: m, selected: (Number(this.S.config.settings.qc_auto_minutes) || 0) === m }, m ? `every ${m} min` : 'off')))),
-        el('button', { onclick: () => this.showTab('rules'), title: 'Your team’s own checks (Settings → Rules)' }, 'Rules…'))];
+        el('button', { onclick: () => this.showTab('rules'), title: 'Your team’s own checks (Tools → Rules)' }, 'Rules…'))];
     if (rep) {
       const t = timeParts(rep.generated, this.clock());
       const c = rep.counts;
@@ -1752,8 +1768,8 @@ class App {
       }
       kids.push(el('details', {}, el('summary', {}, 'What is checked'),
         el('ul', { class: 'qc-checks' }, rep.checks.map(([name, what]) => el('li', {}, el('b', {}, name), ' — ', what,
-          // 0.54: the rules are edited in Settings → Rules
-          name === 'Rules' ? [' ', el('a', { href: '#', id: 'qc-rules-link', onclick: (e) => { e.preventDefault(); this.showTab('rules'); } }, 'See or change the rules (Settings → Rules)')] : null)))));
+          // 0.54: the rules are edited in Tools → Rules
+          name === 'Rules' ? [' ', el('a', { href: '#', id: 'qc-rules-link', onclick: (e) => { e.preventDefault(); this.showTab('rules'); } }, 'See or change the rules (Tools → Rules)')] : null)))));
     }
     return el('section', { class: 'settings-sec', id: 'qc-section' }, el('h3', {}, 'Error check'), ...kids);
   }
@@ -1843,12 +1859,12 @@ class App {
     f.hidden = !sv;
     if (!sv || !rep || rep.survey !== sv.prefix) {
       f.title = `Not checked yet${auto && sv?.active ? `; checked automatically every ${auto} min` : ''} — click to run the Error check`;
-      f.replaceChildren('Error check ', ...['error', 'warning', 'info'].flatMap((k) => [el('span', { class: `qc-pill ${k} none` }, '–'), ' ']));
+      f.replaceChildren('Check ', ...['error', 'warning', 'info'].flatMap((k) => [el('span', { class: `qc-pill ${k} none` }, '–'), ' ']));
       return;
     }
     const c = rep.counts, t = timeParts(rep.generated, this.clock());
     f.title = `Error check at ${t.time.slice(0, 5)} ${t.abbr}${this.qcStale ? ' (the data has changed since)' : ''}${auto ? `; checked automatically every ${auto} min` : ''} — click to run it again`;
-    f.replaceChildren('Error check ',
+    f.replaceChildren('Check ',          // 0.72: "Check" (Error check before): the header is crowded
       el('span', { class: 'qc-pill error' }, String(c.error)), ' ',
       el('span', { class: 'qc-pill warning' }, String(c.warning)), ' ',
       el('span', { class: 'qc-pill info' }, String(c.info)),
@@ -2455,7 +2471,7 @@ class App {
   }
 
   // ---------------------------------------------------------------- templates (templates.py)
-  // Templates → Saved & shared: the current template (templates/current) and the saved templates (templates/saved)
+  // Survey → Templates: the current template (templates/current) and the saved templates (templates/saved)
   renderTemplates() {
     const pane = $('#pane-templates');
     if (!pane) return;
@@ -2779,7 +2795,7 @@ class App {
 
   // Settings → General → Altitude and reticles: the Sightings Alt column, and how Unit = reticle
   // readings become distances (spyhop/reticle.py)
-  // Settings → General: the Alt column (the reticles themselves are a list: Templates → Dropdowns → Reticles)
+  // Settings → General: the Alt column (the reticles themselves are a list: Survey → Dropdowns → Reticles)
   altitudeSection(sec, sel) {
     return sec('Altitude and reticles',
       el('div', { class: 'grid2' },
@@ -2788,8 +2804,8 @@ class App {
         el('label', { class: 'row' }, 'Default observer altitude (ft)', el('input', { type: 'number', id: 'observer-altitude', min: 0, max: 60000, step: 'any',
           value: this.S.config.settings.observer_altitude_ft ?? '', placeholder: 'none',
           onchange: (e) => this.saveSettings({ observer_altitude_ft: e.target.value.trim() }) }))),
-      el('p', { class: 'hint help' }, 'Default observer altitude: the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft). It fills in each new sighting’s Alt, which turns reticle readings into distances; change a row’s Alt if the height was different. Automatic shows the Alt column for aerial surveys and hides it for shipboard and stationary ones (Survey tab → Platform type). It is always kept in the file. How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Templates → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
-      el('p', {}, 'Reticles: ', el('a', { href: '#', id: 'link-reticles', onclick: (e) => { e.preventDefault(); this.ddTab = 'reticles'; this.showTab('dropdowns'); } }, 'Templates → Dropdowns → Reticles')));
+      el('p', { class: 'hint help' }, 'Default observer altitude: the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft). It fills in each new sighting’s Alt, which turns reticle readings into distances; change a row’s Alt if the height was different. Automatic shows the Alt column for aerial surveys and hides it for shipboard and stationary ones (Survey tab → Platform type). It is always kept in the file. How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Survey → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
+      el('p', {}, 'Reticles: ', el('a', { href: '#', id: 'link-reticles', onclick: (e) => { e.preventDefault(); this.ddTab = 'reticles'; this.showTab('dropdowns'); } }, 'Survey → Dropdowns → Reticles')));
   }
 
 
@@ -2854,7 +2870,7 @@ class App {
     const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
 
     pane.replaceChildren(
-      // 0.48: the clock check (0.67: the data collection settings moved to Templates → Data collection)
+      // 0.48: the clock check (0.67: the data collection settings moved to Survey → Data collection)
       sec('Clock',
         el('div', { class: 'clock-check', id: 'clock-check' },
           el('span', { id: 'clock-check-line' }, this.S.gpsClock?.known ? `The computer’s clock is ${this.clockText()}.` : 'No GPS time yet (the primary GPS input needs a fix).'),
@@ -2916,7 +2932,7 @@ class App {
           dnum('marker_radius', 'Marker size', 3, 24), dnum('label_size', 'Marker label size', 8, 24)),
         el('div', { class: 'grid2 checks' }, dchk('use_species_colors', 'Color markers by species/event')),
         el('h4', {}, 'Trackline'),
-        el('p', { class: 'hint help' }, 'The track is drawn in the color of each Effort value (Templates → Dropdowns → Effort); here, whether it shows and how wide it is, on and off effort. Stretches flagged with GPS errors (an ERROR row in the Effort table) are hidden unless ticked below; then they’re drawn in the ERROR color.'),
+        el('p', { class: 'hint help' }, 'The track is drawn in the color of each Effort value (Survey → Dropdowns → Effort); here, whether it shows and how wide it is, on and off effort. Stretches flagged with GPS errors (an ERROR row in the Effort table) are hidden unless ticked below; then they’re drawn in the ERROR color.'),
         el('table', { class: 'track-style' },
           el('thead', {}, el('tr', {}, ['', 'Show', 'Width (px)', 'Line'].map((h) => el('th', {}, h)))),
           el('tbody', {}, [['on', 'On effort', 'show_track_on', 'track_width', 'track_on_style', 3],
@@ -2972,7 +2988,7 @@ class App {
   }
 
   // 0.63: Settings → General's contents, like the Guide's: its sections (h3) and their parts (h4)
-  // 0.67: Templates → Data collection (was the first section of Settings → General)
+  // 0.67: Survey → Data collection (was the first section of Settings → General)
   renderDataCollection() {
     const pane = $('#pane-datacollection');
     if (!pane) return;
@@ -2993,7 +3009,7 @@ class App {
           el('label', { class: 'row' }, 'Track point every (s)', lockNum('tracking_interval', 1, 300)),
           el('label', { class: 'row' }, 'Magnetic variation (° E+/W−, or auto)', variation,
             el('span', { class: 'hint' }, ` now ${this.variation() === null ? '—' : this.variation().toFixed(1) + '°'}`))),
-        el('p', { class: 'hint help' }, 'These change what is recorded or how it is worked out, so they are part of the template and can’t change while a survey is active, like the drop-down lists (Templates → Dropdowns) and the tables (Templates → Tables). The trackline is recorded whenever a survey is active, a point every this many seconds, and stops at its End. It is broken on the map, and left out of the Summary’s distances, only where the Effort table has an ERROR row (Tools → Error check finds GPS jumps and gaps and its Fix adds one). “auto” variation uses the World Magnetic Model if installed, otherwise the GPS; it turns magnetic bearings into true ones.')));
+        el('p', { class: 'hint help' }, 'These change what is recorded or how it is worked out, so they are part of the template and can’t change while a survey is active, like the drop-down lists (Survey → Dropdowns) and the tables (Survey → Tables). The trackline is recorded whenever a survey is active, a point every this many seconds, and stops at its End. It is broken on the map, and left out of the Summary’s distances, only where the Effort table has an ERROR row (Tools → Error check finds GPS jumps and gaps and its Fix adds one). “auto” variation uses the World Magnetic Model if installed, otherwise the GPS; it turns magnetic bearings into true ones.')));
   }
 
   settingsContents(pane) {
@@ -3164,19 +3180,18 @@ class App {
         style: { minWidth: `${preWidth}ch` },
         oninput: (e) => { edit()[i].prefill = e.target.value; e.target.style.minWidth = `${Math.max(preWidth, e.target.value.length + 3)}ch`; markDirty(); } });
       return el('tr', { class: dup ? 'bad' : null },
+        el('td', { class: 'drag-cell' }, rowHandle(i, rows.length, (a, b) => { const d = edit(); d.splice(b, 0, d.splice(a, 1)[0]); this.renderShortcuts(); })),
         el('td', {}, keyCell(r, i), dup ? el('div', { class: 'cell-err' }, 'Used twice') : null,
           warn ? el('div', { class: 'cell-warn', title: 'The browser or the computer may use these keys itself' }, '⚠ may be taken by the browser') : null),
         el('td', {}, sel), el('td', {}, pre), el('td', {}, foc),
         el('td', { class: 'rowbtns' },
-          el('button', { title: 'Move up', disabled: i === 0, onclick: () => { const d = edit(); [d[i - 1], d[i]] = [d[i], d[i - 1]]; this.renderShortcuts(); } }, '↑'),
-          el('button', { title: 'Move down', disabled: i === rows.length - 1, onclick: () => { const d = edit(); [d[i + 1], d[i]] = [d[i], d[i + 1]]; this.renderShortcuts(); } }, '↓'),
           el('button', { title: 'Delete', class: 'danger-outline', onclick: () => { edit().splice(i, 1); this.renderShortcuts(); } }, '✕')));
     });
     pane.replaceChildren(el('section', { class: 'settings-sec' }, el('h3', {}, 'Keyboard shortcuts'),
       el('p', {}, `Click a shortcut’s keys to change them, choose what it does, and press Save. “Mod” is ⌘ (Command) on a Mac and Ctrl on Windows and Linux (${MOD} on this computer), so one template works on both; on a Mac the Control key isn’t used. Shortcuts that add a row can pre-fill columns, e.g. `,
         el('span', { class: 'mono' }, 'Species=Fin whale;Obs=OBS1'), ' (the column names are listed below the table), and choose the column to select in the new row (Focus), ready to type in.'),
       el('table', { class: 'summary edit-table shortcut-edit' },
-        el('thead', {}, el('tr', {}, ['Keys', 'What it does', 'Pre-fill', 'Focus', ''].map((h) => el('th', {}, h)))),
+        el('thead', {}, el('tr', {}, ['', 'Keys', 'What it does', 'Pre-fill', 'Focus', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, body)),
       el('div', { class: 'btnrow' },
         el('button', { onclick: () => { edit().push({ combo: '', action: 'add:sightings', prefill: '', focus: '' }); this.renderShortcuts(); } }, 'Add shortcut'),
@@ -3222,7 +3237,7 @@ class App {
     toast('Shortcuts saved');
   }
 
-  // 0.62: Templates → Dropdowns → Color names…: every color name a color box understands (the CSS names), as
+  // 0.62: Survey → Dropdowns → Color names…: every color name a color box understands (the CSS names), as
   // swatches sorted by hue; a click fills the row whose color box was last clicked (or copies the name)
   colorGuide() {
     const hsl = (name) => {
@@ -3247,7 +3262,7 @@ class App {
     modal({ title: 'Color names', body, width: '46em', closeOnOutside: true, buttons: [{ label: 'Close', value: null, primary: true }] });
   }
 
-  // ---------------------------------------------------------------- Templates → Dropdowns: the drop-down lists
+  // ---------------------------------------------------------------- Survey → Dropdowns: the drop-down lists
   dropdownLists() { return [['species', 'Species'], ['event_types', 'Events'], ['behaviors', 'Behaviors'], ['cues', 'Cues'], ['observers', 'Observers'],
     ['effort', 'Effort'], ['visibility', 'Visibility'], ['weather', 'Weather'], ['reticles', 'Reticles']]; }
 
@@ -3329,10 +3344,10 @@ class App {
         title: dup ? 'Used more than once' : '',
         oninput: (e) => { edit()[i][c] = e.target.value; markDirty(); } }));
     };
-    const body = rows.map((r, i) => el('tr', {}, ...cols.map((c) => cell(r, i, c)),
+    // 0.72: drag a row's ⠿ to move it (↑ ↓ buttons before)
+    const move = (a, b) => { const d = edit(); d.splice(b, 0, d.splice(a, 1)[0]); markDirty(); this.renderDropdowns(); setTimeout(() => $$('#pane-dropdowns .dd-edit .drag-handle')[b]?.focus(), 0); };
+    const body = rows.map((r, i) => el('tr', {}, el('td', { class: 'drag-cell' }, locked ? null : rowHandle(i, rows.length, move)), ...cols.map((c) => cell(r, i, c)),
       el('td', { class: 'rowbtns' },
-        el('button', { title: 'Move up', disabled: locked || i === 0, onclick: () => { const d = edit(); [d[i - 1], d[i]] = [d[i], d[i - 1]]; this.renderDropdowns(); } }, '↑'),
-        el('button', { title: 'Move down', disabled: locked || i === rows.length - 1, onclick: () => { const d = edit(); [d[i + 1], d[i]] = [d[i], d[i + 1]]; this.renderDropdowns(); } }, '↓'),
         el('button', { title: fixedName(r) ? 'Always in the list: can’t be removed' : 'Delete', class: 'danger-outline', disabled: locked || fixedName(r), onclick: () => { edit().splice(i, 1); this.renderDropdowns(); } }, '✕'))));
     const pills = el('div', { class: 'report-tabs', id: 'dd-tabs' }, lists.map(([k, l]) => el('button', {
       class: `report-tab${k === cur ? ' active' : ''}${this.ddDrafts[k] ? ' has-draft' : ''}`, 'data-list': k,
@@ -3353,7 +3368,7 @@ class App {
         'Use Other for anything missing from a list, and fill in the right entry after the survey (the Error check lists the rows). End the survey (in Survey) to edit the lists.') : null,
       el('p', { class: 'hint help' }, what),
       el('table', { class: 'summary edit-table dd-edit', 'data-list': cur },
-        el('thead', {}, el('tr', {}, ...cols.map((c) => el('th', {}, labels[c] || c)), el('th', {}, ''))),
+        el('thead', {}, el('tr', {}, el('th', {}, ''), ...cols.map((c) => el('th', {}, labels[c] || c)), el('th', {}, ''))),
         el('tbody', {}, body)),
       el('div', { class: 'btnrow' },
         el('button', { disabled: locked, onclick: () => { edit().push({ ...Object.fromEntries(cols.map((c) => [c, ''])), ...(cur === 'reticles' ? { method: 'binoculars' } : cur === 'effort' ? { status: 'on' } : {}) }); this.renderDropdowns();
@@ -3369,7 +3384,7 @@ class App {
       this.fileBox(`${cur}.csv`, `config:${cur}`, () => { delete this.ddDrafts[cur]; }, locked)));
   }
 
-  // ---------------------------------------------------------------- Settings → Rules (0.52)
+  // ---------------------------------------------------------------- Tools → Rules (0.52)
   // A team's own checks of one row of Sightings, Effort or Events: "if … then …", run by the Error check.
   // Saved in the template's rules.csv (its preferences since 0.56: they only change the Error check, so they can change during a survey).
   rulesInfo() { return this.S.config.rules_info || { tests: {}, test_order: [], columns: {}, levels: [] }; }
@@ -3451,8 +3466,10 @@ class App {
         t.count > 12 ? el('span', { class: 'hint' }, ` and ${t.count - 12} more (run the Error check for all of them)`) : null,
         ...(t.notes || []).map((n) => el('div', { class: 'hint' }, n)));
     };
-    const card = (r, i) => el('div', { class: `rule-card${r.on ? '' : ' rule-off'}`, 'data-rule': i },
+    const moveRule = (a, b) => { const d = edit(); d.splice(b, 0, d.splice(a, 1)[0]); this.ruleTests = {}; redraw(); };
+    const card = (r, i) => el('div', { class: `rule-card drag-row${r.on ? '' : ' rule-off'}`, 'data-rule': i },
       el('div', { class: 'rule-head' },
+        locked ? null : rowHandle(i, rules.length, moveRule),
         el('b', {}, `Rule ${i + 1}`),
         el('label', { class: 'inline', title: 'Off: kept, but not checked' }, el('input', { type: 'checkbox', class: 'rule-on', checked: r.on, disabled: locked,
           onchange: (e) => { edit()[i].on = e.target.checked; redraw(); } }), 'On'),
@@ -3464,8 +3481,6 @@ class App {
         r.table === 'sightings' ? el('label', { class: 'inline', title: 'Resights: rows with a ResNo (later sightings of the same animals)' }, 'Resights ',
           sel([['include', 'checked too'], ['skip', 'skipped']], r.resights, { class: 'rule-resights' }, (e) => { edit()[i].resights = e.target.value; delete this.ruleTests[i]; redraw(); })) : null,
         el('span', { class: 'grow' }),
-        el('button', { title: 'Move up', disabled: locked || i === 0, onclick: () => { const d = edit(); [d[i - 1], d[i]] = [d[i], d[i - 1]]; this.ruleTests = {}; redraw(); } }, '↑'),
-        el('button', { title: 'Move down', disabled: locked || i === rules.length - 1, onclick: () => { const d = edit(); [d[i + 1], d[i]] = [d[i], d[i + 1]]; this.ruleTests = {}; redraw(); } }, '↓'),
         el('button', { title: 'Copy this rule', disabled: locked, onclick: () => { const d = edit(); d.splice(i + 1, 0, JSON.parse(JSON.stringify(d[i]))); this.ruleTests = {}; redraw(); } }, 'Copy'),
         el('button', { class: 'danger-outline', title: 'Delete this rule', disabled: locked, onclick: () => { edit().splice(i, 1); this.ruleTests = {}; redraw(); } }, '✕')),
       el('div', { class: 'rule-side' }, ...(r.if.length ? r.if.map((c, ci) => condRow(i, 'if', ci, c))
@@ -4222,7 +4237,7 @@ function card(label, value, live = false) {
     el('div', { class: 'card-l' }, live ? '● ' : '', label));
 }
 
-// the CSS color names (CSS Color Module 4): what a color box in Templates → Dropdowns understands, besides #rrggbb
+// the CSS color names (CSS Color Module 4): what a color box in Survey → Dropdowns understands, besides #rrggbb
 const CSS_COLOR_NAMES = ['aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black', 'blanchedalmond', 'blue',
   'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse', 'chocolate', 'coral', 'cornflowerblue', 'cornsilk', 'crimson', 'cyan',
   'darkblue', 'darkcyan', 'darkgoldenrod', 'darkgray', 'darkgreen', 'darkkhaki', 'darkmagenta', 'darkolivegreen', 'darkorange', 'darkorchid',

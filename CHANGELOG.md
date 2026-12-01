@@ -6,6 +6,20 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.72.0 — 2026-12-01
+
+**Survey holds the template's tabs; Rules in Tools; tidier names.**
+
+- **Survey** now has six tabs: **Current** (the open survey), **Saved** (the saved surveys, with Open Data Folder, Open Survey Package… and Refresh), and the template's **Data collection**, **Dropdowns**, **Tables** and **Templates** (the separate Templates tab is gone; its Saved & shared tab is now Survey → Templates). While a survey is active, the template's tabs carry a 🔒 and the yellow note.
+- **Rules** moved from Settings to Tools (after Error check).
+- **Dropdowns, Shortcuts, Rules and report columns:** drag a row by its ⠿ handle to move it (or focus the handle and press ↑ / ↓); the ↑ ↓ buttons are gone.
+- **Survey → Tables:** a Default column's switch is headed **Status**, and **Allow blanks** (ticked: may be left blank) replaces Mandatory, in every table. The Error check's "Mandatory fields filled" is now **Blank cells**.
+- **Imagery:** **Image code** takes several choices (left head, left body, flukes…) in new Imagery tables.
+- **Audio:** the voice recordings table is called Audio ("Recordings" could be taken for hydrophone recordings), as is its map layer; its file is `<survey>_audio.csv` (an older survey's `_recordings.csv` is renamed when it opens).
+- **Events:** the Table column is gone: click an event's **ID** to go to its row. The table is still in the all-events CSV and the merged CSV. The description above the Events table moved to its tab's tooltip.
+- **Shorter names:** the layers menu's **Cursor readout**; **Check** for the Error check's counts in the data tables' header.
+- **Fixed:** clicking **Check** right after typing in a settings field sometimes did nothing (the counts were redrawn under the click).
+
 ## 0.71.0 — 2026-12-01
 
 **Imagery, and rules on the template's tables.**

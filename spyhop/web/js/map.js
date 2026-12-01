@@ -208,13 +208,13 @@ export class MapView {
     overlays['Resights'] = this.layers.resights;
     overlays['Events'] = this.markerLayers.events;
     overlays['Waypoints'] = this.markerLayers.marks;
-    overlays['Recordings'] = this.markerLayers.recordings;      // 0.64: a microphone at each recording's press
+    overlays['Audio'] = this.markerLayers.recordings;      // 0.64: a microphone at each recording's press
     overlays['Imported overlays'] = this.layers.imported;
     overlays['Range rings'] = this.layers.rings;
     overlays['Graticule (lat/lon grid)'] = this.layers.graticule;
     // 0.70.3: the cursor readout (position, distance and bearing from the vessel, depth) can be hidden; the scale stays
     this.layers.readout = L.layerGroup();
-    overlays['Cursor readout (position, depth, distance, bearing)'] = this.layers.readout;
+    overlays['Cursor readout'] = this.layers.readout;
     this.overlays = overlays;
 
     let saved = null, ov = null;
@@ -224,7 +224,7 @@ export class MapView {
     this.baseLayer = base;
     // track and sighting/FieldID lines are always on the map; Settings decides what they draw
     for (const k of ['track', 'lines', 'fidlines', 'relines']) this.layers[k].addTo(this.map);
-    const defaultsOn = ['Platform icon', 'Sightings', 'Resights', 'Events', 'Waypoints', 'Recordings', 'Imported overlays', 'Cursor readout (position, depth, distance, bearing)'];
+    const defaultsOn = ['Platform icon', 'Sightings', 'Resights', 'Events', 'Waypoints', 'Audio', 'Imported overlays', 'Cursor readout'];
     let seen = null;
     try { seen = JSON.parse(localStorage.getItem('wsr.overlays.seen') || 'null'); } catch {}
     const disp = this.app.S.config.display;
@@ -1015,7 +1015,7 @@ export class MapView {
         const w = on ? (+disp.track_width || 3) : (+disp.track_off_width || 1.5);
         const style = (on ? disp.track_on_style : disp.track_off_style) || 'solid';
         line = L.polyline([...start, ll], {
-          color,              // the Effort value's color (Templates → Dropdowns → Effort)
+          color,              // the Effort value's color (Survey → Dropdowns → Effort)
           weight: w, pane: 'tracks', dashArray: dashFor(style, w), lineCap: style === 'dotted' ? 'round' : 'butt',
           opacity: old ? 0.3 : 1 }).addTo(this.layers.track);
         line.on('click', (e) => this.trackPopup(e));

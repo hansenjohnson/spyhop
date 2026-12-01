@@ -194,7 +194,7 @@ class VoiceService:
         if self.disk_free is not None and self.disk_free < DISK_STOP and self.engine.cont_on:
             self.engine.stop_cont()
             self.backup_error = (f"The whole-survey backup stopped: only {self.disk_free / 1024 ** 2:.0f} MB free on the disk. "
-                                 "Recordings of presses still work. Free some space, then switch the backup off and on.")
+                                 "Voice recordings (record keys) still work. Free some space, then switch the backup off and on.")
             self.app._broadcast_soon({"type": "notice", "level": "error", "text": self.backup_error})
 
     # -- after a restart: finish what a crash left ---------------------------------------
@@ -823,7 +823,7 @@ class VoiceService:
         for prompt in voice_scripts(self.st).get(tab) or []:
             for col in prompt.get("columns") or []:
                 c = schema.column(tab, col)
-                required = bool(c.get("required"))          # 0.69: each column's switch (Templates → Tables)
+                required = bool(c.get("required"))          # 0.69: each column's switch (Survey → Tables)
                 if c and not c.get("hidden") and required and col not in need:
                     need.append(col)
         for col in need:

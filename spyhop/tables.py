@@ -54,7 +54,7 @@ PRESETS = {
         "event": {"column": "EventType"},
         "standard": {"time": True, "position": True, "heading": True, "notes": True},
         "columns": [
-            _c("EventType", "choice", "Event", list="event_types", required=True, help="What happened (Templates → Dropdowns → Event types)."),
+            _c("EventType", "choice", "Event", list="event_types", required=True, help="What happened (Survey → Dropdowns → Event types)."),
             _c("ID", help="An ID for it if it has one: a tag, a station, a sample…", skip=True),
         ]},
     "follows": {
@@ -190,12 +190,12 @@ PRESETS = {
         "columns": [
             SIG,
             _c("Camera", "choice", "Camera", options=["Camera 1", "Camera 2", "Drone", "Phone", "Other"], copy_forward=True, required=True,
-               help="The camera or device (change the choices in Templates → Tables → Imagery)."),
+               help="The camera or device (change the choices in Survey → Tables → Imagery)."),
             _c("FrameStart", "int", "First frame", help="The number of the pass's first frame (image or clip)."),
             _c("FrameEnd", "int", "Last frame", help="The number of its last frame."),
-            _c("ImageCode", "choice", "Image code", options=["Left head", "Left body", "Right head", "Right body", "Dorsal flukes",
+            _c("ImageCode", "multi", "Image code", options=["Left head", "Left body", "Right head", "Right body", "Dorsal flukes",
                                                              "Ventral flukes", "Belly", "Dorsal fin", "Head (top)", "Peduncle", "Other"],
-               help="What the frames show (optional)."),
+               help="What the frames show (optional; several can be chosen)."),
             _c("Photographer", "choice", copy_forward=True, **OBS),
         ]},
 }
@@ -209,7 +209,7 @@ def preset(key: str) -> dict:
 
 
 # -------------------------------------------------------------- 0.69: Sightings and Effort
-# Their columns can be changed in Templates → Tables too, within limits:
+# Their columns can be changed in Survey → Tables too, within limits:
 #   core      always there; only its label can change (the CSV name never does)
 #   feature   can be switched off (left out of the CSV), renamed (label only) or made required
 #   position  Effort's watch positions (Port, Recorder, Starboard…): a list of the template, added or removed
@@ -270,7 +270,7 @@ def builtin_default(tab: str) -> dict:
 
 
 def builtin_info(tab: str) -> dict:
-    """For Templates → Tables: each built-in column's kind, default label, help and group."""
+    """For Survey → Tables: each built-in column's kind, default label, help and group."""
     out = {}
     for c in base_columns(tab):
         k = kind(tab, c["key"])
@@ -443,7 +443,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
             problems.append(f"{where}: the key “{key}” is used by another table.")
         keys.add(key)
         file = re.sub(r"[^a-z0-9_-]", "", str(t.get("file") or key).lower())[:30] or key
-        if file in files or file in ("sightings", "effort", "events", "track", "metadata", "nmea", "recordings", "template", "tables"):
+        if file in files or file in ("sightings", "effort", "events", "track", "metadata", "nmea", "recordings", "audio", "template", "tables"):
             problems.append(f"{where}: the file name part “{file}” is taken.")
         files.add(file)
         num = t.get("number") if isinstance(t.get("number"), dict) else {}
@@ -472,7 +472,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 if et in owned:
                     problems.append(f"{where}: the event type “{et}” is already the type of “{owned[et]}”.")
                 elif event_types is not None and et not in event_types:
-                    problems.append(f"{where}: the event type “{et}” isn't in Templates → Dropdowns → Event types (add it there first).")
+                    problems.append(f"{where}: the event type “{et}” isn't in Survey → Dropdowns → Event types (add it there first).")
                 owned[et] = label
                 ev = {"type": et}
         cols, ckeys = [], {ncol}
@@ -563,7 +563,7 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
                 if bad:
                     raise ValueError(f"{tg} has no column {', '.join(bad)}")
             except Exception as e:  # noqa: BLE001
-                problems.append(f"{cw}: its condition “{wh}” can't be read ({e}). Write it as in Settings → Rules, e.g. EventType is Drone flight.")
+                problems.append(f"{cw}: its condition “{wh}” can't be read ({e}). Write it as in Tools → Rules, e.g. EventType is Drone flight.")
         if wh:
             d["where"] = wh
         if c.get("show_in_links_panel") is False:
@@ -587,7 +587,7 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
 
 
 def load_text(text: str | None) -> list[dict]:
-    """The tables in a tables.json text (problems are left to Templates → Tables: a bad file gives no tables)."""
+    """The tables in a tables.json text (problems are left to Survey → Tables: a bad file gives no tables)."""
     if not text:
         return []
     try:
