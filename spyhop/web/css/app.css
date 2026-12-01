@@ -873,7 +873,6 @@ table.kv th { text-align: left; font-weight: 600; padding-right: 1em; vertical-a
 .link-chip.broken { border-color: #d33; background: #fde8e8; color: #a11; text-decoration: line-through; cursor: help; }
 .link-chip.owner { border-color: #8f6cc7; background: #f1ebfb; color: #4d2a8a; }
 .link-chip.from { border-color: #7aa7c7; background: #eaf3fa; color: #1d5a85; }
-tr.linked-tint td { background: #fff7d6 !important; }
 .now-btn { padding: 0 0.5em; font-size: 0.85em; border-radius: 8px; }
 .toolbar .table-desc { margin-left: 0.6em; font-size: 0.9em; flex: 1 1 20em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .links-toggle.active { background: var(--accent); color: #fff; border-color: var(--accent); }

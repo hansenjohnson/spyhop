@@ -323,11 +323,9 @@ export class Grid {
     const qc = this.app.qcCells?.(this.tab);      // 0.51: Error check → Highlight in the tables
     const LV = { error: 'Error', warning: 'Warning', info: 'Note' };
     const mark = (td, hit) => { td.classList.add(`qc-hl`, `qc-hl-${hit.level}`); td.title = hit.msgs.map((m) => `${LV[hit.level]}: ${m}`).join('\n'); };
-    const tint = this.custom || this.tab === 'events' ? this.app.links?.tintSet() : null;      // 0.65: rows linked to the selected row (0.68: and in Events)
     rows.forEach((r, i) => {
       const re = rs?.isResight(r);
-      const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs),
-        tint?.has(r.RowID) || (r.SrcRowID && tint?.has(r.SrcRowID)) ? 'linked-tint' : ''].filter(Boolean).join(' ');
+      const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs)].filter(Boolean).join(' ');
       const tr = el('tr', { 'data-id': r.RowID, class: cls || null });
       const num = el('td', { class: 'rownum', title: 'Select row' }, i + 1);
       const rowHit = qc?.get(`${r.RowID}|#`);

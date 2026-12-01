@@ -570,7 +570,7 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 - Editing a link opens a picker of the rows it can point to, newest first, resights indented under their first sighting. A link column can be limited to some rows with a rule (e.g. `Aircraft is M3T`). **Links** opens a checklist.
 - **Links to resights** are off by default (**Links to resights** in Settings → General → Resights; for every table's links, and it can change any time): a link to a resight is saved as a link to its first sighting (Spyhop says so), and the pickers list first sightings only. Switched on, a link to a resight keeps the resight's number and also counts for the first sighting.
 - **For the selected sighting:** a table whose link to Sightings is filled from the selection (Blow, Poop, Biopsy, Follows) adds its row (**Add row**) with the selected sighting's number.
-- **Links** (in the toolbar of a table with link columns, and of Sightings when a table links to sightings) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table. The rows linked to the selected one are tinted.
+- **Links** (in the toolbar of a table with link columns, and of Sightings when a table links to sightings) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table.
 - **Renumbering** a sighting or a row that something links to asks whether to change the links as well (**Change it and the links**) or only the number.
 - **Rules** can count the linked rows, e.g. a sighting with Images must have an Imagery row (see [Rules](#rules)).
 

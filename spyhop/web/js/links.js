@@ -128,27 +128,9 @@ export class Links {
     return out;
   }
 
-  // the rows to tint in every tab while a sighting or an event is selected
-  tintSet() {
-    const s = this.focus;
-    if (!s) return null;
-    const set = new Set();
-    for (const x of this.linkedFrom(s.tab, s.row)) set.add(x.row.RowID);
-    if (s.via) set.add(s.via);              // the Events row it was selected from
-    return set;
-  }
-
   onSelect(tab, id) {
     const row = this.rows(tab).find((r) => r.RowID === id);
-    const prev = this.focus;
-    // what other rows link to: a sighting, a row of a table that is linked to, an Events row's own row
-    const src = tab === 'events' ? this.source(row) : null;
-    const target = (k) => k === 'sightings' || this.custom().some((x) => this.S.schema.tabs[x].columns.some((c) => isLink(c) && c.target === k));
-    this.focus = src && target(src.tab) ? { ...src, via: row.RowID } : row && tab !== 'events' && target(tab) ? { tab, row } : (row && tab !== 'events' ? this.focus : null);
-    this.selected = row ? { tab, row } : null;
-    if ((prev?.row?.RowID || null) !== (this.focus?.row?.RowID || null)) {
-      for (const k of [...this.custom(), 'events']) this.app.grids[k]?.render();
-    }
+    this.selected = row ? { tab, row } : null;       // 0.73.2: no tint of linked rows (the chips show the links)
     this.renderPanel();
   }
 

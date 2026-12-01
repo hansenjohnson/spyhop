@@ -74,7 +74,7 @@ spyhop/
     js/plot.js           instrument time-series plots
     js/summary_html.js   the self-contained Summary page (HTML export)
     js/util.js           formatting, geodesy and small helpers (api() also keeps view-only windows to their allowed requests)
-    js/links.js          custom tables (0.65): link chips, the link picker and checklist, the Links panel, the linked-rows tint
+    js/links.js          custom tables (0.65): link chips, the link picker and checklist, the Links panel (0.73.2: no linked-rows tint)
     js/tables_ui.js      Survey → Tables (0.65): the table editor (presets, columns), saved with POST /api/config/tables
     js/viewer.js         view-only windows: locked controls, view preferences kept in the browser, the connection banner
     vendor/              Leaflet, the Natural Earth coastline, qrcode-generator (MIT, for Settings → Sharing)

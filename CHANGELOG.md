@@ -6,6 +6,10 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.73.2 — 2026-12-01
+
+- **No more yellow rows for links:** selecting a sighting or a row that other rows link to (a drone flight…) no longer tints the linked rows in the other tables and in Events. The link chips in the cells, and the Links panel, show the links; a tinted row looked like an Error check warning and stayed tinted after moving on.
+
 ## 0.73.1 — 2026-12-01
 
 **Guide brought up to date, and a code review before the release.**
