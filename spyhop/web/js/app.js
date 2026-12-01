@@ -405,7 +405,10 @@ class App {
       // 0.70.2: no written description in the toolbar (it took a row on a phone): the tab's tooltip says what it is
     }
     if (this.rowTabs().includes(tab) && this.links) {
-      bar.append(el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !this.customTabs().length,
+      // 0.70.3: only on a table with link columns (Sightings: when a table links to sightings)
+      const hasLinks = tab === 'sightings' ? this.customTabs().some((k) => this.S.schema.tabs[k].columns.some((c) => isLink(c) && c.target === 'sightings'))
+        : (spec?.columns || []).some(isLink);
+      bar.append(el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !hasLinks,
         title: 'Show or hide the Links panel: what the selected row links to, and what links to it', onclick: () => this.links.togglePanel() }, 'Links'));
     }
     if (tab === 'marks') {        // 0.57: navigate to the selected waypoint

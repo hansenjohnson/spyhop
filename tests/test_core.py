@@ -3767,7 +3767,7 @@ def test_custom_tables_presets_and_validation(tmp_path):
     assert not probs and [t["key"] for t in tabs] == T.PRESET_ORDER
     bad = {"tables": [
         {"key": "1bad", "label": "X", "columns": []},
-        {"key": "events", "label": "Ev", "columns": []},
+        {"key": "marks", "label": "Ev", "columns": []},
         {"key": "a", "columns": [{"key": "Lat", "type": "text"}, {"key": "x", "type": "choice", "list": "nope"},
                                  {"key": "x", "type": "text"}, {"key": "L", "type": "link", "target": "effort"},
                                  {"key": "W", "type": "link", "target": "sightings", "where": "Nope is X"},
@@ -3943,7 +3943,7 @@ def test_custom_tables_in_templates_and_locked(tmp_path):
     k = _run(a.reload_config(_Req()))
     assert "tables.json" in k["kept"] and [x["key"] for x in a.rec.cfg.tables] == ["casts"]
     # a template with a broken tables.json has problems
-    bad = templates.read_template({"tables.json": b'{"tables": [{"key": "events"}]}', "species.csv": b"name\nX\n"})
+    bad = templates.read_template({"tables.json": b'{"tables": [{"key": "marks"}]}', "species.csv": b"name\nX\n"})
     assert any("built-in" in p for p in bad["problems"])
 
 
@@ -4451,3 +4451,37 @@ def test_voice_restart_and_record_again(rec, monkeypatch, tmp_path):
         svc.stop(discard=True)
         svc.shutdown()
     asyncio.run(go())
+
+
+def test_events_and_recordings_columns_from_the_template(tmp_path):
+    """0.70.3: Events and Recordings can be relabelled and get columns: Events shows the column of that name from
+    each event table (blank where a table has none); Recordings keeps its custom columns in its CSV. Their own
+    columns can't be switched off or removed; nothing changes for templates that leave them alone."""
+    from spyhop import tables as T
+    r = Recorder(tmp_path)
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    casts = T.preset("casts")                         # it has a Station column
+    with pytest.raises(ValueError, match="CSV name of a column of the event tables"):
+        r.cfg.save_tables([{"key": "events", "columns": [{"key": "Table"}, {"key": "Bad key"}]}])
+    r.cfg.save_tables([
+        {"key": "events", "columns": [{"key": "EventNo", "label": "Event ID"}, {"key": "Station", "label": "Station"}]},
+        {"key": "recordings", "columns": [{"key": "Notes", "label": "Comments"}, {"key": "Quality", "type": "choice", "options": ["Good", "Poor"]}]},
+        T.preset("other_events"), casts])
+    assert [t["key"] for t in r.cfg.tables][:2] == ["events", "recordings"]
+    r.start_survey("ER")
+    assert schema.column("events", "EventNo")["label"] == "Event ID" and schema.column("events", "Station")["pulled"]
+    assert schema.column("recordings", "Notes")["label"] == "Comments" and schema.column("recordings", "Quality")["own"]
+    assert schema.headers("recordings")[-1] == "Map" and "LinkedTab" in schema.headers("recordings")
+    c = r.new_row("casts", {"Station": "S4"})["row"]
+    r.new_row("other_events", {"EventType": "Other"})
+    ev = {e["Table"]: e for e in r.tables["events"].rows}
+    assert ev["Casts"]["Station"] == "S4" and ev["Other events"]["Station"] == ""
+    rows = read_csv(r.export(["events"]))           # one format: the CSV itself
+    assert "Station" in rows[0] and "SrcTab" not in rows[0] and "ID" not in rows[0]
+    # an edit on Events goes to the event's own row, Station too
+    r.edit("events", f"casts:{c['RowID']}", {"Station": "S5"})
+    assert r.tables["casts"].get(c["RowID"])["Station"] == "S5"
+    # the defaults again: nothing in tables.json for Events or Recordings
+    r.close_survey()
+    r.cfg.save_tables([{"key": "events", "columns": [d for d in T.builtin_default("events")["columns"]]}, T.preset("other_events")])
+    assert [t["key"] for t in r.cfg.tables] == ["other_events"]

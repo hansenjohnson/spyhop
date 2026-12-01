@@ -202,7 +202,11 @@ def preset(key: str) -> dict:
 #   fixed     internal ones the designer doesn't show (RowID, VesHdg, Voice, Map)
 # A tables.json item {"key": "sightings", "builtin": true, "columns": [...]} holds them, in their order; it's left
 # out of the file when it's the same as the default.
-EDITABLE = ("sightings", "effort")
+EDITABLE = ("sightings", "effort", "events", "recordings")
+DATA_EDITABLE = ("sightings", "effort")          # those with Default columns, Mandatory and watch positions
+# 0.70.3: Events and Recordings: their columns can be relabelled, and columns added: Events shows the column of that
+# name from each event table ("pulled"); Recordings stores its custom columns in the recordings CSV
+DERIVED_EDITABLE = ("events", "recordings")
 FIXED_COLS = {"RowID", "VesHdg", "Voice", "Map"}
 CORE = {"sightings": ("SightNo", "DateTime", "Lat", "Lon", "Species", "Count", "SigLat", "SigLon", "Notes"),
         "effort": ("DateTime", "Lat", "Lon", "Effort", "Notes")}
@@ -225,6 +229,9 @@ def base_columns(tab: str) -> list[dict]:
 def kind(tab: str, key: str) -> str:
     if key in FIXED_COLS:
         return "fixed"
+    if tab in DERIVED_EDITABLE:
+        c = next((c for c in base_columns(tab) if c["key"] == key), None)
+        return "fixed" if c is None or c.get("hidden") else "core"
     if key in CORE[tab]:
         return "core"
     if tab == "effort" and key in POSITIONS:
@@ -239,7 +246,8 @@ def builtin_default(tab: str) -> dict:
         k = kind(tab, c["key"])
         if k == "fixed":
             continue
-        d = {"key": c["key"], "label": c["label"], "required": c["key"] not in NOT_REQUIRED[tab] and not c.get("readonly")}
+        d = {"key": c["key"], "label": c["label"],
+             "required": tab in DATA_EDITABLE and c["key"] not in NOT_REQUIRED[tab] and not c.get("readonly")}
         if k == "position":
             d["position"] = True
         cols.append(d)
@@ -253,7 +261,7 @@ def builtin_info(tab: str) -> dict:
         k = kind(tab, c["key"])
         if k != "fixed":
             out[c["key"]] = {"kind": k, "label": c["label"], "help": c.get("help", ""), "type": c["type"],
-                             "group": GROUPS[tab].get(c["key"], ""), "readonly": bool(c.get("readonly"))}
+                             "group": GROUPS.get(tab, {}).get(c["key"], ""), "readonly": bool(c.get("readonly"))}
     return out
 
 
@@ -288,6 +296,12 @@ def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
         elif k in FIXED_COLS:
             problems.append(f"{where}: “{k}” is one of Spyhop's own columns and can't be changed.")
             continue
+        elif tab == "events":                    # 0.70.3: a column of that name from each event table
+            if not KEY_RE.match(k) or k in used:
+                problems.append(f"{where}: the column “{label or k}” needs the CSV name of a column of the event tables "
+                                "(letters, digits and _), not one Events already has.")
+                continue
+            d = {"key": k, "label": label or k, "pulled": True}
         elif c.get("position"):
             if tab != "effort":
                 problems.append(f"{where}: only Effort has watch positions.")
@@ -313,7 +327,7 @@ def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
         out.insert(at, dict(base[k]))
         seen.add(k)
     # columns that go together are on or off together
-    for g in set(GROUPS[tab].values()):
+    for g in set(GROUPS.get(tab, {}).values()):
         mem = [d for d in out if GROUPS[tab].get(d["key"]) == g]
         off = any(d.get("off") for d in mem)
         for d in mem:
@@ -343,6 +357,9 @@ def builtin_schema(tab: str, item: dict) -> tuple[list[dict], list[str], dict]:
         if k in base:
             c = copy.deepcopy(base[k])
             c["label"] = d["label"]
+        elif d.get("pulled"):                     # 0.70.3: Events: the event tables' column of that name
+            c = schema.col(k, "text", d["label"], readonly=True, help=f"The {k} column of each event's own table (blank where its table has none).")
+            c["pulled"] = True
         elif d.get("position"):
             c = schema.col(k, "choice", d["label"], list="observers", help=f"Observer at the {d['label']} position. List: observers.csv.")
         else:
@@ -356,6 +373,15 @@ def builtin_schema(tab: str, item: dict) -> tuple[list[dict], list[str], dict]:
             cols.append(copy.deepcopy(base["VesHdg"]))
     if "VesHdg" in base and not any(c["key"] == "VesHdg" for c in cols):
         cols.insert(1, copy.deepcopy(base["VesHdg"]))
+    # the other fixed columns (the hidden ones of Events and Recordings) keep their place, after the column they
+    # follow in schema.py (so the CSVs keep their order); Voice and Map last
+    order = list(base)
+    for i, k in enumerate(order):
+        if kind(tab, k) != "fixed" or k in ("Voice", "Map") or any(c["key"] == k for c in cols):
+            continue
+        prev = next((p for p in reversed(order[:i]) if any(c["key"] == p for c in cols)), None)
+        at = next((j + 1 for j, c in enumerate(cols) if c["key"] == prev), len(cols))
+        cols.insert(at, copy.deepcopy(base[k]))
     cols += [copy.deepcopy(base[k]) for k in ("Voice", "Map") if k in base]
     return cols, off, fixed
 

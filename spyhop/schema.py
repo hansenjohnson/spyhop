@@ -335,7 +335,7 @@ OFF: dict[str, list[str]] = {"sightings": [], "effort": []}     # 0.69: columns 
 def _mark_base():
     """0.69: the built-in columns' required flags (the Error check's old rule) and Effort's watch positions."""
     from . import tables as T
-    for tab in T.EDITABLE:
+    for tab in T.DATA_EDITABLE:
         for c in TABS[tab]["columns"]:
             c["required"] = c["key"] not in T.NOT_REQUIRED[tab] and not c.get("readonly") and T.kind(tab, c["key"]) != "fixed"
             if T.kind(tab, c["key"]) == "position":
@@ -395,7 +395,7 @@ BASE_COLUMNS: dict | None = None      # 0.69: Sightings and Effort before any te
 def _finish():
     global BASE_COLUMNS
     _mark_base()
-    BASE_COLUMNS = {k: __import__("copy").deepcopy(TABS[k]["columns"]) for k in ("sightings", "effort")}
+    BASE_COLUMNS = {k: __import__("copy").deepcopy(TABS[k]["columns"]) for k in ("sightings", "effort", "events", "recordings")}
 
 
 try:                                    # tables.py imported first (it imports this): it calls _finish() at its end

@@ -174,6 +174,7 @@ export class Links {
     const sel = this.selected;
     if (!this.panelOn || !sel || !this.hasLinks()) return;
     const pane = $(`#pane-${sel.tab}`);
+    if (pane?.querySelector('.links-toggle')?.hidden) return;          // 0.70.3: no Links button on this table, no panel
     let { tab } = sel;
     let row = this.rows(tab).find((r) => r.RowID === sel.row.RowID);
     if (tab === 'events') ({ tab, row } = this.source(row) || {});    // 0.68: the Events row's own row

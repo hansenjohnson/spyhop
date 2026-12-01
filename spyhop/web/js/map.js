@@ -212,6 +212,9 @@ export class MapView {
     overlays['Imported overlays'] = this.layers.imported;
     overlays['Range rings'] = this.layers.rings;
     overlays['Graticule (lat/lon grid)'] = this.layers.graticule;
+    // 0.70.3: the cursor readout (position, distance and bearing from the vessel, depth) can be hidden; the scale stays
+    this.layers.readout = L.layerGroup();
+    overlays['Cursor readout (position, depth, distance, bearing)'] = this.layers.readout;
     this.overlays = overlays;
 
     let saved = null, ov = null;
@@ -221,7 +224,7 @@ export class MapView {
     this.baseLayer = base;
     // track and sighting/FieldID lines are always on the map; Settings decides what they draw
     for (const k of ['track', 'lines', 'fidlines', 'relines']) this.layers[k].addTo(this.map);
-    const defaultsOn = ['Platform icon', 'Sightings', 'Resights', 'Events', 'Waypoints', 'Recordings', 'Imported overlays'];
+    const defaultsOn = ['Platform icon', 'Sightings', 'Resights', 'Events', 'Waypoints', 'Recordings', 'Imported overlays', 'Cursor readout (position, depth, distance, bearing)'];
     let seen = null;
     try { seen = JSON.parse(localStorage.getItem('wsr.overlays.seen') || 'null'); } catch {}
     const disp = this.app.S.config.display;
@@ -475,6 +478,9 @@ export class MapView {
       },
     });
     new Readout().addTo(this.map);
+    const readoutShown = () => document.querySelector('.map-readout')?.classList.toggle('no-cursor', !this.map.hasLayer(this.layers.readout));
+    this.map.on('overlayadd overlayremove', (e) => { if (e.layer === this.layers.readout) readoutShown(); });
+    readoutShown();
     this.map.on('zoomend moveend', () => { this.updateScale(); this.drawGraticule(); });
     this.map.on('overlayadd resize', () => this.drawGraticule());
     setTimeout(() => this.updateScale(), 0);

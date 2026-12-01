@@ -172,7 +172,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - ⤢ zoom to the whole survey. When Spyhop starts with a survey open, the map starts zoomed to the whole survey, with following off (⌖ turns it back on).
 - **Layers menu** (top right; click it to open; close it with the ✕ at its top right, a click anywhere else or Esc): **Layers** (the **Platform icon**, **Effort** (the on-effort track), **Track** (the off-effort track), sightings, **resights** (their markers and the lines to and through them; the first sightings stay when it's off), events, waypoints, routes, imported overlays, range rings, a **graticule** (a lat/lon grid that adapts to the zoom), and each **other** GPS source in use) and **Online overlays** (AIS, weather radar, map feeds).
 - **Right-click menu:** add a sighting, event or waypoint at that point; measure from here; copy the position.
-- **Readout (bottom left):** the cursor position, its bearing and distance from the vessel, the depth at the cursor on the Seascape map, and a scale.
+- **Readout (bottom left):** the cursor position, its bearing and distance from the vessel, the depth at the cursor on the Seascape map, and a scale. **Layers → Cursor readout** hides all but the scale.
 - **Map credits (ⓘ, bottom right):** click or tap it to see who made the map tiles; click it again, or the map, to fold them away.
 
 ### Tabs
@@ -529,6 +529,15 @@ Besides Sightings and Effort, a template has **its own tables**: other events, d
 
 A **label** is only what the table shows: the CSV keeps the column's **CSV name** (Species, Count…), so scripts and pipelines that read the CSVs don't change. Drag the rows to set the order of the columns in the CSV. **Restore defaults** undoes all the changes to a table.
 
+### Events and Recordings columns
+
+**Events** and **Recordings** are in the list too (after the template's tables, as in the data pane). Their columns can be relabelled (the CSV keeps their names), and columns added:
+
+- **Events:** **+ Column from the event tables** shows the column of that CSV name from each table whose rows are events (e.g. *Station* from Casts and Other events, or *ID*), blank where a table has none. It's edited in the event's own table, like the rest of Events, and the all-events CSV includes it.
+- **Recordings:** **+ Custom column** adds a column of your team's own (e.g. a quality or review column), kept in the recordings CSV and typed in the Recordings table.
+
+Their own columns are always there (Spyhop fills them in), so they can't be switched off, and Mandatory doesn't apply.
+
 ### Links between tables
 
 A **link** column holds the number of a sighting (SightNo) or of a row of another of the template's tables (its number column, e.g. Drones' Flight); **links** holds several (`18; 19`). They're plain numbers in the CSV, so the tables join on them in R, Python or a spreadsheet.
@@ -537,7 +546,7 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 - Editing a link opens a picker of the rows it can point to, newest first, resights indented under their first sighting. A link column can be limited to some rows with a rule (e.g. `Aircraft is M3T`). **Links** opens a checklist.
 - **Links to resights** are off by default (**Links to sightings may point at resights**, under the list of tables; part of the template): a link to a resight is saved as a link to its first sighting (Spyhop says so), and the pickers list first sightings only. Switched on, a link to a resight keeps the resight's number and also counts for the first sighting.
 - **For the selected sighting:** a table whose link to Sightings is filled from the selection (Blow, Poop, Biopsy, Follows) adds its row (**Add row**) with the selected sighting's number.
-- **Links** (in the toolbar) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table. The rows linked to the selected one are tinted.
+- **Links** (in the toolbar of a table with link columns, and of Sightings when a table links to sightings) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table. The rows linked to the selected one are tinted.
 - **Renumbering** a sighting or a row that something links to asks whether to change the links as well (**Change it and the links**) or only the number.
 
 ### Tables whose rows are events

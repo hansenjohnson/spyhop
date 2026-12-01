@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.70.3 — 2026-11-30
+
+- **Layers → Cursor readout:** show or hide the map's cursor position, distance and bearing from the vessel, and depth (the scale bar stays).
+- **The Links button** is only on tables with link columns (and on Sightings when a table links to sightings), and the Links panel only opens there.
+- **Events and Recordings in Templates → Tables:** relabel their columns, and add columns. On Events, a column added shows the column of that name from each event table (e.g. Station, or ID); it's edited in the event's own table and included in the all-events CSV. On Recordings, custom columns are kept in the recordings CSV.
+
 ## 0.70.2 — 2026-11-30
 
 - **Transcribing spinner:** while speech to text reads a recording, a spinning *Transcribing 3 · 1 waiting* shows in the status bar (click it for Recordings), and the recording's Status spins.

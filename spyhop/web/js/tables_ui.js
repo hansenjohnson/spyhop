@@ -13,6 +13,8 @@ const TYPE_GROUPS = [
   ['Calculated', [['derived', 'Calculated (duration, time since)']]]];
 const PRESETS = [['other_events', 'Other events'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
+const BUILTINS = ['sightings', 'effort', 'events', 'recordings'];          // 0.70.3: Events and Recordings too
+const DERIVED = new Set(['events', 'recordings']);
 const OWN_TYPES = new Set(['text', 'int', 'float', 'choice', 'multi', 'bool', 'time', 'lat', 'lon']);
 // 0.69.1: what each column is: Required (always in the table), Default (can be switched off), a watch position, Custom
 const KIND_LABEL = { core: 'Required', feature: 'Default', position: 'Watch position' };
@@ -31,7 +33,7 @@ export class TablesEditor {
       this.draft = all.filter((x) => !x.builtin);
       // 0.69: Sightings and Effort as the template has them (the default when it doesn't change them)
       this.builtin = {};
-      for (const k of ['sightings', 'effort']) this.builtin[k] = all.find((x) => x.builtin && x.key === k) || clone(this.B[k]?.default || { key: k, builtin: true, columns: [] });
+      for (const k of BUILTINS) this.builtin[k] = all.find((x) => x.builtin && x.key === k) || clone(this.B[k]?.default || { key: k, builtin: true, columns: [] });
       this.dirty = false;
     }
     if (this.sel >= this.draft.length) this.sel = Math.max(0, this.draft.length - 1);
@@ -52,16 +54,15 @@ export class TablesEditor {
     const t = this.selB ? null : d[this.sel];
     const list = el('div', { class: 'tbl-list' },
       // 0.69: Sightings and Effort, built in: their columns can change within limits
-      ['sightings', 'effort'].map((k) => el('div', { class: `tbl-item builtin-tab${this.selB === k ? ' sel' : ''}`, 'data-key': k },
-        el('button', { class: 'tbl-name', onclick: () => { this.selB = k; this.render(); } }, this.B[k]?.title || k,
-          el('span', { class: 'hint' }, same(this.builtin[k], this.B[k]?.default) ? ' · default' : ' · modified')))),
+      ['sightings', 'effort'].map((k) => this.builtinItem(k)),
       d.map((x, i) => el('div', { class: `tbl-item drag-row${!this.selB && i === this.sel ? ' sel' : ''}`, 'data-key': x.key },
         lock ? null : rowHandle(i, d.length, (from, to) => { const cur = d[this.sel]; d.splice(to, 0, d.splice(from, 1)[0]); this.sel = d.indexOf(cur); this.mark(); this.render(); }),
         el('button', { class: 'tbl-name', onclick: () => { this.sel = i; this.selB = null; this.render(); } }, x.label || x.key,
           x.event ? el('span', { class: 'hint' }, ` · events${x.event.type ? `: ${x.event.type}` : ''}`) : null),
         lock ? null : el('span', { class: 'inline' },
           el('button', { class: 'danger', title: 'Remove this table from the template (old surveys keep their files)', onclick: () => { d.splice(i, 1); this.sel = Math.max(0, i - 1); this.mark(); this.render(); } }, '✕')))),
-      el('div', { class: 'tbl-item builtin', title: 'Made from the tables whose rows are events (and Recordings, from the recordings)' }, 'Events · Recordings'),
+      // 0.70.3: Events (made from the event tables) and Recordings, after the template's tables as in the data pane
+      ['events', 'recordings'].map((k) => this.builtinItem(k)),
       lock ? null : el('div', { class: 'tbl-add' },
         el('select', { id: 'tables-preset', 'aria-label': 'Add a table from a preset' },
           el('option', { value: '' }, 'Add a table from a preset…'),
@@ -179,6 +180,20 @@ export class TablesEditor {
         cur && !opts.includes(cur) ? el('option', { value: cur, selected: true }, cur) : null));
   }
 
+  builtinItem(k) {
+    return el('div', { class: `tbl-item builtin-tab${this.selB === k ? ' sel' : ''}`, 'data-key': k },
+      el('button', { class: 'tbl-name', onclick: () => { this.selB = k; this.render(); } }, this.B[k]?.title || k,
+        el('span', { class: 'hint' }, same(this.builtin[k], this.B[k]?.default) ? ' · default' : ' · modified')));
+  }
+
+  // 0.70.3: the columns an Events column can show: those of the event tables (by CSV name), with the tables
+  eventColumns() {
+    const out = {};
+    for (const t of this.draft.filter((x) => x.event)) for (const c of t.columns || []) (out[c.key] ||= []).push(t.label || t.key);
+    for (const t of this.draft.filter((x) => x.event)) for (const k of ['DateTime', 'Lat', 'Lon', 'Notes']) delete out[k];
+    return out;
+  }
+
   // 0.69: Sightings or Effort: each column's label, on/off, required; watch positions; the team's own columns
   builtinForm(tab, lock) {
     const item = this.builtin[tab];
@@ -189,16 +204,19 @@ export class TablesEditor {
     const typeLabel = (ty) => TYPE_GROUPS.flatMap(([, ts]) => ts).find(([v]) => v === ty)?.[1] || ty;
     const rows = cols.map((c, i) => {
       const inf = info[c.key];
-      const kind = inf ? inf.kind : c.position ? 'position' : 'own';
+      const kind = inf ? inf.kind : c.position ? 'position' : c.pulled ? 'pulled' : 'own';
       const g = inf?.group;
       const move = (from, to) => { cols.splice(to, 0, cols.splice(from, 1)[0]); this.mark(); this.render(); setTimeout(() => document.querySelectorAll('#tbl-builtin .drag-handle')[to]?.focus(), 0); };
       const setOn = (on) => {
         for (const x of cols) if (x === c || (g && info[x.key]?.group === g)) { if (on) delete x.off; else x.off = true; }
         ch();
       };
-      const own = kind === 'own';
+      const own = kind === 'own' || kind === 'pulled';
       let details = null;
-      if (own) {
+      if (kind === 'pulled') {        // 0.70.3: Events: which event tables have this column
+        const where = this.eventColumns()[c.key];
+        details = el('span', { class: where ? 'hint' : 'cell-err' }, where ? `From ${where.join(', ')}` : 'No event table has this column');
+      } else if (own) {
         const lists = Object.keys(this.S.config.lists || {});
         details = el('span', { class: 'inline' },
           el('select', { 'aria-label': 'Type', class: 'tbl-type', disabled: lock, onchange: (e) => { c.type = e.target.value; ch(); } },
@@ -216,17 +234,22 @@ export class TablesEditor {
         el('td', {}, el('input', { type: 'text', class: 'b-label', value: c.label || '', disabled: lock || c.off, style: 'width:8em', placeholder: inf?.label || '',
           title: inf ? `Shown as… (default: ${inf.label}). The CSV keeps ${c.key}.` : 'Shown as…', oninput: (e) => { c.label = e.target.value; this.mark(); } })),
         el('td', { class: 'hint b-kind', title: [g ? `Switched on and off together: ${groups[g] || g}.` : '', inf?.help || ''].filter(Boolean).join(' ') },
-          own ? 'Custom' : KIND_LABEL[kind], g ? el('span', { class: 'b-group' }, ` · ${GROUP_SHORT[g] || 'group'}`) : null),
+          kind === 'pulled' ? 'From the event tables' : own ? 'Custom' : KIND_LABEL[kind], g ? el('span', { class: 'b-group' }, ` · ${GROUP_SHORT[g] || 'group'}`) : null),
         el('td', {}, kind === 'feature' ? el('label', { class: 'check', title: g ? `Switched on and off together: ${groups[g] || g}` : 'Off: left out of the table and the CSV' },
           el('input', { type: 'checkbox', class: 'b-on', checked: !c.off, disabled: lock, onchange: (e) => setOn(e.target.checked) }), el('span', {}, 'On')) : null),
-        el('td', {}, el('label', { class: 'check', title: 'Must be filled in: the Error check flags it when blank, and a voice recording marks it “not heard”' },
+        el('td', {}, DERIVED.has(tab) ? el('span', { class: 'hint' }, '—') : el('label', { class: 'check', title: 'Must be filled in: the Error check flags it when blank, and a voice recording marks it “not heard”' },
           el('input', { type: 'checkbox', class: 'b-req', checked: !!c.required, disabled: lock || c.off, onchange: (e) => { c.required = e.target.checked; this.mark(); } }), el('span', {}, 'Mandatory'))),
         el('td', {}, details),
         el('td', {}, lock || !(own || kind === 'position') ? null : el('button', { class: 'danger', title: kind === 'position' ? 'Remove this watch position' : 'Remove the column', onclick: () => { cols.splice(i, 1); ch(); } }, '✕')));
     });
     const newKey = (base) => { let n = 1; while (cols.some((x) => x.key === `${base}${n}`) || info[`${base}${n}`]) n++; return `${base}${n}`; };
+    const evCols = tab === 'events' ? Object.keys(this.eventColumns()).filter((k) => !cols.some((x) => x.key === k)) : [];
+    const pick = tab === 'events' ? el('select', { id: 'tbl-add-pulled-key', 'aria-label': 'A column of the event tables', disabled: lock },
+      evCols.length ? evCols.map((k) => el('option', { value: k }, `${k} (${this.eventColumns()[k].join(', ')})`)) : el('option', { value: '' }, 'no other columns in the event tables')) : null;
     return el('div', { class: 'tbl-form tbl-builtin-form', 'data-key': tab },
-      el('p', { class: 'hint' }, 'Type: ', el('b', {}, 'Required'), ' columns are always recorded and can only be relabelled. ', el('b', {}, 'Default'),
+      DERIVED.has(tab) ? el('p', { class: 'hint' }, tab === 'events'
+        ? 'Events is made from the tables whose rows are events. Its columns can be relabelled; a column added here shows the column of that CSV name from each event table (e.g. a Station column of Casts and Other events), blank where a table has none, and is edited in the event’s own table. The all-events CSV includes it.'
+        : 'Recordings are made by Spyhop. Their columns can be relabelled, and custom columns added for your team (e.g. a quality or review column), kept in the recordings CSV and edited in the table.') : el('p', { class: 'hint' }, 'Type: ', el('b', {}, 'Required'), ' columns are always recorded and can only be relabelled. ', el('b', {}, 'Default'),
         ' columns can be relabelled or switched off (left out of the table and the CSV); a group is switched on and off together. ',
         tab === 'effort' ? [el('b', {}, 'Watch positions'), ' record who is on watch where (from the Observers list) and can be added, relabelled or removed. '] : null,
         el('b', {}, 'Custom'), ' columns are your team’s own. ', el('b', {}, 'Mandatory'), ' columns must be filled in. A label is only what the table shows: the CSV keeps the CSV name, so scripts reading the files are unaffected. Drag the rows to set the column order in the CSV.'),
@@ -234,7 +257,8 @@ export class TablesEditor {
         el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Type', 'On', 'Mandatory', 'Data type', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, rows))),
       lock ? null : el('div', { class: 'btnrow' },
-        el('button', { id: 'tbl-add-own', onclick: () => { const k = newKey('Col'); cols.push({ key: k, label: k, type: 'text', required: false }); ch(); } }, '+ Custom column'),
+        tab === 'events' ? [pick, el('button', { id: 'tbl-add-pulled', disabled: !evCols.length, onclick: () => { const k = pick.value; if (k) { cols.push({ key: k, label: k, pulled: true }); ch(); } } }, '+ Column from the event tables')]
+          : el('button', { id: 'tbl-add-own', onclick: () => { const k = newKey('Col'); cols.push({ key: k, label: k, type: 'text', required: false }); ch(); } }, '+ Custom column'),
         tab === 'effort' ? el('button', { id: 'tbl-add-pos', onclick: () => {
           const at = cols.reduce((a, x, j) => (x.position ? j + 1 : a), cols.findIndex((x) => x.key === 'Notes'));
           const k = newKey('Position');
@@ -327,7 +351,7 @@ export class TablesEditor {
     const box = $('#tables-errors');
     try {
       // 0.69: Sightings and Effort first (the server leaves them out when they're the default)
-      const r = await fetch('/api/config/tables', { method: 'POST', body: JSON.stringify({ tables: [this.builtin.sightings, this.builtin.effort, ...this.draft] }) }).then((x) => x.json());
+      const r = await fetch('/api/config/tables', { method: 'POST', body: JSON.stringify({ tables: [...BUILTINS.map((k) => this.builtin[k]), ...this.draft] }) }).then((x) => x.json());
       if (!r.ok) {
         box.replaceChildren(el('div', { class: 'warnbox', id: 'tables-problems' }, el('b', {}, 'Not saved — please fix:'), el('ul', {}, String(r.error || '').split('\n').map((p) => el('li', {}, p)))));
         return;

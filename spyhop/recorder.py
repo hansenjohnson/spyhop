@@ -81,11 +81,15 @@ class DerivedEvents:
         self.rec = rec
         self.undo_stack: list = []
         self.redo_stack: list = []
-        self.header = [c["key"] for c in schema.TABS["events"]["columns"]]
+
+    @property
+    def header(self) -> list[str]:
+        return [c["key"] for c in schema.TABS["events"]["columns"]]
 
     @property
     def rows(self) -> list[dict]:
         out = []
+        pulled = [c["key"] for c in schema.TABS["events"]["columns"] if c.get("pulled")]     # 0.70.3
         for k in schema.event_tabs():
             t = self.rec.tables.get(k)
             if t is None:
@@ -96,7 +100,7 @@ class DerivedEvents:
                 out.append({"RowID": f"{k}:{r['RowID']}", "EventNo": f"{spec.get('prefix') or ''}{r.get(spec['seq'], '')}",
                             "DateTime": r.get("DateTime", ""), "Lat": r.get("Lat", ""), "Lon": r.get("Lon", ""),
                             "EventType": r.get(ecol, "") if ecol else etype, "ID": r.get("ID", ""), "Table": spec["title"],
-                            "Notes": r.get("Notes", ""), "SrcTab": k, "SrcRowID": r["RowID"]})
+                            "Notes": r.get("Notes", ""), "SrcTab": k, "SrcRowID": r["RowID"], **{p: r.get(p, "") for p in pulled}})
 
         def when(r):
             try:
@@ -348,6 +352,9 @@ class Recorder:
             if k not in schema.TABS:
                 del self.tables[k]
         for k in [*schema.CUSTOM, *([] if same_bi else T.EDITABLE)]:
+            if schema.TABS[k].get("derived"):
+                self.tables[k] = DerivedEvents(self)
+                continue
             t = Table(k, self._path(k))
             if t.notice:
                 self.notices.append(t.notice)
@@ -2410,7 +2417,7 @@ class Recorder:
             for xp in self._ext_files():                     # 0.43: each recorded external's track
                 files[xp.name] = xp.read_bytes()
         if "events" in formats:                         # 0.68: the Events tab as a file
-            hdr = [h for h in self.tables["events"].header if h not in ("RowID", "SrcTab", "SrcRowID", "ID")]
+            hdr = [c["key"] for c in schema.TABS["events"]["columns"] if not c.get("hidden") and c["key"] != "RowID"]
             files[f"{prefix}_events.csv"] = csv_bytes(hdr, self.tables["events"].rows)
         if "merged" in formats:
             header, rows = self.merged_rows(pts)
