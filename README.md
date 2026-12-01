@@ -7,9 +7,9 @@ Spyhop is a python-based data recorder for marine mammal surveys. It reads GPS a
 ## Features
 
 - **Data entry built for the flying bridge:**
-  - Sightings and Effort tables with drop-downs that filter as you type, keyboard shortcuts (including species shortcuts) and per-table undo/redo
+  - Sightings and Effort tables with drop-downs that filter as you type, keyboard shortcuts (including species shortcuts) and per-table undo/redo; their columns set in the template (relabel, switch off, add your own, choose which may be left blank)
   - time and position filled in from the GPS, conditions copied forward, and reminders: to update the conditions (Weather), and your own (watch change, visual scan…), on the clock if you like; and a warning when the laptop's battery runs low
-  - the template's own tables (other events, drone flights, focal follows, CTD casts, samples…) linked to sightings and to each other, set up in the template; an Events tab lists every event of them
+  - the template's own tables (other events, drone flights, CTD casts, acoustic drifters, photo passes, focal follows, samples…) from presets or from scratch, linked to sightings and to each other, with **Now** buttons for times and drop-down lists of your own; the tables whose rows are events make the **Events** tab and the event markers, each table keeping its own CSV
   - voice recording: press a key (or a foot pedal) and speak; the row is added at the press and the audio is kept with it, plus an optional recording of the whole survey as a backup
   - optional offline speech to text (Whisper): recordings are transcribed on the laptop and read into their rows, marked until someone checks them
   - **resights**: link a later look at the same animals to the first sighting, so they're counted once
@@ -47,12 +47,12 @@ Spyhop is a python-based data recorder for marine mammal surveys. It reads GPS a
   - a clock in local time, UTC, any offset, or the zone at the vessel's position
   - only one Spyhop runs on a computer at a time, so two windows can't write to the same survey
 - **Error check:**
-  - required fields, list values, plausible numbers and bearings, resights
+  - blank cells where a value is needed, list values, plausible numbers and bearings, resights
   - positions on land, sightings beyond the visibility, observer rules, and more
-  - **Rules:** your team's own checks, built as sentences (*if* Event is CTD cast *then* ID isn't blank), carried in the template
+  - **Rules:** your team's own checks on any table, built as sentences (*if* Event is CTD cast *then* ID isn't blank; *if* Images is not None *then* Imagery rows linked to it ≥ 1), carried in the template
   - optionally runs by itself every few minutes during a survey
   - GPS jumps and gaps, each with a one-click **Fix** that marks it with an ERROR Effort row. The trackline is broken only there, so every change to the track is in the data for anyone to see.
-- **Sharing, view only:** phones, tablets or a screen on the bridge on the vessel's network follow the survey live in a browser (scan a QR code); only the laptop records
+- **Sharing with other devices:** phones, tablets or a screen on the bridge on the vessel's network follow the survey live in a browser (scan a QR code); devices you approve can **enter data** too: the template's tables only (a back-deck tablet for casts, drone flights and samples) or every table (a second laptop for sightings and effort), with the laptop's GPS, clock and files
 - **Summary and reports:**
   - a Summary (totals, conditions, observers, a map), saved as HTML or PDF
   - **Reports:** pick species or event types, conditions and columns from any table, see the result live, and save it as CSV, HTML or PDF; save reports by name, share them in templates, and run them all at once
@@ -171,12 +171,13 @@ See [Starting, quitting and updating](#starting-quitting-and-updating) and, if a
    Set its role to **Primary** and press **Apply**. The status bar shows the position once there's a fix, and **Tools → Instruments** shows everything coming in.
 2. **Check your lists** (once): species, event types, behaviors, cues, observers, effort codes, visibility, weather and reticles are in **Survey → Dropdowns**, the keyboard shortcuts in **Settings → Shortcuts**, and your own checks in **Tools → Rules**. If your team shares a template, use it from **Survey → Templates** instead. The lists can't change during a survey, so set them up beforehand (each list has an **Other** entry for anything unexpected).
 3. **Plan the route** (optional): **Tools → Routes**, then **Save route** and **Activate route**. **Navigate along this route** shows the distance, VMG and ETA to each waypoint in a box on the map.
-4. **Start:** in **Survey**, press **Start New Survey…**. Enter a name (in your team's own naming convention) and the survey details: platform name and type (for a stationary platform, its position if there's no GPS), organization and chief scientist. Spyhop then checks the GPS and the computer's clock, adds the *Start* row to Effort and starts the trackline.
-5. **Go on effort:** Ctrl+Shift+F (⌘⇧F on a Mac) adds an Effort row that switches effort ON or OFF. Fill in the conditions and the observers.
-6. **Record sightings and events:** press **Add row** in the Sightings or Other events tab, use a shortcut (Ctrl/⌘+Shift+S for a sighting, Ctrl/⌘+Shift+V for an event), or right-click the map.
-7. **Finish:** **Tools → Error check → Run error check** and fix what it finds, then **Survey → End Survey…** and **Export Data…** (or **Save Survey Package…** to move the survey to another computer).
+4. **Set up your tables** (optional): **Survey → Tables** adds tables from presets (Drones, Casts, Imagery, Biopsy…) next to **Other events**, and sets Sightings' and Effort's columns.
+5. **Start:** in **Survey → Current**, press **Start New Survey…**. Enter a name (in your team's own naming convention) and the survey details: platform name and type (for a stationary platform, its position if there's no GPS), organization and chief scientist. Spyhop then checks the GPS and the computer's clock, adds the *Start* row to Effort and starts the trackline.
+6. **Go on effort:** Ctrl+Shift+F (⌘⇧F on a Mac) adds an Effort row that switches effort ON or OFF. Fill in the conditions and the observers.
+7. **Record sightings and events:** press **Add row** in Sightings or in the event's own table (Other events, Drones, Casts…), use a shortcut (Ctrl/⌘+Shift+S for a sighting, Ctrl/⌘+Shift+V for an Other event), right-click the map, or press **F9** and speak (voice recording).
+8. **Finish:** **Tools → Error check → Run error check** and fix what it finds, then **Survey → Current → End Survey…** and **Export Data…** (or **Save Survey Package…** to move the survey to another computer).
 
-The **Quick start** of the user guide, in **Settings → Guide** (also [docs/USER_GUIDE.md](docs/USER_GUIDE.md#quick-start)), walks through all of this, including the simulator, templates, error checking and reports.
+The **Quick start** of the user guide, in **Settings → Guide** (also [docs/USER_GUIDE.md](docs/USER_GUIDE.md#quick-start)), walks through all of this, including the simulator, templates, voice recording, devices that enter data, error checking and reports.
 
 ## Documentation
 

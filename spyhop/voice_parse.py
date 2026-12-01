@@ -68,7 +68,6 @@ ONES = {"zero": 0, "oh": 0, "o": 0, "nought": 0, "one": 1, "two": 2, "three": 3,
         "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
         "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19}
 TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
-HOMOPHONES = {"to": 2, "too": 2, "for": 4, "won": 1, "ate": 8, "tree": 3, "free": 3}   # only inside a number
 APPROX = {"about", "around", "approximately", "approx", "roughly", "maybe", "perhaps", "like", "circa", "ish", "estimated"}
 COUNT_WORDS = {"single": 1, "lone": 1, "solo": 1, "pair": 2, "couple": 2, "both": 2, "trio": 3}
 BREAK = ","

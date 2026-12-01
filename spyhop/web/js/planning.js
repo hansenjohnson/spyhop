@@ -4,6 +4,8 @@
 // file each, server routes.py); the Saved routes list opens one to edit, or shows any of
 // them on the map from every tab.
 import { el, esc, api, toast, confirmBox, promptBox, fmtCoord, fmtPos, fmtDist, fmtBrg, distM, bearing, destination, timeParts, dashFor, LINE_STYLES } from './util.js';
+// 0.73.1: a route's color (from its GPX file) goes into markup: only a color name or #hex
+const safeColor = (c) => (/^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{1,30})$/.test(String(c || '')) ? c : STYLE_DEFAULTS.color);
 
 // "45 min", "1 h 42 min" — clearer for passage times than 0:45:00
 export function fmtDuration(sec) {
@@ -246,8 +248,8 @@ export class Planner {
       const m = L.marker(p.ll, {
         draggable, keyboard: false,
         icon: L.divIcon({ className: `plan-wp${draggable ? ' drag' : ''}`, iconSize: [size, size], iconAnchor: [size / 2, size / 2],
-          html: `<span style="background:${st.color};font-size:${Math.max(7, Math.round(size * 0.5))}px">${size >= 14 ? label : ''}</span>` }),
-      }).bindTooltip(this.state.active ? `${p.name} (active route)` : p.name, { direction: 'top', offset: [0, -size / 2] });
+          html: `<span style="background:${safeColor(st.color)};font-size:${Math.max(7, Math.round(size * 0.5))}px">${size >= 14 ? label : ''}</span>` }),
+      }).bindTooltip(esc(this.state.active ? `${p.name} (active route)` : p.name), { direction: 'top', offset: [0, -size / 2] });
       if (this.state.active) {
         m.bindPopup(() => this.waypointPopup(r, i), { minWidth: 210, maxWidth: 320 });
         m.on('popupopen', () => { this._popup = { m, i }; });
@@ -370,13 +372,13 @@ export class Planner {
       const st = c.style, pts = c.points;
       if (pts.length > 1) {
         L.polyline(pts, { color: st.color, weight: +st.width || 3, dashArray: dashFor(st.line, st.width), opacity: 0.85,
-          lineCap: st.line === 'dotted' ? 'round' : 'butt' }).bindTooltip(c.name, { sticky: true }).addTo(this.savedLayer);
+          lineCap: st.line === 'dotted' ? 'round' : 'butt' }).bindTooltip(esc(c.name), { sticky: true }).addTo(this.savedLayer);
       }
       const size = Math.max(4, Math.min(36, Math.round((+st.point || 18) * 0.8)));
       pts.forEach((ll, i) => {
         L.marker(ll, { keyboard: false, icon: L.divIcon({ className: 'plan-wp saved', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
-          html: `<span style="background:${st.color};font-size:${Math.max(7, Math.round(size * 0.5))}px">${size >= 14 ? i + 1 : ''}</span>` }) })
-          .bindTooltip(`${c.name} · ${i + 1}`, { direction: 'top', offset: [0, -size / 2] })
+          html: `<span style="background:${safeColor(st.color)};font-size:${Math.max(7, Math.round(size * 0.5))}px">${size >= 14 ? i + 1 : ''}</span>` }) })
+          .bindTooltip(`${esc(c.name)} · ${i + 1}`, { direction: 'top', offset: [0, -size / 2] })
           .bindPopup(() => this.savedPopup(f, c, i)).addTo(this.savedLayer);
       });
     }

@@ -32,7 +32,6 @@ from pathlib import Path
 from . import __version__, geo, resights, schema
 from .clock import zone_abbr
 
-BUILTIN_DIR = Path(__file__).parent / "report_defs"
 TABLES = ("sightings", "events", "effort")
 CODE_COLUMN = {"sightings": ("Species", "species", "species_code"), "events": ("EventType", "event_types", "event_code")}
 # computed columns: key -> label (the code's label depends on the table)
@@ -40,7 +39,6 @@ COMPUTED = {"time": "Time", "time_fmt": "Time (formatted)", "date": "Date", "clo
             "lat": "Latitude", "lon": "Longitude", "code": "Code"}
 OPS = {"is": "is", "is_not": "is not", "contains": "contains", "not_contains": "doesn't contain",
        "blank": "is blank", "not_blank": "isn't blank", "gt": "is more than", "lt": "is less than"}
-NUMERIC = ("int", "float")
 MAX_NAME = 60
 
 

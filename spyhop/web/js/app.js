@@ -2742,10 +2742,6 @@ class App {
     return await this.saveTemplate(choice === 'update' ? st.name : null);
   }
 
-  async pickFolder() {
-    try { return (await api('/api/pick-folder', {})).path || null; } catch { return null; }
-  }
-
   // from = {template: name} or {backup: name}; else the web address box
   async checkTemplate(from = null) {
     const tp = (this.tpl ||= {});

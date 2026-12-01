@@ -145,7 +145,7 @@ class SpeechToText:
         keep = main_packages() | {"pip", "setuptools"}
         names = [n for n, _ in lock_packages() if _norm(n) not in {_norm(k) for k in keep}]
         names = list(dict.fromkeys(names))
-        self._restart_pool(stop_only=True)
+        self._restart_pool()
         ok = await self._run([sys.executable, "-m", "pip", "uninstall", "-y", *names], "uninstall")
         return {"ok": ok, "engine": self.engine()}
 
@@ -290,7 +290,7 @@ class SpeechToText:
         if model_info(key) is None:
             raise RuntimeError("Unknown model.")
         shutil.rmtree(self.model_dir(key), ignore_errors=True)
-        self._restart_pool(stop_only=True)
+        self._restart_pool()
         self.on_change()
 
     def save_speed(self, key: str, speed: dict):
@@ -312,7 +312,7 @@ class SpeechToText:
                                                                     initializer=stt_worker.init_worker)
             return self._pool
 
-    def _restart_pool(self, stop_only: bool = False):
+    def _restart_pool(self):
         with self._lock:
             p, self._pool = self._pool, None
         if p is not None:
@@ -329,6 +329,6 @@ class SpeechToText:
             raise RuntimeError("The speech-to-text worker stopped unexpectedly (out of memory?). Try a smaller model.") from None
 
     def shutdown(self):
-        self._restart_pool(stop_only=True)
+        self._restart_pool()
         for d in self.downloads.values():
             d["cancel"] = True

@@ -726,10 +726,6 @@ def _wp_key(r):
     return ("name", n) if n else ("pos", (r.get("Lat") or "").strip(), (r.get("Lon") or "").strip())
 
 
-def _norm_src(x):
-    return {k: v for k, v in x.items() if k != "session"}
-
-
 def _report_name(text: str, fn: str) -> str:
     try:
         return json.loads(text).get("name") or fn
@@ -747,9 +743,13 @@ def compare(cfg, t: dict) -> list[dict]:
         if name in JSON_FILES:                              # 0.65: tables.json
             from . import tables as T
             mine, theirs = T.load_text(here), T.load_text(text)
-            st = "new" if here is None else ("same" if mine == theirs else "changed")
+            ml, tl = T.load_lists(here), T.load_lists(text)          # 0.73.1: the team's own lists count too
+            st = "new" if here is None else ("same" if (mine, ml) == (theirs, tl) else "changed")
+            detail = ", ".join(x.get("label") or f"{x['key'].title()} (changed)" for x in theirs) or "none"
+            if tl:
+                detail += "; lists: " + ", ".join(x["label"] for x in tl)
             out.append({"file": name, "status": st, "here": len(mine) if here is not None else None, "in_template": len(theirs),
-                        "unit": "tables", "detail": ", ".join(x.get("label") or f"{x['key'].title()} (changed)" for x in theirs) or "none"})
+                        "unit": "tables", "detail": detail})
             continue
         st = "new" if here is None else ("same" if _norm(here) == _norm(text) else "changed")
         row = {"file": name, "status": st, "here": _count(here), "in_template": _count(text), "unit": "rows"}

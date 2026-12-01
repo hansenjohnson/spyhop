@@ -55,7 +55,6 @@ class VoiceService:
         self._kick: asyncio.Event | None = None
         self.stt_now: dict | None = None
         self.stt_why = ""
-        self._stt_t = 0.0
 
     # -- plumbing ---------------------------------------------------------------------
     @property

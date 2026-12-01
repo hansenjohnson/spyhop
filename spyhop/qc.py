@@ -197,13 +197,6 @@ def is_placeholder_observer(name: str, full_name: str = "") -> bool:
     return str(name).strip().upper() in PLACEHOLDER_OBSERVERS or str(full_name).strip().lower() == "none"
 
 
-def _setting_num(cfg, key, default):
-    try:
-        return float(cfg.settings.get(key, default))
-    except (TypeError, ValueError):
-        return default
-
-
 def visibility_nm(v) -> float | None:
     """Upper limit of a visibility value in nm: '1-2 nm' → 2, '<0.5 nm' → 0.5, '>10 nm' → None (no limit).
     Plain numbers and km / m / mi values (custom lists) are understood too."""

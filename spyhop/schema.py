@@ -306,12 +306,6 @@ def positions() -> list[dict]:
     return [c for c in TABS["effort"]["columns"] if c.get("position")]
 
 
-def own_columns(tab: str) -> list[dict]:
-    """0.69: the team's own columns of Sightings or Effort."""
-    return [c for c in TABS[tab]["columns"] if c.get("own")]
-
-
-UNIT_NAMES = {"m": "meters", "km": "kilometers", "nm": "nautical miles", "mi": "statute miles", "yd": "yards"}
 RETICLE_UNIT = "reticles-"          # Unit "reticles-<name>": an entry of the reticles list
 
 

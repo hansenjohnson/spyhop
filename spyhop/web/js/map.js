@@ -7,7 +7,11 @@ import { DepthProbe } from './depth.js';
 const SHAPES = ['Diamond', 'Square', 'Triangle', 'Circle', 'Star'];
 export { SHAPES };
 
+// 0.73.1: a color goes into the SVG's markup, so only a color name or #hex (a Color cell can hold any text)
+const SAFE_COLOR = /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{1,30}|rgba?\([\d.,\s%]+\))$/;
 export function shapeSvg(shape, color, r = 8, stroke = '#000', fill = 'filled') {
+  if (!SAFE_COLOR.test(String(color || ''))) color = 'gray';
+  if (!SAFE_COLOR.test(String(stroke || ''))) stroke = '#000';
   const s = r * 2 + 4, c = s / 2;
   let body;
   switch (shape) {
@@ -607,7 +611,7 @@ export class MapView {
       const ll = [o.lat, o.lon];
       if (!m) {
         m = L.circleMarker(ll, { pane: 'vessel', radius: 6, color: '#ffffff', weight: 2, fillColor: '#7b3fbf', fillOpacity: 0.9, className: 'secondary-input' })
-          .bindTooltip(o.name, { permanent: true, direction: 'right', offset: [8, 0], className: 'secondary-label' });
+          .bindTooltip(esc(o.name), { permanent: true, direction: 'right', offset: [8, 0], className: 'secondary-label' });
         m.addTo(this.layers.others);
         this._others.set(o.name, m);
       } else {
@@ -669,7 +673,7 @@ export class MapView {
     x.iconKey = null;
     this.iconExternal(name);
     if (s.label !== false) {
-      if (!x.dot.getTooltip()) x.dot.bindTooltip(name, { permanent: true, direction: 'right', offset: [12, 0], pane: 'externalLabels', className: 'secondary-label external-label' });
+      if (!x.dot.getTooltip()) x.dot.bindTooltip(esc(name), { permanent: true, direction: 'right', offset: [12, 0], pane: 'externalLabels', className: 'secondary-label external-label' });
     } else if (x.dot.getTooltip()) x.dot.unbindTooltip();
     this.drawExternal(name);
   }

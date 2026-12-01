@@ -6,6 +6,15 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.73.1 — 2026-12-01
+
+**Guide brought up to date, and a code review before the release.**
+
+- **User guide:** the Quick start now walks through the event tables (Other events, Drones, Casts…, the Events tab, Now buttons, linked samples and photos), **voice recording and speech to text**, and **devices that enter data**; Survey → Current / Saved throughout; reports work during a survey (the guide still said they were locked); the folder listing has tables.json, rules.csv and the audio files; record keys in the shortcuts table; the Audio map layer; smaller fixes. README features and steps, and TEMPLATES.md, updated to match.
+- **Fixed:** a template that differed from this computer's only in your own drop-down lists was shown as "same" in Survey → Templates (and in the survey's template line); now it's "changed", with the lists named.
+- **Fixed (safety):** names and colors from outside Spyhop are no longer read as markup on the map: route and waypoint names (e.g. from an imported GPX), the names of other inputs and tracker devices in their labels, and a marker's color (a waypoint's Color cell, a route's color).
+- **Removed** leftover code: the data folder chooser (gone since 0.45), and unused functions, settings and parameters.
+
 ## 0.73.0 — 2026-12-01
 
 **Your own drop-down lists, and small fixes.**

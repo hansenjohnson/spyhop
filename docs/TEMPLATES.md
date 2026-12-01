@@ -2,7 +2,9 @@
 
 A **template** is your team's Spyhop settings in one small file, so every computer can be set up to record the same way. It holds:
 
-- the drop-down lists (species, event types, behaviors, observers, effort, visibility, weather) and the reticles, and the keyboard shortcuts
+- the drop-down lists (species, event types, behaviors, cues, observers, effort, visibility, weather, and lists of your own) and the reticles, and the keyboard shortcuts
+- the tables: Sightings', Effort's, Events' and Audio's columns as your team keeps them, and your own tables (Other events, Drones, Imagery…)
+- the rules checked by the Error check
 - the map display (marker shapes and colors, track styles, text sizes)
 - the saved reports (Tools → Reports)
 - the shared settings (clock, units, track point interval, magnetic variation, keep awake, raw NMEA log…) and the named GPS / NMEA inputs (serial, UDP, TCP, gpsd, and SPOT / inReach tracker feeds without their passwords)
@@ -17,7 +19,7 @@ A template has two parts, which follow different rules:
 
 | Part | What's in it | During a survey |
 |---|---|---|
-| **Data** | The drop-down lists (species, event types, behaviors, observers, effort, visibility, weather, reticles), the custom tables (`tables.json`, 0.65) and the data settings (magnetic variation, track point interval): what recorded values mean and how they are worked out. Edited in Spyhop's **Templates** tab (0.67). | **Fixed.** Copied into the survey's folder at Start (`<survey>_template.zip`; the survey's tables are read from it), and the only part a survey's copy is compared with. Only the lists' **colors** can change. |
+| **Data** | The drop-down lists (species, event types, behaviors, cues, observers, effort, visibility, weather, reticles), the tables and your own lists (`tables.json`, 0.65) and the data settings (magnetic variation, track point interval): what recorded values mean and how they are worked out. Edited in Spyhop's **Templates** tab (0.67). | **Fixed.** Copied into the survey's folder at Start (`<survey>_template.zip`; the survey's tables are read from it), and the only part a survey's copy is compared with. Only the lists' **colors** can change. |
 | **Preferences** | Shortcuts, the **rules** (0.56), the **saved reports** (0.67; part of the data before), map display, the other shared settings (lat/lon format, clock, bearing reference, distance unit, the reminders (Tools → Reminders) and battery warning, voice recording (how recordings start and stop, the format, beeps, the whole-survey backup, the scripts, and for speech to text the unsure values, extra words and cutting low rumble; never the microphone, the speech-to-text engine or its models), keep awake, raw NMEA log, Altitude column, automatic error check, navigation), the named GPS / NMEA inputs (serial, UDP, TCP, gpsd; which a computer uses, and its primary, stay its own choice), map feeds and online overlays. | **Can change at any time** in their own tabs. Since 0.57 no template can be used or saved during a survey (Survey → Templates is greyed out until it ends). |
 | *Extras* | Waypoints, routes and overlays, if included. | Only ever added. |
 

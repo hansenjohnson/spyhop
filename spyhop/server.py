@@ -94,36 +94,6 @@ def _ps_q(s: str) -> str:
     return str(s).replace("'", "''")
 
 
-def choose_folder_dialog(start: str) -> str | None:
-    """Native folder chooser via the operating system (no GUI toolkit needed)."""
-    system = platform.system()
-    try:
-        if system == "Darwin":
-            script = ('POSIX path of (choose folder with prompt "Choose the folder for Spyhop survey data" '
-                      f'default location (POSIX file "{_as_q(start)}"))')
-            r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
-            return r.stdout.strip().rstrip("/") or None if r.returncode == 0 else None
-        if system == "Windows":
-            ps = ("Add-Type -AssemblyName System.Windows.Forms;"
-                  "$f=New-Object System.Windows.Forms.FolderBrowserDialog;"
-                  "$f.Description='Choose the folder for Spyhop survey data';"
-                  f"$f.SelectedPath='{_ps_q(start)}';"
-                  "if($f.ShowDialog() -eq 'OK'){$f.SelectedPath}")
-            r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps],
-                               capture_output=True, text=True, timeout=600)
-            return r.stdout.strip() or None
-        for cmd in (["zenity", "--file-selection", "--directory", f"--filename={start}/"],
-                    ["kdialog", "--getexistingdirectory", start]):
-            try:
-                r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-            except FileNotFoundError:
-                continue
-            return r.stdout.strip() or None if r.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    raise ValueErrorMsg("Couldn't show a folder chooser on this computer — type or paste the folder's path instead.")
-
-
 def choose_file_dialog(start: str, prompt: str = "Choose a file") -> str | None:
     """Native file chooser via the operating system (no GUI toolkit needed). `start` is a folder."""
     system = platform.system()
@@ -776,7 +746,7 @@ class App:
         body = await request.json()
         if request.match_info["tab"] == "recordings":
             raise ValueErrorMsg("Delete a recording from its panel (Delete recording), which removes its audio too.")
-        self.rec.delete(request.match_info["tab"], body["id"], both=bool(body.get("both")))
+        self.rec.delete(request.match_info["tab"], body["id"])
         return json_ok()
 
     async def tab_validate(self, request):
@@ -878,7 +848,7 @@ class App:
 
     async def survey_open(self, request):
         body = await request.json()
-        self.rec.open_survey(body.get("prefix", ""), resume=bool(body.get("resume")))
+        self.rec.open_survey(body.get("prefix", ""))
         return json_ok(survey=self.rec.survey_info())
 
     async def survey_resume(self, request):
@@ -914,13 +884,6 @@ class App:
         if res.get("opened"):
             self._broadcast_soon({"type": "reload"})
         return json_ok(**res)
-
-    async def pick_folder(self, request):
-        """Show the computer's own folder chooser and return the chosen path (or null)."""
-        loop = asyncio.get_running_loop()
-        start = str(self.rec.cfg.data_dir)
-        path = await loop.run_in_executor(None, choose_folder_dialog, start)
-        return json_ok(path=path)
 
     async def pick_file(self, request):
         """Show the computer's own file chooser (for a FILE input's NMEA log) and return the path (or null)."""
@@ -2087,7 +2050,6 @@ class App:
         r.add_post("/api/survey/clear", self.survey_clear)
         r.add_post("/api/survey/package/save", self.survey_package_save)
         r.add_post("/api/survey/package/open", self.survey_package_open)
-        r.add_post("/api/pick-folder", self.pick_folder)
         r.add_post("/api/pick-file", self.pick_file)
         r.add_post("/api/export", self.export)
         r.add_get("/api/download/{name}", self.download)

@@ -2,7 +2,7 @@
 
 Spyhop records a vessel-based (or aerial, or shore-based) marine mammal survey: sightings, effort and conditions, events, the trackline and instrument readings, all against a live chart. This guide starts with a **Quick start** that walks through a whole survey, then covers every part of Spyhop in detail. It's also in Spyhop itself, under **Settings → Guide**. For installing Spyhop and Python, see the [README](../README.md).
 
-A word used throughout: a **template** is a team's whole setup in one file: the drop-down lists (species, observers, effort codes…), the reticles, the keyboard shortcuts, saved reports, the map display and shared settings, and the GPS / NMEA inputs. Every computer always has a *current template*, which is what you change when you edit a list in Settings. See [Templates](#templates).
+A word used throughout: a **template** is a team's whole setup in one file: the drop-down lists (species, observers, effort codes… and lists of your own), the data tables (Sightings and Effort as your team keeps them, and tables of your own such as Other events, Drones or Imagery), the reticles, the keyboard shortcuts, rules, saved reports, the map display and shared settings, and the GPS / NMEA inputs. Every computer always has a *current template*, which is what you change when you edit a list in Survey → Dropdowns or a table in Survey → Tables. See [Templates](#templates).
 
 ## Quick start
 
@@ -63,7 +63,8 @@ The lists, shortcuts and settings Spyhop records with are the **current template
 
 To change the template yourself:
 
-- **Survey → Dropdowns:** the Species, Events, Behaviors, Cues, Observers, Effort, Visibility, Weather and Reticles lists. Edit, add, reorder or remove entries, then press **Save**.
+- **Survey → Dropdowns:** the Species, Events, Behaviors, Cues, Observers, Effort, Visibility, Weather and Reticles lists, and lists of your own (**+ New list**). Edit, add, reorder or remove entries, then press **Save**.
+- **Survey → Tables:** the data tables. Relabel or switch off Sightings and Effort columns and set Effort's watch positions; add your own tables from presets: **Other events** (in the default template, for any event), **Drones**, **Casts** (CTD), **Acoustics** (drifters), **Imagery** (photo passes of a sighting), **Follows**, **Blow**, **Poop**, **Biopsy**, or a blank one. Tables whose rows are events (a drone flight, a CTD cast…) make the **Events** tab and the event markers. See [Custom tables](#custom-tables).
 - **Settings → Shortcuts:** the keyboard shortcuts, including ones that start a sighting of a given species.
 - **Tools → Rules:** your team's own checks, such as "every CTD cast has an ID" (see [Rules](#rules)).
 - **Settings → General** and **Tools → Reports:** shared settings, the map display and saved reports, which travel with the template too (and can change during a survey).
@@ -83,8 +84,8 @@ The lists can't be changed while a survey is under way (only their colors), so s
 
 ### e. Start a survey
 
-1. In **Survey**, press **Start New Survey…**.
-2. Enter the survey name in your team's own convention (it becomes the start of the file names), and the survey details: platform name and type, altitude, organization and chief scientist. For a **stationary** platform (a shore station or tower), you can type its position instead of using a GPS.
+1. In **Survey → Current**, press **Start New Survey…**.
+2. Enter the survey name in your team's own convention (it becomes the start of the file names), and the survey details: platform name and type, organization and chief scientist. For a **stationary** platform (a shore station or tower), you can type its position instead of using a GPS. (The observers' eye height is **Default observer altitude** in Settings → General.)
 3. Spyhop checks the GPS and the computer's clock, offering to set the clock to the GPS time if it's more than 2 s off. It then adds the **Start** row to the Effort table, starts the trackline and opens the Effort tab.
 
 If Spyhop is closed or crashes during a survey, it reopens the survey the next time and asks whether to continue.
@@ -100,29 +101,40 @@ If Spyhop is closed or crashes during a survey, it reopens the survey the next t
   - type the species, number, bearing and distance; Spyhop works out the animals' position (SigLat/SigLon) and draws it
   - or right-click the map where the animals are
   - another look at the same animals is a **resight**: select the first sighting and press **Add resight** (Ctrl/⌘+Shift+L), so they're counted once
-- **Events** (CTD casts, tags, moorings…): Ctrl/⌘+Shift+V, or right-click the map; they go in **Other events** (or a table of their own, such as Drones). The **Events** tab lists them all.
+- **Events** (CTD casts, drone flights, tags, moorings…): add a row in the event's own table, such as **Drones** or **Casts**, after Effort in the data pane; anything without a table of its own goes in **Other events** (Ctrl/⌘+Shift+V, or right-click the map → **Add event here**). A time column with a **Now** button (a drone's landing, a drifter's recovery) is filled in with a click, or Enter, when it happens. The **Events** tab lists every event of every table in time order; it's read only: click an event's **ID** to go to its row.
+- **Samples and photos** linked to a sighting (Imagery, Blow, Biopsy…): select the sighting, open the table and press **Add row**: the new row is linked to it.
 - **Editing:**
   - Enter or double-click edits a cell, and Tab moves on. Drop-downs filter as you type.
   - Each table has **Undo** and **Redo**.
   - Type `14:05` in a time cell to change only the time of day.
 - **Instruments:** **Tools → Instruments** shows depth, wind, water temperature and so on, from every input. Click one to plot it.
 
-### g. End the survey and check for errors
+### g. Record by voice (optional)
 
-Open **Tools → Error check** and press **Run error check**. It lists **errors** (must fix: required fields left blank, values that aren't in the lists, impossible numbers), **warnings** (probably wrong: a sighting beyond the visibility, positions on land, GPS jumps) and **notes** (worth a look). Your team's [rules](#rules) are checked too. **Show** takes you to the row. A GPS jump or gap has a **Fix** button, which marks that stretch with an ERROR row in the Effort table: the trackline is broken there and the stretch counts as off effort.
+When there's no time to type, press **F9** (a sighting), **F10** (effort), **Shift+F9** (an event) or **Shift+F10** (a note), or **● Record** in a table's toolbar, and speak; press again (or pause) to stop. The row is added at the press, with that moment's time and position, and the recording is kept with it in the **Audio** table: listen with the **▶** in the row.
 
-Then, in **Survey**, press **End Survey…**. This adds the **End** row and stops the trackline. An ended survey can still be corrected, and deleting the End row makes it active again. **Close Survey…** puts a survey away without ending it.
+With **speech to text** set up (once per computer, with internet: Settings → Voice → Speech to text → install the engine, download a model, tick *Transcribe recordings on this computer*), what you said is read into the row on the laptop itself, with no internet: "humpback, three, one calf, bearing two seven zero, two miles, travelling". Cells filled from speech are tinted orange until you check them: **Enter** keeps a value, or type over it. See [Voice recording](#voice-recording).
 
-### h. Summary, reports and export
+### h. Enter data from other devices (optional)
+
+A tablet on the back deck or a second laptop can join the survey over the vessel's Wi-Fi: **Settings → Sharing → Let other devices on this network connect**, then scan the QR code on the other device. It watches, view only, until you trust it: on the device tap **View only** in the status bar, name it and **Ask the laptop**; on the laptop **Approve** it with **Events** access (the template's tables: casts, drones, samples) or **Full** (every table, and starting and ending the survey). New rows still take their time and position from the laptop's GPS. See [Sharing with other devices](#sharing-with-other-devices).
+
+### i. End the survey and check for errors
+
+Open **Tools → Error check** and press **Run error check** (or click **Check** at the right of the data tables' tabs). It lists **errors** (must fix: blanks in columns that need a value, values that aren't in the lists, impossible numbers), **warnings** (probably wrong: a sighting beyond the visibility, positions on land, GPS jumps) and **notes** (worth a look). Your team's [rules](#rules) are checked too. **Show** takes you to the row. A GPS jump or gap has a **Fix** button, which marks that stretch with an ERROR row in the Effort table: the trackline is broken there and the stretch counts as off effort.
+
+Then, in **Survey → Current**, press **End Survey…**. This adds the **End** row and stops the trackline. An ended survey can still be corrected, and deleting the End row makes it active again. **Close Survey…** puts a survey away without ending it.
+
+### j. Summary, reports and export
 
 - **Tools → Summary** (Ctrl/⌘+4): totals, survey details, species, observers, conditions and right whale sightings. **Save as HTML…** (with an interactive map) or **Save as PDF…**.
-- **Tools → Reports** picks part of a table: choose the table, click the species or event types you want, pick the columns and any conditions, and **Export CSV…**, **HTML…** or **PDF…**. **Save report…** keeps it by name; **Run Reports…** saves all your saved reports at once. Reports are available once the survey has ended.
-- **Survey → Export Data…** saves the separate CSV files, a merged time-ordered CSV with the conditions on every row, GPX, GeoJSON, the summary and your saved reports, in one zip.
-- **Survey → Save Survey Package…** saves the whole survey as one file, to open on another computer with **Open Survey Package…**.
+- **Tools → Reports** picks part of a table: choose the table, click the species or event types you want, pick the columns and any conditions, and **Export CSV…**, **HTML…** or **PDF…**. **Save report…** keeps it by name; **Run Reports…** saves all your saved reports at once. Reports work during the survey too.
+- **Survey → Current → Export Data…** saves the separate CSV files (one per table), a merged time-ordered CSV with the conditions on every row, GPX, GeoJSON, the summary and your saved reports, in one zip.
+- **Survey → Current → Save Survey Package…** saves the whole survey as one file, to open on another computer with **Open Survey Package…**.
 
 Your data are always on disk as plain CSV files in the survey's own folder (**Survey → Saved → Open Data Folder**), saved as you type, with a copy of the template the survey was started with.
 
-### i. Keep Spyhop up to date
+### k. Keep Spyhop up to date
 
 When Spyhop starts, it checks for a newer version (if there's internet) and asks before installing anything. You can also check any time in **Settings → About → Updates**. **Install** it and restart Spyhop when it asks. Your data and settings aren't touched, and the old version is kept as a backup. It's best to update between surveys, with internet.
 
@@ -130,7 +142,7 @@ When Spyhop starts, it checks for a newer version (if there's internet) and asks
 
 ### The three panes
 
-The **map** (top left), **Survey, Tools and Settings** (top right), and the **data tables** (Sightings, Effort and Events, across the full width at the bottom so their columns have room). A data table and a Survey/Tools/Settings page show at the same time (e.g. Sightings below, Tools → Summary above).
+The **map** (top left), **Survey, Tools and Settings** (top right), and the **data tables** (Sightings, Effort, the template's tables, Events and Audio, across the full width at the bottom so their columns have room). A data table and a Survey/Tools/Settings page show at the same time (e.g. Sightings below, Tools → Summary above).
 
 - **Resize:** drag the bar between the map and Survey/Tools/Settings, or the bar above the data tables (or click a bar and use the arrow keys; double-click it for the starting size).
 - **Minimize** (▁, the larger buttons at the right of a pane's header): the map or Survey/Tools/Settings shrinks to a thin strip at the side and the other takes the top (click the strip to bring it back); the data tables shrink to their tab bar (click a tab, or ▴, to bring them back; Ctrl/⌘+Shift+M toggles it). With both top panes minimized, the data tables get almost the whole window.
@@ -169,7 +181,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - ⌖ follow the vessel
   - 📏 measure: click to add points, double-click or Esc to finish, click again to clear. Each leg shows the true and magnetic bearing and the distance, and the total.
   - ◎ range rings
-  - ⤢ zoom to the whole survey. When Spyhop starts with a survey open, the map starts zoomed to the whole survey, with following off (⌖ turns it back on).
+  - ⤢ zoom to the whole survey. When Spyhop starts with an active survey that follows the vessel, it keeps following; otherwise the map starts zoomed to the whole survey.
 - **Layers menu** (top right; click it to open; close it with the ✕ at its top right, a click anywhere else or Esc): **Layers** (the **Platform icon**, **Effort** (the on-effort track), **Track** (the off-effort track), sightings, **resights** (their markers and the lines to and through them; the first sightings stay when it's off), events, waypoints, routes, imported overlays, range rings, a **graticule** (a lat/lon grid that adapts to the zoom), and each **other** GPS source in use) and **Online overlays** (AIS, weather radar, map feeds).
 - **Right-click menu:** add a sighting, event or waypoint at that point; measure from here; copy the position.
 - **Readout (bottom left):** the cursor position, its bearing and distance from the vessel, the depth at the cursor on the Seascape map, and a scale. **Layers → Cursor readout** hides all but the scale.
@@ -201,7 +213,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Inputs:** the GPS / NMEA inputs, and how "other" inputs are drawn.
   - **Voice:** the microphone, how recordings start and stop, the record keys, the whole-survey backup and the scripts.
   - **Shortcuts:** the keyboard shortcuts.
-  - **Sharing:** let phones, tablets or other screens on the network watch, view only (see [Sharing with other devices](#sharing-with-other-devices)).
+  - **Sharing:** let phones, tablets or other screens on the network watch, and trust some to enter data (see [Sharing with other devices](#sharing-with-other-devices)).
   - **Guide:** this guide, with its contents beside it (above it in a narrow pane).
   - **About:** the version, the changelog, links to Spyhop's folders, the diagnostic logs (**Save diagnostics…**), updates, and uninstall or reinstall.
 - Clicking **Survey**, **Tools** or **Settings** returns to the one of its tabs you used last (**Survey** goes to **Current** when no survey is open).
@@ -215,8 +227,10 @@ The tables work like a spreadsheet:
 
 - Click a cell and start typing, or press Enter/F2 to edit. Enter saves, Tab saves and moves right, and Esc cancels. The arrow keys move between cells.
 - **Drop-down cells** filter as you type and also match codes (`huwh` finds Humpback whale).
-- **Multi-select cells** (Behaviors) open a checklist: ↑/↓ move, Space ticks, a letter jumps to it (again for the next one), Enter saves. The highlighted behavior's definition is shown underneath.
+- **Multi-select cells** (Behaviors, and Several choices columns such as Imagery's Image code) open a checklist: ↑/↓ move, Space ticks, a letter jumps to it (again for the next one), Enter saves. The highlighted behavior's definition is shown underneath.
 - **Map** checkboxes toggle with a click or the Space bar.
+- **Now** buttons (time columns of the template's tables, e.g. a drone's Launch and Land): click it, or press **Enter** or **Space** on the empty cell, for the time now. Enter on a filled cell edits it; erase it and the Now button comes back.
+- **Link** cells (a sighting's SigNo in Imagery, Blow…; a flight in Biopsy) show chips: click one to go to that row (see [Links between tables](#links-between-tables)).
 - **Lat/Lon** are accepted in almost any form: `41 30.5 N`, `41°30'30"N`, `41.508`, `4130.5N`. If you leave off N/S/E/W, Spyhop uses the vessel's hemisphere, so `70 20.5` near Cape Cod means 70°20.5′W. Choose DDM, DD or DMS display in **Settings → General → Lat/lon format**; every table updates at once. Files always store decimal degrees.
 - **Times** are shown in the survey clock (Settings → General → Clock), with the zone in each cell (e.g. `15:52:22 EST`). Type `14:05` to change only the time of day. The files always store each time with its UTC offset, so switching the clock never changes data. The clock can be:
   - **From the platform's position:** the time zone at the GPS position, from an offline map, daylight saving included. At sea, the nearest coast's zone within 150 nm (so a survey off Cape Cod keeps Eastern time), and the nautical zone further out. Settings shows which zone was found and how; it's checked again every 5 nm.
@@ -288,6 +302,7 @@ A resight is another sighting of animals already recorded: closing in for photos
 | Ctrl+PageUp/PageDown, Alt+←/→ | Previous/next tab |
 | Ctrl+Shift+C | Center on the vessel |
 | Ctrl+Shift+M | Minimize / restore the data tables |
+| F9 / F10 / Shift+F9 / Shift+F10 | Record by voice: a sighting / effort / an event / a note only (see [Voice recording](#voice-recording)) |
 
 Settings → Shortcuts can also give keys to **Maximize / restore the data tables**, **Minimize / restore the map**, **Maximize / restore the map**, **Minimize / restore Survey · Tools · Settings** and **Maximize / restore Survey · Tools · Settings** (they have no keys unless you give them some), and to **Start or stop measuring on the map**.
 
@@ -351,7 +366,7 @@ An AIS receiver or transponder on the boat's network sends other vessels' positi
 - **Settings → Inputs → AIS from the NMEA inputs:** **Show AIS targets from the NMEA inputs** (on unless unticked, on this computer) and a line saying how many targets have a position, how many AIS messages have arrived and from which inputs. Unticked, Spyhop ignores AIS sentences and the layer leaves the layers menu.
 - Your own transponder's position (`!AIVDO`) is ignored: the vessel's position always comes from the primary input.
 - Targets are dropped 20 minutes after their last report (30 minutes for aids to navigation and base stations). **Hide AIS vessels that aren't moving** (Tools → Overlays) applies to both AIS layers.
-- View-only devices (Settings → Sharing) see this layer too.
+- Other devices (Settings → Sharing) see this layer too.
 - AIS misses vessels without a transponder and isn't a substitute for a radar or a proper watch: **not for collision avoidance**.
 
 ### Instruments and NMEA logs
@@ -366,7 +381,7 @@ An AIS receiver or transponder on the boat's network sends other vessels' positi
 
 ### Starting a survey
 
-**Start New Survey…** (in Survey) asks for a name and the survey details, then checks the GPS and the [clock](#clock-check), then adds the **Start** row to the Effort tab. The trackline starts recording.
+**Start New Survey…** (in Survey → Current) asks for a name and the survey details, then checks the GPS and the [clock](#clock-check), then adds the **Start** row to the Effort tab. The trackline starts recording.
 
 - The name is used exactly as typed (only characters that file systems forbid, such as `/ : * ?`, become `_`), so use your team's own convention, e.g. `NEAQ_CCB_2026-11-04_A`. A name that's already in use is refused rather than changed.
 - If another survey is still active, you're asked whether to **End** it or just **Close** it (keeping it active) first.
@@ -374,7 +389,7 @@ An AIS receiver or transponder on the boat's network sends other vessels' positi
 
 ### Survey details and platform types
 
-The details are **platform name** (vessel, aircraft or station), **platform type**, **organization**, **chief scientist** and **chief scientist email**. They're filled in from your last survey and can be changed any time in Survey.
+The details are **platform name** (vessel, aircraft or station), **platform type**, **organization**, **chief scientist** and **chief scientist email**. They're filled in from your last survey and can be changed any time in Survey → Current.
 
 - **Platform type** sets the map marker and how the trackline is kept:
   - **Shipboard:** a ship, turned to the heading.
@@ -447,7 +462,7 @@ With **speech to text** on (see below), each recording is then transcribed on th
 
 Each voice recording is a row of **Audio** (in the data pane; "Audio", so it isn't taken for hydrophone recordings; saved as `<survey>_audio.csv`): its number, the time and position of the press, its length, the observer, what it was for, its **Status** (recording; saved: not transcribed; waiting and transcribing; filled: values in its row to check; checked; transcribed: a note, or no row; no-speech; note: no row; no-row: its row was deleted; failed), the row it made (e.g. *Sighting 12*) and its audio file. Rows it made carry a **▶** in Sightings, Effort and Events: click it to hear the recording.
 
-Select a recording for its panel beside the table: play it, read its transcript and the values read from it (with the words they were heard as), add the words that weren't used to the row's **Notes**, **Transcribe** (again), **Go to** its row, **Make a sighting / effort / event row** from a note (at the recording's own time and position), **Play the backup from 30 s before**, or **Delete recording** (its audio is deleted for good; its row stays). **Show: Not linked** lists the notes and the recordings whose row was deleted. Deleting a row keeps its recording; Undo links them again. The map's **Recordings** layer shows a microphone at each recording's press.
+Select a recording for its panel beside the table: play it, read its transcript and the values read from it (with the words they were heard as), add the words that weren't used to the row's **Notes**, **Transcribe** (again), **Go to** its row, **Make a sighting / effort / event row** from a note (at the recording's own time and position), **Play the backup from 30 s before**, or **Delete recording** (its audio is deleted for good; its row stays). **Show: Not linked** lists the notes and the recordings whose row was deleted. Deleting a row keeps its recording; Undo links them again. The map's **Audio** layer shows a microphone at each recording's press.
 
 The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav` (or `.flac`), with a `.json` file of its details (and, once transcribed, the transcript with each word's timing and the values read) and a `.txt` file of the transcript, so they can be used without Spyhop.
 
@@ -482,7 +497,7 @@ After each recording stops, it waits its turn and is transcribed in the backgrou
 **How the words become values.** Spyhop reads the transcript using the table's **script** and the Dropdowns lists:
 
 - **Lists:** species, behaviors, cues, observers, event types, effort, weather and glare are found by their name, code or short name ("humpback" for *Humpback whale*, "right whale", "travelling" for *Travel*), also when slightly misheard. Nothing outside a list is ever filled in.
-- **Keywords:** a value after a column's name goes to that column: its label or key as written in the table ("**numconf** definite", "**IDrel** probable", "**images** none", "**cue** blow"), also after a comma ("calves, zero"), and the usual words: **bearing**, **distance**, **number**, **observer**, **Beaufort** or **sea state**, **visibility**, **glare**, **port / recorder / starboard** (the observers in Effort), **field ID**, **ID** (IDrel in Sightings; the ID column in Events). Whisper's spellings "ID rail" and "I.D." are understood. "**None**" fills None where the list has it, else leaves the cell empty. A word that starts a list entry ("cue, body") is a guess at that entry. A number a number before **animals**, **calf/calves** or a unit (**reticles**, **meters**, **miles**, **nautical miles**, **yards**, **kilometers**, or a reticle's name: "two big eyes reticles") too.
+- **Keywords:** a value after a column's name goes to that column: its label or key as written in the table ("**numconf** definite", "**IDrel** probable", "**images** none", "**cue** blow"), also after a comma ("calves, zero"), and the usual words: **bearing**, **distance**, **number**, **observer**, **Beaufort** or **sea state**, **visibility**, **glare**, **port / recorder / starboard** (the observers in Effort), **field ID**, **ID** (IDrel in Sightings; the ID column in Events). Whisper's spellings "ID rail" and "I.D." are understood. "**None**" fills None where the list has it, else leaves the cell empty. A word that starts a list entry ("cue, body") is a guess at that entry. A number before **animals**, **calf/calves** or a unit (**reticles**, **meters**, **miles**, **nautical miles**, **yards**, **kilometers**, or a reticle's name: "two big eyes reticles") too.
 - **Numbers** can be said digit by digit ("two seven zero"), the usual way ("two seventy", "one fifty", "two hundred and seventy") or as fractions ("two and a half", "half a mile"). "**Two o'clock**" is a clock bearing (Ref C). "**At least five**" sets NumConf; "**no calves**" is 0, "**with a calf**" 1; "**single**" is 1, "**pair**" 2. A bearing followed by **relative**, **true** or **magnetic** sets Ref.
 - **A number said with no keyword** ("humpback, three") goes to the script's number columns in order: Num first, then Calves, Bearing, Distance.
 - **Definite / probable / possible** (or *definitely, probably, possibly*) said without a keyword go by where they're said: next to the number to **NumConf** ("three, probable", "probably three"), next to the species to **IDrel** ("probably a humpback", "humpback, definite"); otherwise the first to NumConf and the next to IDrel.
@@ -514,7 +529,7 @@ Besides Sightings and Effort, a template has **its own tables**: other events, d
 
 - **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Other events** (in the default template), **Imagery** (photo and video passes of a sighting: see below), **Follows** (focal follow records), **Drones** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). Blow, Poop and Biopsy link to Drones: adding one asks whether to add Drones too or leave that column out.
 - Each table has a **label** (the tab's name), a **key** (letters, digits and `_`, used in the file name), a **number column** (counting 1, 2, 3… like SightNo) with an optional **prefix** shown in the table (D1, D2…; the file keeps the plain number). Hovering its tab says what its rows are and what they link to.
-- Every table has a RowID, the time and position of the row (with the vessel's heading, kept hidden; switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell: click it, or press **Enter** or **Space** on the empty cell, for the time now; Enter again edits it, and an erased time shows the Now button again; latitude; longitude), *Links* (to a sighting or a row of another table, or to several: see below) and *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal). A column can be mandatory, skipped by a new row's cursor, or copied forward. **Rows per parent** (e.g. *Many per sighting*) is picked from the table's links and shown in its toolbar. A time column with a **Now** button that's still blank is a warning in the Error check (a drone not yet recovered, a drifter not yet picked up).
+- Every table has a RowID, the time and position of the row (with the vessel's heading, kept hidden; switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell: click it, or press **Enter** or **Space** on the empty cell, for the time now; Enter again edits it, and an erased time shows the Now button again; latitude; longitude), *Links* (to a sighting or a row of another table, or to several: see below) and *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal). A column can refuse blanks (untick **Allow blanks**), be skipped by a new row's cursor, or be copied forward; a choice column's options are typed in or come from a Dropdowns list (yours too: see [Drop-down lists](#drop-down-lists)). **Rows per parent** (e.g. *Many per sighting*) is picked from the table's links; the table's tab says it when you hover over it. A time column with a **Now** button that's still blank is a warning in the Error check (a drone not yet recovered, a drifter not yet picked up).
 - Drag a table or a column by its **⠿** handle to put it in order (or focus the handle and press ↑ / ↓); **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
 
 ### Imagery
@@ -557,6 +572,7 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 - **For the selected sighting:** a table whose link to Sightings is filled from the selection (Blow, Poop, Biopsy, Follows) adds its row (**Add row**) with the selected sighting's number.
 - **Links** (in the toolbar of a table with link columns, and of Sightings when a table links to sightings) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table. The rows linked to the selected one are tinted.
 - **Renumbering** a sighting or a row that something links to asks whether to change the links as well (**Change it and the links**) or only the number.
+- **Rules** can count the linked rows, e.g. a sighting with Images must have an Imagery row (see [Rules](#rules)).
 
 ### Tables whose rows are events
 
@@ -567,7 +583,7 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 
 Only one table can be the second kind (new events with no table of their own go there), and an event type can belong to one table only. If a preset's event type isn't in Survey → Dropdowns → Event types, Spyhop offers to add it. The Error check's event checks (on land, out of order…) point at the row in its own table.
 
-**Older templates** (0.65–0.67) had Events as a table of its own. Their events and Events tab are not carried over: add the **Other events** preset in Survey → Tables (and Drones, if you used it) before starting a survey with them.
+**Each event table is its own CSV** (`<survey>_other_events.csv`, `<survey>_drones.csv`…), with its own columns; the Events tab, the event markers and the merged CSV bring them together. **Export Data → All events in one CSV file** writes them as one file too.
 
 ## Sharing with other devices
 
@@ -585,6 +601,7 @@ Settings → Sharing lists who is watching. **Disconnect all viewers** closes th
 - **The firewall:** the first time sharing is switched on, the computer may ask whether Python may accept incoming connections. Allow it. On Windows, allow it on **private networks**, and set the vessel's network to Private.
 - **Can't connect?** Both devices must be on the same network. Many guest, hotel and some ship Wi-Fi networks keep devices apart ("client isolation"); a small travel router on board avoids that. The laptop's address can change from one trip to the next: scan the code again.
 - **Keep the laptop awake** while others are watching: Settings → General → Keep the computer awake (during a survey, by default). A sleeping laptop stops sharing.
+
 ### Devices that enter data
 
 A device on the network can be **trusted to enter data**. Two common set-ups on a large vessel:
@@ -594,7 +611,7 @@ A device on the network can be **trusted to enter data**. Two common set-ups on 
 
 To set one up:
 
-1. On the device, open Spyhop as a viewer (above), tap **View only** in the status bar at the bottom, give the device a name (e.g. *Back deck tablet*) and tap **Ask the laptop**.
+1. On the device, open Spyhop as a viewer (above), tap **View only** in the status bar (at the top), give the device a name (e.g. *Back deck tablet*) and tap **Ask the laptop**.
 2. The laptop shows **A device asks to enter data**: check the name, pick its **Access** and press **Approve**. (A request also waits in Settings → Sharing → *Devices that enter data* if nobody's at the laptop.)
 3. The device reloads with its name and access in the status bar.
 
@@ -612,7 +629,7 @@ Good to know:
 - **Voice recording** stays on the laptop running Spyhop, with its microphone: a device that enters data types its rows. (A browser lets a page use the device's own microphone only over a secure https connection, which sharing on the vessel's network doesn't have.)
 - The laptop's log (Settings → About → diagnostics) records each change a device makes.
 
-- On a phone, the panes are small: maximize one (□ on its heading) to use it full-screen. The pane's tabs, Error check and buttons are one row that swipes sideways, as are the table's toolbar and the status bar, so the table keeps the height (the column help line is left out). Tables scroll sideways, the map pans and pinch-zooms, and markers open their popup with a tap.
+- On a phone, the panes are small: maximize one (□ on its heading) to use it full-screen. The pane's tabs, **Check** and buttons are one row that swipes sideways, as are the table's toolbar and the status bar, so the table keeps the height (the column help line is left out). Tables scroll sideways, the map pans and pinch-zooms, and markers open their popup with a tap.
 - **Entering data on a phone or tablet:** double-tap a cell, or **press and hold** it, to change it. The value is edited in a bar at the top of the screen, so the keyboard can't cover it: **Done** saves, **✕** cancels. A drop-down cell shows its list under the bar with no keyboard (tap a choice; **⌨** brings the keyboard to type instead). Press and hold, then slide onto a choice and let go, picks it in one movement. With a mouse, press a drop-down cell and drag down to open its list, then let go on a choice.
 
 ## Error check
@@ -682,11 +699,11 @@ The last one is the rule Spyhop starts with: there can't be more calves than ani
 
 **Tools → Reports:** a report is a chosen part of one table: some rows, some columns. It updates as you change it, and can be saved as CSV, HTML or PDF.
 
-**Reports are ready when the survey ends.** During a survey the Reports tab is locked: reports can't be run, saved, changed or deleted. Saved reports are part of the template, like the drop-down lists, so every computer reports a survey the same way.
+Reports can be run, saved and changed at any time, during a survey too: they never change the data. Saved reports are part of the template's preferences, so every computer reports a survey the same way.
 
 - **Table:** Sightings, Events or Effort. Sightings reports leave out resights: each group of animals appears once, as its first sighting.
 - **Species** (Sightings) or **Event types** (Events): the codes in this survey, with how many rows each has. Click one or more to keep only those; none picked keeps all. **Add a species…** finds any entry in the list.
-- **Columns:** tick the columns to show; **▲ ▼** set their order. Besides the table's own columns there are **Time**, **Time (formatted)** (`2026-11-07 10:54 EST`), **Date**, **Clock time**, **Position**, **Latitude**, **Longitude** (in the lat/lon format of Settings → General; for sightings the animals' position) and the **Species code** or **Event code**.
+- **Columns:** tick the columns to show; drag a ticked one by its **⠿** to set the order. Besides the table's own columns there are **Time**, **Time (formatted)** (`2026-11-07 10:54 EST`), **Date**, **Clock time**, **Position**, **Latitude**, **Longitude** (in the lat/lon format of Settings → General; for sightings the animals' position) and the **Species code** or **Event code**.
 - **More conditions:** **On effort only**, a **time range**, and any number of conditions on a column: *is*, *is not*, *contains*, *doesn't contain*, *is blank*, *isn't blank*, *is more than*, *is less than*. All must hold.
 - The result is in time order, with a **total** under number columns (Num, Calves). Click a row to show it in its table.
 - **Export CSV…**, **HTML…** and **PDF…** save the report in the `exports` folder and download a copy. The HTML and PDF pages have the survey name, dates, platform, organization and chief scientist, then the table and its totals.
@@ -776,8 +793,8 @@ Offline charts are never part of a template (they're far too big); copy them bet
 A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's whole setup. It has two parts:
 
 - **The data part**, which defines or works out what's recorded, and so can't change during a survey:
-  - the drop-down lists: species, event types, behaviors, observers, effort, visibility and weather
-  - the custom tables (Survey → Tables)
+  - the drop-down lists: species, event types, behaviors, cues, observers, effort, visibility, weather, and your own lists
+  - the tables (Survey → Tables): Sightings, Effort, Events and Audio as your team keeps them, and your own tables
   - the reticles
   - the track point interval and the magnetic variation
 - **The preferences**, which can change at any time:
@@ -793,7 +810,7 @@ A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's
 
 Never in a template: survey data, offline charts, file replays and the simulator, and this computer's own choices (which inputs are in use and which is the primary, the window layout, column widths, the last survey details), which are kept in `spyhop-local.json`.
 
-Every computer has a **current template**: the one in use, kept unzipped in `templates/current` in Spyhop's folder. Editing a list in Survey → Dropdowns, a shortcut in Settings → Shortcuts, a rule in Tools → Rules, or a setting in Settings → General changes the current template.
+Every computer has a **current template**: the one in use, kept unzipped in `templates/current` in Spyhop's folder. Editing a list in Survey → Dropdowns, a table in Survey → Tables, a shortcut in Settings → Shortcuts, a rule in Tools → Rules, or a setting in Settings → General changes the current template.
 
 ### Drop-down lists
 
@@ -856,8 +873,9 @@ Spyhop/                                   (Spyhop's own folder)
   templates/
     current/   the current template (unzipped): species.csv, observers.csv, event_types.csv,
                behaviors.csv, cues.csv, effort.csv, visibility.csv, weather.csv, reticles.csv,
-               shortcuts.csv, and spyhop-config.json (settings, inputs, map display,
-               map feeds, saved reports, record of changes)
+               tables.json (the tables and your own lists), rules.csv, shortcuts.csv,
+               and spyhop-config.json (settings, inputs, map display, map feeds,
+               saved reports, record of changes)
     saved/     <name>.spyhop-template.zip   your templates
     backups/   the current template as it was before each other template was used
   spyhop-local.json   this computer's own settings (never in a template)
@@ -869,6 +887,8 @@ Spyhop/                                   (Spyhop's own folder)
     <survey name>/                one folder per survey
       <survey>_sightings.csv  _effort.csv  _track.csv  _metadata.csv  _nmea.csv
       <survey>_other_events.csv   one file for each of the template's tables (_drones.csv…)
+      <survey>_audio.csv          the voice recordings (Audio), when there are any
+      audio/       the recordings' audio files (and continuous/, the whole-survey backup)
       <survey>_<name>_gps.gpx     the track of each "other" input
       <survey>_template.zip       the template the survey was started with
       exports/     exports, summaries, reports and survey packages
@@ -896,12 +916,12 @@ The survey data folder is always `data/` inside Spyhop's folder, so every comput
 
 **Export Data…** (Survey → Current) asks which formats you want (it remembers your choice):
 
-- **Separate CSV files:** sightings, effort, events, track, instrument readings, other inputs' tracks, survey details and waypoints, one file each, as Spyhop records them (without RowID). The track's Effort values are recalculated from the final Effort table.
-- **Merged CSV file** (`<survey>_merged.csv`): sightings, effort, events and the track points in one table, in time order, one row per record. `Record` says which it is (Sighting, Effort, Event or Track). Every row also has the Spyhop version, the survey details, and the effort and conditions in force at that time (Effort, Segment, Visibility, SeaState, Weather, Glare, GlareStart, GlareEnd, GlareRef and the watch positions, Port, Recorder and Starboard by default; columns the template switches off are left out, and its own Effort and Sightings columns are in), so each sighting can be analyzed with its conditions without a join. `Lat`/`Lon` is the vessel position; sightings keep SigLat/SigLon too.
+- **Separate CSV files:** sightings, effort, each of the template's tables (Other events, Drones, Imagery…), the Audio table, track, instrument readings, other inputs' tracks, survey details and waypoints, one file each, as Spyhop records them (without RowID). The track's Effort values are recalculated from the final Effort table.
+- **Merged CSV file** (`<survey>_merged.csv`): sightings, effort, events and the track points in one table, in time order, one row per record. `Record` says which it is (Sighting, Effort, Event or Track; an event's table is in `EventTable`). Every row also has the Spyhop version, the survey details, and the effort and conditions in force at that time (Effort, Segment, Visibility, SeaState, Weather, Glare, GlareStart, GlareEnd, GlareRef and the watch positions, Port, Recorder and Starboard by default; columns the template switches off are left out, and its own Effort and Sightings columns are in), so each sighting can be analyzed with its conditions without a join. `Lat`/`Lon` is the vessel position; sightings keep SigLat/SigLon too.
 - **GPX file:** the track and waypoints, for GPS units and mapping apps.
 - **GeoJSON file:** the track split by effort, and points with all their columns, for QGIS or ArcGIS.
 - **Summary report:** the same page as Tools → Summary, as HTML, PDF or both.
-- each saved **report**, as CSV (available once the survey has ended).
+- each saved **report**, as CSV.
 - **Voice recordings (audio)** and the **Whole-survey audio backup**, when the survey has them: the audio files (and the recordings' details) in an `audio/` folder of the zip, with their size shown. The separate CSVs include the Audio table (`<survey>_audio.csv`) and, when there are voice rows, each table's Voice column.
 
 One format is saved and downloaded as that file; several come as **one zip**. Everything is also kept in the survey folder's `exports/`.

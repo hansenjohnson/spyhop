@@ -61,7 +61,6 @@ PIN_ROUTES = {("GET", "/viewer/pin"), ("POST", "/viewer/pin")}
 # 0.70: trusted devices
 DEVICE_COOKIE = "spyhop_device"
 ACCESS = ("view", "events", "full")
-ACCESS_LABELS = {"view": "View only", "events": "Events (the template's tables)", "full": "Full data entry"}
 DEVICE_ROUTES = {("GET", "/viewer/access"), ("POST", "/viewer/request")}
 # a table's rows (for the tables the access allows)
 TAB_ROUTES = {("POST", "/api/tab/{tab}/add"), ("POST", "/api/tab/{tab}/insert"), ("POST", "/api/tab/{tab}/edit"),

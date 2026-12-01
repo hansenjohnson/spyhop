@@ -567,10 +567,6 @@ def clean_inputs(sources) -> list[dict]:
     return out
 
 
-def primary_of(sources) -> dict | None:
-    return next((x for x in sources or [] if x.get("enabled", True) is not False and x.get("role") == "primary"), None)
-
-
 def merge_inputs(mine: list[dict], template: list[dict]) -> list[dict]:
     """This computer's inputs with its template kinds (serial, UDP, TCP, gpsd) replaced by the template's,
     which go where the first of them was (file replays and the simulator keep their places). This
@@ -636,7 +632,6 @@ def _write_csv(path: Path, header: list[str], rows: list[list[str]]):
         w = csv.writer(fh)
         w.writerow(header)
         w.writerows(rows)
-
 
 
 REMINDER_WHEN = ("survey", "effort", "always")
@@ -1140,12 +1135,6 @@ class Config:
         self.reload()
         return out
 
-    def rules_text(self) -> str | None:
-        try:
-            return self.rules_path.read_text(encoding="utf-8")
-        except OSError:
-            return None
-
     def reload_rules(self):
         """The rules, checked against the tables in use (0.71: called again when the template's tables change,
         since a rule may be on one of them or count its links)."""
@@ -1192,7 +1181,6 @@ class Config:
         except FileNotFoundError:
             self.shortcuts = []
         self.reload_rules()
-        self.rules_loaded = self.rules_text()          # as read
         from . import tables as T                      # 0.65: custom tables
         self.tables_loaded = self.tables_text()
         self.custom_lists = T.load_lists(self.tables_loaded)      # 0.73: the team's own lists

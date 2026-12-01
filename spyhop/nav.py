@@ -25,8 +25,6 @@ NM = 1852.0
 MIN_HISTORY_S = 5           # VMG from the position history once it covers this much time (or 80 % of the window)
 MIN_VMG_KN = 0.2            # slower than this: no ETA
 MAX_POINTS = 500
-NAV_SETTINGS = ("nav_arrival_nm", "nav_auto_advance", "nav_average_s", "nav_eta_mode",
-                "nav_eta_speed_kn", "nav_show_box")
 
 
 def clean_target(b: dict) -> dict:

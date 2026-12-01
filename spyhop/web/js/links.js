@@ -39,12 +39,6 @@ export class Links {
     return [`${t.prefix || ''}${r[t.seq] ?? ''}`, p ? p.time.slice(0, 5) : '', ev || '', id || ''].filter(Boolean).join(' · ');
   }
 
-  // the original of a sighting (itself when it isn't a resight)
-  originalNo(no) {
-    const r = this.byNo('sightings', no);
-    return r && r.ResightOf && this.byNo('sightings', r.ResightOf) ? String(r.ResightOf) : String(no);
-  }
-
   // what a chip says: "14 · HW-07", "19 · HW-07 (resight of 18)", "D3 · 10:58 · Drone flight"
   label(tab, no) {
     const r = this.byNo(tab, no);

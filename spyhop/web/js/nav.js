@@ -3,7 +3,7 @@
 // the route being navigated (highlighted, the leg ahead brightest), the arrival circle, a line from the vessel to
 // the waypoint, and a small box on the map with the distance, bearing, VMG, time to go and ETAs.
 // Started from a waypoint's popup, the map's right-click menu, the Waypoints tab and Tools → Routes.
-import { el, api, toast, confirmBox, fmtDist, fmtBrg, timeParts } from './util.js';
+import { el, esc, api, toast, confirmBox, fmtDist, fmtBrg, timeParts } from './util.js';
 import { fmtDuration } from './planning.js';
 
 const NAV_COLOR = '#00b4d8';
@@ -83,7 +83,7 @@ export class Navigation {
     t.points.forEach((p, k) => {
       L.circleMarker([p.lat, p.lon], { pane, radius: k === i ? 7 : 5, color: '#fff', weight: 2, fillColor: k < i ? '#7aa' : k === i ? '#ffd400' : NAV_COLOR,
         fillOpacity: 1, className: k === i ? 'nav-target' : 'nav-wp' })
-        .bindTooltip(`${t.kind === 'route' ? `Waypoint ${k + 1}` : p.name}${k === i ? ' (next)' : k < i ? ' (passed)' : ''}`, { direction: 'top' }).addTo(this.layer);
+        .bindTooltip(`${t.kind === 'route' ? `Waypoint ${k + 1}` : esc(p.name)}${k === i ? ' (next)' : k < i ? ' (passed)' : ''}`, { direction: 'top' }).addTo(this.layer);
     });
     const tp = t.points[i];
     L.circle([tp.lat, tp.lon], { pane, radius: (+st.nav_arrival_nm || 0.1) * 1852, color: '#ffd400', weight: 1.5, dashArray: '4 4',

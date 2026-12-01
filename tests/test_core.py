@@ -508,7 +508,7 @@ def test_close_and_open_with_resume(rec):
     assert rec.cfg.current_survey() is None
     listed = {s["prefix"]: s for s in rec.list_surveys()}
     assert listed[p]["active"] and not listed[p]["current"]
-    rec.open_survey(p, resume=False)          # 0.45: an active survey always records its track once open
+    rec.open_survey(p)          # 0.45: an active survey always records its track once open
     assert rec.tables["sightings"].rows[0]["Species"] == "Fin whale" and rec.tracking_on()
     rec.end_survey()
     assert not rec.tracking_on()
@@ -4604,3 +4604,14 @@ def test_own_lists_metadata_and_link_resights_setting(tmp_path):
     assert "platform_type" in f and "platform_lat" not in f and "platform_lon" not in f
     r.set_meta({"platform_type": "Stationary"})
     assert "platform_lat" in meta_fields()
+
+
+def test_template_compare_sees_own_list_changes(tmp_path):
+    """0.73.1: a template that differs only in the team's own lists shows tables.json as changed."""
+    from spyhop import templates as TP
+    r = Recorder(tmp_path)
+    r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}]}])
+    z = TP.make_zip(r.cfg)
+    r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}, {"name": "B"}]}])
+    row = next(x for x in TP.compare(r.cfg, TP.read_template(TP.unzip(z))) if x["file"] == "tables.json")
+    assert row["status"] == "changed" and "lists: Cameras" in row["detail"]

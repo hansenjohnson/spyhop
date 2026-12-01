@@ -21,7 +21,6 @@ import re
 
 from . import schema
 
-FILE = "tables.json"
 BUILTIN = {"sightings", "effort", "events", "marks", "recordings", "summary", "survey", "settings", "tools"}
 STANDARD_KEYS = {"RowID", "DateTime", "Lat", "Lon", "VesHdg", "Notes", "Event", "Voice"}
 TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon", "link", "links", "derived")
@@ -409,7 +408,6 @@ def _bool(v, default=False) -> bool:
 def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) -> tuple[list[dict], list[str]]:
     """(tables, problems). lists: the Dropdowns lists' names (a choice column's list must be one of them or a
     fixed list); event_types: the names in the Event types list (an owned event type should be there)."""
-    from . import rules as R
     problems: list[str] = []
     if isinstance(doc, dict):
         items = doc.get("tables", [])

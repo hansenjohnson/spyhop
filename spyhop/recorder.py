@@ -794,7 +794,7 @@ class Recorder:
         self._open_tables()
         self.emit({"type": "reload"})
 
-    def open_survey(self, prefix: str, resume: bool = False):
+    def open_survey(self, prefix: str):
         if not self._survey_exists(prefix):
             raise ValueErrorMsg("No files found for that survey.")
         if self.survey is None or prefix != self.survey["prefix"]:
@@ -2138,8 +2138,8 @@ class Recorder:
                 out[c] = v
         return k, rid, out
 
-    def delete(self, tab: str, row_id: str, both: bool = False):
-        """0.68: an Events row is deleted from its own table (both is no longer used: nothing is paired)."""
+    def delete(self, tab: str, row_id: str):
+        """0.68: an Events row is deleted from its own table."""
         if tab == "events":
             tab, row_id, _ = self._event_source(row_id)
         self._require_survey(tab)
@@ -2480,7 +2480,6 @@ class Recorder:
         return dest
 
     # columns of the merged CSV, in order
-    MERGED_EFFORT = ["Effort", "Segment", "Visibility", "SeaState", "Weather", "Glare", "GlareStart", "GlareEnd", "GlareRef", "Port", "Recorder", "Starboard"]
     MERGED_SIGHTING = ["SightNo", "ResightOf", "Species", "Count", "Calves", "NumConf", "IDrel", "Behaviors", "Cue", "Observer",
                        "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "SigLat", "SigLon", "VesHdg", "Images", "FieldID"]
     MERGED_EVENT = ["EventNo", "EventType", "EventID", "EventTable"]
