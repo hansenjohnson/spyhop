@@ -63,6 +63,7 @@ export class OnlineOverlays {
     this.radarWorld = L.layerGroup();
     this.state = { ais: '', aisCount: 0, aisAt: null, world: null };
     const layers = [[AIS_NAME, this.ais], [RADAR_US_NAME, this.radarUS], [RADAR_WORLD_NAME, this.radarWorld]];
+    this.ais._netKind = 'ais'; this.radarUS._netKind = this.radarWorld._netKind = 'radar';      // 0.74: Internet use
     let on = null;
     try { on = JSON.parse(localStorage.getItem('wsr.overlays') || 'null'); } catch {}
     this.feeds = []; this.presets = []; this.feedLayers = {};
@@ -80,7 +81,7 @@ export class OnlineOverlays {
       layer._group = 'online';
       mv.overlays[name] = layer;
       mv.layerControl.addOverlay(layer, name);
-      if (on && on.includes(name)) layer.addTo(map);
+      if (on && on.includes(name)) { if (app.netOk(layer._netKind)) layer.addTo(map); else layer._netPaused = true; }
     }
     map.on('overlayadd', (e) => this.onAdd(e.layer));
     map.on('overlayremove', (e) => this.onRemove(e.layer));
@@ -151,7 +152,25 @@ export class OnlineOverlays {
     this.worldTiles?.setOpacity(v);
   }
 
+  // 0.74: Internet use changed: pause the layers it doesn't allow (they count as on), bring back the paused ones it does
+  applyNet() {
+    const map = this.app.map.map;
+    for (const l of [this.ais, this.radarUS, this.radarWorld]) {
+      if (!this.app.netOk(l._netKind) && map.hasLayer(l)) { l._netPaused = true; map.removeLayer(l); }
+      else if (this.app.netOk(l._netKind) && l._netPaused) { l._netPaused = false; l.addTo(map); }
+    }
+    for (const fl of Object.values(this.feedLayers)) if (map.hasLayer(fl.layer)) this.loadFeed(fl.feed.id);
+    this.app.map.saveOverlayState?.();
+    this.app.map.layerControl?._update?.();
+  }
+
   onAdd(layer) {
+    if (layer._netKind && layer._netKind !== 'feeds' && !this.app.netOk(layer._netKind)) {      // 0.74: (the menu locks it too)
+      layer._netPaused = true;
+      setTimeout(() => this.app.map.map.removeLayer(layer), 0);
+      toast(`${this.app.netMessage(layer._netKind)} Change it in Settings → General → Internet use.`, 'warn');
+      return;
+    }
     const fl = Object.values(this.feedLayers).find((x) => x.layer === layer);
     if (fl) { this.loadFeed(fl.feed.id); this.app.onlineChanged?.(); return; }
     if (layer === this.ais) {
@@ -356,7 +375,7 @@ export class OnlineOverlays {
         fl = this.feedLayers[f.id] = { feed: f, label, layer: L.geoJSON(null, { style: (ft) => this.feedStyle(f.id, ft),
           pointToLayer: (ft, ll) => L.circleMarker(ll, { radius: 6 }),
           onEachFeature: (ft, lay) => lay.bindPopup(() => this.feedPopup(f.id, ft), { maxWidth: 340 }) }) };
-        fl.layer._group = 'online';
+        fl.layer._group = 'online'; fl.layer._netKind = 'feeds';        // 0.74
         mv.overlays[label] = fl.layer;
         mv.layerControl.addOverlay(fl.layer, label);
         if (on && on.includes(label)) fl.layer.addTo(map);
@@ -437,6 +456,7 @@ export class OnlineOverlays {
 
   async addFeed(feed) {
     let r;
+    if (!await this.app.netAsk('feeds', 'Adding an online overlay downloads it.')) return false;     // 0.74
     try { r = await api('/api/feeds/add', { feed }); } catch { return false; }
     if (r.warning) toast(r.warning, 'warn', 7000); else toast(`Added “${r.feed.name}”${r.count !== null ? ` (${r.count} feature${r.count === 1 ? '' : 's'})` : ''}. It’s on the map.`);
     await this.loadFeeds();
@@ -517,8 +537,10 @@ export class OnlineOverlays {
 
   // ------------------------------------------------------------------ Tools → Overlays
   section() {
-    const chk = (which, label, hint) => el('label', { class: 'check' },
-      el('input', { type: 'checkbox', checked: this.isOn(which), onchange: (e) => { this.setOn(which, e.target.checked); this.app.onlineChanged?.(true); } }),
+    const kindOf = { ais: 'ais', us: 'radar', world: 'radar' };
+    const chk = (which, label, hint) => el('label', { class: 'check' + (this.app.netOk(kindOf[which]) ? '' : ' net-locked') },
+      el('input', { type: 'checkbox', checked: this.isOn(which) || !!{ ais: this.ais, us: this.radarUS, world: this.radarWorld }[which]._netPaused,
+        disabled: !this.app.netOk(kindOf[which]), onchange: (e) => { this.setOn(which, e.target.checked); this.app.onlineChanged?.(true); } }),
       el('span', {}, el('b', {}, label), el('br'), el('span', { class: 'hint' }, hint)));
     const op = el('input', { type: 'range', min: 0.2, max: 1, step: 0.05, value: this.prefs.radarOpacity,
       oninput: (e) => this.setOpacity(+e.target.value) });
@@ -527,6 +549,9 @@ export class OnlineOverlays {
     if (this.isOn('world') && this.state.worldTime) status.push(`Worldwide radar frame: ${this.state.worldTime}.`);
     return el('section', { class: 'settings-sec', id: 'online-overlays' }, el('h3', {}, 'Online overlays'),
       el('p', { class: 'hint help' }, 'Live data from the internet, drawn over the map; each is also in the map’s layers menu. AIS and radar aren’t kept for offline use.'),
+      this.app.netOk('radar') ? null : this.app.netNote('radar', 'AIS vessels and weather radar need the internet; they come back on when the mode allows them.'),   // 0.74
+      this.app.netPolicy('feeds') === false ? this.app.netNote('feeds', 'The online overlays below show their saved copy, and new ones can’t be added.')
+        : this.app.netMode() === 'low' ? el('p', { class: 'hint net-hint' }, 'Low data mode: the online overlays below are fetched at most hourly.') : null,
       el('div', { class: 'grid2 checks' },
         chk('ais', 'AIS vessels', 'Open Waters AIS (openwaters.io/ais): free, from coastal authorities and volunteer receivers. Updated every 30 s for the area in view; zoom in if nothing shows. Coverage depends on the receivers nearby.'),
         chk('us', 'Weather radar, US', 'NOAA NEXRAD base reflectivity mosaic for the US, via the Iowa Environmental Mesonet. Updated every 5 minutes.'),

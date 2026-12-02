@@ -65,7 +65,7 @@ Spyhop is a python-based data recorder for marine mammal surveys. It reads GPS a
 - **Operating system:** macOS 12 (Monterey) or newer, on Apple silicon or Intel; or Windows 10 or 11 (64-bit). Linux works too.
 - **Python:** 3.10 to 3.15 (3.13 recommended). A newer Python than Spyhop has been tested with isn't used. See [Installation](#installation) below.
 - **Browser:** Google Chrome or Microsoft Edge are recommended. Spyhop opens in a Chrome/Edge "app" window, and they're needed for saving reports as PDF. Without either, Spyhop opens in your default browser.
-- **Internet:** once, the first time Spyhop starts (and after an update that changes its packages), to install its Python packages. It's not needed after that, except for the online maps and overlays and satellite trackers, if you use them.
+- **Internet:** once, the first time Spyhop starts (and after an update that changes its packages), to install its Python packages. It's not needed after that, except for the online maps and overlays and satellite trackers, if you use them. On a metered connection, **Settings → General → Internet use** (Full, Low data, No data) limits what Spyhop downloads.
 - **Disk:** roughly 100 MB with its Python packages, plus your data and any offline charts.
 - **Screen:** 1280 × 800 or larger is comfortable.
 - **GPS:** any NMEA 0183 source: a USB GPS, or a ship's network sending NMEA over UDP or TCP. You don't need one to try Spyhop: use the simulator. A stationary survey can use a typed-in station position instead.
@@ -151,7 +151,7 @@ See [Starting, quitting and updating](#starting-quitting-and-updating) and, if a
 - **Start Spyhop with its icon.** It opens a Terminal (or console) window, which *is* Spyhop running, and then Spyhop's own window. **Keep the Terminal window open while you work.**
 - Only one Spyhop runs on a computer. Starting it again (from the icon or another folder) opens another window onto the Spyhop that's already running.
 - **To quit,** close the Terminal window, or press Ctrl+C in it. Everything is saved as you type, so quitting never loses data. A survey that was active is offered again the next time.
-- **Updates:** when Spyhop starts, it checks for a new version (if there's internet) and asks before installing anything. You can also check any time in **Settings → About → Updates**. Restart Spyhop when it asks.
+- **Updates:** check in **Settings → About → Updates** (Spyhop doesn't check by itself); it asks before installing anything. Restart Spyhop when it asks.
   - It updates from this repository's latest release (or `git pull` if you cloned the repository).
   - It keeps a backup of the old version and never touches your data.
   - Your templates, settings and surveys live in Spyhop's own folder, not in the program folder, so they carry over. **Settings → About** has links to open each folder:

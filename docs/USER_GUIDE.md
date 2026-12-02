@@ -117,7 +117,7 @@ With **speech to text** set up (once per computer, with internet: Settings → V
 
 ### h. Enter data from other devices (optional)
 
-A tablet on the back deck or a second laptop can join the survey over the vessel's Wi-Fi: **Settings → Sharing → Let other devices on this network connect**, then scan the QR code on the other device. It watches, view only, until you trust it: on the device tap **View only** in the status bar, name it and **Ask the laptop**; on the laptop **Approve** it with **Events** access (the template's tables: casts, drones, samples) or **Full** (every table, and starting and ending the survey). New rows still take their time and position from the laptop's GPS. See [Sharing with other devices](#sharing-with-other-devices).
+A tablet on the back deck or a second laptop can join the survey over the vessel's Wi-Fi: **Settings → Sharing → Let other devices on this network connect**, then scan the QR code on the other device. It watches, view only, until you trust it: on the device tap **View only** in the status bar, name it and **Ask the laptop**; on the laptop **Approve** it with **Events** access (the template's tables: casts, drones, samples) or **Full** (every table, and starting and ending the survey). New rows still take their time and position from the laptop's GPS. On a metered network, set **Internet use** to Low data or No data first (see [Internet use](#internet-use)). See [Sharing with other devices](#sharing-with-other-devices).
 
 ### i. End the survey and check for errors
 
@@ -136,7 +136,7 @@ Your data are always on disk as plain CSV files in the survey's own folder (**Su
 
 ### k. Keep Spyhop up to date
 
-When Spyhop starts, it checks for a newer version (if there's internet) and asks before installing anything. You can also check any time in **Settings → About → Updates**. **Install** it and restart Spyhop when it asks. Your data and settings aren't touched, and the old version is kept as a backup. It's best to update between surveys, with internet.
+Spyhop doesn't look for updates by itself: check before a field season, or to get a fix, in **Settings → About → Updates → Check for updates**. **Install** it and restart Spyhop when it asks. Your data and settings aren't touched, and the old version is kept as a backup. It's best to update between surveys, with internet.
 
 ## What's on screen
 
@@ -208,7 +208,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Resights:** swim speeds and dive times of animals with resights.
   - **Rules** (your team's own checks, run by the Error check; see [Rules](#rules)), **Error check**, **Summary** and **Reports**.
 - **Settings** (all of it can be changed at any time, also during a survey):
-  - **General:** the clock check, then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights. Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
+  - **General:** **Internet use** (see [Internet use](#internet-use)), the clock check, then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights. Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
   - **Basemap:** the map tiles, downloading areas for offline use, and the charts folder.
   - **Inputs:** the GPS / NMEA inputs, and how "other" inputs are drawn.
   - **Voice:** the microphone, how recordings start and stop, the record keys, the whole-survey backup and the scripts.
@@ -585,6 +585,30 @@ Only one table can be the second kind (new events with no table of their own go 
 
 **Each event table is its own CSV** (`<survey>_other_events.csv`, `<survey>_drones.csv`…), with its own columns; the Events tab, the event markers and the merged CSV bring them together. **Export Data → All events in one CSV file** writes them as one file too.
 
+## Internet use
+
+Spyhop works without the internet. On a metered connection (a ship's satellite Wi-Fi, a phone's data), **Settings → General → Internet use** limits what Spyhop itself downloads. It's this computer's own setting (not part of the template), **Full** unless you change it, and the devices sharing its survey follow it.
+
+| | Full | Low data | No data |
+|---|---|---|---|
+| Online map tiles (Settings → Basemap) | new areas download as you pan | cached and downloaded areas only | cached and downloaded areas only |
+| Weather radar, online AIS map | on | off | off |
+| Online overlays (management areas, your own) | refreshed as set | at most hourly | their saved copy |
+| SPOT and inReach trackers | on | on | paused |
+| Updates, speech-to-text engine and models, map area downloads, templates from a web address | on | ask first | off |
+
+- A feature that the mode stops is **locked** where it's switched on, with a note saying so and a link to the setting; in the map's layers menu radar and AIS show 🔒 (**paused** if they were on). Switching back to Full turns the paused features on again.
+- **Low data** or **No data** shows in the status bar while it's on; click it to change it.
+- Everything on the vessel's own network keeps working in every mode: the GPS and NMEA inputs, AIS from the NMEA, and sharing with other devices.
+- **Before you leave port**, download the survey area's map tiles (Settings → Basemap → Download an area for offline use) and anything else you need (speech-to-text models, updates).
+
+**On a metered network, also tell each device.** Spyhop only controls its own use. Computers, tablets and phones use data for system updates, cloud photo and file sync (a tablet taking photos on deck!) and app updates unless they know the network is metered:
+- **Mac, iPhone, iPad:** the Wi-Fi network's settings → **Low Data Mode**.
+- **Windows:** the network's properties → **Metered connection**.
+- **Android:** the network's settings → **Metered**.
+
+**Sharing on the ship's Wi-Fi costs no data in itself:** the devices talk to the laptop over the local network, which normally isn't counted (only traffic out through the satellite link is), but check with the ship. Some ship networks keep devices from seeing each other (*client isolation*): then sharing can't work there. A small travel router with no internet connection gives your devices a network of their own that can't use data at all.
+
 ## Sharing with other devices
 
 Phones, tablets or a screen on the bridge or in the galley can follow the survey live, **view only**: the map, the tables, the Summary, Reports, the instruments, resights, the Error check and this guide. Devices you trust can also **enter data** (see *Devices that enter data* below). Otherwise only the laptop running Spyhop enters or changes data and settings.
@@ -930,7 +954,7 @@ One format is saved and downloaded as that file; several come as **one zip**. Ev
 
 - **One Spyhop at a time:** only one Spyhop runs on a computer, so every survey is recorded in one place. Opening the icon again just opens a window onto the one that's running.
 - **Quitting:** close the Terminal (or console) window that opened with Spyhop, or press Ctrl+C in it. Your data are saved as you go, so quitting never loses anything. Closing only Spyhop's own window leaves it running, still recording the track; open the icon again to get the window back.
-- **Updates** (Settings → About → Updates): Spyhop checks for a newer version when it starts (if there's internet), and **Check for updates** looks any time. It always asks before installing, keeps a backup of the old version, and restarts.
+- **Updates** (Settings → About → Updates): **Check for updates** looks for a newer version (Spyhop doesn't check by itself). It always asks before installing, keeps a backup of the old version, and restarts.
 - **Reinstall a clean copy…** replaces the program with the latest version and restarts, keeping your surveys and (unless you tick reset) your settings. **Uninstall Spyhop…** removes the program and its shortcuts; your settings and survey data are deleted only if you tick them. Neither works during a survey.
 - **Diagnostic logs:** Spyhop keeps a log in `logs/` in its folder. It records the version and system at start-up, each action and whether it worked (never the data itself), errors, slow moments and a performance snapshot every 5 minutes. **Settings → About → Save diagnostics…** zips the logs, settings, a listing of Spyhop's folders and system details into one file to send with a bug report. It has no survey data and no team or observer names.
 - **If Spyhop feels slow:** the Terminal window prints a line starting `spyhop.slow` whenever something takes too long. Copy those lines when reporting slowness.

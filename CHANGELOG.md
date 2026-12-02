@@ -6,6 +6,18 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.74.0 — 2026-12-02
+
+**Internet use: Full, Low data and No data, for metered connections.**
+
+- **Settings → General → Internet use:** this computer's own setting, **Full** by default, with a ? beside each choice.
+  - **Low data:** SPOT and inReach trackers and the online overlays (at most hourly) still work; online map tiles show only cached and downloaded areas; weather radar and the online AIS map are off; updates, speech-to-text downloads, map area downloads and templates from a web address ask first.
+  - **No data:** Spyhop makes no internet request: online maps cached only, online overlays from their saved copy, radar, AIS, trackers, updates and downloads off.
+  - What the mode stops is locked where it's switched on, with a note and a link to the setting; in the map's layers menu radar and AIS show 🔒 (paused if they were on, and back on when the mode allows them). The status bar shows **Low data** or **No data**; click it to change it. The devices sharing the survey follow the laptop.
+  - Requests are refused where they would go out, on the laptop, so nothing missed in the window can use data.
+- **No update check at start-up:** check in Settings → About → Updates when you want to (before a field season, or for a fix).
+- **Guide:** a new *Internet use* section, with how to tell Macs, iPhones and iPads, Windows and Android that a network is metered, and notes on sharing over a ship's Wi-Fi.
+
 ## 0.73.2 — 2026-12-01
 
 - **No more yellow rows for links:** selecting a sighting or a row that other rows link to (a drone flight…) no longer tints the linked rows in the other tables and in Events. The link chips in the cells, and the Links panel, show the links; a tinted row looked like an Error check warning and stayed tinted after moving on.

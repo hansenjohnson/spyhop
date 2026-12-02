@@ -105,7 +105,7 @@ def token_hash(token: str) -> str:
 # settings a viewer never gets (names, emails, inputs, web addresses, the PIN itself, this computer's folders)
 PRIVATE_SETTINGS = {"last_meta", "nmea_sources", "template_url", "template_last", "template_author", "template_current",
                     "template_fingerprints", "template_added", "viewer_pin", "online_feeds", "clock_zone_last",
-                    "last_version", "check_updates_on_start", "voice_device", "voice_on",
+                    "last_version", "voice_device", "voice_on",
                     "voice_stt", "voice_model", "voice_stt_power", "voice_stt_min_pct", "trusted_devices"}
 PRIVATE_CONFIG = {"root", "data_dir", "default_data_dir", "current_dir", "rule_problems"}
 
@@ -134,7 +134,6 @@ def viewer_bootstrap(data: dict, access: str = "view", device: dict | None = Non
     out["nmea"] = {"sources": [], "counts": {}, "errors": {}, "log": {}, "position_source": ""}
     out["notices"] = []
     out["resume_prompt"] = None
-    out["startup_update"] = None
     out["surveys"] = [{k: s.get(k) for k in ("prefix", "sightings", "start_time", "end_time")} for s in out.get("surveys") or []]
     sv = out.get("survey")
     if sv:

@@ -510,9 +510,11 @@ export class VoiceUI {
       el('p', {}, el('b', {}, 'Engine: '), e.installed ? `installed (faster-whisper ${e.version}${e.outdated ? `; this Spyhop wants ${e.wanted}` : ''})`
         : e.busy === 'install' ? 'installing…' : 'not installed (about 100 MB to download, once)'),
       e.error ? el('p', { class: 'warnbox', id: 'stt-error' }, e.error) : null,
+      !view && !this.app.netPolicy('install') && (!e.installed || e.outdated || (t.models || []).some((m) => !m.downloaded)) ? this.app.netNote('install', 'Installing the engine and downloading models need the internet.') : null,
       e.busy ? el('pre', { class: 'stt-log', id: 'stt-log' }, (e.log || []).join('\n')) : null,
       view ? null : el('div', { class: 'btnrow' },
-        !e.installed || e.outdated ? el('button', { class: 'primary', id: 'stt-install', disabled: !!e.busy, onclick: async (ev) => {
+        !e.installed || e.outdated ? el('button', { class: 'primary', id: 'stt-install', disabled: !!e.busy || !this.app.netPolicy('install'), onclick: async (ev) => {
+          if (!await this.app.netAsk('install', 'Installing the engine downloads about 100 MB.')) return;       // 0.74
           const r = await run('/api/voice/stt/install', {}, ev.target);
           if (r?.ok) toast('The speech-to-text engine is installed.', 'info');
         } }, e.outdated ? 'Update the engine' : 'Install the engine') : null,
@@ -536,7 +538,9 @@ export class VoiceUI {
               buttons: [{ label: 'Cancel', value: false }, { label: 'Delete', primary: true, value: true }] });
             if (ok) run('/api/voice/stt/delete', { model: m.key }, ev.target);
           } }, 'Delete')]
-          : el('button', { class: 'stt-download', onclick: (ev) => run('/api/voice/stt/download', { model: m.key }, ev.target) }, 'Download');
+          : el('button', { class: 'stt-download', disabled: !this.app.netPolicy('install'), onclick: async (ev) => {
+            if (await this.app.netAsk('install', `Downloading the ${m.label} model downloads ${mb((m.mb || 0) * 1024 * 1024)}.`)) run('/api/voice/stt/download', { model: m.key }, ev.target);
+          } }, 'Download');
       return el('tr', { 'data-model': m.key, class: s.voice_model === m.key ? 'in-use' : '' },
         el('td', {}, el('input', { type: 'radio', name: 'voice-model', value: m.key, checked: s.voice_model === m.key, disabled: view, title: 'Use this model',
           onchange: () => this.app.saveSettings({ voice_model: m.key }) })),

@@ -978,3 +978,12 @@ label.row.block textarea { display: block; width: 100%; box-sizing: border-box; 
 /* 0.70.3: Layers → Cursor readout off: the scale bar stays */
 .map-readout.no-cursor #cursor-pos, .map-readout.no-cursor #cursor-rel, .map-readout.no-cursor #cursor-depth { display: none; }
 .own-list-btns button { font-size: 0.6em; font-weight: 400; vertical-align: middle; padding: 0.2em 0.6em; }     /* 0.73 */
+/* 0.74: Internet use */
+.net-opts { display: grid; gap: 6px; margin: 0.3em 0 0.6em; }
+.net-opt { display: flex; align-items: center; gap: 0.5em; }
+.net-opt label.check { flex: 0 1 auto; }
+.net-note { margin: 0.4em 0; padding: 0.35em 0.7em; background: #fff6e0; border: 1px solid #e0b44c; border-radius: 6px; font-size: 0.92em; }
+#sf-net { cursor: pointer; background: #fff2c8; color: #6b4e00; border-radius: 4px; padding: 0 0.5em; }
+#sf-net.net-none { background: #f3d7d2; color: #7a2418; }
+.leaflet-control-layers label.net-locked { opacity: 0.55; }
+.leaflet-control-layers .net-tag { font-size: 0.85em; color: #8a6d00; margin-left: 0.3em; }

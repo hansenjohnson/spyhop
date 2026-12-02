@@ -21,7 +21,7 @@ VIEWER_KEY = web.AppKey("viewer", bool)
 PERF_KEY = web.AppKey("perf", object)
 
 from .recorder import Recorder, ValueErrorMsg
-from . import awake, battery, __version__, diag, feeds, reports, routes, schema, templates, uninstall, updater
+from . import awake, battery, net, __version__, diag, feeds, reports, routes, schema, templates, uninstall, updater
 from .browser import find_chrome, html_to_pdf, PdfError
 from .sources import SourceManager, list_serial_ports, clean_path
 from .store import safe_name
@@ -233,6 +233,7 @@ class App:
         # 0.55: SPOT / inReach feeds, polled in the background; their devices are "other" sources
         self.trackers = trackers_mod.TrackerPoller(self._tracker_fixes, self.rec.ext_last_time,
                                                    on_devices=lambda: self._broadcast_soon({"type": "externals"}))
+        self.trackers.allowed = lambda: net.allows(self.rec.cfg.settings, "trackers")      # 0.74
 
     # -- websocket --------------------------------------------------------------
     def _broadcast_soon(self, msg: dict):
@@ -430,8 +431,14 @@ class App:
             raise web.HTTPNotFound()
         return web.FileResponse(p, headers={"Cache-Control": "no-store"})
 
+    # 0.74: Internet use (net.py): refuse a request this computer's setting doesn't allow
+    def net_check(self, kind: str):
+        if not net.allows(self.rec.cfg.settings, kind):
+            raise ValueErrorMsg(net.message(self.rec.cfg.settings, kind))
+
     # 0.66: speech to text
     async def stt_install(self, request):
+        self.net_check("install")
         try:
             res = await self.voice.stt.install()
         except RuntimeError as e:
@@ -453,6 +460,7 @@ class App:
         key, what = str(b.get("model") or ""), request.match_info["what"]
         try:
             if what == "download":
+                self.net_check("install")
                 self.voice.stt.download(key)
             elif what == "cancel":
                 self.voice.stt.cancel(key)
@@ -526,8 +534,6 @@ class App:
             logging.getLogger("spyhop.crash").error("unhandled error in the server: %s", ctx.get("message"),
                                                     exc_info=(type(exc), exc, exc.__traceback__) if exc else None)
         loop.set_exception_handler(on_loop_error)
-        if self.rec.cfg.settings.get("check_updates_on_start", True) and not os.environ.get("SPYHOP_NO_UPDATE_CHECK"):
-            self.spawn(self._startup_update_check())
         self.sync_awake()
         self.spawn(self.sharing.sync())        # 0.53: the viewer port, when sharing is on
         self.spawn(self.battery_watch())       # 0.63: the low-battery warning
@@ -547,19 +553,6 @@ class App:
                 self.voice.kick()               # 0.66: speech to text may wait for the charger
                 self._broadcast_soon({"type": "battery", "battery": b})
             await asyncio.sleep(30 if not os.environ.get("SPYHOP_FAKE_BATTERY") else 2)
-
-    async def _startup_update_check(self):
-        """0.45: on by default; a quick look (gives up after a few seconds, silently, when offline). A newer
-        version is offered in the window (install or not): nothing is ever installed without a yes."""
-        await asyncio.sleep(3)
-        try:
-            info = await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, lambda: updater.check(quick=True)), 15)
-        except Exception as e:                       # offline at sea is normal: say nothing
-            logging.getLogger("spyhop.update").info("update check at start-up: %s", e)
-            return
-        if info.get("newer"):
-            self.startup_update = info               # for a window that connects later
-            self._broadcast_soon({"type": "update", "info": info})
 
     # -- slowness diagnostics: only prints when something is slow ----------------
     STALL_MS = 250       # the server was busy and couldn't answer anything for this long
@@ -683,9 +676,9 @@ class App:
         data["nmea"] = self.nmea_status()
         data["awake"] = self.awake.status()
         data["battery"] = self.battery
+        data["net"] = net.policy_public()                # 0.74: Internet use (what each mode allows)
         cfg = self.rec.cfg
         data["about"] = diag.system_info(cfg.root, cfg.data_dir) | {"log_folder": str(diag.log_dir(cfg.root))}
-        data["startup_update"] = getattr(self, "startup_update", None)
         last = cfg.settings.get("last_version")
         data["about"]["updated_from"] = last if last and last != __version__ else ""
         if self.is_viewer(request):
@@ -1369,8 +1362,13 @@ class App:
                 plan = await self.tiles.plan_prefetch(int(b["source"]), b["bounds"], int(b["zmin"]), int(b["zmax"]))
                 plan.pop("jobs")
                 return json_ok(**plan)
-            plan = await self.tiles.start_prefetch(int(b["source"]), b["bounds"], int(b["zmin"]), int(b["zmax"]),
-                                                   name=str(b.get("name") or ""))
+            self.net_check("area")
+            tok = net.NET_KIND.set("area")         # 0.74: the download job (a task made now) counts as an area download
+            try:
+                plan = await self.tiles.start_prefetch(int(b["source"]), b["bounds"], int(b["zmin"]), int(b["zmax"]),
+                                                       name=str(b.get("name") or ""))
+            finally:
+                net.NET_KIND.reset(tok)
         except ValueError as e:
             raise ValueErrorMsg(str(e))
         return json_ok(**plan)
@@ -1433,9 +1431,14 @@ class App:
         hit = cache.get(key)
         if hit and now - hit[0] < 15:
             return json_ok(**hit[1])
-        status, body, _ = await self.tiles._download(f"{self.AIS_URL}?bbox={key}")
+        self.net_check("ais")
+        tok = net.NET_KIND.set("ais")
+        try:
+            status, body, why = await self.tiles._download(f"{self.AIS_URL}?bbox={key}")
+        finally:
+            net.NET_KIND.reset(tok)
         if status != 200:
-            raise ValueErrorMsg("Couldn't get AIS vessels: " + (f"Open Waters AIS answered {status}" if status else "no internet connection"))
+            raise ValueErrorMsg("Couldn't get AIS vessels: " + (f"Open Waters AIS answered {status}" if status else why or "no internet connection"))
         try:
             data = json.loads(body)
         except ValueError:
@@ -1452,7 +1455,12 @@ class App:
         now = time.monotonic()
         if hit and now - hit[0] < 120:
             return json_ok(**hit[1])
-        status, body, _ = await self.tiles._download(self.RAINVIEWER_URL)
+        self.net_check("radar")
+        tok = net.NET_KIND.set("radar")
+        try:
+            status, body, _ = await self.tiles._download(self.RAINVIEWER_URL)
+        finally:
+            net.NET_KIND.reset(tok)
         if status != 200:
             raise ValueErrorMsg("Couldn't get the radar frames: " + (f"RainViewer answered {status}" if status else "no internet connection"))
         try:
@@ -1477,10 +1485,13 @@ class App:
                        folder=str(feeds.feeds_dir(self.rec.cfg)))
 
     async def _fetch_feed(self, f: dict) -> list[dict]:
+        tok = net.NET_KIND.set("feeds")
         try:
             feats = await feeds.fetch(self.tiles._download, f["url"])
         except feeds.FeedError as e:
             raise ValueErrorMsg(f"{f['name']}: {e}")
+        finally:
+            net.NET_KIND.reset(tok)
         feeds.save_cache(self.rec.cfg, f["id"], feats)
         return feats
 
@@ -1541,7 +1552,13 @@ class App:
             raise ValueErrorMsg("There's no feed like that.")
         cache = feeds.load_cache(self.rec.cfg, fid)
         force = request.query.get("force") == "1"
-        if cache and not force and time.time() - (cache.get("fetched") or 0) < f["refresh_min"] * 60:
+        every = f["refresh_min"]
+        if net.mode(self.rec.cfg.settings) == "low":           # 0.74: Low data: at most hourly
+            every = max(every, net.LOW_FEED_MIN)
+        if not net.allows(self.rec.cfg.settings, "feeds") and cache:   # No data: the saved copy
+            return json_ok(features=cache["features"], fetched=cache.get("fetched"), stale=True,
+                           error=net.message(self.rec.cfg.settings, "feeds"))
+        if cache and not force and time.time() - (cache.get("fetched") or 0) < every * 60:
             return json_ok(features=cache["features"], fetched=cache.get("fetched"))
         try:
             feats = await self._fetch_feed(f)
@@ -1737,6 +1754,13 @@ class App:
             url, kind = str(b.get("url", "")).strip(), "web"
             cfg.save_settings({"template_url": url})
 
+        if kind == "web":
+            try:
+                if templates.resolve(url)[0] != "file":
+                    self.net_check("template")
+            except templates.TemplateError:
+                pass                           # fetch_named says what's wrong with it
+
         def work():
             files, source, name = templates.fetch_named(url)
             t = templates.read_template(files)
@@ -1899,6 +1923,7 @@ class App:
 
     # ---- updates (Settings → About; updater.py)
     async def update_check(self, request):
+        self.net_check("update")
         try:
             info = await asyncio.get_running_loop().run_in_executor(None, updater.check)
         except updater.UpdateError as e:
@@ -1908,6 +1933,7 @@ class App:
     async def update_install(self, request):
         b = await request.json() if request.can_read_body else {}
         info = b.get("update")
+        self.net_check("update")
         try:
             res = await asyncio.get_running_loop().run_in_executor(None, updater.install, self.rec.cfg, info)
         except updater.UpdateError as e:

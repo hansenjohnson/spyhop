@@ -315,7 +315,8 @@ export class MapView {
   }
 
   saveOverlayState() {
-    const on = Object.entries(this.overlays).filter(([n, l]) => this.map.hasLayer(l) && l !== this.layers.effortOn && l !== this.layers.effortOff).map(([n]) => n);
+    // 0.74: a layer paused by Internet use counts as on (it comes back when the mode allows it)
+    const on = Object.entries(this.overlays).filter(([n, l]) => (this.map.hasLayer(l) || l._netPaused) && l !== this.layers.effortOn && l !== this.layers.effortOff).map(([n]) => n);
     try { localStorage.setItem('wsr.overlays.seen', JSON.stringify(Object.keys(this.overlays))); } catch {}
     // keep names not (yet) in the menu, e.g. map feeds still loading, so they come back on
     let before = [];
@@ -1522,6 +1523,34 @@ const GroupedLayers = L.Control.Layers.extend({
     document.removeEventListener('keydown', this._esc);
     return L.Control.Layers.prototype.onRemove.call(this, map);
   },
+  // 0.74: Internet use: online map tiles "cached only", radar and AIS locked, online overlays "saved copy"
+  _netMarks() {
+    const app = window.wsr;
+    if (!app?.netPolicy) return;
+    const bases = this._layers.filter((x) => !x.overlay), ovs = this._layers.filter((x) => x.overlay);
+    const mark = (lab, obj) => {
+      const l = obj?.layer;
+      if (!l) return;
+      if (!obj.overlay && l._group === 'online' && !app.netOk('tiles')) {
+        lab.append(el('span', { class: 'net-tag', title: `${app.netLabel()} mode: only map tiles already cached or downloaded are shown` }, '· cached only'));
+      } else if (l._netKind && app.netPolicy(l._netKind) !== true) {
+        if (l._netKind === 'feeds' && app.netPolicy('feeds') !== false) return;         // Low data: still fetched (hourly)
+        if (l._netKind === 'feeds') { lab.append(el('span', { class: 'net-tag', title: 'No data mode: the saved copy is shown' }, '· saved copy')); return; }
+        lab.classList.add('net-locked');
+        lab.title = `${app.netMessage(l._netKind)} Change it in Settings → General → Internet use.`;
+        const inp = lab.querySelector('input');
+        if (inp) inp.disabled = true;          // (left unticked: Leaflet would add a ticked layer back on the next click)
+        lab.append(el('span', { class: 'net-tag' }, l._netPaused ? '🔒︎ paused' : '🔒︎'));
+      }
+    };
+    [...this._baseLayersList.querySelectorAll(':scope > label')].forEach((lab, i) => mark(lab, bases[i]));
+    [...this._overlaysList.querySelectorAll(':scope > label')].forEach((lab, i) => mark(lab, ovs[i]));
+  },
+  // Leaflet enables the inputs again after drawing them (zoom limits): keep the locked ones locked
+  _checkDisabledLayers() {
+    L.Control.Layers.prototype._checkDisabledLayers.call(this);
+    this._container?.querySelectorAll('label.net-locked input').forEach((i) => { i.disabled = true; });
+  },
   _update() {
     L.Control.Layers.prototype._update.call(this);
     if (!this._baseLayersList) return this;
@@ -1537,6 +1566,7 @@ const GroupedLayers = L.Control.Layers.extend({
         last = g;
       }
     });
+    this._netMarks();
     const ovs = this._layers.filter((x) => x.overlay);
     let lastOv = null;
     [...this._overlaysList.children].forEach((lab, i) => {

@@ -211,6 +211,7 @@ class TrackerPoller:
         self._newest: dict[str, float] = {}
         self._polled: dict[tuple, float] = {}     # (type, feed) → when it was last asked (kept across restarts)
         self.fetch = self._fetch                   # tests replace this: (url, password) → (status, text)
+        self.allowed = lambda: True                # 0.74: Internet use allows trackers (set by the server)
 
     async def start(self, sources: list[dict]):
         await self.stop()
@@ -279,6 +280,10 @@ class TrackerPoller:
             st.update(state="waiting", next_poll=time.time() + wait)
             await asyncio.sleep(wait)
         while True:
+            if not self.allowed():                 # 0.74: No data: paused, checked again soon
+                st.update(state="paused", error="Paused: Internet use is No data (Settings → General → Internet use)")
+                await asyncio.sleep(15)
+                continue
             try:
                 await self.poll(src)
                 st.update(state="ok", error="")

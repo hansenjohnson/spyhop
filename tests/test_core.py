@@ -4615,3 +4615,69 @@ def test_template_compare_sees_own_list_changes(tmp_path):
     r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}, {"name": "B"}]}])
     row = next(x for x in TP.compare(r.cfg, TP.read_template(TP.unzip(z))) if x["file"] == "tables.json")
     assert row["status"] == "changed" and "lists: Cameras" in row["detail"]
+
+
+def test_internet_use_modes(tmp_path):
+    """0.74: Internet use (Settings → General): Full by default; Low data refuses new map tiles, radar and online
+    AIS (installs, downloads, updates and web templates are the window's yes); No data refuses everything, at
+    the point the request would go out; trackers pause; online overlays show their saved copy; no update check
+    at start-up."""
+    import asyncio
+    from spyhop import net, config as C, feeds
+    from spyhop.server import App
+    app = App(tmp_path)
+    cfg = app.rec.cfg
+    assert net.mode(cfg.settings) == "full" and cfg.settings["internet_use"] == "full"
+    assert "check_updates_on_start" not in C.DEFAULT_SETTINGS
+    assert "internet_use" not in C.SHARED_SETTINGS                  # this computer's own, not the template's
+    with pytest.raises(ValueError, match="Full, Low data or No data"):
+        cfg.save_settings({"internet_use": "some"})
+    calls = []
+
+    class FakeSession:                                               # what would have gone out
+        closed = False
+
+        def get(self, url):
+            calls.append(url)
+            raise OSError("offline in the test")
+
+        async def close(self):
+            pass
+    app.tiles.session = FakeSession()
+    dl = app.tiles._download
+
+    async def go(kind, url="https://example.org/x"):
+        tok = net.NET_KIND.set(kind)
+        try:
+            return await dl(url)
+        finally:
+            net.NET_KIND.reset(tok)
+    cfg.save_settings({"internet_use": "low"})
+    st, _, why = asyncio.run(go("tiles"))
+    assert st == 0 and "Low data" in why and not calls                # no request made
+    asyncio.run(go("feeds"))
+    asyncio.run(go("area"))
+    assert len(calls) == 2                                            # small data and a download that was asked for
+    with pytest.raises(ValueErrorMsg, match="Low data"):
+        asyncio.run(app.rainviewer_frames(_Req()))
+    assert net.allows(cfg.settings, "trackers") and app.trackers.allowed()
+    cfg.save_settings({"internet_use": "none"})
+    calls.clear()
+    for k in net.KINDS:
+        assert not net.allows(cfg.settings, k)
+        st, _, why = asyncio.run(go(k))
+        assert st == 0 and "No data" in why
+    assert not calls and not app.trackers.allowed()
+    for coro in (app.update_check(_Req()), app.stt_install(_Req()), app.ais_vessels(_Req(query={"bbox": "-71,41,-70,42"})),
+                 app.tiles_prefetch(_Req({"source": 0, "bounds": [41, -71, 42, -70], "zmin": 5, "zmax": 6}))):
+        with pytest.raises(ValueErrorMsg, match="No data"):
+            asyncio.run(coro)
+    with pytest.raises(ValueErrorMsg, match="No data"):
+        asyncio.run(app.templates_check(_Req({"url": "https://example.org/team.zip"})))
+    # an online overlay: its saved copy, never fetched
+    f = feeds.clean({"name": "SMA", "url": "https://example.org/FeatureServer/0", "refresh_min": 15, "id": None}, [])
+    cfg.save_settings({"online_feeds": [f]})
+    feeds.save_cache(cfg, f["id"], [{"type": "Feature", "geometry": None, "properties": {}}])
+    r = _run(app.feed_data(_Req(query={"id": f["id"], "force": "1"})))
+    assert r["stale"] and "No data" in r["error"] and len(r["features"]) == 1 and not calls
+    assert net.policy_public()["policy"]["low"]["trackers"] is True     # (the bootstrap sends it as "net")

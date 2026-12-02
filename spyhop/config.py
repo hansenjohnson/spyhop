@@ -411,7 +411,8 @@ DEFAULT_SETTINGS = {
     "viewer_port": 8766,            # … on this port (0.0.0.0); Spyhop itself stays on 127.0.0.1:8765
     "viewer_pin": "",               # … with this PIN (blank: anyone on the network)
     "trusted_devices": [],          # 0.70: devices approved for data entry: [{id, name, access, hash, browser, added, seen}]
-    "check_updates_on_start": True,   # look on GitHub for a newer Spyhop when it starts (0.45: on; quick, silent offline; always asks before installing)
+    "internet_use": "full",         # 0.74: full | low | none (net.py; Settings → General → Internet use). 0.74 also
+                                    # dropped the update check at start-up: updates are checked from Settings → About
     "pane_layout": {},              # this computer's panes: {fx, fy, min: {map, util, data}, max} (app.js)
     "follow_vessel": True,
     "nav_active": None,             # 0.57: what Spyhop is navigating to: {kind, name, points, index, started, arrived} (nav.py)
@@ -1284,6 +1285,8 @@ class Config:
             updates = {**updates, "timezone": clean_timezone(updates["timezone"])}
         if updates and "nmea_sources" in updates:
             updates = {**updates, "nmea_sources": clean_inputs(updates["nmea_sources"])}
+        if updates and "internet_use" in updates and updates["internet_use"] not in ("full", "low", "none"):
+            raise ValueError("Internet use is Full, Low data or No data.")
         if updates and "keep_awake" in updates and updates["keep_awake"] not in ("off", "survey", "always"):
             updates = {**updates, "keep_awake": "survey"}
         if updates and "observer_altitude_ft" in updates:

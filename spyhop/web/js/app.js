@@ -1,5 +1,5 @@
 // Main controller: layout, status bar, tabs, shortcuts, settings, summary, live updates.
-import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle } from './util.js';
+import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle, helpButton } from './util.js';
 import { Grid } from './grid.js';
 import { Resights, groupCounts } from './resights.js';
 import { ResightTool } from './resight_tool.js';
@@ -89,7 +89,6 @@ class App {
     // a survey open at startup (active or ended): show all of it, once the panes have their sizes
     if (this.S.survey) setTimeout(() => { this.map.map.invalidateSize(); this.map.fitSurvey({ quiet: true, startup: true }); }, 300);
     if (this.S.resume_prompt) this.askResume();
-    if (this.S.startup_update) this.offerUpdate(this.S.startup_update);
   }
 
   // Send errors in this window to Spyhop's diagnostic log, plus a performance note every 5 minutes.
@@ -313,6 +312,7 @@ class App {
       f('sf-track', 'Internal trackline (recorded while a survey is active)'),
       f('sf-effort', 'Latest effort state'),
       f('sf-viewer', 'This window is view only: data and settings are changed on the laptop running Spyhop', 'View only'),
+      f('sf-net', 'Internet use (Settings → General): click to change it'),                 // 0.74: Low data / No data
       el('div', { class: 'sf grow' }),
       f('sf-version', 'Spyhop version — click for details (Settings → About)', `Spyhop ${this.S.about?.spyhop || ''}`));
     $('#sf-version').addEventListener('click', () => this.showTab('about'));
@@ -328,6 +328,8 @@ class App {
     // 0.63.1: no battery percentage in the status bar (the computer shows it); the warnings stay
     $('#sf-survey').addEventListener('click', () => this.showTab('survey'));
     $('#sf-viewer').hidden = !this.S.viewer;
+    $('#sf-net').addEventListener('click', () => this.goToNetSetting());
+    this.paintNetPill();
     paintAccessPill(this);                  // 0.70: View only, or this device's name and access
     this.updateSharingStatus();
     this.updateQcStatus();
@@ -1027,6 +1029,7 @@ class App {
         // 0.47: inputs changed (here, in another window or over the API): bring the map's "other" inputs up to date
         if (JSON.stringify(prev.nmea_sources) !== JSON.stringify(m.settings.nmea_sources)) this.refreshExternals();
         this.refreshFormats();
+        if ((prev.internet_use || 'full') !== (m.settings.internet_use || 'full')) this.applyNet();    // 0.74
         this.online?.syncAisLocal();
         this.nav?.update(this.nav.last);   // 0.57: the target or navigation settings may have changed         // 0.56: the AIS (NMEA) layer follows ais_nmea
         for (const g of Object.values(this.grids)) g.refreshColumns?.();
@@ -1066,11 +1069,6 @@ class App {
       case 'awake':
         this.S.awake = m.awake;
         { const p = document.getElementById('awake-status'); if (p) p.textContent = this.awakeText(); }
-        break;
-      case 'update':
-        this.updateInfo = m.info;
-        if (this.shown('about')) this.renderAbout();
-        this.offerUpdate(m.info);
         break;
       case 'charts':
         this.S.mbtiles = m.mbtiles;
@@ -1204,8 +1202,78 @@ class App {
     if (r.fmt !== this.S.config.settings.latlon_format || r.clock !== this.clock()) this.renderAll();
   }
 
+  // ---------------------------------------------------------------- 0.74: Internet use (net.py)
+  netMode() { return this.S.config.settings.internet_use || 'full'; }
+  netLabel() { return this.S.net?.labels?.[this.netMode()] || this.netMode(); }
+  // true (allowed), 'ask' (Low data: after a yes) or false (refused) for a kind of request
+  netPolicy(kind) { return this.S.net?.policy?.[this.netMode()]?.[kind] ?? true; }
+  netOk(kind) { return this.netPolicy(kind) === true; }
+  netMessage(kind) { return `Not available in ${this.netLabel()} mode: ${this.S.net?.kinds?.[kind] || kind} needs the internet.`; }
+  // the short note beside a control that the mode blocks, with the way to change it
+  netNote(kind, extra = '') {
+    return el('p', { class: 'net-note', 'data-net': kind }, el('b', {}, `🔒︎ Not available in ${this.netLabel()} mode. `),
+      `${extra || `${(this.S.net?.kinds?.[kind] || kind).replace(/^./, (c) => c.toUpperCase())} needs the internet.`} Change it in `,
+      el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.goToNetSetting(); } }, 'Settings → General → Internet use'), '.');
+  }
+  // before a request the mode allows only after a yes (Low data): ask; refused ones say why
+  async netAsk(kind, what) {
+    const p = this.netPolicy(kind);
+    if (p === true) return true;
+    if (!p) { toast(`${this.netMessage(kind)} Change it in Settings → General → Internet use.`, 'warn'); return false; }
+    return confirmBox('Use the internet for this?', `This computer is in Low data mode. ${what} Go ahead?`, 'Go ahead');
+  }
+  goToNetSetting() {
+    this.showTab('settings');
+    setTimeout(() => $('#set-internet-use')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
+  }
+  paintNetPill() {
+    const p = $('#sf-net');
+    if (!p) return;
+    const m = this.netMode();
+    p.hidden = m === 'full';
+    p.textContent = this.netLabel();
+    p.classList.toggle('net-none', m === 'none');
+  }
+  // the mode changed (here or in another window): everything that depends on it follows
+  applyNet() {
+    this.paintNetPill();
+    this.online?.applyNet();
+    this.map?.layerControl?._update?.();
+    if (this.utilTab && this.utilTab !== 'settings') this.renderPane(this.utilTab);     // (Settings shows the radios already)
+  }
+
+  netSection() {
+    const m = this.netMode();
+    const opt = (v, label, line, help) => {
+      const hb = helpButton(`About ${label}`);
+      hb._help.append(...help.map((t) => el('p', {}, t)));
+      return el('div', { class: 'net-opt' },
+        el('label', { class: 'check' }, el('input', { type: 'radio', name: 'internet-use', value: v, id: `net-${v}`, checked: m === v,
+          onchange: () => this.saveSettings({ internet_use: v }) }), el('span', {}, el('b', {}, label), ' ', el('span', { class: 'hint' }, line))), hb);
+    };
+    const meter = helpButton('Mark the network as metered');
+    meter._help.append(el('p', {}, 'Spyhop can only stop its own use of the internet. On a metered network, also tell each computer, tablet and phone that the network is metered, so system updates, cloud photo and file sync and app updates wait:'),
+      el('ul', {}, el('li', {}, 'Mac, iPhone, iPad: Wi-Fi settings for that network → Low Data Mode.'),
+        el('li', {}, 'Windows: the network’s properties → Metered connection.'),
+        el('li', {}, 'Android: the network’s settings → Metered.')),
+      el('p', {}, 'Connecting to the network for sharing costs nothing in itself: devices talk to the laptop directly. See the guide: Sharing with other devices → On a metered network.'));
+    return el('section', { class: 'settings-sec', id: 'net-section' }, el('h3', {}, 'Internet use'),
+      el('div', { class: 'net-opts' },
+        opt('full', 'Full', 'online maps, radar, AIS, feeds and trackers; updates and downloads',
+          ['Spyhop uses the internet whenever a feature needs it: online map tiles as you pan and zoom (cached for later), weather radar, the online AIS map, online overlays, SPOT and inReach trackers, and the downloads you start (updates, speech-to-text, map areas, templates from the web).']),
+        opt('low', 'Low data', 'small data only: trackers and online overlays; no new map tiles or radar',
+          ['For a metered connection. Spyhop still checks SPOT and inReach trackers and the online overlays (the management areas; at most hourly), which are small.',
+            'Online map layers show only what is cached or downloaded (download your survey area before leaving port). Weather radar and the online AIS map are off. Updates, speech-to-text downloads, map area downloads and templates from the web ask first.']),
+        opt('none', 'No data', 'Spyhop uses no internet at all',
+          ['Spyhop makes no internet request. Online map layers show only what is cached or downloaded; online overlays show their saved copy; radar, AIS, trackers, updates and downloads are off.',
+            'Everything on the vessel’s own network still works: the GPS and NMEA inputs, AIS from the NMEA, and sharing with other devices.'])),
+      el('p', { class: 'hint' }, 'This computer’s own setting (not part of the template); devices sharing its survey follow it. Switching back turns the paused features on again. Your devices may still use data for system updates and cloud sync: mark the network as metered on each. ', meter));
+  }
+
   async saveSettings(updates, quiet = false) {
+    const netWas = this.netMode();
     Object.assign(this.S.config.settings, updates);
+    if (this.netMode() !== netWas) this.applyNet();          // 0.74 (the broadcast then finds it unchanged)
     this.refreshFormats();
     this.updateStatus();
     try { await api('/api/settings', { updates }); } catch { if (!quiet) this.reload(); }
@@ -2124,34 +2192,17 @@ class App {
     return el('section', { class: 'settings-sec', id: 'updates-section' }, el('h3', {}, 'Updates'),
       el('p', {}, `This is Spyhop ${a.spyhop || ''}. Updates come from `, el('a', { href: 'https://github.com/hansenjohnson/spyhop', target: '_blank', rel: 'noopener' }, 'github.com/hansenjohnson/spyhop'), ' and need an internet connection.'),
       el('div', { class: 'btnrow' },
-        el('button', { id: 'btn-check-update', onclick: () => this.checkForUpdate() }, 'Check for updates'),
-        el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: st.check_updates_on_start !== false,
-          onchange: (e) => this.saveSettings({ check_updates_on_start: e.target.checked }) }), el('span', {}, 'Check when Spyhop starts (it always asks before installing)'))),
+        el('button', { id: 'btn-check-update', disabled: !this.netPolicy('update'), onclick: () => this.checkForUpdate() }, 'Check for updates')),       // 0.74: no check at start-up
+      this.netPolicy('update') ? null : this.netNote('update'),
       box);
   }
 
   async checkForUpdate() {
+    if (!await this.netAsk('update', 'Checking for updates asks GitHub (a small request); installing one downloads Spyhop.')) return;    // 0.74
     const b = $('#btn-check-update');
     if (b) { b.disabled = true; b.textContent = 'Checking…'; }
     try { this.updateInfo = (await api('/api/update/check', {})).update; this.updateResult = null; } catch {}
     this.renderAbout();
-  }
-
-  // 0.45: the check when Spyhop starts found a newer version: always ask (once per window); installing only
-  // ever happens after Install is pressed
-  async offerUpdate(u) {
-    if (!u?.newer || this.updateOffered === u.latest) return;
-    this.updateOffered = u.latest;
-    this.updateInfo = u;
-    while (this.resumeAsking) await new Promise((r) => setTimeout(r, 300));       // after the continue-survey question
-    const active = this.S.survey && !this.S.survey.ended;
-    const how = await modal({ title: `Spyhop ${u.latest} is available`,
-      body: el('div', { id: 'update-offer' }, el('p', {}, `You have Spyhop ${u.current}. Install ${u.latest} now? Spyhop keeps a backup of this version, never changes your surveys, lists or settings, and needs a restart afterwards.`),
-        active ? el('p', { class: 'warn-text' }, 'A survey is active: it’s safest to update between surveys (it’s reopened after the restart).') : null,
-        u.notes ? el('details', {}, el('summary', {}, 'What’s new'), el('div', { class: 'changelog' }, ...renderMarkdown(u.notes))) : null,
-        el('p', { class: 'hint' }, 'You can also update later from Settings → About → Updates.')),
-      buttons: [{ label: 'Not now', value: null }, { label: u.git ? 'Update (git pull)' : `Install ${u.latest}`, value: 'install', primary: !active }] });
-    if (how === 'install') this.installUpdate(true);
   }
 
   async installUpdate(asked = false) {
@@ -2558,6 +2609,7 @@ class App {
       el('p', {}, 'Paste the link to the team’s template (Google Drive, Dropbox, GitHub or a website, shared so anyone with the link can open it). Nothing is downloaded until you press Check; a copy is then kept in the templates folder, so it can be used again without internet.'),
       el('div', { class: 'btnrow' }, el('label', { class: 'inline', style: { flex: '1' } }, 'Web address of the template:', urlBox),
         el('button', { id: 'btn-tpl-check', onclick: () => this.checkTemplate() }, tp.busy === 'check' ? 'Checking…' : 'Check')),
+      this.netPolicy('template') ? null : this.netNote('template', 'A template from a web address needs the internet; a template file on this computer still works.'),
       last.pulled ? el('p', { id: 'tpl-last', class: 'hint' }, `Last got from the web ${when(last.pulled)}`,
         last.latest ? ` — the template’s latest change: ${[last.latest.date, last.latest.by, last.latest.notes].filter(Boolean).join(' · ')}` : '',
         last.url && last.url !== (tp.url ?? st.template_url) ? ` (from ${last.url})` : '') : null);
@@ -2746,7 +2798,10 @@ class App {
   async checkTemplate(from = null) {
     const tp = (this.tpl ||= {});
     let req = from;
-    if (!req) { const url = ($('#tpl-url')?.value ?? tp.url ?? '').trim(); tp.url = url; req = { url }; }
+    if (!req) {
+      const url = ($('#tpl-url')?.value ?? tp.url ?? '').trim(); tp.url = url; req = { url };
+      if (/^https?:/i.test(url) && !await this.netAsk('template', 'Checking a template from a web address downloads it.')) return;      // 0.74
+    }
     tp.result = null; tp.done = null; tp.busy = from ? null : 'check';
     this.renderTemplates();
     try { tp.result = await api('/api/templates/check', req); } catch { /* the error is shown as a toast */ }
@@ -2871,6 +2926,7 @@ class App {
     const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
 
     pane.replaceChildren(
+      this.S.viewer ? null : this.netSection(),            // 0.74
       // 0.48: the clock check (0.67: the data collection settings moved to Survey → Data collection)
       sec('Clock',
         el('div', { class: 'clock-check', id: 'clock-check' },
@@ -3053,11 +3109,13 @@ class App {
       ...groups.map(([g, title, hint]) => {
         const names = Object.entries(bases).filter(([, l]) => of(l) === g);
         if (!names.length) return null;
+        const cachedOnly = g === 'online' && !this.netOk('tiles');          // 0.74: Internet use
         return el('div', { class: 'basemap-group', 'data-group': g }, el('h4', {}, title), el('p', { class: 'hint help' }, hint),
+          cachedOnly ? this.netNote('tiles', 'Online map tiles show only areas already cached or downloaded (Download an area for offline use, below, before leaving port).') : null,
           el('div', { class: 'basemap-list' }, names.map(([name, layer]) => el('label', { class: 'check' },
             el('input', { type: 'radio', name: 'basemap', value: name, checked: name === cur,
               onchange: () => { m.setBase(layer, name); toast(`Map tiles: ${name}`, 'info', 2000); } }),
-            el('span', {}, name)))));
+            el('span', {}, name, cachedOnly ? el('span', { class: 'net-tag' }, ' · cached only') : null)))));
       }));
   }
 
@@ -3929,7 +3987,8 @@ class App {
       el('tbody', {}, rows.map((s) => el('tr', { class: `nmea-map-row role-${s.role}`, 'data-name': s.name || '' },
         el('td', {}, el('b', {}, s.name || '(no name)'),
           // 0.55: a tracker feed's style is its devices'
-          s.type === 'spot' || s.type === 'inreach' ? el('div', { class: 'hint' }, `${s.type === 'spot' ? 'SPOT' : 'inReach'} feed: ${((this.S.nmea?.sources || []).find((x) => x.tracker && x.name === s.name)?.devices || []).join(', ') || 'no devices yet'}`) : null),
+          s.type === 'spot' || s.type === 'inreach' ? el('div', { class: 'hint' }, `${s.type === 'spot' ? 'SPOT' : 'inReach'} feed: ${((this.S.nmea?.sources || []).find((x) => x.tracker && x.name === s.name)?.devices || []).join(', ') || 'no devices yet'}`) : null,
+          (s.type === 'spot' || s.type === 'inreach') && !this.netOk('trackers') ? this.netNote('trackers', 'This tracker is paused: checking it needs the internet.') : null),
         el('td', {}, s.role === 'other' ? 'Other' : 'Secondary'),
         el('td', { class: 'c' }, el('input', { type: 'checkbox', class: 'src-map', 'aria-label': 'Show on the map', title: 'Show where this input says it is on the map',
           checked: !!s.show_on_map, onchange: (e) => set(s, 'show_on_map', e.target.checked) })),
@@ -4187,7 +4246,8 @@ class App {
       el('div', { class: 'btnrow' }, el('label', { class: 'inline' }, 'Save it as', nameBox),
         el('span', { class: 'hint' }, 'A file of that name in the charts folder; the same name again adds to it.')),
       el('div', { class: 'btnrow' },
-        el('button', { id: 'btn-dl', class: 'primary', onclick: async () => {
+        el('button', { id: 'btn-dl', class: 'primary', disabled: !this.netPolicy('area'), onclick: async () => {
+          if (!await this.netAsk('area', `Downloading this area uses data (${est.textContent || 'see the estimate'}).`)) return;     // 0.74
           try {
             const r = await api('/api/tiles/prefetch', body());
             toast(`Downloading ${r.total.toLocaleString()} tiles of ${srcs[+prefetchSrc.value].name} to ${r.file}…`);
@@ -4196,6 +4256,7 @@ class App {
           } catch { /* shown */ }
         } }, 'Download'),
         el('button', { onclick: () => api('/api/tiles/prefetch', { cancel: true }).catch(() => {}) }, 'Stop'), est),
+      this.netPolicy('area') ? null : this.netNote('area'),
       el('div', { id: 'prefetch-status' }),
       el('p', { class: 'hint help' }, 'Each zoom level has four times the tiles of the one before, so keep the highest zoom modest for a big area (12–13 suits a day’s survey area; 14–15 a harbor). ',
         'Zooming in past what was downloaded shows the nearest saved tiles enlarged. OpenStreetMap doesn’t allow bulk downloads (for Seascape, its land background isn’t saved).'),
