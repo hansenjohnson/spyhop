@@ -896,6 +896,70 @@ class App:
         return json_ok(name=f.name, path=str(f), folder=str(f.parent), zip=f.suffix == ".zip",
                        url=f"/api/download/{quote(f.name)}")
 
+    # ---------------------------------------------------------------- 0.76: Tools → NARWC (spyhop/narwc)
+    def _narwc_folder(self, body) -> Path:
+        pre = str((body or {}).get("survey") or "").strip() or (self.rec.survey or {}).get("prefix", "")
+        if not pre:
+            raise ValueErrorMsg("Choose a survey to export.")
+        folder = self.rec.cfg.survey_dir(pre)
+        if pre != Path(pre).name or pre.startswith(".") or not folder.is_dir():
+            raise ValueErrorMsg(f"There's no survey called “{pre}”.")
+        return folder
+
+    def _narwc_settings(self, body):
+        from .narwc import fields
+        st = (body or {}).get("settings")
+        if st is None:
+            st = self.rec.cfg.settings.get("narwc_export") or {}
+        try:
+            return fields.clean_settings(st)
+        except ValueError as e:
+            raise ValueErrorMsg(str(e))
+
+    async def narwc_info(self, request):
+        from .narwc import fields
+        fm = {f: {"table": t, "default": k, "label": lab, "kind": kind} for f, (t, k, lab, kind) in fields.MAPPABLE.items()}
+        surveys = [s["prefix"] for s in self.rec.list_surveys()]
+        return json_ok(formats=fields.FORMATS, columns=fields.COLUMNS, required={k: sorted(v) for k, v in fields.REQUIRED.items()},
+                       mappable=fm, mappable_for=fields.MAPPABLE_FOR, derived=fields.DERIVED, constant=fields.CONSTANT,
+                       blank=fields.BLANK, defaults=fields.DEFAULTS, guide=fields.GUIDE, surveys=surveys,
+                       settings=fields.clean_settings(self.rec.cfg.settings.get("narwc_export") or {}))
+
+    async def narwc_check(self, request):
+        from . import narwc
+        body = await request.json() if request.can_read_body else {}
+        folder, st = self._narwc_folder(body), self._narwc_settings(body)
+        res = await asyncio.get_running_loop().run_in_executor(None, lambda: narwc.check(folder, st))
+        n = {lv: sum(1 for i in res.issues if i.level == lv) for lv in ("error", "warning", "info")}
+        return json_ok(survey=folder.name, format=res.format, records=len(res.rows), counts=n,
+                       issues=[i.as_dict() for i in res.issues], conversions=narwc.conversions(res))
+
+    async def narwc_export(self, request):
+        from . import narwc
+        body = await request.json() if request.can_read_body else {}
+        folder, st = self._narwc_folder(body), self._narwc_settings(body)
+        out = await asyncio.get_running_loop().run_in_executor(None, lambda: narwc.export(folder, st))
+        dest = folder / "exports"
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / out["zip_name"]).write_bytes(out["zip"])
+        res = out["result"]
+        n = {lv: sum(1 for i in res.issues if i.level == lv) for lv in ("error", "warning", "info")}
+        url = lambda name: f"/api/narwc/download/{quote(folder.name)}/{quote(name)}"   # noqa: E731
+        return json_ok(survey=folder.name, folder=str(dest), zip=out["zip_name"], csv=out["csv_name"],
+                       zip_url=url(out["zip_name"]), records=len(res.rows), counts=n,
+                       format=res.format, issues=[i.as_dict() for i in res.issues],
+                       report=narwc.report_html(res, out["csv_name"]))
+
+    async def narwc_download(self, request):
+        folder = self._narwc_folder({"survey": request.match_info["survey"]})
+        name = request.match_info["name"]
+        p = plain_file(folder / "exports", name)
+        if p is None or "_narwc_" not in name:
+            raise web.HTTPNotFound()
+        ascii_name = name.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
+        return web.FileResponse(p, headers={"Content-Disposition":
+                                            f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"})
+
     async def download(self, request):
         name = request.match_info["name"]
         p = plain_file(self.rec.cfg.export_dir, name)
@@ -2080,6 +2144,10 @@ class App:
         r.add_post("/api/pick-file", self.pick_file)
         r.add_post("/api/export", self.export)
         r.add_get("/api/download/{name}", self.download)
+        r.add_get("/api/narwc/info", self.narwc_info)                # 0.76: Tools → NARWC (not for viewers: sharing.ALLOWED)
+        r.add_post("/api/narwc/check", self.narwc_check)
+        r.add_post("/api/narwc/export", self.narwc_export)
+        r.add_get("/api/narwc/download/{survey}/{name}", self.narwc_download)
         r.add_post("/api/settings", self.settings)
         r.add_post("/api/display", self.display)
         r.add_post("/api/config/reload", self.reload_config)

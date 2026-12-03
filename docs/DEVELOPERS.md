@@ -46,6 +46,11 @@ spyhop/
   rules.py        rules (Tools → Rules, rules.csv): parse, check and evaluate "if … then …" conditions on one row
   resights.py     resights: ResightOf → the first sighting, groups (the same rules as web/js/resights.js)
   reticle.py      Unit = reticle: angle below the horizon/horizontal → distance (Lerczak & Hobbs 1998), presets, calibrated marks
+  narwc/          0.76: the NARWC export (Tools → NARWC, and `python -m spyhop.narwc <survey folder> [--format] [--out] [--check]`). Hidden until Settings → General → Export tools → NARWC is ticked (setting export_tools) or the template has NARWC export settings (shared setting narwc_export). It reads the survey folder's own files and its template copy (source.py), so the command line and the tool give the same file.
+    fields.py     the guide's formats and column order (FORMAT_VERSION: change it, and the CHANGELOG, if the order changes), the field mapping (MAPPABLE: field → table, default column, kind), clean_settings()
+    source.py     a survey folder → Survey (details, tables, track, the copy's lists, settings and columns)
+    convert.py    the records: recorder.merge_records(), resights left out and combined into their first sighting (consolidate(), resight_note()), clock-aligned thinning (the first track point in each fix_interval block; none in an event's second), LEGTYPE/LEGSTAGE from the Effort entries' Leg_ID, labels → codes (Coder), BEHAV1–15, GLAREL/GLARER (glare_sides()), EVENTNO; then the checks (Issue: level, check, message, tab, row_id)
+    __init__.py   check(), export() (a zip: the CSV and narwc_report.html/.txt; no cover sheet: the field team writes it), to_csv(), the report, survey_details() (what the cover sheet asks for, listed in the report)
   reports.py      Tools → Reports: report specs → rows and columns, CSV/HTML pages; saved reports in the current template (Config.reports)
   report_defs/    the starting saved reports of a new current template
   routes.py       the routes folder (Tools → Routes): list, read, save, delete GPX files
@@ -70,6 +75,7 @@ spyhop/
     js/voice.js          voice recording (0.64): record keys and buttons, the floating recorder, Entry → Voice, Settings → Voice, the Audio panel, the backup player, beeps
     js/nav.js            navigation (0.57): the navigated route drawn, the arrival circle, the box on the map (/api/nav/*)
     js/online.js         online overlays: AIS (/api/ais; and AIS from the NMEA inputs, /api/ais/local), radar (NEXRAD tiles, /api/radar/rainviewer), map feeds (/api/feeds*)
+    js/narwc_tool.js     Tools → NARWC (0.76): format, options, field mapping (saved as narwc_export), Check with Show, Export (/api/narwc/*; not for viewers)
     js/reports.js        Tools → Reports and Run Reports (runs reports on the server, /api/reports*)
     js/plot.js           instrument time-series plots
     js/summary_html.js   the self-contained Summary page (HTML export)
@@ -177,6 +183,7 @@ The first Windows test runs (0.61.1) found these; keep them in mind for new code
 
 ## Tests
 
+- `tests/test_narwc.py` (0.76) rebuilds a real NARWC submission (`tests/data/narwc/2022-01-24-NEA-V.csv`, a POP file) as a Spyhop survey and checks the export gives its values under the guide's names. Expected differences: extra fixes in a 30-s block already taken or in an event's second are left out, the file's stuck run of LEGSTAGE 1 comes out as 2, positions have 5 decimals and 360° headings are 0. It also covers sample ship and aircraft surveys in the three formats, consolidation, glare sides, the checks, the routes and the command line.
 - `python -m pytest tests` covers parsing, storage and undo, the survey lifecycle, migrations, export, QC, the reports, the clock and the trackline-break fix.
 - A PDF test runs when Chrome/Edge is found (or `SPYHOP_CHROME` points at one).
 - `SPYHOP_FAKE_MIC=<file.wav>` (tests only) plays a WAV file as the microphone, in real time and looped, with one device called "Fake microphone (test file)". The voice tests make one (speech-like tone, then near silence).

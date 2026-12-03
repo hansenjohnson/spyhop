@@ -1,0 +1,160 @@
+"""The NARWC Sightings and Effort database's formats, as this export writes them.
+
+From the NARWC User's Guide v8 (Kenney, NARWC Reference Document 2023-01, rev. October 2023). The column
+order is part of the export's contract: teams' files must keep the same columns in the same order from
+release to release, so change it only with a new FORMAT_VERSION and a note in the CHANGELOG.
+"""
+from __future__ import annotations
+
+GUIDE = "NARWC User's Guide v8 (October 2023)"
+FORMAT_VERSION = 1           # of the column orders below
+
+FORMATS = {
+    "pop": "POP (platforms of opportunity: ships, or aircraft)",
+    "intermediate": "Intermediate (survey lines with break-offs, no right-angle distances)",
+    "line-transect": "Line-transect (density-grade surveys with distances)",
+}
+
+BEHAV = [f"BEHAV{i}" for i in range(1, 16)]
+
+POP_REQUIRED = ["EVENTNO", "YEAR", "MONTH", "DAY", "TIME", "LAT_DD", "LONG_DD", "HEADING", "ALT", "LEGTYPE", "LEGSTAGE",
+                "BEAUFORT", "VISIBLTY", "CLOUD", "SIGHTNO", "SPECCODE", "IDREL", "NUMBER", "CONFIDNC", "PHOTOS"]
+POP_OPTIONAL = ["WX", "GLAREL", "GLARER", "SURFTEMP", "NUMCALF", "ANHEAD"] + BEHAV
+
+
+def _lt_required(with_angles: bool) -> list[str]:
+    out = []
+    for f in POP_REQUIRED:
+        out.append(f)
+        if f == "LEGSTAGE":
+            out += ["BLOCK", "STRATUM", "LEGNO"]
+        if f == "PHOTOS" and with_angles:
+            out += ["ANGLEL", "ANGLER"]
+    return out
+
+
+COLUMNS = {
+    "pop": POP_REQUIRED + POP_OPTIONAL + ["NOTES"],
+    "line-transect": _lt_required(True) + POP_OPTIONAL + ["STRIP", "S_LAT", "S_LONG", "S_TIME", "NOTES"],
+    "intermediate": _lt_required(False) + POP_OPTIONAL + ["ANGLEL", "ANGLER", "STRIP", "S_LAT", "S_LONG", "S_TIME", "NOTES"],
+}
+REQUIRED = {
+    "pop": set(POP_REQUIRED),
+    "line-transect": set(_lt_required(True)),
+    "intermediate": set(_lt_required(False)),
+}
+
+# The fields that come from a Spyhop column (the field mapping): field → (table, default column, what it is,
+# how the value is turned into the field: code (the list's code), value (the list entry's number), number,
+# position, text, split (BEHAV1–15), glare (GLAREL/GLARER from the amount, bearings and heading))
+MAPPABLE = {
+    "SIGHTNO": ("sightings", "SightNo", "Sighting number", "number"),
+    "SPECCODE": ("sightings", "Species", "Species code", "code"),
+    "IDREL": ("sightings", "IDrel", "ID reliability", "code"),
+    "NUMBER": ("sightings", "Count", "Number of animals", "number"),
+    "CONFIDNC": ("sightings", "NumConf", "Count precision", "code"),
+    "PHOTOS": ("sightings", "Images", "Photos", "code"),
+    "NUMCALF": ("sightings", "Calves", "Number of calves (blank for none)", "number"),
+    "ANHEAD": ("sightings", "AnHead", "Animal heading", "code"),
+    "BEHAV": ("sightings", "Behaviors", "Behaviors (BEHAV1–BEHAV15)", "split"),
+    "S_LAT": ("sightings", "SigLat", "Sighting latitude (intermediate, line-transect)", "position"),
+    "S_LONG": ("sightings", "SigLon", "Sighting longitude (intermediate, line-transect)", "position"),
+    "ALT": ("sightings", "Altitude", "Aircraft altitude (aircraft only; else the default observer altitude)", "number"),
+    "BEAUFORT": ("effort", "SeaState", "Beaufort sea state", "code"),
+    "VISIBLTY": ("effort", "Visibility", "Visibility (nmi)", "value"),
+    "CLOUD": ("effort", "Cloud", "Cloud cover", "code"),
+    "WX": ("effort", "Weather", "Weather", "code"),
+    "GLARE": ("effort", "Glare", "Glare (GLAREL/GLARER per side, from Gstart, Gend, Gref and the heading)", "glare"),
+    "LEGNO": ("effort", "Transect", "Leg (survey line) number (intermediate, line-transect)", "number"),
+    "SURFTEMP": ("effort", "", "Sea surface temperature (°C)", "number"),
+}
+MAPPABLE_FOR = {
+    "pop": [k for k in MAPPABLE if k not in ("S_LAT", "S_LONG", "LEGNO")],
+    "intermediate": list(MAPPABLE),
+    "line-transect": list(MAPPABLE),
+}
+
+# The fields Spyhop works out (shown in the mapping as "worked out")
+DERIVED = {
+    "EVENTNO": "In time order; sightings in the same second share one",
+    "YEAR": "From the record's time (UTC)", "MONTH": "From the record's time (UTC)", "DAY": "From the record's time (UTC)",
+    "TIME": "hhmmss, UTC",
+    "LAT_DD": "The platform's position (5 decimals, west negative)", "LONG_DD": "The platform's position (5 decimals, west negative)",
+    "HEADING": "Degrees true: the vessel heading of a sighting, else the GPS course (360 written as 0)",
+    "LEGTYPE": "From the platform type (POP) or the Effort entry's Leg_ID",
+    "LEGSTAGE": "From the Effort entries' Leg_ID: begin, continue, end (and break off / resume on survey lines)",
+    "S_TIME": "The sighting's time (hhmmss, UTC)",
+    "NOTES": "The row's own Notes (a sighting combined from resights also lists theirs)",
+}
+CONSTANT = {"BLOCK": "Survey block (a constant, or blank)", "STRATUM": "Stratum (a constant, or blank)"}
+BLANK = {"ANGLEL": "Declination angle, left: not worked out (blank)", "ANGLER": "Declination angle, right: not worked out (blank)",
+         "STRIP": "Strip: not used (blank)"}
+
+LEGS = ("off watch", "transit", "survey line", "cross-leg", "circling")
+LEGTYPE_OF_LEG = {"off watch": "0", "transit": "1", "survey line": "2", "cross-leg": "3", "circling": "4"}
+
+DEFAULTS = {
+    "format": "pop",
+    "fix_interval": 30,          # seconds: one track fix per block of the clock
+    "offwatch": "0",             # POP LEGSTAGE off watch: "0" or "" (blank)
+    "restricted": False,         # aerial POP recording only some species: LEGTYPE 9
+    "alt_unit": "m",             # aircraft ALT in metres (or "ft", said on the cover sheet)
+    "block": "", "stratum": "",
+    "mapping": {},               # field → "<table>.<column key>" or "" (blank); missing: the default column
+}
+
+
+def clean_settings(d) -> dict:
+    """The NARWC export settings of a template, checked (ValueError for a bad value)."""
+    if not isinstance(d, dict):
+        raise ValueError("The NARWC export settings should be an object.")
+    out = dict(DEFAULTS)
+    fmt = str(d.get("format") or "pop")
+    if fmt not in FORMATS:
+        raise ValueError(f"The NARWC format is one of {', '.join(FORMATS)}.")
+    out["format"] = fmt
+    try:
+        n = int(float(d.get("fix_interval", 30)))
+    except (TypeError, ValueError):
+        raise ValueError("The fix interval is a number of seconds.") from None
+    if not 1 <= n <= 3600:
+        raise ValueError("The fix interval is 1–3600 s.")
+    out["fix_interval"] = n
+    out["offwatch"] = "" if str(d.get("offwatch", "0")) == "" else "0"
+    out["restricted"] = bool(d.get("restricted"))
+    out["alt_unit"] = "ft" if d.get("alt_unit") == "ft" else "m"
+    for k in ("block", "stratum"):
+        v = str(d.get(k) or "").strip()
+        if len(v) > 10 or "," in v:
+            raise ValueError(f"{k.upper()} is a short code (at most 10 characters, no commas).")
+        out[k] = v
+    m = d.get("mapping") or {}
+    if not isinstance(m, dict):
+        raise ValueError("The field mapping should be an object.")
+    mapping = {}
+    for f, src in m.items():
+        if f not in MAPPABLE:
+            continue
+        src = str(src or "").strip()
+        if src and not (src.count(".") == 1 and src.split(".")[0] in ("sightings", "effort") and src.split(".")[1]):
+            raise ValueError(f"{f}: map it to a column as table.column (e.g. sightings.Species), or leave it blank.")
+        if src and src.split(".")[0] != MAPPABLE[f][0]:
+            raise ValueError(f"{f} comes from a {MAPPABLE[f][0].capitalize()} column.")
+        if src != _default_src(f):
+            mapping[f] = src
+    out["mapping"] = mapping
+    return out
+
+
+def _default_src(field: str) -> str:
+    tab, key = MAPPABLE[field][0], MAPPABLE[field][1]
+    return f"{tab}.{key}" if key else ""
+
+
+def source(settings: dict, field: str) -> tuple[str, str] | None:
+    """(table, column key) a mappable field comes from, or None (blank)."""
+    src = (settings.get("mapping") or {}).get(field, _default_src(field))
+    if not src:
+        return None
+    tab, _, key = src.partition(".")
+    return tab, key

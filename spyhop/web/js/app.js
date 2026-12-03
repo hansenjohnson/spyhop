@@ -15,6 +15,7 @@ import { VoiceUI } from './voice.js';
 import { Links, isLink } from './links.js';
 import { TablesEditor } from './tables_ui.js';
 import { ReportsTool } from './reports.js';
+import { NarwcTool } from './narwc_tool.js';
 import { OnlineOverlays } from './online.js';
 import { setupViewer, applyViewerPrefs, viewerRefuses, connectionBanner, paintAccessPill, canEdit } from './viewer.js';
 import { qrcode } from '../vendor/qrcode/qrcode.js';
@@ -44,6 +45,7 @@ class App {
     this.planner = new Planner(this);
     this.reportsTool = new ReportsTool(this);
     this.resightTool = new ResightTool(this);
+    this.narwcTool = new NarwcTool(this);
     this.online = new OnlineOverlays(this);
     this.nav = new Navigation(this);                // 0.57
     this.reminders ||= new Reminders(this);         // 0.63
@@ -165,6 +167,7 @@ class App {
     // a survey action can ask for a tab to show once the new data is in (e.g. Effort after Start)
     const tab = this.pendingTab || this.tab, dataTab = this.dataTab, utilTab = this.utilTab;
     this.pendingTab = null;
+    if (this.narwcTool) this.narwcTool.info = null;      // 0.76: the template (and its NARWC settings) may have changed
     this.rebuildTabs();
     this.applyDisplay();
     this.renderAll();
@@ -239,9 +242,12 @@ class App {
         ['datacollection', 'Data collection'], ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['templates', 'Templates']]],
       ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['voicesettings', 'Voice'], ['shortcuts', 'Shortcuts'],
         ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['guide', 'Guide'], ['about', 'About']]],
-      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['rules', 'Rules'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports']]],
+      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['rules', 'Rules'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports'],
+        ...(this.narwcShown() ? [['narwc', 'NARWC']] : [])]],
       ['entry', 'Entry', [['voice', 'Voice']]]];          // 0.64: ways of entering data (Focal follow, Scan later)
   }
+  // 0.76: Tools → NARWC, once switched on (Settings → General → Export tools) or with a template made for it
+  narwcShown() { const st = this.S?.config?.settings || {}; return !this.S?.viewer && ((st.export_tools || []).includes('narwc') || !!st.narwc_export); }
   groupTabs() { return this.tabGroups().flatMap(([g, , tabs]) => tabs.map(([k, l]) => [k, l, g])); }
   groupOf(tab) { return this.groupTabs().find(([k]) => k === tab)?.[2] || null; }
   // "Settings → General", "Tools → Instruments", "Survey → Current"
@@ -772,7 +778,7 @@ class App {
   renderPane(tab) {
     const f = { survey: this.renderSurvey, saved: this.renderSaved, settings: this.renderSettings, datacollection: this.renderDataCollection, shortcuts: this.renderShortcuts, dropdowns: this.renderDropdowns, rules: this.renderRules, sharing: this.renderSharing, nmea: this.renderNmea,
       inputs: this.renderInputs, templates: this.renderTemplates, overlays: this.renderOverlays, basemap: this.renderBasemap,
-      qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), guide: this.renderGuide, about: this.renderAbout,
+      qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), narwc: () => this.narwcTool.render(), guide: this.renderGuide, about: this.renderAbout,
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
       voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(),
       tablesconfig: () => this.tablesEditor?.render() }[tab];
@@ -1024,7 +1030,12 @@ class App {
       case 'settings': {
         const prev = this.S.config.settings;
         if (this._layoutPending) m.settings.column_layout = prev.column_layout;   // a newer layout is being saved
+        const narwcWas = this.narwcShown();
         this.S.config.settings = m.settings;
+        if (narwcWas !== this.narwcShown()) {                 // 0.76: Tools → NARWC shown or hidden: redraw the tabs
+          if (!this.narwcShown() && this.utilTab === 'narwc') this.utilTab = 'settings';
+          this.reload();
+        }
         if (this.S.survey) this.S.survey.tracking = !!m.settings.tracking_enabled;
         // 0.47: inputs changed (here, in another window or over the API): bring the map's "other" inputs up to date
         if (JSON.stringify(prev.nmea_sources) !== JSON.stringify(m.settings.nmea_sources)) this.refreshExternals();
@@ -1271,12 +1282,13 @@ class App {
   }
 
   async saveSettings(updates, quiet = false) {
-    const netWas = this.netMode();
+    const netWas = this.netMode(), narwcWas = this.narwcShown();
     Object.assign(this.S.config.settings, updates);
     if (this.netMode() !== netWas) this.applyNet();          // 0.74 (the broadcast then finds it unchanged)
     this.refreshFormats();
     this.updateStatus();
-    try { await api('/api/settings', { updates }); } catch { if (!quiet) this.reload(); }
+    try { await api('/api/settings', { updates }); } catch { if (!quiet) this.reload(); return; }
+    if (narwcWas !== this.narwcShown()) this.reload();       // 0.76: Tools → NARWC shown or hidden
   }
 
   // column order and widths: saved one after another, and while a save is on its way a settings
@@ -3052,6 +3064,12 @@ class App {
         el('div', { class: 'grid2 checks' }, dchk('fade_enabled', 'Fade the trackline, sightings and events older than this (waypoints never fade)'))),
       this.tablesSection(sec, sel),
       this.resightSection(sec, dnum, dchk),
+      this.S.viewer ? null : sec('Export tools',            // 0.76: tools for one database's format, hidden until switched on here
+        el('p', { class: 'hint help' }, 'Show extra export tools in Tools, for databases that take data in their own format. Each has its own help. Kept on this computer only; a template made for one of them shows its tool anyway.'),
+        el('div', { class: 'grid2 checks' },
+          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'export-tool-narwc', checked: (st.export_tools || []).includes('narwc'),
+            onchange: (e) => { const on = new Set(st.export_tools || []); if (e.target.checked) on.add('narwc'); else on.delete('narwc'); this.saveSettings({ export_tools: [...on] }); } }),
+          el('span', {}, 'NARWC')))),
       );
     for (const row of pane.querySelectorAll('label.row')) {
       const first = row.firstChild;

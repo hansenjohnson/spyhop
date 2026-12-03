@@ -126,6 +126,51 @@ class DerivedEvents:
         pass
 
 
+def merge_records(effort: list[dict], sightings: list[dict], events: list[dict], pts: list[dict],
+                  m_eff: list[str], m_sig: list[str], meta_cols: list[tuple[str, str]] = ()) -> list[dict]:
+    """The merged CSV's records (Recorder.merged_rows), from the tables' rows and the track points: one record
+    per row and point, in time order (ties: Effort, Sighting, Event, Track; then the tables' order), each
+    carrying the effort and conditions in force (the latest Effort row at or before it). "_src" is the row or
+    point a record came from (0.76: the NARWC export reads it; merged_rows drops it)."""
+    when = lambda r: parse_time(r.get("DateTime", ""))  # noqa: E731
+    recs = []   # (time, kind order, original order, record type, row)
+    for i, r in enumerate(effort):
+        recs.append((when(r), 0, i, "Effort", r))
+    for i, r in enumerate(sightings):
+        recs.append((when(r), 1, i, "Sighting", r))
+    for i, r in enumerate(events):
+        recs.append((when(r), 2, i, "Event", r))
+    for i, p in enumerate(pts):
+        recs.append((when(p), 3, i, "Track", p))
+    far = datetime.max.replace(tzinfo=timezone.utc)
+    recs.sort(key=lambda x: (x[0] or far, x[1], x[2]))
+    state = {k: "" for k in m_eff}
+    state["Effort"] = "no effort row yet"
+    out = []
+    for t, _, _, kind, r in recs:
+        row = dict(meta_cols)
+        row.update(Record=kind, DateTime=r.get("DateTime", ""), Notes=r.get("Notes", ""))
+        if kind == "Track":
+            row.update(state)
+            row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), SOG=r.get("SOG", ""), COG=r.get("COG", ""),
+                       Effort=r.get("Effort", ""), Notes="")
+        elif kind == "Effort":
+            if t is not None:
+                state = {k: r.get(k, "") for k in m_eff}
+            row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), **{k: r.get(k, "") for k in m_eff})
+        else:
+            row.update(state)
+            if kind == "Sighting":
+                row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""),
+                           **{k: r.get(k, "") for k in m_sig})
+            else:
+                row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), EventNo=r.get("EventNo", ""),
+                           EventType=r.get("EventType", ""), EventID=r.get("ID", ""), EventTable=r.get("Table", ""))
+        row["_src"] = r
+        out.append(row)
+    return out
+
+
 class Recorder:
     def __init__(self, root: Path):
         self.cfg = Config(root)
@@ -460,7 +505,8 @@ class Recorder:
         """Write <survey>_metadata.csv: the survey details, then SYSTEM_META. The values recorded when the
         survey started are kept; `system` gives them for a new survey."""
         import csv as _csv
-        sysv = {"spyhop_version_created": __version__, "template_created": "", "template_created_matches": "", "clock_offset_at_start": ""}
+        sysv = {"spyhop_version_created": __version__, "template_created": "", "template_created_matches": "", "template_identity": "",
+                "clock_offset_at_start": ""}
         p = self._meta_path()
         if system is None and p and p.exists():
             with open(p, newline="", encoding="utf-8-sig") as fh:
@@ -2532,42 +2578,10 @@ class Recorder:
         header = ([k for k, _ in meta_cols] + ["Record", "DateTime", "Lat", "Lon", "SOG", "COG"] + m_eff
                   + m_sig + self.MERGED_EVENT + ["Notes"])
 
-        when = lambda r: parse_time(r.get("DateTime", ""))  # noqa: E731
-
-        recs = []   # (time, kind order, original order, record type, row)
-        for i, r in enumerate(self.tables["effort"].rows):
-            recs.append((when(r), 0, i, "Effort", r))
-        for i, r in enumerate(self.tables["sightings"].rows):
-            recs.append((when(r), 1, i, "Sighting", r))
-        for i, r in enumerate(self.tables["events"].rows):
-            recs.append((when(r), 2, i, "Event", r))
-        for i, p in enumerate(pts):
-            recs.append((when(p), 3, i, "Track", p))
-        far = datetime.max.replace(tzinfo=timezone.utc)
-        recs.sort(key=lambda x: (x[0] or far, x[1], x[2]))
-        state = {k: "" for k in m_eff}
-        state["Effort"] = "no effort row yet"
-        out = []
-        for t, _, _, kind, r in recs:
-            row = dict(meta_cols)
-            row.update(Record=kind, DateTime=r.get("DateTime", ""), Notes=r.get("Notes", ""))
-            if kind == "Track":
-                row.update(state)
-                row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), SOG=r.get("SOG", ""), COG=r.get("COG", ""),
-                           Effort=r.get("Effort", ""), Notes="")
-            elif kind == "Effort":
-                if t is not None:
-                    state = {k: r.get(k, "") for k in m_eff}
-                row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), **{k: r.get(k, "") for k in m_eff})
-            else:
-                row.update(state)
-                if kind == "Sighting":
-                    row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""),
-                               **{k: r.get(k, "") for k in m_sig})
-                else:
-                    row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), EventNo=r.get("EventNo", ""),
-                               EventType=r.get("EventType", ""), EventID=r.get("ID", ""), EventTable=r.get("Table", ""))
-            out.append(row)
+        out = merge_records(self.tables["effort"].rows, self.tables["sightings"].rows, self.tables["events"].rows, pts,
+                            m_eff, m_sig, meta_cols)
+        for r in out:
+            r.pop("_src", None)
         return header, out
 
     def _marker_pos(self, tab, r):

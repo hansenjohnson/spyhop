@@ -6,6 +6,20 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.76.0 — 2026-12-03
+
+**Tools → NARWC: export a survey for the North Atlantic Right Whale Consortium's Sightings and Effort database.**
+
+- **Hidden until wanted:** Settings → General → **Export tools → NARWC** (this computer only), or a template that carries NARWC export settings, shows **Tools → NARWC**. Nothing else in Spyhop changes.
+- **Formats:** POP, intermediate and line-transect, with the guide's variable names in its order, then NOTES (the row's own notes) and no other columns. Column order version 1.
+- **What it does:** Effort rows and sightings are all kept; the track is thinned to the first fix in each 30-s block of the clock (settable); labels become the codes in the survey's own dropdowns; LEGTYPE and LEGSTAGE come from the Effort entries' Leg_ID (POP: 0 off watch, separate begin and end records; intermediate and line-transect: survey lines with break off and resume, and LEGSTAGE 6 for a sighting by someone not on watch); Behaviors are split into BEHAV1–15; glare is split by side; headings are true, 360 written as 0; times UTC.
+- **Resights** are combined into their first sighting: the most reliable species ID (latest on a tie), the largest count with its precision, the most calves, all the behaviors, the highest photos code; its notes say "[Combined with N resights.]" and add the resights' notes.
+- **Field mapping:** where each column comes from, changeable for templates that keep a value under another name. The format, options and mapping are saved with the template.
+- **Check** lists missing required values, labels with no code, Effort entries with no Leg_ID, odd speeds, sightings in the same second as a watch change, more than 15 behaviors, calves and counts, combined resights and (line-transect) missing angles, with **Show** to go to the row.
+- **Export** saves a zip with the CSV file (named like the database's files, e.g. `2022-01-24-NEA-194.csv`) and a report (HTML and text) in the survey's exports folder. The cover sheet isn't made: the field team writes it, with their own summary of the day; the report lists the survey details it asks for.
+- **Command line:** `python -m spyhop.narwc <survey folder> [--format …] [--out …] [--check]` gives the same file.
+- **Fix:** the template name and version recorded with a survey were lost when the survey details were saved again.
+
 ## 0.75.0 — 2026-12-03
 
 **Coded lists: a label for observers and a code for exports, long lists, and new columns and details.**

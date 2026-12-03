@@ -997,3 +997,13 @@ label.row.block textarea { display: block; width: 100%; box-sizing: border-box; 
 #sf-net.net-none { background: #f3d7d2; color: #7a2418; }
 .leaflet-control-layers label.net-locked { opacity: 0.55; }
 .leaflet-control-layers .net-tag { font-size: 0.85em; color: #8a6d00; margin-left: 0.3em; }
+
+/* 0.76: Tools → NARWC */
+.narwc-map { border-collapse: collapse; width: 100%; }
+.narwc-map td { padding: 0.2em 0.5em; border-bottom: 1px solid var(--border, #ddd); vertical-align: top; }
+.narwc-map td:first-child { white-space: nowrap; width: 9em; }
+.narwc-map select { max-width: 100%; }
+.narwc-map .req { color: #a1271c; font-weight: 600; }
+.narwc-issues td:nth-child(3) { white-space: normal; }
+#narwc-exported { margin: 0.6em 0; padding: 0.5em 0.8em; border: 1px solid var(--border, #ccc); border-radius: 6px; }
+#narwc-exported ul { margin: 0.3em 0 0.5em 1.2em; padding: 0; }

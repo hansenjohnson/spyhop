@@ -683,6 +683,13 @@ def _read_config(t: dict, d: dict):
 def _read_settings(settings, inputs, map_feeds, online, probs, where) -> dict:
     out = {"settings": {}, "nmea_inputs": None, "map_feeds": [], "online": None}
     for k, v in (settings or {}).items() if isinstance(settings, dict) else ():
+        if k == "narwc_export" and v is not None:            # 0.76: checked like Tools → NARWC saves it
+            from .narwc.fields import clean_settings
+            try:
+                v = clean_settings(v)
+            except ValueError as e:
+                probs.append(f"{where}: the NARWC export settings: {e}")
+                continue
         if k in SHARED_SETTINGS:
             out["settings"][k] = v
     if isinstance(inputs, list):

@@ -9,7 +9,7 @@ import { $, $$, el, setViewer, viewOnlyToast, viewerAllows, toast, modal, VIEW }
 const STORE = 'wsr.viewer.prefs';
 
 // Panes whose controls are all turned off for a viewer, and what stays usable in the others.
-const LOCKED_PANES = ['survey', 'inputs', 'shortcuts', 'dropdowns', 'templates', 'marks', 'overlays', 'route', 'reminders', 'voice', 'voicesettings', 'tablesconfig', 'datacollection', 'about'];
+const LOCKED_PANES = ['survey', 'inputs', 'shortcuts', 'dropdowns', 'templates', 'marks', 'overlays', 'route', 'reminders', 'voice', 'voicesettings', 'tablesconfig', 'datacollection', 'about', 'narwc'];
 const PARTLY = {
   settings: '#clock-check button',                                // General: the clock sync (the rest is this browser's view)
   basemap: 'section:not(#basemap-choice)',                        // the map tiles can be chosen; downloads can't

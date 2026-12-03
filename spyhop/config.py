@@ -516,6 +516,7 @@ DEFAULT_SETTINGS = {
     "nav_eta_mode": "measured",     # ETAs from the measured VMG / average speed, or "fixed": at nav_eta_speed_kn
     "nav_eta_speed_kn": 10,
     "nav_show_box": True,           # the navigation box on the map
+    "narwc_export": None,           # 0.76: a template's NARWC export settings (narwc/fields.py; Tools → NARWC); set: a NARWC template
     "column_layout": {},            # this computer's column order and widths: {tab: {order: [keys], widths: {key: px}}}
     # --- also in spyhop-config.json, under their own keys (see CONFIG_KEYS)
     "online_feeds": [],             # map feeds (Tools → Overlays → Online overlays; feeds.py) → map_feeds
@@ -540,6 +541,7 @@ DEFAULT_SETTINGS = {
     "viewer_port": 8766,            # … on this port (0.0.0.0); Spyhop itself stays on 127.0.0.1:8765
     "viewer_pin": "",               # … with this PIN (blank: anyone on the network)
     "trusted_devices": [],          # 0.70: devices approved for data entry: [{id, name, access, hash, browser, added, seen}]
+    "export_tools": [],             # 0.76: export tools shown in Tools on this computer (Settings → General → Export tools): ["narwc"]
     "internet_use": "full",         # 0.74: full | low | none (net.py; Settings → General → Internet use). 0.74 also
                                     # dropped the update check at start-up: updates are checked from Settings → About
     "pane_layout": {},              # this computer's panes: {fx, fy, min: {map, util, data}, max} (app.js)
@@ -605,7 +607,9 @@ SHARED_SETTINGS = {
     "nav_eta_mode": "Navigation: ETAs from",
     "nav_eta_speed_kn": "Navigation: fixed speed (kn)",
     "nav_show_box": "Navigation: box on the map",
+    "narwc_export": "Export tool settings",
 }
+EXPORT_TOOLS = ("narwc",)          # 0.76: the export tools Settings → General can show (spyhop/narwc)
 # The GPS / NMEA inputs a template carries (0.41: serial too, named for the device, e.g. "External GPS").
 # Each has a role (0.42): the platform's primary (its position, course, speed and heading), a secondary
 # (another of the platform's own inputs: logged, fills in readings, can stand in for the primary), or
@@ -1439,6 +1443,12 @@ class Config:
             updates = {**updates, "timezone": clean_timezone(updates["timezone"])}
         if updates and "nmea_sources" in updates:
             updates = {**updates, "nmea_sources": clean_inputs(updates["nmea_sources"])}
+        if updates and "narwc_export" in updates and updates["narwc_export"] is not None:
+            from .narwc.fields import clean_settings as _narwc_clean
+            updates = {**updates, "narwc_export": _narwc_clean(updates["narwc_export"])}
+        if updates and "export_tools" in updates:
+            v = updates["export_tools"]
+            updates = {**updates, "export_tools": [x for x in EXPORT_TOOLS if isinstance(v, (list, tuple)) and x in v]}
         if updates and "internet_use" in updates and updates["internet_use"] not in ("full", "low", "none"):
             raise ValueError("Internet use is Full, Low data or No data.")
         if updates and "keep_awake" in updates and updates["keep_awake"] not in ("off", "survey", "always"):

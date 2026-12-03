@@ -1,0 +1,405 @@
+"""The NARWC export (spyhop/narwc): the reference fixture, sample surveys in the three formats, resight
+consolidation, the checks, the server routes and the command line."""
+import csv
+import io
+import re
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from spyhop import narwc, tables as T
+from spyhop.narwc import convert, fields
+from spyhop.recorder import Recorder
+
+DATA = Path(__file__).parent / "data" / "narwc"
+REF = DATA / "2022-01-24-NEA-V.csv"
+LT = "+00:00"
+
+
+def _write(path: Path, header: list[str], rows: list[dict]):
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=header, extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+
+
+def _header(path: Path) -> list[str]:
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        return next(csv.reader(fh))
+
+
+def make_survey(tmp_path, meta: dict, effort: list[dict], sightings: list[dict], track: list[dict], extra_species=(),
+                narwc_settings: dict | None = None, settings: dict | None = None):
+    """A Spyhop survey folder (with its template copy) holding the given rows."""
+    rec = Recorder(tmp_path)
+    if extra_species:
+        rows = [dict(r) for r in rec.cfg.lists["species"]] + [dict(r) for r in extra_species]
+        rec.cfg.save_list("species", rows)
+    upd = dict(settings or {})
+    if narwc_settings is not None:
+        upd["narwc_export"] = narwc_settings
+    if upd:
+        rec.cfg.save_settings(upd)
+    rec.start_survey("Ref", meta=meta)
+    pre = rec.survey["prefix"]
+    folder = rec.cfg.survey_dir(pre)
+    rec.close_survey()
+    for kind, rows in (("effort", effort), ("sightings", sightings)):
+        p = folder / f"{pre}_{kind}.csv"
+        hdr = _header(p) if p.exists() else [c["key"] for c in T.builtin_schema(kind, T.builtin_default(kind))[0]]
+        for i, r in enumerate(rows, 1):
+            r.setdefault("RowID", f"{kind[0]}{i}")
+        _write(p, hdr, rows)
+    _write(folder / f"{pre}_track.csv", ["DateTime", "Lat", "Lon", "SOG", "COG", "Effort"], track)
+    return folder
+
+
+# ------------------------------------------------------------------ the reference fixture (NEAQ, 24 Jan 2022)
+def _ref_rows():
+    with open(REF, newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _t(r):
+    t = r["TIME"].zfill(6)
+    return f"{r['YEAR']}-{int(r['MONTH']):02d}-{int(r['DAY']):02d}T{t[:2]}:{t[2:4]}:{t[4:]}{LT}"
+
+
+CLOUD = {"1": "Clear", "2": "Scattered"}
+SPECIES = {"RIWH": "North Atlantic right whale", "FV-U": "Fishing vessel"}
+IDREL = {"1": "Possible", "3": "Definite", "9": "Not recorded"}
+CONF = {"0": "Exact", "9": "At least"}
+PHOTOS = {"1": "None", "2": "Stills"}
+POS = {"P": "Port", "S": "Starboard", "R": "Recorder", "REC": "Recorder"}
+
+
+def build_reference(tmp_path):
+    """The survey as Spyhop would have recorded it: the track from every record, an Effort row at each watch or
+    condition change and each note, the five sightings."""
+    rows = _ref_rows()
+    effort, sightings, track = [], [], []
+    prev = None
+    for i, r in enumerate(rows, 1):
+        when = _t(r)
+        track.append({"DateTime": when, "Lat": r["LATITUDE"], "Lon": r["LONGITUDE"], "SOG": "8", "COG": r["HEADING"]})
+        cond = {"Visibility": f"{r['VISIBLTY']} nm", "SeaState": r["BEAUFORT"], "Cloud": CLOUD[r["CLOUD"]], "Weather": "Clear"}
+        if r["SIGHTNO"]:
+            sightings.append({"SightNo": r["SIGHTNO"], "DateTime": when, "Lat": r["LATITUDE"], "Lon": r["LONGITUDE"],
+                              "VesHdg": r["HEADING"], "Species": SPECIES[r["SPECCODE"]], "Count": r["NUMBER"],
+                              "IDrel": IDREL[r["IDREL"]], "NumConf": CONF[r["CONFIDNC"]], "Images": PHOTOS[r["PHOTOS"]],
+                              "Notes": r["NOTES"]})
+        else:
+            changed = prev is not None and any(prev[k] != r[k] for k in ("BEAUFORT", "CLOUD", "VISIBLTY", "WX"))
+            stuck = r["LEGSTAGE"] == "1" and prev is not None and prev["LEGSTAGE"] in ("1", "2")    # the logger's stuck run
+            if i == 1 or r["NOTES"].strip() or changed or r["LEGSTAGE"] in ("1", "5") and not stuck:
+                value = "Start" if i == 1 else "End" if r["LEGSTAGE"] == "5" else "ON" if r["LEGSTAGE"] in ("1", "2") else "OFF"
+                obs = {POS[p]: who for who, p in re.findall(r"\b([A-Z]{2,3})\s*-\s*(REC|P|S|R)\b", r["NOTES"])}
+                effort.append({"DateTime": when, "Lat": r["LATITUDE"], "Lon": r["LONGITUDE"], "Effort": value, **cond, **obs,
+                               "Notes": r["NOTES"]})
+        prev = r
+    meta = {"platform_name": "Helen H", "platform_type": "Shipboard", "chief_scientist": "Amy Warren",
+            "chief_scientist_email": "data@example.org", "platform_code": "194", "ddsource": "NEA", "idsource": "RWC",
+            "contact_address": "New England Aquarium\nCentral Wharf, Boston, MA 02110",
+            "survey_notes": "Steamed south of Nantucket.\n\nFive sightings."}
+    fv = [{"name": "Fishing vessel", "code": "FV-U", "definition": "A fishing vessel, type unknown.", "group": "Vessels, gear and debris",
+           "scientific_name": "", "aphia_id": "", "shown": "yes", "color": "gray"}]
+    return make_survey(tmp_path, meta, effort, sightings, track, extra_species=fv), rows
+
+
+def test_reference_fixture(tmp_path):
+    folder, ref = build_reference(tmp_path)
+    res = narwc.check(folder, {"format": "pop"})
+    assert res.header == fields.COLUMNS["pop"]
+    out = res.rows
+    # every sighting and Effort row is there, in time order; fixes thinned to one per 30-s block of the clock
+    by_time = {}
+    for r in out:
+        by_time.setdefault(r["TIME"], []).append(r)
+    ev_times = {r["TIME"] for r in out if r["_kind"] != "Track"}
+    secs = lambda t: int(t[:2]) * 3600 + int(t[2:4]) * 60 + int(t[4:])   # noqa: E731
+    fix_secs = [secs(r["TIME"]) for r in out if r["_kind"] == "Track"]
+    assert len({s // 30 for s in fix_secs}) == len(fix_secs)                 # one per block
+    assert [r["SIGHTNO"] for r in out if r["SIGHTNO"]] == ["1", "2", "3", "4", "5"]
+    assert sum(r["_kind"] == "Effort" for r in out) == 17
+    dropped = []
+    stuck = {r["TIME"].zfill(6) for i, r in enumerate(ref, 1) if 790 <= i <= 868}
+    for r in ref:
+        t = r["TIME"].zfill(6)
+        mine = by_time.get(t)
+        if not mine:
+            dropped.append(t)        # an extra fix in a block already taken (the logger's drifting schedule)
+            assert secs(t) // 30 in {s // 30 for s in fix_secs} or t in ev_times
+            continue
+        m = mine.pop(0) if not r["SIGHTNO"] else next(x for x in mine if x["SIGHTNO"] == r["SIGHTNO"])
+        if r["SIGHTNO"]:
+            mine.remove(m)
+        assert m["LAT_DD"] == f"{float(r['LATITUDE']):.5f}" and m["LONG_DD"] == f"{float(r['LONGITUDE']):.5f}", t
+        assert m["HEADING"] == str(int(r["HEADING"]) % 360), t                                         # 360 → 0
+        assert m["LEGTYPE"] == "5"
+        assert m["LEGSTAGE"] == ("2" if t in stuck else r["LEGSTAGE"]), t                              # the stuck 1s: 2
+        for k in ("WX", "CLOUD", "VISIBLTY", "BEAUFORT", "SIGHTNO", "SPECCODE", "IDREL", "NUMBER", "CONFIDNC", "PHOTOS",
+                  "NUMCALF", "ANHEAD", "BEHAV1"):
+            assert m[k] == r[k], (t, k, m[k], r[k])
+        if m["_kind"] != "Track":
+            assert m["NOTES"] == r["NOTES"].strip(), t
+    assert len(dropped) < 20
+    assert sum(1 for r in out if r["HEADING"] == "0") >= 1 and not any(r["HEADING"] == "360" for r in out)
+    # begin, then continue a second later with the roster; the end last
+    begin = next(r for r in out if r["LEGSTAGE"] == "1")
+    assert begin["TIME"] == "124734" and "BEGIN" in begin["NOTES"]
+    assert out[-1]["LEGSTAGE"] == "5" and out[-1]["TIME"] == "220302"
+    assert [r["LEGSTAGE"] for r in out[:3]] == ["0", "0", "0"]
+    assert res.stats["heading_360"] >= 1
+    assert not [i for i in res.issues if i.level == "error"], [i.message for i in res.issues if i.level == "error"]
+    # EVENTNO counts up from 1
+    assert [int(r["EVENTNO"]) for r in out] == list(range(1, len(out) + 1))
+
+
+def test_reference_export_files(tmp_path):
+    folder, _ = build_reference(tmp_path)
+    out = narwc.export(folder, {"format": "pop"})
+    assert out["csv_name"] == "2022-01-24-NEA-194.csv" and "cover" not in out
+    z = zipfile.ZipFile(io.BytesIO(out["zip"]))
+    assert sorted(z.namelist()) == sorted([out["csv_name"], "narwc_report.html", "narwc_report.txt"])    # no cover sheet: the team's
+    text = z.read(out["csv_name"]).decode()
+    first = text.splitlines()[0]
+    assert first == ",".join(fields.COLUMNS["pop"]) and first.endswith("BEHAV15,NOTES")
+    rpt = z.read("narwc_report.txt").decode()
+    assert "Track fixes:" in rpt and "Spyhop" in rpt and "New England Aquarium" in rpt and "cover sheet" in rpt
+    for x in ("Helen H", "194", "24 JAN 2022", "Amy Warren", "NEA", "RWC"):     # the details the cover sheet asks for
+        assert x in rpt, x
+    assert "Steamed south" not in rpt                                            # the day's summary is the team's
+
+
+# ------------------------------------------------------------------ sample surveys (ship and aircraft)
+def _sample(tmp_path, aerial=False, fmt="pop", **kw):
+    T0 = "2026-06-01T12:"
+    track = []
+    for s in range(0, 40 * 60, 7):                         # a point every 7 s for 40 minutes, heading 090
+        mm, ss = divmod(s, 60)
+        track.append({"DateTime": f"{T0}{mm:02d}:{ss:02d}{LT}", "Lat": "41.00000", "Lon": f"{-70 + s * 0.0001:.5f}",
+                      "SOG": "100" if aerial else "8", "COG": "360" if s == 0 else "90"})
+    t = lambda m, s=0: f"{T0}{m:02d}:{s:02d}{LT}"          # noqa: E731
+    cond = {"Visibility": "5 nm", "SeaState": "2.5", "Cloud": "Broken", "Weather": "Haze", "Glare": "Slight",
+            "GlareStart": "300", "GlareEnd": "330", "GlareRef": "R"}
+    effort = [
+        {"DateTime": t(0), "Effort": "Start", **cond},
+        {"DateTime": t(2), "Effort": "ON", "Port": "OBS1", "Starboard": "OBS2", "Recorder": "OBS3", **cond},
+        {"DateTime": t(10), "Effort": "TRANSECT", "Segment": "", "Port": "OBS1", "Starboard": "OBS2", "Recorder": "OBS3", **cond},
+        {"DateTime": t(15), "Effort": "PHOTO-ID", **cond},
+        {"DateTime": t(20), "Effort": "TRANSECT", "Port": "OBS1", "Starboard": "OBS2", "Recorder": "OBS3", **cond},
+        {"DateTime": t(30), "Effort": "OFF", **cond, "Notes": "Fog"},
+        {"DateTime": t(39), "Effort": "End", **cond},
+    ]
+    sig = lambda n, m, s, **x: {"SightNo": str(n), "DateTime": t(m, s), "Lat": "41.0", "Lon": "-69.99", "Species": "North Atlantic right whale",  # noqa: E731
+                                "Count": "2", "IDrel": "Definite", "NumConf": "Exact", "Images": "Stills", **x}
+    sightings = [
+        sig(1, 5, 0, Calves="0", Behaviors="Travel; Feed", AnHead="NE", Observer="OBS1", SigLat="41.01", SigLon="-69.98",
+            Notes="first"),
+        sig(2, 5, 0, Species="Fin whale", Count="1", Behaviors="Mill", Observer="OBS2"),         # simultaneous
+        sig(3, 12, 0, Observer="OBS4"),                                                         # LEGSTAGE 6 (line-transect)
+        sig(4, 13, 0, ResightOf="1", Count="4", NumConf="±1", Calves="1", Behaviors="Feed; Breach", Images="Stills + video",
+            IDrel="Probable", Notes="more of them"),
+        sig(5, 30, 0, Observer="OBS1"),                                                         # same second as OFF
+    ]
+    meta = {"platform_name": "N1", "platform_type": "Aerial" if aerial else "Shipboard", "chief_scientist": "A. Person",
+            "ddsource": "XYZ", "idsource": "XYZ", "platform_code": "77"}
+    settings = {"observer_altitude_ft": "1000"} if aerial else {}
+    return make_survey(tmp_path, meta, effort, sightings, track, narwc_settings={"format": fmt, **kw}, settings=settings)
+
+
+def _rows(res):
+    return {(r["TIME"], r["SIGHTNO"]): r for r in res.rows}
+
+
+def test_pop_ship(tmp_path):
+    res = narwc.check(_sample(tmp_path))
+    rows = res.rows
+    times = [r["TIME"] for r in rows]
+    assert times == sorted(times)
+    fix_secs = [int(r["TIME"][2:4]) * 60 + int(r["TIME"][4:]) for r in rows if r["_kind"] == "Track"]
+    assert len({s // 30 for s in fix_secs}) == len(fix_secs)
+    assert rows[0]["HEADING"] == "0" and rows[0]["LEGSTAGE"] == "0" and rows[0]["LEGTYPE"] == "5"
+    st = [(r["TIME"], r["LEGSTAGE"]) for r in rows if r["_kind"] == "Effort"]
+    assert st == [("120000", "0"), ("120200", "1"), ("121000", "2"), ("121500", "2"), ("122000", "2"), ("123000", "5"), ("123900", "0")]
+    s1, s2 = _rows(res)[("120500", "1")], _rows(res)[("120500", "2")]
+    assert s1["EVENTNO"] == s2["EVENTNO"] and s1["BEAUFORT"] == s2["BEAUFORT"] == "3" and s1["LAT_DD"] == s2["LAT_DD"]
+    assert s1["SPECCODE"] == "RIWH" and s2["SPECCODE"] == "FIWH"
+    # resight 4 combined into 1: largest count with its precision, larger calves, behaviors combined, highest photos
+    assert s1["NUMBER"] == "4" and s1["CONFIDNC"] == "1" and s1["NUMCALF"] == "1" and s1["PHOTOS"] == "5"
+    assert s1["IDREL"] == "3" and s1["SPECCODE"] == "RIWH"
+    assert [s1[f"BEHAV{i}"] for i in (1, 2, 3)] == ["34", "54", "13"]
+    assert s1["NOTES"] == "first [Combined with 1 resight.] Resight notes: more of them"
+    assert not any(r["SIGHTNO"] == "4" for r in rows)
+    assert s2["NUMCALF"] == ""                      # 0 → blank
+    # glare at 300–330° relative: left side only
+    assert (s1["GLAREL"], s1["GLARER"]) == ("1", "0")
+    # sighting 5 in the same second as OFF: before it, with the watch on, and reported
+    i5 = next(i for i, r in enumerate(rows) if r["SIGHTNO"] == "5")
+    assert rows[i5 + 1]["_kind"] == "Effort" and rows[i5 + 1]["LEGSTAGE"] == "5" and rows[i5]["LEGSTAGE"] == "2"
+    assert rows[i5]["EVENTNO"] != rows[i5 + 1]["EVENTNO"]
+    assert any(i.check == "Sighting at a watch change" for i in res.issues)
+    assert any(i.check == "Resights combined" for i in res.issues)
+    assert rows[0]["ALT"] == "" and res.header == fields.COLUMNS["pop"]
+
+
+def test_pop_aircraft(tmp_path):
+    res = narwc.check(_sample(tmp_path, aerial=True, restricted=True, alt_unit="ft"))
+    assert {r["LEGTYPE"] for r in res.rows} == {"9"}
+    assert {r["ALT"] for r in res.rows} == {"1000"}
+    assert not any(i.check == "Speed" and "below" in i.message for i in res.issues)
+    assert narwc.survey_details(res)["altitude"] == "feet"
+    res = narwc.check(_sample(tmp_path / "m", aerial=True))
+    assert {r["ALT"] for r in res.rows} == {"305"} and {r["LEGTYPE"] for r in res.rows} == {"7"}
+
+
+@pytest.mark.parametrize("fmt", ["intermediate", "line-transect"])
+def test_survey_line_formats(tmp_path, fmt):
+    res = narwc.check(_sample(tmp_path, fmt=fmt, block="B1", stratum="S"))
+    assert res.header == fields.COLUMNS[fmt] and res.header[-1] == "NOTES"
+    eff = [(r["TIME"], r["LEGTYPE"], r["LEGSTAGE"]) for r in res.rows if r["_kind"] == "Effort"]
+    assert eff == [("120000", "0", ""), ("120200", "1", ""), ("121000", "2", "1"), ("121500", "2", "3"),
+                   ("122000", "2", "4"), ("123000", "2", "5"), ("123900", "0", "")]
+    rows = _rows(res)
+    assert rows[("120500", "1")]["LEGTYPE"] == "1" and rows[("120500", "1")]["LEGSTAGE"] == ""
+    s3 = rows[("121200", "3")]
+    assert s3["LEGTYPE"] == "2" and s3["LEGSTAGE"] == ("6" if fmt == "line-transect" else "2")
+    s1 = rows[("120500", "1")]
+    assert s1["S_LAT"] == "41.01000" and s1["S_LONG"] == "-69.98000" and s1["S_TIME"] == "120500"
+    assert s1["BLOCK"] == "B1" and s1["STRATUM"] == "S" and s1["ANGLEL"] == ""
+    fix = next(r for r in res.rows if r["TIME"] > "121600" and r["_kind"] == "Track")
+    assert fix["LEGTYPE"] == "4" and fix["LEGSTAGE"] == ""             # circling, after a break-off
+    if fmt == "line-transect":
+        assert any(i.check == "Angles" for i in res.issues)
+
+
+def test_behav_over_15_and_unmapped(tmp_path):
+    rec = Recorder(tmp_path / "x")
+    names = [r["name"] for r in rec.cfg.lists["behaviors"]]
+    codes = {r["code"] for r in rec.cfg.lists["behaviors"]}
+    assert len(codes) > 15
+    folder = _sample(tmp_path)
+    p = next(folder.glob("*_sightings.csv"))
+    rows = list(csv.DictReader(open(p, newline="")))
+    rows[1]["Behaviors"] = "; ".join(names)
+    rows[2]["Species"] = "Sea serpent"
+    _write(p, list(rows[0].keys()), rows)
+    res = narwc.check(folder)
+    s2 = next(r for r in res.rows if r["SIGHTNO"] == "2")
+    assert all(s2[f"BEHAV{i}"] for i in range(1, 16)) and res.stats["behav_over"] == 1
+    assert any(i.check == "More than 15 behaviors" for i in res.issues)
+    assert ("SPECCODE", "Sea serpent") in res.unmapped
+    assert any(i.check == "No NARWC code" and "Sea serpent" in i.message for i in res.issues)
+
+
+def test_consolidation_rules():
+    class Sv:
+        lists = {"id_reliability": [{"name": "Definite", "code": "3"}, {"name": "Probable", "code": "2"}, {"name": "Not recorded", "code": "9"}],
+                 "photos": [{"name": "None", "code": "1"}, {"name": "Stills", "code": "2"}, {"name": "Video", "code": "4"}]}
+        columns = {"sightings": {"IDrel": {"list": "id_reliability"}, "Images": {"list": "photos"}, "Species": {}, "Count": {}}}
+
+        def list_of(self, tab, key):
+            return self.columns.get(tab, {}).get(key, {}).get("list")
+    sv = Sv()
+    res = convert.Result("pop", fields.clean_settings({}), [], [])
+    coder = convert.Coder(sv, res)
+    st = fields.clean_settings({})
+    g = [{"SightNo": "1", "DateTime": "2026-01-01T10:00:00+00:00", "Species": "Unid whale", "IDrel": "Probable", "Count": "2",
+          "NumConf": "Exact", "Images": "Video", "Behaviors": "A", "Notes": ""},
+         {"SightNo": "1a", "DateTime": "2026-01-01T10:05:00+00:00", "Species": "Fin whale", "IDrel": "Definite", "Count": "2",
+          "NumConf": "±1", "Images": "Stills", "Behaviors": "B; A", "Notes": "close"},
+         {"SightNo": "1b", "DateTime": "2026-01-01T10:09:00+00:00", "Species": "Sei whale", "IDrel": "Definite", "Count": "",
+          "NumConf": "", "Images": "None", "Behaviors": "", "Notes": ""}]
+    vals, how = convert.consolidate(g, coder, sv, st)
+    assert vals["SPECCODE"] == "Sei whale"                  # the most reliable; latest on a tie
+    assert vals["NUMBER"] == "2" and vals["CONFIDNC"] == "Exact"   # the first of the largest
+    assert vals["PHOTOS"] == "Video" and vals["BEHAV"] == "A; B"
+    assert convert.resight_note(g[0], g[1:]) == "[Combined with 2 resights.] Resight notes: close"
+    assert convert.resight_note({"Notes": "x"}, [{"Notes": ""}]) == "x [Combined with 1 resight.]"
+
+
+@pytest.mark.parametrize("code,gs,ge,ref,hdg,exp", [
+    ("0", "", "", "", None, ("0", "0")),
+    ("2", "10", "40", "R", 0, ("0", "2")),
+    ("2", "200", "220", "R", 0, ("2", "0")),
+    ("2", "350", "10", "R", 0, ("2", "2")),
+    ("2", "9", "11", "C", 0, ("2", "0")),           # 9 to 11 o'clock: left
+    ("3", "100", "120", "T", 90, ("0", "3")),       # true 100–120 with heading 090: right
+    ("1", "", "", "R", 0, None),
+])
+def test_glare_sides(code, gs, ge, ref, hdg, exp):
+    assert convert.glare_sides(code, gs, ge, ref, hdg, 0) == exp
+
+
+def test_settings_clean():
+    s = fields.clean_settings({"format": "intermediate", "fix_interval": "60", "mapping": {"SPECCODE": "sightings.Species",
+                                                                                          "SURFTEMP": "effort.SST", "XX": "a.b"}})
+    assert s["format"] == "intermediate" and s["fix_interval"] == 60 and s["mapping"] == {"SURFTEMP": "effort.SST"}
+    for bad in ({"format": "x"}, {"fix_interval": 0}, {"mapping": {"SPECCODE": "effort.Species"}}, {"block": "a,b"}):
+        with pytest.raises(ValueError):
+            fields.clean_settings(bad)
+    assert fields.source(fields.clean_settings({"mapping": {"NUMBER": ""}}), "NUMBER") is None
+
+
+def test_unknown_leg_and_settings_in_template(tmp_path):
+    from spyhop.config import Config
+    folder = _sample(tmp_path, fmt="intermediate")
+    res = narwc.check(folder)              # the template copy's settings
+    assert res.format == "intermediate"
+    # an Effort entry without a Leg_ID: off watch, and an error
+    p = next(folder.glob("*_effort.csv"))
+    rows = list(csv.DictReader(open(p, newline="")))
+    rows[1]["Effort"] = "Mystery"
+    _write(p, list(rows[0].keys()), rows)
+    res = narwc.check(folder)
+    assert any(i.check == "Leg_ID" and "Mystery" in i.message for i in res.issues)
+
+
+def test_cli_equals_tool(tmp_path, capsys):
+    from spyhop.narwc.__main__ import main
+    folder = _sample(tmp_path)
+    assert main([str(folder), "--check"]) in (0, 1)
+    assert "NARWC export report" in capsys.readouterr().out
+    out_dir = tmp_path / "out"
+    assert main([str(folder), "--out", str(out_dir), "--format", "intermediate"]) == 0
+    zips = list(out_dir.glob("*.zip"))
+    assert len(zips) == 1 and not list(out_dir.glob("*.docx"))
+    z = zipfile.ZipFile(zips[0])
+    name = next(n for n in z.namelist() if n.endswith(".csv"))
+    tool = narwc.export(folder, {**narwc.load(folder).settings["narwc_export"], "format": "intermediate"})
+    assert z.read(name).decode() == narwc.to_csv(tool["result"])
+    assert main([str(tmp_path / "nope")]) == 2
+
+
+def test_server_routes_and_settings(tmp_path):
+    import asyncio
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop.server import App
+    a = App(tmp_path / "a")
+    folder = _sample(tmp_path / "a")          # the same data folder: a saved survey
+    assert a.rec.cfg.settings.get("export_tools") == [] and a.rec.cfg.settings.get("narwc_export") is None
+
+    async def go():
+        async with TestClient(TestServer(a.build())) as c:
+            info = await (await c.get("/api/narwc/info")).json()
+            assert info["ok"] and folder.name in info["surveys"] and info["settings"]["format"] == "pop"
+            r = await (await c.post("/api/narwc/check", json={"survey": folder.name, "settings": {"format": "intermediate"}})).json()
+            assert r["ok"] and r["format"] == "intermediate" and r["records"] > 50
+            r = await (await c.post("/api/narwc/export", json={"survey": folder.name})).json()
+            assert r["ok"] and (folder / "exports" / r["zip"]).is_file() and "cover" not in r
+            dl = await c.get(r["zip_url"])
+            assert dl.status == 200 and (await dl.read())[:2] == b"PK"
+            assert (await c.get(f"/api/narwc/download/{folder.name}/..%2Fx")).status in (404, 400)
+            bad = await (await c.post("/api/narwc/check", json={"survey": "nope"})).json()
+            assert not bad["ok"] and "nope" in bad["error"]
+            bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "x"}}})).json()
+            assert not bad["ok"]
+            ok = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "pop", "fix_interval": 60},
+                                                                         "export_tools": ["narwc", "other"]}})).json()
+            assert ok["ok"] and a.rec.cfg.settings["narwc_export"]["fix_interval"] == 60 and a.rec.cfg.settings["export_tools"] == ["narwc"]
+        async with TestClient(TestServer(a.build(viewer=True))) as c:     # not for viewers
+            assert (await c.post("/api/narwc/export", json={"survey": folder.name})).status in (401, 403)
+            assert (await c.get("/api/narwc/info")).status in (401, 403)
+    asyncio.run(go())
