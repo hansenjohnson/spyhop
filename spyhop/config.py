@@ -43,55 +43,59 @@ def default_data_dir() -> Path:
     return Path(env).expanduser() if env else _base_dir() / APP_DIR_NAME
 
 
+# 0.75: the coded lists carry a code per entry (standard sightings-database codes; a small set as the defaults, a
+# template can bring full lists). Tables store the labels (name); an export can swap in the codes. Codes may repeat
+# (several labels can export as one code); labels may not.
 DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
-    "species": (["name", "color", "species_code"], [
-        ["North Atlantic right whale", "red", "RIWH"],
-        ["Humpback whale", "darkorange", "HUWH"],
-        ["Fin whale", "royalblue", "FIWH"],
-        ["Sei whale", "teal", "SEWH"],
-        ["Minke whale", "mediumseagreen", "MIWH"],
-        ["Blue whale", "navy", "BLWH"],
-        ["Sperm whale", "saddlebrown", "SPWH"],
-        ["Unid. large whale", "dimgray", "UNLW"],
-        ["Unid. baleen whale", "gray", "UNBW"],
-        ["Fin/sei whale", "steelblue", "FISE"],
-        ["Long-finned pilot whale", "black", "PIWH"],
-        ["Risso's dolphin", "slategray", "GRAM"],
-        ["Common dolphin", "gold", "SADO"],
-        ["Atlantic white-sided dolphin", "khaki", "WSDO"],
-        ["Bottlenose dolphin", "lightslategray", "BODO"],
-        ["Unid. dolphin", "silver", "UNDO"],
-        ["Harbor porpoise", "plum", "HAPO"],
-        ["Gray seal", "rosybrown", "GRSE"],
-        ["Harbor seal", "tan", "HASE"],
-        ["Unid. seal", "wheat", "UNSE"],
-        ["Basking shark", "darkolivegreen", "BASH"],
-        ["White shark", "darkslategray", "WHSH"],
-        ["Ocean sunfish", "lightsteelblue", "OCSU"],
-        ["Leatherback sea turtle", "darkgreen", "LETU"],
-        ["Loggerhead sea turtle", "olive", "LOTU"],
-        ["Unid. sea turtle", "yellowgreen", "UNTU"],
-        ["Dead bird", "sienna", "DEBI"],
-        ["Vessel sighted", "gray", "VESL"],
-        ["Marine debris", "sienna", "DEBR"],
-        ["Fishing gear - reported", "darkorange", "GRPT"],
-        ["Fishing gear - recovered", "chocolate", "GRCV"],
-        ["Other", "black", "OTHR"],
+    # group: a heading in the drop-down; shown: no = left out of the drop-down (still valid; found by typing)
+    "species": (["name", "code", "definition", "group", "scientific_name", "aphia_id", "shown", "color"], [
+        ["North Atlantic right whale", "RIWH", "", "Large whales", "Eubalaena glacialis", "", "yes", "red"],
+        ["Humpback whale", "HUWH", "", "Large whales", "Megaptera novaeangliae", "", "yes", "darkorange"],
+        ["Fin whale", "FIWH", "", "Large whales", "Balaenoptera physalus", "", "yes", "royalblue"],
+        ["Sei whale", "SEWH", "", "Large whales", "Balaenoptera borealis", "", "yes", "teal"],
+        ["Blue whale", "BLWH", "", "Large whales", "Balaenoptera musculus", "", "yes", "navy"],
+        ["Sperm whale", "SPWH", "", "Large whales", "Physeter macrocephalus", "", "yes", "saddlebrown"],
+        ["Fin or sei whale", "UNFS", "A large rorqual that was either a fin or a sei whale.", "Large whales", "Balaenoptera", "", "yes", "steelblue"],
+        ["Unid. rorqual", "UNRO", "A rorqual (baleen whale with throat grooves), species not known.", "Large whales", "Balaenopteridae", "", "yes", "gray"],
+        ["Unid. large whale", "UNLW", "A large whale whose species couldn't be told.", "Large whales", "Cetacea", "", "yes", "dimgray"],
+        ["Minke whale", "MIWH", "", "Medium whales", "Balaenoptera acutorostrata", "", "yes", "mediumseagreen"],
+        ["Long-finned pilot whale", "LFPW", "", "Small cetaceans", "Globicephala melas", "", "yes", "black"],
+        ["Risso's dolphin", "GRAM", "", "Small cetaceans", "Grampus griseus", "", "yes", "slategray"],
+        ["Common dolphin", "SADO", "", "Small cetaceans", "Delphinus delphis", "", "yes", "gold"],
+        ["Atlantic white-sided dolphin", "WSDO", "", "Small cetaceans", "Lagenorhynchus acutus", "", "yes", "khaki"],
+        ["Bottlenose dolphin", "BODO", "A bottlenose dolphin, either species.", "Small cetaceans", "Tursiops", "", "yes", "lightslategray"],
+        ["Unid. dolphin", "UNDO", "A small toothed whale whose species couldn't be told.", "Small cetaceans", "Odontoceti", "", "yes", "silver"],
+        ["Harbor porpoise", "HAPO", "", "Small cetaceans", "Phocoena phocoena", "", "yes", "plum"],
+        ["Gray seal", "GRSE", "", "Other marine mammals", "Halichoerus grypus", "", "yes", "rosybrown"],
+        ["Harbor seal", "HASE", "", "Other marine mammals", "Phoca vitulina", "", "yes", "tan"],
+        ["Unid. seal", "UNSE", "A seal whose species couldn't be told.", "Other marine mammals", "Phocidae", "", "yes", "wheat"],
+        ["Leatherback sea turtle", "LETU", "", "Sea turtles", "Dermochelys coriacea", "", "yes", "darkgreen"],
+        ["Loggerhead sea turtle", "LOTU", "", "Sea turtles", "Caretta caretta", "", "yes", "olive"],
+        ["Unid. sea turtle", "UNTU", "A sea turtle whose species couldn't be told.", "Sea turtles", "Testudines", "", "yes", "yellowgreen"],
+        ["Basking shark", "BASH", "", "Sharks", "Cetorhinus maximus", "", "yes", "darkolivegreen"],
+        ["White shark", "WTSH", "", "Sharks", "Carcharodon carcharias", "", "yes", "darkslategray"],
+        ["Ocean sunfish", "OCSU", "An ocean sunfish or a sharp-tailed mola.", "Other fish", "Molidae", "", "yes", "lightsteelblue"],
+        ["Dead bird", "UNBI", "A dead bird of any species (exported as an unidentified bird; note the species in Notes).", "Birds", "Aves", "", "yes", "sienna"],
+        ["Vessel sighted", "UNVE", "A vessel of any type.", "Vessels, gear and debris", "", "", "yes", "gray"],
+        ["Fishing gear - reported", "FG-U", "Fixed fishing gear seen in the water (buoys, high-flyers).", "Vessels, gear and debris", "", "", "yes", "darkorange"],
+        ["Fishing gear - recovered", "DE-G", "Loose or lost fishing gear taken out of the water.", "Vessels, gear and debris", "", "", "yes", "chocolate"],
+        ["Marine debris", "DE-U", "Debris or pollution of any kind.", "Vessels, gear and debris", "", "", "yes", "sienna"],
+        ["Other", "", "A species not in this list: fill in the right one after the survey.", "", "", "", "yes", "black"],
     ]),
-    "event_types": (["name", "color", "event_code"], [
-        ["CTD cast", "blue", "CTD"],
-        ["Drifter deployed", "deepskyblue", "DRFD"],
-        ["Drifter recovered", "deepskyblue", "DRFR"],
-        ["Drone flight", "darkviolet", "UAS"],          # 0.65: one per flight (Survey → Tables → Drones)
-        ["Acoustic drifter", "deepskyblue", "ACDR"],   # 0.65: one per deployment (Tables → Acoustics)
-        ["Tag deployed", "crimson", "TAG"],
-        ["Tagging attempt", "lightcoral", "TAGA"],
-        ["Biopsy sample", "darkgoldenrod", "BIOP"],
-        ["Biopsy attempt", "goldenrod", "BIOA"],
-        ["Mooring deployed", "teal", "MOOD"],
-        ["Mooring recovered", "teal", "MOOR"],
-        ["Plankton tow", "seagreen", "PLNK"],
-        ["Other", "black", "OTH"],
+    "event_types": (["name", "code", "color"], [
+        ["CTD cast", "CTD", "blue"],
+        ["Drifter deployed", "DRFD", "deepskyblue"],
+        ["Drifter recovered", "DRFR", "deepskyblue"],
+        ["Drone flight", "UAS", "darkviolet"],          # 0.65: one per flight (Survey → Tables → Drones)
+        ["Acoustic drifter", "ACDR", "deepskyblue"],   # 0.65: one per deployment (Tables → Acoustics)
+        ["Tag deployed", "TAG", "crimson"],
+        ["Tagging attempt", "TAGA", "lightcoral"],
+        ["Biopsy sample", "BIOP", "darkgoldenrod"],
+        ["Biopsy attempt", "BIOA", "goldenrod"],
+        ["Mooring deployed", "MOOD", "teal"],
+        ["Mooring recovered", "MOOR", "teal"],
+        ["Plankton tow", "PLNK", "seagreen"],
+        ["Other", "OTH", "black"],
     ]),
     "observers": (["name", "full_name"], [
         ["OBS1", "Observer 1"],
@@ -103,21 +107,125 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
     ]),
     # Effort values (0.39): status on/off decides plotting, reporting and the Error check; color = the track.
     # Start, End and ERROR are required (Start/End begin and end a survey; ERROR is added by Error check → Fix).
-    "effort": (["name", "status", "definition", "color"], [
-        ["Start", "off", "Survey began (the first row only).", "#7a7a7a"],
-        ["ON", "on", "Observers are on watch.", "#00a000"],
-        ["TRANSECT", "on", "Conducting a systematic line-transect survey.", "#1f6fd1"],
-        ["DIRECTED", "on", "Conducting a directed survey or activity.", "#d97a00"],
-        ["PHOTO-ID", "on", "Conducting a photo-ID survey.", "#9b30d9"],
-        ["FOLLOW", "on", "Conducting a focal follow.", "#c0306a"],
-        ["OFF", "off", "Observers are off watch.", "#7a7a7a"],
-        ["Other", "off", "An effort value not in this list: fill in the right one after the survey.", "#a0a0a0"],
-        ["End", "off", "Survey ended (the last row only; use End survey in the Survey tab).", "#7a7a7a"],
-        ["ERROR", "off", "A trackline break (GPS jump or loss), added by Error check → Fix; not drawn or counted.", "#d00000"],
+    # Effort values (0.39): status on/off decides plotting, reporting and the Error check; color = the track.
+    # Start, End and ERROR are required (Start/End begin and end a survey; ERROR is added by Error check → Fix).
+    # 0.75: leg_id, the leg (LEGS): how an export codes the watch and the leg for the value
+    "effort": (["name", "status", "leg_id", "definition", "color"], [
+        ["Start", "off", "off watch", "Survey began (the first row only).", "#7a7a7a"],
+        ["ON", "on", "transit", "Observers are on watch.", "#00a000"],
+        ["TRANSECT", "on", "survey line", "Conducting a systematic line-transect survey.", "#1f6fd1"],
+        ["DIRECTED", "on", "transit", "Conducting a directed survey or activity.", "#d97a00"],
+        ["PHOTO-ID", "on", "circling", "Conducting a photo-ID survey.", "#9b30d9"],
+        ["FOLLOW", "on", "circling", "Conducting a focal follow.", "#c0306a"],
+        ["OFF", "off", "off watch", "Observers are off watch.", "#7a7a7a"],
+        ["Other", "off", "off watch", "An effort value not in this list: fill in the right one after the survey.", "#a0a0a0"],
+        ["End", "off", "off watch", "Survey ended (the last row only; use End survey in the Survey tab).", "#7a7a7a"],
+        ["ERROR", "off", "off watch", "A trackline break (GPS jump or loss), added by Error check → Fix; not drawn or counted.", "#d00000"],
     ]),
-    "visibility": (["name"], [["<0.5 nm"], ["0.5-1 nm"], ["1-2 nm"], ["2-5 nm"], ["5-10 nm"], [">10 nm"], ["Other"]]),
-    "weather": (["name"], [["Clear"], ["Partly cloudy"], ["Overcast"], ["Haze"], ["Fog"], ["Mist"],
-                           ["Drizzle"], ["Rain"], ["Showers"], ["Snow"], ["Other"]]),
+    # value: the visibility in nautical miles (to 0.1 nm; 2 nm is a usual survey threshold)
+    "visibility": (["name", "value", "definition"], [
+        ["0.1 nm", "0.1", "Clear visibility, averaged across both sides. Below the 2 nm survey threshold."],
+        ["0.2 nm", "0.2", "Clear visibility, averaged across both sides. Below the 2 nm survey threshold."],
+        ["0.5 nm", "0.5", "Clear visibility, averaged across both sides. Below the 2 nm survey threshold."],
+        ["1 nm", "1", "Clear visibility, averaged across both sides. Below the 2 nm survey threshold."],
+        ["1.5 nm", "1.5", "Clear visibility, averaged across both sides. Below the 2 nm survey threshold."],
+        ["2 nm", "2", "Clear visibility, averaged across both sides."],
+        ["2.5 nm", "2.5", "Clear visibility, averaged across both sides."],
+        ["3 nm", "3", "Clear visibility, averaged across both sides."],
+        ["4 nm", "4", "Clear visibility, averaged across both sides."],
+        ["5 nm", "5", "Clear visibility, averaged across both sides."],
+        ["6 nm", "6", "Clear visibility, averaged across both sides."],
+        ["8 nm", "8", "Clear visibility, averaged across both sides."],
+        ["10+ nm", "10", "Clear visibility of 10 nm or more."],
+    ]),
+    # weather codes (0.75: Cloud is a column of its own)
+    "weather": (["name", "code", "definition"], [
+        ["Clear", "C", "No precipitation, fog or haze."],
+        ["Haze", "H", "Haze."],
+        ["Patchy fog", "P", "Fog in patches."],
+        ["Fog", "F", "Fog."],
+        ["Gray", "G", "Dark, heavy overcast with no precipitation."],
+        ["Drizzle", "D", "Drizzle."],
+        ["Light rain", "L", "Light rain or passing showers."],
+        ["Rain", "R", "Rain."],
+        ["Rain and fog", "B", "Rain or other precipitation together with fog."],
+        ["Snow", "S", "Snow."],
+        ["Thunderstorm", "T", "Thunderstorms or squalls."],
+        ["Not recorded", "X", "Weather wasn't recorded."],
+    ]),
+    # cloud cover codes
+    "cloud": (["name", "code", "definition"], [
+        ["Clear", "1", "Less than 10% cloud cover."],
+        ["Scattered", "2", "10–50% cloud cover."],
+        ["Broken", "3", "50–90% cloud cover."],
+        ["Overcast", "4", "More than 90% cloud cover."],
+        ["Obscured", "9", "The sky can't be seen or judged (fog, darkness)."],
+        ["Not recorded", "0", "Cloud cover wasn't recorded."],
+    ]),
+    # Beaufort; value: the sea state as a number (the code of a half is the next whole number; 7 = 7 or more)
+    "sea_state": (["name", "code", "value", "definition"], [
+        ["0", "0", "0", "Calm. Wind under 1 kn; mirror-smooth sea."],
+        ["0.5", "1", "0.5", "Between 0 and 1; exported as 1."],
+        ["1", "1", "1", "Light air. Wind 1–3 kn; ripples, no crests."],
+        ["1.5", "2", "1.5", "Between 1 and 2; exported as 2."],
+        ["2", "2", "2", "Light breeze. Wind 4–6 kn; small wavelets, crests don't break."],
+        ["2.5", "3", "2.5", "Between 2 and 3; exported as 3."],
+        ["3", "3", "3", "Gentle breeze. Wind 7–10 kn; large wavelets, scattered whitecaps."],
+        ["3.5", "4", "3.5", "Between 3 and 4; exported as 4."],
+        ["4", "4", "4", "Moderate breeze. Wind 11–16 kn; small waves, frequent whitecaps."],
+        ["4.5", "5", "4.5", "Between 4 and 5; exported as 5."],
+        ["5", "5", "5", "Fresh breeze. Wind 17–21 kn; moderate waves, many whitecaps, some spray."],
+        ["5.5", "6", "5.5", "Between 5 and 6; exported as 6."],
+        ["6", "6", "6", "Strong breeze. Wind 22–27 kn; large waves, whitecaps everywhere, more spray."],
+        ["6.5", "7", "6.5", "Between 6 and 7; exported as 7."],
+        ["7+", "7", "7", "Near gale or worse; wind 28 kn or more."],
+    ]),
+    # glare codes (per side, an export can work them out from Gstart, Gend and the heading)
+    "glare": (["name", "code", "definition"], [
+        ["None", "0", "No glare."],
+        ["Slight", "1", "Some glare; searching is little affected."],
+        ["Moderate", "2", "Glare that makes searching harder. Also the even gray sheen under overcast that stops you seeing into the water."],
+        ["Severe", "3", "Glare that makes it very hard to see animals on that side."],
+    ]),
+    # how precise the count is
+    "count_precision": (["name", "code", "definition"], [
+        ["Exact", "00", "The count is exact."],
+        ["±1", "01", "Within 1 of the true number."],
+        ["±2", "02", "Within 2."],
+        ["±5", "03", "Within 5."],
+        ["±10", "04", "Within 10."],
+        ["±25", "05", "Within 25."],
+        ["±50", "06", "Within 50."],
+        ["±100", "07", "Within 100."],
+        ["±1000", "08", "Within 1000."],
+        ["At least", "09", "The count is a minimum: there were at least this many."],
+        ["Estimated", "10", "An estimate with no stated precision."],
+        ["Number unknown", "11", "The number couldn't be judged."],
+    ]),
+    # how sure the identification is
+    "id_reliability": (["name", "code", "definition"], [
+        ["Definite", "3", "Sure of the identification."],
+        ["Probable", "2", "Fairly sure of the identification."],
+        ["Possible", "1", "Unsure of the identification."],
+        ["Not recorded", "9", "Not recorded. Use it for vessels, gear, debris and other human activity."],
+    ]),
+    # photos and video taken
+    "photos": (["name", "code", "definition"], [
+        ["None", "1", "No photos or video taken."],
+        ["Stills", "2", "Still photos."],
+        ["Video", "4", "Video."],
+        ["Stills + video", "5", "Both still photos and video."],
+    ]),
+    # where the animals (or a vessel) were heading
+    "animal_heading": (["name", "code", "definition"], [
+        *[[p, f"{i:02d}", f"Heading {p} ({-int(-(i * 22.5 - 11.25) // 1) % 360:03d}–{int(i * 22.5 + 11.25):03d}°)."]
+          for i, p in enumerate(["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"])],
+        ["Circling", "16", "Moving in a circle."],
+        ["Various", "17", "Group members heading in different directions."],
+        ["Underway, course unknown", "20", "Vessels: moving, course not known or not relevant."],
+        ["Stationary", "21", "Vessels: stopped but not anchored."],
+        ["Anchored", "22", "Vessels: anchored, including a construction vessel on jack-up legs."],
+    ]),
     # 0.59: the cue that first drew the observer's eye to the animals (the Cue column in Sightings)
     "cues": (["name", "definition"], [
         ["Blow", "The blow (spout) was seen first."],
@@ -136,28 +244,29 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
         ["incl", "inclinometer", "", ""],
         ["Other", "other", "", ""],
     ]),
-    "behaviors": (["name", "behavior_code", "definition"], [
-        ["Travel", "TR", "Moving steadily in one direction, with regular surfacings and dives."],
-        ["Mill", "MI", "Moving slowly in changing directions, with no clear heading; not obviously feeding or resting."],
-        ["Feed", "FE", "Feeding seen or strongly suggested (prey at the surface, birds working, defecation), depth unknown."],
-        ["Surface feed", "SF", "Feeding at the surface: mouth open, lunging or gulping prey at or near the surface."],
-        ["Subsurface feed", "SS", "Feeding below the surface: repeated long, regular dives in one area, often with fluke-up dives."],
-        ["Bubble net", "BN", "Bubbles blown in a ring, cloud or line to trap prey, usually followed by a vertical lunge."],
-        ["Skim feed", "SK", "Swimming slowly at the surface with the mouth open, filtering prey (e.g. right whales skimming copepods)."],
-        ["Rest / log", "RE", "Lying still or nearly still at the surface (logging), with little or no forward movement."],
-        ["Social / SAG", "SO", "Interacting with other animals: physical contact, rolling, chasing; a surface active group (SAG)."],
-        ["Breach", "BR", "Leaping clear of the water, or nearly so, and landing with a splash."],
-        ["Flipper slap", "FS", "Raising a pectoral flipper and slapping it on the water."],
-        ["Tail slap / lobtail", "TS", "Raising the flukes and slapping them on the water."],
-        ["Fluke-up dive", "FU", "Diving with the flukes raised clear of the water, usually a deep or long dive."],
-        ["Fluke-down dive", "FD", "Diving without showing the flukes, usually a shallow or short dive."],
-        ["First surfacing", "SU", "The first time the animals are seen at the surface after a dive (the start of a surfacing). With a dive, it gives the dive time in Tools → Resights."],
-        ["Nursing", "NU", "A calf positioned under or beside its mother's belly, apparently nursing."],
-        ["Bow riding", "BO", "Riding the pressure wave at a vessel's bow or in its wake."],
-        ["Avoidance", "AV", "Moving away from the vessel, changing heading or diving as the vessel approaches."],
-        ["Approach vessel", "AP", "Moving toward the vessel or staying close beside it."],
-        ["Entangled", "EN", "Fishing gear, line or debris seen on the animal."],
-        ["Other", "OT", "A behavior not in this list: describe it in Notes, and fill in the right one after the survey."],
+    # behavior codes (0.75); several labels may share a code (Surface feed and Subsurface feed are both 54)
+    "behaviors": (["name", "code", "definition", "group", "shown"], [
+        ["Travel", "34", "Moving steadily in one direction, with regular surfacings and dives.", "Movement", "yes"],
+        ["Mill", "78", "Moving slowly in changing directions, with no clear heading; not obviously feeding or resting.", "Movement", "yes"],
+        ["Rest / log", "22", "Lying still or nearly still at the surface (logging), with little or no forward movement.", "Movement", "yes"],
+        ["Bow riding", "12", "Riding the pressure wave at a vessel's bow or in its wake.", "Movement", "yes"],
+        ["Feed", "54", "Feeding seen or strongly suggested (prey at the surface, birds working, defecation), depth unknown.", "Feeding", "yes"],
+        ["Surface feed", "54", "Feeding at the surface: mouth open, lunging or gulping prey at or near the surface.", "Feeding", "yes"],
+        ["Subsurface feed", "54", "Feeding below the surface: repeated long, regular dives in one area, often with fluke-up dives.", "Feeding", "yes"],
+        ["Skim feed", "54", "Swimming slowly at the surface with the mouth open, filtering prey (e.g. right whales skimming copepods).", "Feeding", "yes"],
+        ["Bubble net", "58", "Bubbles blown in a ring, cloud or line to trap prey, usually followed by a vertical lunge.", "Feeding", "yes"],
+        ["Social / SAG", "90", "Interacting with other animals: physical contact, rolling, chasing; a surface active group (SAG).", "Social", "yes"],
+        ["Nursing", "42", "A calf positioned under or beside its mother's belly, apparently nursing.", "Social", "yes"],
+        ["Breach", "13", "Leaping clear of the water, or nearly so, and landing with a splash.", "Surface activity", "yes"],
+        ["Flipper slap", "19", "Raising a pectoral flipper and slapping it on the water.", "Surface activity", "yes"],
+        ["Tail slap / lobtail", "20", "Raising the flukes and slapping them on the water.", "Surface activity", "yes"],
+        ["Fluke-up dive", "24", "Diving with the flukes raised clear of the water, usually a deep or long dive.", "Diving", "yes"],
+        ["Fluke-down dive", "23", "Diving without showing the flukes, usually a shallow or short dive.", "Diving", "yes"],
+        ["First surfacing", "17", "The first time the animals are seen at the surface after a dive (the start of a surfacing). With a dive, it gives the dive time in Tools → Resights.", "Diving", "yes"],
+        ["Avoidance", "10", "Moving away from the vessel, changing heading or diving as the vessel approaches.", "Reaction to the vessel", "yes"],
+        ["Approach vessel", "10", "Moving toward the vessel or staying close beside it.", "Reaction to the vessel", "yes"],
+        ["Entangled", "92", "Fishing gear, line or debris seen on the animal.", "Condition", "yes"],
+        ["Other", "", "A behavior not in this list: describe it in Notes, and fill in the right one after the survey.", "", "yes"],
     ]),
 }
 
@@ -195,28 +304,48 @@ RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<
 
 # what each list's columns are called in Survey → Dropdowns, and which must be unique
 LIST_COLUMNS = {
-    "species": {"name": "Name", "species_code": "Code", "color": "Color"},
-    "event_types": {"name": "Name", "event_code": "Code", "color": "Color"},
-    "behaviors": {"name": "Name", "behavior_code": "Code", "definition": "Definition"},
+    "species": {"name": "Label", "code": "Code", "definition": "Definition", "group": "Group", "scientific_name": "Scientific name",
+                "aphia_id": "AphiaID", "shown": "Shown", "color": "Color"},
+    "event_types": {"name": "Name", "code": "Code", "color": "Color"},
+    "behaviors": {"name": "Label", "code": "Code", "definition": "Definition", "group": "Group", "shown": "Shown"},
     "observers": {"name": "Initials", "full_name": "Full name"},
-    "effort": {"name": "Name", "status": "Status", "definition": "Definition", "color": "Color"},
-    "visibility": {"name": "Visibility"},
-    "weather": {"name": "Weather"},
+    "effort": {"name": "Name", "status": "Status", "leg_id": "Leg_ID", "definition": "Definition", "color": "Color"},
+    "visibility": {"name": "Label", "value": "Value (nm)", "definition": "Definition"},
+    "weather": {"name": "Label", "code": "Code", "definition": "Definition"},
+    "cloud": {"name": "Label", "code": "Code", "definition": "Definition"},
+    "sea_state": {"name": "Label", "code": "Code", "value": "Value", "definition": "Definition"},
+    "glare": {"name": "Label", "code": "Code", "definition": "Definition"},
+    "count_precision": {"name": "Label", "code": "Code", "definition": "Definition"},
+    "id_reliability": {"name": "Label", "code": "Code", "definition": "Definition"},
+    "photos": {"name": "Label", "code": "Code", "definition": "Definition"},
+    "animal_heading": {"name": "Label", "code": "Code", "definition": "Definition"},
     "cues": {"name": "Cue", "definition": "Definition"},
     "reticles": {"name": "Name", "method": "How readings are taken", "magnification": "Magnification",
                  "deg_per_division": "Degrees per division"},
 }
-# lists that define what recorded values mean: none can change during an active survey
-LOCKED_LISTS = ("species", "event_types", "observers", "behaviors", "cues", "effort", "visibility", "weather", "reticles")
+# 0.75: the lists whose entries carry a code (an export can swap the label for it)
+CODED_LISTS = ("species", "behaviors", "weather", "cloud", "sea_state", "glare", "count_precision", "id_reliability", "photos",
+               "animal_heading")
+# the leg of an Effort value (the effort list's Leg_ID): how an export codes the watch and the leg
+LEGS = ("off watch", "transit", "survey line", "cross-leg", "circling")
+# lists that define what recorded values mean: none can change during an active survey (only DISPLAY_COLUMNS can)
+LOCKED_LISTS = ("species", "event_types", "observers", "behaviors", "cues", "effort", "visibility", "weather", "cloud", "sea_state",
+                "glare", "count_precision", "id_reliability", "photos", "animal_heading", "reticles")
 # settings that change recorded or calculated data: locked during an active survey too
 # (0.45: the trackline-break settings are gone: the trackline breaks only at ERROR rows in the Effort table)
 LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)"}
 # (0.73: link_resights is a preference in Settings → General → Resights, no longer locked)
-UNIQUE_COLUMNS = {"name", "species_code", "event_code", "behavior_code"}
+UNIQUE_COLUMNS = {"name"}           # 0.75: codes may repeat (several labels can export as one code)
+# 0.40: lists with Other, the placeholder for an entry missing from the list. 0.75: the coded lists of conditions and
+# confidence (visibility, weather, cloud, sea state, glare, count precision, ID reliability, photos, animal heading)
+# are closed: they have no Other
+OTHER_LISTS = ("species", "event_types", "observers", "effort", "cues", "reticles", "behaviors")
 # every drop-down list has "Other" (0.40): a placeholder for an entry that's missing from the list, which
 # can't be added during a survey; the Error check lists the rows that use it, to fill in afterwards
 OTHER = "Other"
-COLOR_COLUMNS = {"color"}           # the only columns of a locked list that may change during a survey
+# the only columns of a locked list that may change during a survey: they change how entries look, not what they
+# mean (0.75: and the drop-down's groups and Shown ticks)
+COLOR_COLUMNS = {"color", "group", "shown"}
 
 
 def other_row(name: str) -> dict:
@@ -227,7 +356,7 @@ def other_row(name: str) -> dict:
 
 
 def without_colors(rows) -> list[dict]:
-    """A list's rows without their colors, to tell whether anything but colors changed."""
+    """A list's rows without their colors, groups and Shown ticks, to tell whether anything else changed."""
     return [{k: str(v or "").strip() for k, v in r.items() if k not in COLOR_COLUMNS} for r in rows or []]
 SHORTCUT_VERBS = {"add", "tab", "record"}  # verbs that take ":<argument>" (record: 0.64, voice)
 SHORTCUT_ACTIONS = {"add-current", "add-resight", "toggle-effort", "undo", "redo", "next-tab", "prev-tab",
@@ -425,6 +554,7 @@ DEFAULT_SETTINGS = {
     "template_last": {},            # the last one from the web: {url, pulled, latest: {date, by, changed, notes}, changed}
     "template_author": "",          # the name last given when saving a template
     "template_current": {},         # the saved template the current template came from or was saved to: {name, how: loaded|saved|backup, when}
+    "template_identity": {},        # 0.75: the current template's name and version ({name, version}), from the template used or saved
     "template_fingerprints": {},    # {from: use|save, when, files: {part: sha1}}: to list what changed since
     "template_added": {},           # what each template used added, by the backup made before it: {backup: {waypoints:
                                     # [RowIDs], routes, overlays, feeds}}, so restoring that backup removes them
@@ -686,17 +816,18 @@ DEFAULT_VOICE_SCRIPTS = {
     "sightings": [
         {"label": "Observer", "columns": ["Observer"], "example": "observer J S"},
         {"label": "Species", "columns": ["Species"], "example": "humpback"},
-        {"label": "Number and calves", "columns": ["Count", "Calves", "NumConf"], "example": "three, one calf, probable"},
+        {"label": "Number and calves", "columns": ["Count", "Calves", "NumConf"], "example": "at least three, one calf"},
         {"label": "Bearing", "columns": ["Bearing", "BrgRef"], "example": "bearing two seven zero · two o'clock"},
         {"label": "Distance", "columns": ["Distance", "DistUnit"], "example": "two reticles · half a mile"},
         {"label": "Cue and behavior", "columns": ["Cue", "Behaviors"], "example": "blow, travelling"},
-        {"label": "Anything else", "columns": ["Notes"], "example": "heading north, fluke up"},
+        {"label": "Heading", "columns": ["AnHead"], "example": "heading north"},
+        {"label": "Anything else", "columns": ["Notes"], "example": "fluke up"},
     ],
     "effort": [
         {"label": "Effort", "columns": ["Effort"], "example": "on effort · off effort"},
         {"label": "Sea state", "columns": ["SeaState"], "example": "Beaufort three"},
-        {"label": "Visibility", "columns": ["Visibility"], "example": "visibility good"},
-        {"label": "Weather", "columns": ["Weather"], "example": "overcast"},
+        {"label": "Visibility", "columns": ["Visibility"], "example": "visibility five miles"},
+        {"label": "Cloud and weather", "columns": ["Cloud", "Weather"], "example": "cloud overcast, drizzle"},
         {"label": "Glare", "columns": ["Glare", "GlareStart", "GlareEnd", "GlareRef"], "example": "glare slight, ten to two o'clock"},
         {"label": "Observers", "columns": ["Port", "Recorder", "Starboard"], "example": "port J S, recorder A B, starboard C D"},
         {"label": "Anything else", "columns": ["Notes"], "example": ""},
@@ -1059,6 +1190,29 @@ class Config:
                 row["status"] = st
                 if re.search(r"[,;|]", row["name"]):
                     problems.append(f"Row {i}: the name can't contain , ; or |.")
+            if "shown" in row:                              # 0.75: yes (blank) or no
+                sh = row["shown"].lower()
+                if sh in ("", "yes", "y", "1", "true", "x", "✓"):
+                    row["shown"] = "yes"
+                elif sh in ("no", "n", "0", "false"):
+                    row["shown"] = "no"
+                else:
+                    problems.append(f"Row {i} ({row['name']}): Shown must be yes or no.")
+            if row.get("value"):                            # 0.75: visibility (nm) and sea state
+                try:
+                    v = float(row["value"].replace(",", "."))
+                    if v < 0 or v != v:
+                        raise ValueError
+                    row["value"] = f"{v:g}"
+                except ValueError:
+                    problems.append(f"Row {i} ({row['name']}): {cols.get('value', 'Value')} must be a number, 0 or more.")
+            if name == "effort" and row["name"]:            # 0.75: the leg
+                leg = row.get("leg_id", "").lower()
+                if row["name"] in schema.EFFORT_REQUIRED:
+                    leg = "off watch"
+                if leg and leg not in LEGS:
+                    problems.append(f"Row {i} ({row['name']}): Leg_ID must be one of {', '.join(LEGS)} (or blank).")
+                row["leg_id"] = leg
             if row.get("color") and not _COLOR.match(row["color"]):
                 problems.append(f"Row {i}: “{row['color']}” isn't a color (use a name like red, or #rrggbb).")
             for c, prev in seen.items():
@@ -1070,7 +1224,7 @@ class Config:
             out.append(row)
         if not out:
             problems.append("The list can't be empty.")
-        if out and not any(r["name"] == OTHER for r in out):     # always there (0.40): put back at the end
+        if out and name in OTHER_LISTS and not any(r["name"] == OTHER for r in out):   # always there (0.40): put back at the end
             out.append({c: other_row(name).get(c, "") for c in hdr})
         if name == "effort":
             have = {r["name"] for r in out}
@@ -1169,7 +1323,7 @@ class Config:
                 self.lists[name] = []
         for name in DEFAULT_LISTS:          # every list has Other (0.40); one without it gets it at the end
             rows = self.lists[name]
-            if rows and not any(r.get("name") == OTHER for r in rows) and self.list_path(name).exists():
+            if name in OTHER_LISTS and rows and not any(r.get("name") == OTHER for r in rows) and self.list_path(name).exists():
                 hdr = self.list_header(name)
                 rows.append({c: other_row(name).get(c, "") for c in hdr})
                 try:
@@ -1388,6 +1542,7 @@ class Config:
                              **{x["key"]: ["name", "code", "definition"] for x in self.custom_lists}},
             "list_labels": {**LIST_COLUMNS, **{x["key"]: {"name": "Name", "code": "Code", "definition": "Definition"} for x in self.custom_lists}},
             "custom_lists": [{"key": x["key"], "label": x["label"]} for x in self.custom_lists],      # 0.73
+            "coded_lists": list(CODED_LISTS),                                                       # 0.75: lists with codes
             "default_shortcuts": [dict(zip(DEFAULT_SHORTCUTS[0], r)) for r in DEFAULT_SHORTCUTS[1]],
             "rules": self.rules,
             "rule_problems": self.rule_problems,

@@ -197,11 +197,25 @@ def is_placeholder_observer(name: str, full_name: str = "") -> bool:
     return str(name).strip().upper() in PLACEHOLDER_OBSERVERS or str(full_name).strip().lower() == "none"
 
 
-def visibility_nm(v) -> float | None:
-    """Upper limit of a visibility value in nm: '1-2 nm' → 2, '<0.5 nm' → 0.5, '>10 nm' → None (no limit).
-    Plain numbers and km / m / mi values (custom lists) are understood too."""
+def list_value(lists: dict | None, name: str, label) -> float | None:
+    """0.75: the value of a list entry (visibility in nm, sea state), or None if it has none."""
+    for r in (lists or {}).get(name) or []:
+        if r.get("name") == label and str(r.get("value") or "").strip():
+            try:
+                return float(r["value"])
+            except ValueError:
+                return None
+    return None
+
+
+def visibility_nm(v, lists: dict | None = None) -> float | None:
+    """A visibility in nm: the entry's value (0.75: the visibility list's Value), else read from the name: '1-2 nm' → 2,
+    '<0.5 nm' → 0.5, '>10 nm' → None (no limit). Plain numbers and km / m / mi values are understood too."""
     if not v:
         return None
+    n = list_value(lists, "visibility", v)
+    if n is not None:
+        return n
     t = str(v).strip().lower().replace(",", ".")
     if t.startswith(">"):
         return None
@@ -429,11 +443,12 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                 add("warning", "Conditions recorded regularly",
                     f"On effort for {_fmt_dur(gap * 60)} after this row with no new Effort row (the reminder is every {remind_min:g} min).",
                     "effort", r, "DateTime", name)
-            ss = _num(r.get("SeaState"))
+            ss = list_value(rec.cfg.lists, "sea_state", r.get("SeaState"))
+            ss = _num(r.get("SeaState")) if ss is None else ss
             if ss is not None and ss > L["max_seastate_on"]:
                 add("info", "Survey conditions", f"On effort in sea state {r.get('SeaState')} — check this is within your protocol.",
                     "effort", r, "SeaState", name)
-            vis = visibility_nm(r.get("Visibility"))
+            vis = visibility_nm(r.get("Visibility"), rec.cfg.lists)
             if vis is not None and vis <= 0.5:
                 add("info", "Survey conditions", "On effort with visibility under 0.5 nm — check this is within your protocol.",
                     "effort", r, "Visibility", name)
@@ -643,7 +658,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                         f"{schema.column('sightings', 'Observer')['label']} {r['Observer']} isn't on watch "
                         f"({' / '.join(c['label'] for c in schema.positions())}) at this time.", "sightings", r, "Observer", name)
             # sighted further away than the visibility recorded at the time
-            vis_nm = visibility_nm((stt or {}).get("Visibility"))
+            vis_nm = visibility_nm((stt or {}).get("Visibility"), rec.cfg.lists)
             far_nm = None
             if schema.reticle_name(r.get("DistUnit")) is not None:
                 if not r.get("Altitude"):

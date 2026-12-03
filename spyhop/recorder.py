@@ -21,7 +21,7 @@ from pathlib import Path
 
 from . import __version__, geo, resights, reticle, schema, tzguess, voice_parse
 from .clock import zone_abbr
-from .config import Config
+from .config import LEGS, Config
 from .nmea import NmeaDecoder, RawLog, VesselState
 import uuid
 
@@ -435,6 +435,7 @@ class Recorder:
     SYSTEM_META = [("spyhop_version_created", "Started with Spyhop version"),
                    ("template_created", "Template in use when the survey started"),
                    ("template_created_matches", "Current template matched that saved template when the survey started"),
+                   ("template_identity", "Template name and version when the survey started (modified: changed since it was saved)"),
                    ("clock_offset_at_start", "GPS time minus the computer's clock when the survey started (s; blank: no GPS time)"),
                    ("spyhop_version_saved", "Details last saved with Spyhop version")]
 
@@ -445,14 +446,15 @@ class Recorder:
             st = templates.current_status(self.cfg)
         except Exception as e:  # noqa: BLE001 — never stops a survey starting
             log.warning("couldn't tell which template is in use: %s", e)
-            return {"template_created": "", "template_created_matches": "unknown"}
+            return {"template_created": "", "template_created_matches": "unknown", "template_identity": ""}
         if st["saved"]:
             match = "yes"
         elif st["name"]:
             match = "no — changed since: " + ("; ".join(st["changed"]) or "unknown")
         else:
             match = "no — not saved as a template"
-        return {"template_created": st["name"], "template_created_matches": match}
+        return {"template_created": st["name"], "template_created_matches": match,
+                "template_identity": st.get("label") or ""}          # 0.75: e.g. Aerial survey 1.0 (modified)
 
     def _write_meta(self, meta: dict, system: dict | None = None):
         """Write <survey>_metadata.csv: the survey details, then SYSTEM_META. The values recorded when the
@@ -515,7 +517,7 @@ class Recorder:
         meta = self._clean_meta(updates, self.read_meta())
         self._write_meta(meta)
         self._set_station(meta)
-        self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes"}})
+        self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes" and k not in schema.META_FRESH}})
         self.emit({"type": "reload"})
         return meta
 
@@ -562,7 +564,7 @@ class Recorder:
         if self.survey_active():
             raise ValueErrorMsg(f"“{self.survey['prefix']}” is still active. End or close it first.")
         base = {k: "" for k, _, _ in schema.SURVEY_META}
-        base.update({k: v for k, v in (self.cfg.settings.get("last_meta") or {}).items() if k in base})
+        base.update({k: v for k, v in (self.cfg.settings.get("last_meta") or {}).items() if k in base and k not in schema.META_FRESH})
         meta = self._clean_meta(meta or {}, base)        # check the details before creating anything
         survey = self._make_survey(name)
         if survey["prefix"].lower() in self.cfg.RESERVED_NAMES:
@@ -582,7 +584,7 @@ class Recorder:
         self._write_meta(meta, system={"spyhop_version_created": __version__, **self._template_meta(),
                                        "clock_offset_at_start": "" if not ck["known"] else f"{ck['offset_s']:+.1f}"})
         self._save_template_copy()
-        self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes"}})
+        self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes" and k not in schema.META_FRESH}})
         self._set_tracking(True)
         self._record_point("Start")                   # the track's first point is marked Start
         self.emit({"type": "reload"})
@@ -614,7 +616,8 @@ class Recorder:
         prefix = prefix or (self.survey["prefix"] if self.survey else None)
         p = self.template_copy_path(prefix)
         meta = self.read_meta_system(prefix)
-        out = {"saved": bool(p and p.is_file()), "name": meta.get("template_created", ""), "differs": []}
+        out = {"saved": bool(p and p.is_file()), "name": meta.get("template_created", ""), "differs": [],
+               "identity": meta.get("template_identity", "")}            # 0.75: e.g. Aerial survey 1.0 (modified)
         if out["saved"]:
             try:
                 t = templates.read_template(templates.unzip(p.read_bytes(), ""))
@@ -1177,6 +1180,16 @@ class Recorder:
             return [r["name"] for r in self.cfg.lists[name]]
         return None
 
+    def label_of_code(self, name: str, code: str) -> str | None:
+        """0.75: the label of the one entry of a list with this code (codes may repeat: None if several have it).
+        Not a number in a list whose labels are numbers (sea state: "3" is the label 3, not the code 3)."""
+        code = (code or "").strip().lower()
+        rows = self.cfg.lists.get(name) or []
+        if not code or (not re.search(r"[a-z]", code) and any(re.fullmatch(r"[\d.]+\+?", r.get("name", "")) for r in rows)):
+            return None
+        hits = [r["name"] for r in rows if str(r.get("code") or "").strip().lower() == code]
+        return hits[0] if len(hits) == 1 else None
+
     def parse_value(self, tab: str, key: str, raw, row: dict) -> tuple[str, str | None]:
         """Return (stored_value, warning)."""
         c = schema.column(tab, key)
@@ -1233,6 +1246,9 @@ class Recorder:
             for o in opts:
                 if o.lower() == s.lower():
                     return o, None
+            by_code = self.label_of_code(c["list"], s)        # 0.75: a code (HUWH) stands for its entry's label
+            if by_code:
+                return by_code, None
             if schema.strict_list(c["list"]):
                 raise ValueErrorMsg(f"{c['label']}: choose one of {', '.join(opts)}")
             return s, f"'{s}' isn't in {c['list']}.csv — saved anyway."
@@ -1243,7 +1259,7 @@ class Recorder:
                 p = part.strip()
                 if not p:
                     continue
-                match = next((o for o in opts if o.lower() == p.lower()), None)
+                match = next((o for o in opts if o.lower() == p.lower()), None) or self.label_of_code(c["list"], p)
                 if match is None:
                     unknown.append(p)
                     match = p
@@ -2699,7 +2715,9 @@ class Recorder:
             "config": self.cfg.public(),
             "schema": {"tabs": schema.TABS, "fixed_lists": schema.FIXED_LISTS, "survey_meta": schema.SURVEY_META,
                        "reticle": {"methods": reticle.METHODS, "presets": {k: list(v) for k, v in reticle.PRESETS.items()}},
-                       "template_parts": templates.PARTS},
+                       "template_parts": templates.PARTS,
+                       # 0.75: the legs (the effort list's Leg_ID), the survey details shown as text boxes
+                       "legs": list(LEGS), "meta_multiline": sorted(schema.META_MULTILINE)},
             "survey": self.survey_info(),
             "resume_prompt": self.pending_resume,
             "surveys": self.list_surveys(),

@@ -33,7 +33,7 @@ from . import __version__, geo, resights, schema
 from .clock import zone_abbr
 
 TABLES = ("sightings", "events", "effort")
-CODE_COLUMN = {"sightings": ("Species", "species", "species_code"), "events": ("EventType", "event_types", "event_code")}
+CODE_COLUMN = {"sightings": ("Species", "species", "code"), "events": ("EventType", "event_types", "code")}
 # computed columns: key -> label (the code's label depends on the table)
 COMPUTED = {"time": "Time", "time_fmt": "Time (formatted)", "date": "Date", "clock": "Clock time", "position": "Position",
             "lat": "Latitude", "lon": "Longitude", "code": "Code"}

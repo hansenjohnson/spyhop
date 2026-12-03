@@ -66,6 +66,13 @@ TABLES = {
     "behaviors.csv": ["name"],
     "visibility.csv": ["name"],
     "weather.csv": ["name"],
+    "cloud.csv": ["name"],                       # 0.75: the coded lists
+    "sea_state.csv": ["name"],
+    "glare.csv": ["name"],
+    "count_precision.csv": ["name"],
+    "id_reliability.csv": ["name"],
+    "photos.csv": ["name"],
+    "animal_heading.csv": ["name"],
     "cues.csv": ["name"],
     "effort.csv": ["name", "status"],
     "reticles.csv": ["name", "method"],
@@ -95,10 +102,10 @@ PARTS = {"data": "Data (fixed during a survey)", "prefs": "Preferences (can chan
 
 
 def _with_other(name: str, text: str, hdr: list[str], rows: list[list[str]]) -> str:
-    """A list's CSV with its Other entry (0.40: every list has one), added at the end if it's missing."""
-    from .config import DEFAULT_LISTS, OTHER, other_row
+    """A list's CSV with its Other entry (0.40; 0.75: the lists of OTHER_LISTS), added at the end if it's missing."""
+    from .config import OTHER, OTHER_LISTS, other_row
     stem = name[:-4]
-    if stem not in DEFAULT_LISTS or "name" not in hdr:
+    if stem not in OTHER_LISTS or "name" not in hdr:
         return text
     i = hdr.index("name")
     if any(len(r) > i and r[i].strip().lower() == OTHER.lower() for r in rows[1:]):
@@ -471,6 +478,28 @@ def local_counts(cfg) -> dict:
     return {"waypoints": len(local_waypoints(cfg)), "routes": len(local_routes(cfg)), "overlays": len(local_overlays(cfg))}
 
 
+def clean_identity(d) -> dict:
+    """0.75: a template's identity, {name, version} (e.g. "Aerial survey", "1.0"): what it says it is, shown with
+    "modified" once the current template differs from the saved template it came from."""
+    d = d if isinstance(d, dict) else {}
+    name = re.sub(r"\s+", " ", str(d.get("name") or "")).strip()[:60]
+    version = re.sub(r"\s+", " ", str(d.get("version") or "")).strip()[:20]
+    return {"name": name, "version": version} if name or version else {}
+
+
+def identity(cfg) -> dict:
+    """The current template's identity (set when a template is used or saved)."""
+    return clean_identity(cfg.settings.get("template_identity"))
+
+
+def identity_label(ident: dict, modified: bool = False) -> str:
+    """"Aerial survey 1.0", "Aerial survey 1.0 (modified)"; "" without a name."""
+    if not ident or not ident.get("name"):
+        return ""
+    s = f"{ident['name']} {ident.get('version') or ''}".strip()
+    return f"{s} (modified)" if modified else s
+
+
 def config_doc(cfg, include=(), min_spyhop=None, online=None, note: str = "", backup: bool = False) -> dict:
     """spyhop-config.json for the current template."""
     include = [k for k in OPTIONAL if k in (include or ())]
@@ -482,6 +511,7 @@ def config_doc(cfg, include=(), min_spyhop=None, online=None, note: str = "", ba
         "min_spyhop": min_spyhop or FORMAT_MIN,
         "made_with": __version__,
         "includes": include,
+        "identity": identity(cfg),               # 0.75: the template's name and version (e.g. Aerial survey 1.0)
         "history": history,
         "settings": shared_settings(cfg),
         "nmea_inputs": network_inputs(cfg.settings.get("nmea_sources")),
@@ -626,7 +656,7 @@ def read_template(files: dict[str, bytes]) -> dict:
 def _read_config(t: dict, d: dict):
     probs = t["problems"]
     t["info"] = {"format": d.get("spyhop_template"), "min_spyhop": d.get("min_spyhop"), "made_with": d.get("made_with"),
-                 "includes": [k for k in d.get("includes") or [] if k in OPTIONAL]}
+                 "includes": [k for k in d.get("includes") or [] if k in OPTIONAL], "identity": clean_identity(d.get("identity"))}
     t["history"] = [e for e in (_history_entry(x) for x in d.get("history") or []) if e]
     if any(k in d for k in ("settings", "nmea_inputs", "map_feeds", "online_overlays")):
         t["settings"] = _read_settings(d.get("settings"), d.get("nmea_inputs"), d.get("map_feeds"),
@@ -754,7 +784,7 @@ def compare(cfg, t: dict) -> list[dict]:
         st = "new" if here is None else ("same" if _norm(here) == _norm(text) else "changed")
         row = {"file": name, "status": st, "here": _count(here), "in_template": _count(text), "unit": "rows"}
         if st == "changed" and name in DATA_TABLES and without_colors(_dict_rows(here)) == without_colors(_dict_rows(text)):
-            row.update(colors_only=True, detail="only colors differ (they may change during a survey)")
+            row.update(colors_only=True, detail="only colors, groups or Shown ticks differ (they may change during a survey)")
         out.append(row)
     if t["display"] is not None:
         here = cfg.display
@@ -919,6 +949,8 @@ def apply_all(cfg, t: dict, data: bool = True) -> tuple[list[str], dict]:
     done["data_kept"] = kept
     if t["history"]:
         save_local_history(cfg, list(reversed(t["history"])))
+    if data:                                      # 0.75: the template's identity comes with its data part
+        cfg.save_settings({"template_identity": (t.get("info") or {}).get("identity") or {}})
     cfg.ensure_defaults()          # a list the template doesn't have keeps the one in use (or the default)
     cfg.reload()
     return [r["file"] for r in plan if r["status"] not in ("same", "kept") and r["file"] not in kept], done
@@ -1059,7 +1091,7 @@ def changed_from_template(cfg, name: str) -> list[str]:
 
 
 def save_template(cfg, name: str, by: str, changed: str, notes: str, overwrite: bool = False,
-                  include=(), min_spyhop: str | None = None, online: dict | None = None) -> Path:
+                  include=(), min_spyhop: str | None = None, online: dict | None = None, ident: dict | None = None) -> Path:
     """Save the current template as a template in the templates folder, adding an entry to its record of
     changes. 0.48: a new template starts a record of its own (just this save: it doesn't carry on the
     record of the template this computer used before); updating one continues the record of the template
@@ -1084,6 +1116,8 @@ def save_template(cfg, name: str, by: str, changed: str, notes: str, overwrite: 
                              for q in (p.parent.iterdir() if p.parent.is_dir() else []) if is_template_name(q.name)):
             raise TemplateError(f"There's already a template called {template_stem(fn)}. Choose another name, or use Update on that template.")
         save_local_history(cfg, [])               # 0.48: a new template's record starts here
+    if ident is not None:                         # 0.75: the name and version the template is saved with
+        cfg.save_settings({"template_identity": clean_identity(ident)})
     log_change(cfg, by, changed or "all", notes)
     _write_bytes(p, make_zip(cfg, include=include, min_spyhop=min_spyhop, online=online))
     return p
@@ -1115,8 +1149,16 @@ def current_status(cfg) -> dict:
         if n == first:
             changed = diff
         if not diff:
-            return {"name": n, "saved": True, "changed": []}
-    return {"name": first or "", "saved": False, "changed": changed if changed is not None else []}
+            return _status(cfg, n, True, [], n != first and bool(first))
+    return _status(cfg, first or "", False, changed if changed is not None else [], bool(changed))
+
+
+def _status(cfg, name: str, saved: bool, changed: list, modified: bool) -> dict:
+    """current_status()'s answer, with the identity (0.75): modified = the current template differs from
+    the saved template it came from."""
+    ident = identity(cfg)
+    return {"name": name, "saved": saved, "changed": changed, "identity": ident, "modified": modified,
+            "label": identity_label(ident, modified)}
 
 
 def keep_copy(cfg, t: dict, filename: str) -> Path:

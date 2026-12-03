@@ -980,8 +980,8 @@ class App:
         b = await request.json()
         name = str(b.get("list", ""))
         if self.rec.survey_active() and not (name in self.rec.cfg.lists and self.rec.cfg.colors_only_change(name, b.get("rows") or [])):
-            raise ValueErrorMsg("A survey is under way, so only the colors in the drop-down lists can be changed until it ends."
-                                " Use Other for anything missing, and fill it in after the survey.")
+            raise ValueErrorMsg("A survey is under way, so only the colors, groups and Shown ticks in the drop-down lists can be "
+                                "changed until it ends. Use Other for anything missing, and fill it in after the survey.")
         try:
             self.rec.cfg.save_list(name, b.get("rows") or [])
         except ValueError as e:
@@ -1873,7 +1873,7 @@ class App:
         cfg = self.rec.cfg
         name = request.query.get("name", "")
         info = {"by": cfg.settings.get("template_author", ""), **templates.local_counts(cfg),
-                "version": __version__, "min_default": templates.FORMAT_MIN}
+                "version": __version__, "min_default": templates.FORMAT_MIN, "identity": templates.identity(cfg)}
         if name:
             try:
                 t = templates.read_template_file(cfg, name)
@@ -1897,9 +1897,10 @@ class App:
         cfg = self.rec.cfg
         include = [k for k in templates.OPTIONAL if k in (b.get("include") or [])]
         min_v, online = b.get("min_spyhop"), b.get("online")
+        ident = b.get("identity") if isinstance(b.get("identity"), dict) else None      # 0.75: {name, version}
         try:
             p = await asyncio.get_running_loop().run_in_executor(
-                None, lambda: templates.save_template(cfg, name, by, changed, notes, overwrite, include, min_v, online))
+                None, lambda: templates.save_template(cfg, name, by, changed, notes, overwrite, include, min_v, online, ident))
         except templates.TemplateError as e:
             raise ValueErrorMsg(str(e))
         except OSError as e:

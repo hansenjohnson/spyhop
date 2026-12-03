@@ -6,6 +6,25 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.75.0 — 2026-12-03
+
+**Coded lists: a label for observers and a code for exports, long lists, and new columns and details.**
+
+- **Every coded list is a drop-down list** in Survey → Dropdowns, with a **label** (what observers see and the tables store), a **code** and a **definition**. New there, instead of being fixed in the code: **Count precision**, **ID reliability**, **Photos**, **Sea state** and **Glare**, plus the new **Cloud** and **Animal heading**.
+- **Standard codes** behind readable labels; the defaults are a small set, and a template can bring longer lists.
+  - **Species:** today's entries with correct standard codes. Fixes: *Unid. baleen whale* (UNBW is a beaked whale) is now *Unid. rorqual* (UNRO); *Fin/sei whale* is UNFS; *Long-finned pilot whale* is LFPW; *White shark* is WTSH (WHSH is a whale shark); *Vessel sighted* is UNVE; *Marine debris* is DE-U; fishing gear *reported* is FG-U and *recovered* DE-G; *Dead bird* is coded as an unidentified bird (UNBI). Each has a group and a scientific name.
+  - **Behaviors:** the same entries with numeric behavior codes (Travel 34, Mill 78, the four feeding behaviors 54…), in groups.
+  - **Count precision** (the Prec column, NumConf in the CSV): Exact, ±1 … ±1000, At least, Estimated, Number unknown (was Definite / Probable / Possible / At Least). **ID reliability** adds Not recorded. **Photos** (was Images): None, Stills, Video, Stills + video (no Drone: drone work is in the Drones table).
+  - **Visibility:** single values in nautical miles (0.1 to 10+ nm), each with its **value**, which the Error check now uses. **Sea state:** 0 to 7+ in halves, each with its value; a half's code is the next whole number. **Weather** is now precipitation, fog and haze (Clear, Haze, Fog, Drizzle, Rain…), and cloud cover moved to **Cloud**.
+  - **Codes may repeat** (several labels, one code); labels must be unique. Typing a code in a cell picks its entry when only one entry has it.
+  - The closed lists of conditions and confidence have no Other, and the ones that were fixed (with Cloud and Animal heading) take only their own values.
+- **Long lists:** Species and Behaviors have a **Group** (headings in the drop-down) and a **Shown** tick. An entry that isn't shown stays valid and is found by typing its label or code; the Behaviors checklist has **Show all**. Survey → Dropdowns can **find** rows by label, code or group and **show or hide** the ones found. Colors, groups and Shown can change during a survey.
+- **Leg_ID** on Effort entries: off watch, transit, survey line, cross-leg or circling, for exports that code the watch and the leg. TRANSECT is a survey line, ON and DIRECTED transit, PHOTO-ID and FOLLOW circling; Start, End and ERROR are always off watch.
+- **New columns:** **Cloud** on Effort (on), **Transect** on Effort (the line number; off until switched on in Survey → Tables) and **AnHead** (animal heading) on Sightings (on). Voice understands them ("cloud overcast", "heading north", "transect four", "plus or minus five", "visibility two miles").
+- **Survey details:** **Platform code**, **Data source code**, **ID source code** and **Contact address**, for databases that ask for them. They start blank in each new survey and the Error check asks for them.
+- **Template name and version:** saving a template can give it a name and version (e.g. *Aerial survey 1.0*), shown in Survey → Templates and recorded with each survey, marked **modified** once the current template differs from the saved one it came from.
+- **Reports:** the Dead birds and Gear reports use the new codes.
+
 ## 0.74.0 — 2026-12-02
 
 **Internet use: Full, Low data and No data, for metered connections.**

@@ -1085,11 +1085,11 @@ export class MapView {
     if (tab === 'sightings') {
       // species code (short name), plus the FieldID when there is one
       const sp = (this.app.S.config.lists.species || []).find((s) => s.name === r.Species);
-      const code = sp?.species_code || r.Species || '';
+      const code = sp?.code || r.Species || '';
       return [code, r.FieldID].filter(Boolean).join(' ') || r.SightNo;
     }
     if (tab === 'events') {
-      const code = (this.app.S.config.lists.event_types || []).find((e) => e.name === r.EventType)?.event_code || '';
+      const code = (this.app.S.config.lists.event_types || []).find((e) => e.name === r.EventType)?.code || '';
       return [code, r.ID].filter(Boolean).join(' ') || r.EventNo || '';
     }
     return { marks: r.Name }[tab] || '';

@@ -270,8 +270,23 @@ export class Grid {
     }
     if (S.schema.fixed_lists[name]) return S.schema.fixed_lists[name].map((n) => ({ name: n, color: name === 'colors' ? n : undefined }));
     if (name === 'cues') return (S.config.lists.cues || []).map((r) => ({ name: r.name, extra: r.definition || '' }));   // 0.59
+    // 0.75: groups (headings in the drop-down), Shown (hidden entries are found by typing), the code shown for
+    // species, behaviors, events and the team's own lists (the condition codes would only be noise)
+    const showCode = ['species', 'behaviors', 'event_types'].includes(name) || (S.config.custom_lists || []).some((x) => x.key === name);
     return (S.config.lists[name] || []).map((r) => ({
-      name: r.name, code: r.species_code || r.behavior_code || r.event_code || r.code || '', extra: r.full_name || '', color: r.color, definition: r.definition || '' }));
+      name: r.name, code: showCode ? r.code || '' : '', search: [r.code, r.scientific_name].filter(Boolean).join(' '),
+      extra: r.full_name || '', color: r.color, definition: r.definition || '', group: r.group || '', hidden: r.shown === 'no' }));
+  }
+
+  // 0.75: a list's entries in their groups (in order of each group's first entry), with a heading per group
+  static grouped(items) {
+    const order = [], by = new Map();
+    for (const it of items) {
+      const g = it.group || '';
+      if (!by.has(g)) { by.set(g, []); order.push(g); }
+      by.get(g).push(it);
+    }
+    return order.length > 1 || order[0] ? order.flatMap((g) => by.get(g)) : items;
   }
 
   display(col, v) {
@@ -635,23 +650,37 @@ export class Grid {
     const q = (text || '').trim().toLowerCase();
     let items = dd.all;
     if (q) {
+      // 0.75: by label or code (the codes of every entry, shown or not; scientific names too); hidden entries last
       const score = (it) => {
-        const n = it.name.toLowerCase(), c = (it.code || '').toLowerCase(), x = (it.extra || '').toLowerCase();
-        if (c && c === q) return 0;
+        const n = it.name.toLowerCase(), c = (it.search || it.code || '').toLowerCase(), x = (it.extra || '').toLowerCase();
+        const codes = c.split(/\s+/);
+        if (c && codes.includes(q)) return 0;
         if (n.startsWith(q)) return 1;
-        if (c.startsWith(q)) return 2;
+        if (codes.some((w) => w.startsWith(q))) return 2;
         if (n.split(/[\s/().-]+/).some((w) => w.startsWith(q))) return 3;
-        if (n.includes(q) || x.includes(q)) return 4;
+        if (n.includes(q) || x.includes(q) || c.includes(q)) return 4;
         return 99;
       };
-      items = items.map((it) => [score(it), it]).filter(([s]) => s < 99)
+      items = items.map((it) => [score(it) + (it.hidden ? 10 : 0), it]).filter(([s]) => s < 99)
         .sort((a, b) => a[0] - b[0]).map(([, it]) => it);
+    } else {
+      items = Grid.grouped(items.filter((it) => !it.hidden || it.name === current));   // the drop-down: shown entries, in groups
     }
     dd.items = items;
-    dd.box.replaceChildren(...items.map((it, i) => el('div', { class: 'dd-item', 'data-name': it.name, 'data-i': i },
-      it.color ? el('span', { class: 'swatch', style: { background: it.color } }) : null,
-      el('span', {}, it.name), it.code ? el('span', { class: 'dd-code' }, it.code) : null,
-      it.extra ? el('span', { class: 'dd-code' }, it.extra) : null)));
+    const rows = [];
+    let g = null;
+    items.forEach((it, i) => {
+      if (!q && (it.group || '') !== g && items.some((x) => x.group)) {
+        g = it.group || '';
+        rows.push(el('div', { class: 'dd-group' }, g || 'Other entries'));
+      }
+      rows.push(el('div', { class: `dd-item${it.hidden ? ' dd-hidden' : ''}`, 'data-name': it.name, 'data-i': i, title: it.definition || null },
+        it.color ? el('span', { class: 'swatch', style: { background: it.color } }) : null,
+        el('span', {}, it.name), it.code ? el('span', { class: 'dd-code' }, it.code) : null,
+        it.extra ? el('span', { class: 'dd-code' }, it.extra) : null,
+        it.hidden ? el('span', { class: 'dd-code' }, 'not shown') : null));
+    });
+    dd.box.replaceChildren(...rows);
     if (!items.length) dd.box.append(el('div', { class: 'dd-none' }, 'No match — Enter saves what you typed'));
     let hi = q && dd.pick ? 0 : -1;
     if (current) hi = items.findIndex((it) => it.name === current);
@@ -748,13 +777,29 @@ export class Grid {
     const items = col.type === 'links' ? this.app.links.items(col, r) : this.listInfo(col.list);    // 0.65: links
     const current = new Set((r[col.key] || '').split(';').map((s) => s.trim()).filter(Boolean));
     const extra = [...current].filter((v) => !items.some((it) => it.name === v));
-    const all = [...items, ...extra.map((n) => ({ name: n, code: col.type === 'links' ? 'missing' : 'not in list',
+    const everything = [...items, ...extra.map((n) => ({ name: n, code: col.type === 'links' ? 'missing' : 'not in list',
       definition: col.type === 'links' ? 'There’s no such row (deleted?).' : 'Not in the list (Survey → Dropdowns).' }))];
-    // a single-column list: ↑/↓ move, Space ticks, Enter saves; typing jumps to the next entry starting with that text
-    const rows = all.map((it, i) => el('div', { class: 'ms-item', 'data-i': i, role: 'option' },
-      el('input', { type: 'checkbox', value: it.name, checked: current.has(it.name), tabindex: '-1' }),
-      el('span', {}, it.name), it.code ? el('span', { class: 'dd-code' }, it.code) : null));
-    const list = el('div', { class: 'ms-list', tabindex: '0', role: 'listbox', 'aria-multiselectable': 'true' }, rows);
+    // 0.75: entries not shown (Survey → Dropdowns → Shown) only when ticked, or after “Show all”; groups as headings
+    const ticked = new Set(current);
+    const nHidden = everything.filter((it) => it.hidden && !current.has(it.name)).length;
+    let all = [], rows = [];
+    const list = el('div', { class: 'ms-list', tabindex: '0', role: 'listbox', 'aria-multiselectable': 'true' });
+    const build = (showAll) => {
+      all = Grid.grouped(everything.filter((it) => showAll || !it.hidden || current.has(it.name)));
+      rows = all.map((it, i) => el('div', { class: `ms-item${it.hidden ? ' dd-hidden' : ''}`, 'data-i': i, role: 'option' },
+        el('input', { type: 'checkbox', value: it.name, checked: ticked.has(it.name), tabindex: '-1' }),
+        el('span', {}, it.name), it.code ? el('span', { class: 'dd-code' }, it.code) : null));
+      const kids = [];
+      let g = null;
+      rows.forEach((n, i) => {
+        if ((all[i].group || '') !== g && all.some((x) => x.group)) { g = all[i].group || ''; kids.push(el('div', { class: 'dd-group' }, g || 'Other entries')); }
+        kids.push(n);
+      });
+      list.replaceChildren(...kids);
+    };
+    build(false);
+    const showAllBtn = nHidden ? el('button', { type: 'button', class: 'small', id: 'ms-show-all',
+      onclick: (e) => { build(true); e.target.remove(); list.focus(); show(0); } }, `Show all (${nHidden} not shown in the list)`) : null;
     const def = el('div', { class: 'ms-def' });
     let hi = -1;
     const show = (i, scroll = true) => {
@@ -765,7 +810,7 @@ export class Grid {
       const it = all[hi];
       def.replaceChildren(el('b', {}, it.name), it.definition ? ` — ${it.definition}` : el('span', { class: 'hint' }, ' — no definition (add one in Survey → Dropdowns)'));
     };
-    const toggle = (i) => { const cb = rows[i].querySelector('input'); cb.checked = !cb.checked; };
+    const toggle = (i) => { const cb = rows[i].querySelector('input'); cb.checked = !cb.checked; if (cb.checked) ticked.add(cb.value); else ticked.delete(cb.value); };
     let typed = '', typedAt = 0;
     const jump = (ch) => {
       const now = Date.now();
@@ -803,10 +848,10 @@ export class Grid {
     const res = await modal({
       title: `${col.label} — row ${this.rows.indexOf(r) + 1}`,
       width: 'min(34em, 94vw)',
-      body: el('div', {}, list, def,
-        el('p', { class: 'hint' }, 'Tick all that apply: ↑/↓ move, Space ticks, a letter jumps to it, Enter saves.')),
+      body: el('div', {}, list, def, showAllBtn,
+        el('p', { class: 'hint' }, 'Tick all that apply: ↑/↓ move, Space ticks, a letter or a code jumps to it, Enter saves.')),
       buttons: [{ label: 'Clear', value: '' }, { label: 'Cancel', value: undefined },
-        { label: 'Save', primary: true, value: () => rows.map((b) => b.querySelector('input')).filter((c) => c.checked).map((c) => c.value).join('; ') }],
+        { label: 'Save', primary: true, value: () => everything.map((it) => it.name).filter((n) => ticked.has(n)).join('; ') }],
       onOpen: () => {
         list.focus();
         const first = rows.findIndex((n) => n.querySelector('input').checked);

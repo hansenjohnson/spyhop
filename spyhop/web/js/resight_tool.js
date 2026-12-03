@@ -136,7 +136,7 @@ export class ResightTool {
   async addSurfacing(name) {
     const rows = [...(this.app.S.config.lists.behaviors || [])];
     if (rows.some((b) => b.name === name)) return;
-    rows.push({ name, behavior_code: name === 'First surfacing' ? 'SU' : '',
+    rows.push({ name, code: name === 'First surfacing' ? '17' : '', group: name === 'First surfacing' ? 'Diving' : '', shown: 'yes',
       definition: name === 'First surfacing' ? 'The first time the animals are seen at the surface after a dive (the start of a surfacing). With a dive, it gives the dive time in Tools → Resights.' : '' });
     try { await api('/api/config/list', { list: 'behaviors', rows }); toast(`Added “${name}” to the behaviors list`); } catch { /* the server says why */ }
   }

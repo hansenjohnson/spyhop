@@ -704,12 +704,13 @@ def _qc(rec):
 
 def _complete_meta(rec):
     rec.set_meta({"platform_name": "R/V Test", "platform_type": "Shipboard", "organization": "NEAQ",
-                  "chief_scientist": "A. Person", "chief_scientist_email": "a@example.org"})
+                  "chief_scientist": "A. Person", "chief_scientist_email": "a@example.org",
+                  "platform_code": "194", "ddsource": "12", "idsource": "34", "contact_address": "1 Central Wharf, Boston MA"})
 
 
-GOOD_EFFORT = {"Effort": "ON", "Visibility": ">10 nm", "SeaState": "2", "Weather": "Clear", "Glare": "None",
+GOOD_EFFORT = {"Effort": "ON", "Visibility": "10+ nm", "SeaState": "2", "Cloud": "Clear", "Weather": "Clear", "Glare": "None",
                "Port": "OBS1", "Recorder": "OBS2", "Starboard": "OBS3"}
-GOOD_SIGHTING = {"Species": "Fin whale", "Count": "2", "Calves": "0", "NumConf": "Definite", "IDrel": "Definite",
+GOOD_SIGHTING = {"Species": "Fin whale", "Count": "2", "Calves": "0", "NumConf": "Exact", "IDrel": "Definite",
                  "Observer": "OBS1", "Images": "None"}
 
 
@@ -844,7 +845,7 @@ def test_past_survey_as_overlay(rec):
 
 def test_qc_duplicates_fieldids_and_visibility(rec):
     _complete_meta(rec)
-    rec.new_row("effort", {**GOOD_EFFORT, "Visibility": "1-2 nm"})
+    rec.new_row("effort", {**GOOD_EFFORT, "Visibility": "2 nm"})
     a = rec.new_row("sightings", {**GOOD_SIGHTING, "FieldID": "A", "Bearing": "10", "Distance": "0.5", "DistUnit": "nm"})["row"]
     rec.new_row("sightings", {**GOOD_SIGHTING, "FieldID": "B", "Bearing": "12", "Distance": "0.6", "DistUnit": "nm"})   # same species, seconds apart
     rec.new_row("sightings", {**GOOD_SIGHTING, "Species": "North Atlantic right whale", "FieldID": "A",
@@ -854,7 +855,7 @@ def test_qc_duplicates_fieldids_and_visibility(rec):
     assert "FieldIDs consistent" not in checks
     assert "No duplicate records" not in checks
     far = [x for x in r["issues"] if x["check"] == "Distance within visibility"]
-    assert len(far) == 1 and "3.00 nm" in far[0]["message"] and "1-2 nm" in far[0]["message"]
+    assert len(far) == 1 and "3.00 nm" in far[0]["message"] and "(2 nm)" in far[0]["message"]
     # the very same record entered twice is still caught
     rec.tables["sightings"].add({**a, "RowID": "", "SightNo": "9"})
     r = _qc(rec)
@@ -880,7 +881,7 @@ def test_track_break_fix(rec):
     effs = [r_["Effort"] for r_ in rec.tables["effort"].rows]
     assert effs == ["Start", "ON", "ERROR", "ON"]
     err = rec.tables["effort"].rows[2]
-    assert err["Lat"] == "41.900500" and err["Visibility"] == ">10 nm"
+    assert err["Lat"] == "41.900500" and err["Visibility"] == "10+ nm"
     # one second after the last good track point (t0 + 20 s), so it sorts after it in the merged export
     assert datetime.fromisoformat(err["DateTime"]) == t0 + timedelta(seconds=21)
     merged = [m for m in rec.merged_rows()[1] if m.get("Record") in ("Effort", "Track")]
@@ -1157,19 +1158,35 @@ def _serve(routes: dict):
 def test_save_lists_and_shortcuts(tmp_path):
     from spyhop.config import Config, clean_combo
     cfg = Config(tmp_path)
-    rows = [{"name": "Fin whale", "color": "royalblue", "species_code": "FIWH"},
-            {"name": "", "color": "", "species_code": ""},                       # blank: dropped
-            {"name": "Sei whale", "color": "#00aa88", "species_code": "SEWH", "extra": "x"}]
+    rows = [{"name": "Fin whale", "color": "royalblue", "code": "FIWH"},
+            {"name": "", "color": "", "code": ""},                       # blank: dropped
+            {"name": "Sei whale", "color": "#00aa88", "code": "SEWH", "extra": "x", "shown": "no"}]
     cfg.save_list("species", rows)
     assert [s["name"] for s in cfg.lists["species"]] == ["Fin whale", "Sei whale", "Other"]
-    for bad, words in (([{"name": "A", "species_code": "X"}, {"name": "a", "species_code": "Y"}], "already used"),
-                       ([{"name": "A", "species_code": "X"}, {"name": "B", "species_code": "x"}], "Code “x” is already used"),
+    assert [s["shown"] for s in cfg.lists["species"]] == ["yes", "no", "yes"]          # 0.75: blank Shown = yes
+    for bad, words in (([{"name": "A", "code": "X"}, {"name": "a", "code": "Y"}], "already used"),
                        ([{"name": "A", "color": "not a color!"}], "isn't a color"),
-                       ([{"name": "", "species_code": "X"}], "Name is empty"),
+                       ([{"name": "A", "shown": "maybe"}], "Shown must be yes or no"),
+                       ([{"name": "", "code": "X"}], "Label is empty"),
                        ([], "can't be empty")):
         with pytest.raises(ValueError, match=words):
             cfg.save_list("species", bad)
     assert [s["name"] for s in cfg.lists["species"]] == ["Fin whale", "Sei whale", "Other"]   # unchanged
+    # 0.75: codes may repeat (several labels export as one code)
+    cfg.save_list("behaviors", [{"name": "Surface feed", "code": "54"}, {"name": "Subsurface feed", "code": "54"}])
+    assert [b["code"] for b in cfg.lists["behaviors"]] == ["54", "54", ""]
+    # values are numbers; the effort list's Leg_ID is a leg (Start, End and ERROR are always off watch)
+    with pytest.raises(ValueError, match="must be a number"):
+        cfg.save_list("visibility", [{"name": "far", "value": "lots"}])
+    cfg.save_list("visibility", [{"name": "Near", "value": "0,5"}, {"name": "Far", "value": "10"}])
+    assert [v["value"] for v in cfg.lists["visibility"]] == ["0.5", "10"]            # no Other in the closed lists
+    eff = [dict(r) for r in cfg.lists["effort"]]
+    eff[0]["leg_id"] = "transit"                                       # Start
+    cfg.save_list("effort", eff)
+    assert cfg.lists["effort"][0]["leg_id"] == "off watch"
+    eff[1]["leg_id"] = "sideways"
+    with pytest.raises(ValueError, match="Leg_ID must be one of"):
+        cfg.save_list("effort", eff)
     cfg.save_list("observers", [{"name": "HJ", "full_name": "Hansen Johnson"}, {"name": "NA", "full_name": "None"}])
     assert cfg.lists["observers"][0]["full_name"] == "Hansen Johnson"
     with pytest.raises(ValueError):
@@ -1415,7 +1432,7 @@ def test_reports_presets_run_and_export(rec):
     assert g["count"] == 1 and g["rows"][0][1] == "Fishing gear - reported"
     # codes in this survey, with counts; a name with no code counts by its name
     c = {x["code"]: x["n"] for x in filters.counts(rec, "sightings")}
-    assert c == {"RIWH": 2, "HUWH": 1, "Spyhop mystery whale": 1, "GRPT": 1}
+    assert c == {"RIWH": 2, "HUWH": 1, "Spyhop mystery whale": 1, "FG-U": 1}
     spec = {"name": "Big groups", "table": "sightings", "codes": [], "columns": ["code", "Count"],
             "rules": [{"column": "Count", "op": "gt", "value": "1"}, {"column": "Notes", "op": "not_contains", "value": "calf"}]}
     r = filters.run(rec, spec)
@@ -1726,7 +1743,7 @@ def test_templates_folder(tmp_path):
     cfg = app.rec.cfg
     folder = tmp_path / "templates" / "saved"
     assert _run(app.templates_list(_Req()))["templates"] == []
-    assert _run(app.templates_status(_Req()))["status"] == {"name": "", "saved": False, "changed": []}
+    assert _run(app.templates_status(_Req()))["status"] == {"name": "", "saved": False, "changed": [], "identity": {}, "modified": False, "label": ""}
     assert _run(app.templates_changes(_Req()))["files"] is None     # nothing to compare with yet
     with pytest.raises(ValueErrorMsg, match="your name"):
         asyncio.run(app.templates_save(_Req({"by": "", "notes": "x", "name": "a"})))
@@ -1743,14 +1760,14 @@ def test_templates_folder(tmp_path):
     assert [p["name"] for p in L["templates"]] == ["2026-NEA-CCB.spyhop-template.zip"] and L["templates"][0]["matches"]
     assert L["current"]["name"] == "2026-NEA-CCB.spyhop-template.zip" and L["current"]["how"] == "saved"
     assert L["backups_folder"] == str(tmp_path / "templates" / "backups")
-    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": True, "changed": []}
+    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": True, "changed": [], "identity": {}, "modified": False, "label": ""}
     assert _run(app.templates_changes(_Req()))["files"] == []
 
     # change a list: the template now differs; updating it continues the template's own record
     cfg.save_list("observers", [{"name": "JM", "full_name": "J. M."}])
     L = _run(app.templates_list(_Req()))
     assert L["templates"][0]["differs"] == ["observers.csv"] and not L["templates"][0]["matches"]
-    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": False, "changed": ["observers.csv"]}
+    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": False, "changed": ["observers.csv"], "identity": {}, "modified": True, "label": ""}
     assert _run(app.templates_changes(_Req(query={"name": "2026-NEA-CCB.spyhop-template.zip"})))["files"] == ["observers.csv"]
     assert _run(app.templates_changes(_Req()))["files"] == ["observers.csv"]
     templates.save_local_history(cfg, [{"date": "2020-01-01", "by": "X", "changed": "all", "notes": "unrelated"}])
@@ -1868,6 +1885,8 @@ def test_template_carries_settings_feeds_waypoints_routes_overlays(tmp_path):
         doc = json.loads(z.read("spyhop-config.json"))
     assert names == {"spyhop-config.json", "species.csv", "event_types.csv", "observers.csv", "behaviors.csv", "shortcuts.csv",
                      "visibility.csv", "weather.csv", "cues.csv", "reticles.csv", "effort.csv", "rules.csv", "tables.json",
+                     "cloud.csv", "sea_state.csv", "glare.csv", "count_precision.csv", "id_reliability.csv", "photos.csv",
+                     "animal_heading.csv",                                           # 0.75: the coded lists
                      "waypoints.csv", "routes/Line 1.gpx", "overlays/zones.geojson"}      # no feed data, no display.csv
     assert doc["min_spyhop"] == "0.28.0" and doc["includes"] == ["waypoints", "routes", "overlays"] and doc["made_with"] == __version__
     # 0.41: serial inputs are in templates too, named; which are in use stays with each computer
@@ -2147,7 +2166,7 @@ def test_survey_records_template_and_version(tmp_path):
     from spyhop.config import DEFAULT_LISTS
     rec.tables["marks"].add({"Name": "W", "Lat": "41", "Lon": "-70"})
     cfg.save_list("observers", [dict(zip(DEFAULT_LISTS["observers"][0], r)) for r in DEFAULT_LISTS["observers"][1]])
-    assert templates.current_status(cfg) == {"name": "Team.spyhop-template.zip", "saved": True, "changed": []}
+    assert templates.current_status(cfg) == {"name": "Team.spyhop-template.zip", "saved": True, "changed": [], "identity": {}, "modified": False, "label": ""}
 
 
 def test_reticle_distances():
@@ -2258,12 +2277,12 @@ def test_resights(tmp_path):
     rec = Recorder(tmp_path)
     rec.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
     rec.start_survey("RS", meta={"platform_type": "Shipboard"})
-    a = rec.new_row("sightings", {"Species": "Humpback whale", "Count": "2", "Calves": "0", "NumConf": "Probable",
+    a = rec.new_row("sightings", {"Species": "Humpback whale", "Count": "2", "Calves": "0", "NumConf": "±2",
                                   "IDrel": "Definite", "FieldID": "HW-7", "Notes": "first"})["row"]
     b = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1"})["row"]
     r1 = rec.add_resight(a["RowID"])["row"]
     assert r1["ResightOf"] == a["SightNo"] and r1["Species"] == "Humpback whale" and r1["Count"] == "2"
-    assert r1["NumConf"] == "Probable" and r1["IDrel"] == "Definite" and r1["FieldID"] == "HW-7" and r1["Notes"] == ""
+    assert r1["NumConf"] == "±2" and r1["IDrel"] == "Definite" and r1["FieldID"] == "HW-7" and r1["Notes"] == ""
     rec.edit("sightings", r1["RowID"], {"Count": "3", "Calves": "1"})
     r2 = rec.add_resight(r1["RowID"])["row"]                    # a resight of a resight → the first sighting
     assert r2["ResightOf"] == a["SightNo"] and r2["Count"] == "3" and r2["Calves"] == "1"
@@ -2422,9 +2441,9 @@ def test_resight_swim_speed_check_and_default_lists(tmp_path):
     fast = [i for i in qc.run_qc(rec)["issues"] if i["check"] == "Resight swim speeds"]
     assert len(fast) == 1 and fast[0]["row_id"] == c["RowID"] and fast[0]["level"] == "warning" and fast[0]["column"] == "SigLat"
     assert "162 kn" in fast[0]["message"] and f"sighting {b['SightNo']}" in fast[0]["message"]
-    species = {r[0]: r[2] for r in DEFAULT_LISTS["species"][1]}
+    species = {r[0]: r[1] for r in DEFAULT_LISTS["species"][1]}
     events = {r[0] for r in DEFAULT_LISTS["event_types"][1]}
-    assert species["Vessel sighted"] == "VESL" and species["Fishing gear - reported"] == "GRPT" and "Marine debris" in species
+    assert species["Vessel sighted"] == "UNVE" and species["Fishing gear - reported"] == "FG-U" and species["Marine debris"] == "DE-U"
     assert {"Mooring deployed", "Mooring recovered"} <= events
     assert not events & {"Vessel sighted", "Marine debris", "Gear Reported", "Photo-ID session start", "Fishing gear sighted", "Acoustic recorder deployed"}
 
@@ -2580,7 +2599,7 @@ def test_reticles_visibility_weather_lists_and_glare(tmp_path):
         place("reticles-nope", "1")
     # glare
     e = rec.new_row("effort", {"Effort": "ON", "Glare": "Moderate", "GlareStart": "100", "GlareEnd": "140", "GlareRef": "T"})["row"]
-    assert rec.list_values("visibility")[0] == "<0.5 nm" and rec.list_values("weather")[0] == "Clear"
+    assert rec.list_values("visibility")[0] == "0.1 nm" and rec.list_values("weather")[0] == "Clear"
     rec.new_row("effort", {"Effort": "ON", "GlareStart": "2", "GlareEnd": "", "GlareRef": "C"})     # GlareEnd would be copied forward
     rec.new_row("effort", {"Effort": "ON", "GlareStart": "13", "GlareEnd": "3", "GlareRef": "C"})
     issues = [i for i in qc.run_qc(rec)["issues"] if i["check"] == "Glare bearings"]
@@ -2626,7 +2645,7 @@ def test_data_settings_are_locked_during_a_survey(tmp_path):
     (cfg.current_dir / "weather.csv").write_text("name\nHail\n", encoding="utf-8")
     (cfg.current_dir / "shortcuts.csv").write_text(other_shortcuts.replace("Mod+Shift+K", "Mod+Shift+J"), encoding="utf-8")
     r = _run(app.reload_config(_Req()))
-    assert r["kept"] == ["weather.csv"] and [x["name"] for x in cfg.lists["weather"]] == ["Sunny", "Murky", "Other"]
+    assert r["kept"] == ["weather.csv"] and [x["name"] for x in cfg.lists["weather"]] == ["Sunny", "Murky"]
     assert "Sunny" in (cfg.current_dir / "weather.csv").read_text(encoding="utf-8")
     assert any(s["combo"] == "Mod+Shift+J" for s in cfg.shortcuts)
     # 0.57: no template can be used or saved during a survey (0.40–0.56 took its preferences)
@@ -2635,7 +2654,7 @@ def test_data_settings_are_locked_during_a_survey(tmp_path):
         asyncio.run(app.templates_use(_Req({"token": chk["token"]})))
     with pytest.raises(ValueErrorMsg, match="templates can't be used, saved or updated"):
         asyncio.run(app.templates_save(_Req({"by": "H", "notes": "x", "name": "During"})))
-    assert [x["name"] for x in cfg.lists["weather"]] == ["Sunny", "Murky", "Other"]
+    assert [x["name"] for x in cfg.lists["weather"]] == ["Sunny", "Murky"]
     app.rec.end_survey()
     _run(app.templates_use(_Req({"token": _run(app.templates_check(_Req({"template": "Team.spyhop-template.zip"})))["token"]})))
     assert [x["name"] for x in cfg.lists["weather"]][0] == "Clear"
@@ -2714,9 +2733,12 @@ def test_template_parts_colors_and_other(tmp_path):
     from spyhop.config import DEFAULT_LISTS
     app = App(tmp_path)
     cfg, rec = app.rec.cfg, app.rec
-    assert all(any(r[0] == "Other" for r in rows) for _, rows in DEFAULT_LISTS.values())
-    cfg.save_list("weather", [{"name": "Sunny"}])                         # Other comes back at the end
-    assert [x["name"] for x in cfg.lists["weather"]] == ["Sunny", "Other"]
+    from spyhop.config import OTHER_LISTS
+    assert all(any(r[0] == "Other" for r in rows) == (n in OTHER_LISTS) for n, (_, rows) in DEFAULT_LISTS.items())
+    cfg.save_list("cues", [{"name": "Sunny"}])                            # Other comes back at the end
+    assert [x["name"] for x in cfg.lists["cues"]] == ["Sunny", "Other"]
+    cfg.save_list("weather", [{"name": "Sunny"}])                         # 0.75: not in the closed coded lists
+    assert [x["name"] for x in cfg.lists["weather"]] == ["Sunny"]
     _run(app.templates_save(_Req({"by": "HJ", "notes": "first", "name": "Team"})))
     cfg.save_list("weather", [{"name": "Sunny"}, {"name": "Fog"}, {"name": "other"}])
     cfg.save_shortcuts([{"combo": "Alt+9", "action": "undo", "prefill": ""}])
@@ -2733,7 +2755,10 @@ def test_template_parts_colors_and_other(tmp_path):
     rows[0]["color"] = "#010203"
     _run(app.save_list(_Req({"list": "species", "rows": rows})))
     assert cfg.lists["species"][0]["color"] == "#010203"
-    rows[0]["species_code"] = "ZZZZ"
+    rows[1]["shown"], rows[1]["group"] = "no", "Whales"                  # 0.75: Shown and groups too
+    _run(app.save_list(_Req({"list": "species", "rows": rows})))
+    assert cfg.lists["species"][1]["shown"] == "no"
+    rows[0]["code"] = "ZZZZ"
     with pytest.raises(ValueErrorMsg, match="only the colors"):
         asyncio.run(app.save_list(_Req({"list": "species", "rows": rows})))
     assert rec.template_status()["differs"] == []                         # colors don't count
@@ -2741,10 +2766,10 @@ def test_template_parts_colors_and_other(tmp_path):
     with pytest.raises(ValueErrorMsg, match="survey is under way"):
         asyncio.run(app.templates_use(_Req({"token": _run(app.templates_check(_Req({"template": "Team.spyhop-template.zip"})))["token"]})))
     # Other is a placeholder the Error check lists
-    rec.new_row("effort", {"Effort": "ON", "Weather": "Other", "Port": "Other", "Starboard": "Other"})
-    rec.new_row("sightings", {"Species": "Other", "Count": "1", "Bearing": "10", "BrgRef": "T", "Distance": "3", "DistUnit": "reticles-Other"})
+    rec.new_row("effort", {"Effort": "ON", "Port": "Other", "Starboard": "Other"})
+    rec.new_row("sightings", {"Species": "Other", "Count": "1", "Cue": "Other", "Bearing": "10", "BrgRef": "T", "Distance": "3", "DistUnit": "reticles-Other"})
     issues = [i for i in qc.run_qc(rec)["issues"] if i["check"] == "Other placeholders"]
-    assert {i["column"] for i in issues} >= {"Weather", "Port", "Starboard", "Species", "DistUnit"}
+    assert {i["column"] for i in issues} >= {"Cue", "Port", "Starboard", "Species", "DistUnit"}
     assert not any(i["check"] == "Observers in one position at a time" and "Other" in i["message"] for i in qc.run_qc(rec)["issues"])
 
 
@@ -3970,24 +3995,25 @@ def _parse_ctx(tab):
      {"Observer": "OBS1", "Species": "Fin whale", "Count": "40", "Bearing": "2", "BrgRef": "C", "Distance": "0.5", "DistUnit": "nm",
       "Behaviors": "Feed"}, {"Count"}, ""),
     ("sightings", "Sei whale at least five, no calves, bearing 045 relative, three radicals, fluke up dive",
-     {"Species": "Sei whale", "Count": "5", "NumConf": "At Least", "Calves": "0", "Bearing": "045", "BrgRef": "R", "Distance": "3",
+     {"Species": "Sei whale", "Count": "5", "NumConf": "At least", "Calves": "0", "Bearing": "045", "BrgRef": "R", "Distance": "3",
       "DistUnit": "reticles-binos", "Behaviors": "Fluke-up dive"}, {"DistUnit"}, ""),
     ("sightings", "right whale two, with a calf, probable, bearing one fifty, one and a half miles, heading north",
-     {"Species": "North Atlantic right whale", "Count": "2", "Calves": "1", "NumConf": "Probable", "Bearing": "150",
-      "Distance": "1.5", "DistUnit": "nm"}, set(), "heading north"),
+     {"Species": "North Atlantic right whale", "Count": "2", "Calves": "1", "IDrel": "Probable", "Bearing": "150",
+      "Distance": "1.5", "DistUnit": "nm", "AnHead": "N"}, set(), ""),
     ("sightings", "minke whale single at 2 o'clock 300 meters breach",
      {"Species": "Minke whale", "Count": "1", "Bearing": "2", "BrgRef": "C", "Distance": "300", "DistUnit": "m", "Cue": "Breach"}, set(), ""),
     ("sightings", "humpback whale 3 animals 270 degrees 2 big eyes reticles",
      {"Species": "Humpback whale", "Count": "3", "Bearing": "270", "Distance": "2", "DistUnit": "reticles-big-eyes"}, set(), ""),
     ("sightings", "unidentified dolphin, about twenty, bow riding",
      {"Species": "Unid. dolphin", "Count": "20", "Behaviors": "Bow riding"}, {"Count"}, ""),
-    ("effort", "On effort. Beaufort three, visibility one to two miles, overcast, glare slight from ten to two o'clock, "
+    ("effort", "On effort. Beaufort three and a half, visibility two miles, cloud overcast, glare slight from ten to two o'clock, "
                "port OBS1, recorder OBS2, starboard OBS3",
-     {"Effort": "ON", "SeaState": "3", "Visibility": "1-2 nm", "Weather": "Overcast", "Glare": "Slight", "GlareStart": "10",
+     {"Effort": "ON", "SeaState": "3.5", "Visibility": "2 nm", "Cloud": "Overcast", "Glare": "Slight", "GlareStart": "10",
       "GlareEnd": "2", "GlareRef": "C", "Port": "OBS1", "Recorder": "OBS2", "Starboard": "OBS3"}, set(), ""),
     ("effort", "off effort, sea state two, haze, no glare", {"Effort": "OFF", "SeaState": "2", "Weather": "Haze", "Glare": "None"}, set(), ""),
-    ("effort", "transect, visibility more than ten miles, rain, 4",
-     {"Effort": "TRANSECT", "Visibility": ">10 nm", "Weather": "Rain", "SeaState": "4"}, set(), ""),
+    ("effort", "transect, visibility ten plus miles, rain, 4",
+     {"Effort": "TRANSECT", "Visibility": "10+ nm", "Weather": "Rain", "SeaState": "4"}, set(), ""),
+    ("effort", "sea state seven, weather drizzle, cloud broken", {"SeaState": "7+", "Weather": "Drizzle", "Cloud": "Broken"}, set(), ""),
     ("other_events", "CTD cast, station C seven", {"EventType": "CTD cast", "ID": "C7"}, set(), ""),
     ("other_events", "tag deployed ID four five six", {"EventType": "Tag deployed", "ID": "456"}, set(), ""),
 ])
@@ -4202,18 +4228,18 @@ def test_real_whisper_transcribes_a_clip():
 
 
 @pytest.mark.parametrize("text,want", [
-    ("Bearing, Ten, Relative, Distance, 500 meters, Species, Mola Mola, Cue, Body, Number one, calves, zero, numconf definite, "
+    ("Bearing, Ten, Relative, Distance, 500 meters, Species, Mola Mola, Cue, Body, Number one, calves, zero, numconf exact, "
      "idrel definite, observer, HDJ, images, none, behaviors, none.",
      {"Bearing": "10", "BrgRef": "R", "Distance": "500", "DistUnit": "m", "Species": "Mola mola", "Cue": "Body at surface", "Count": "1",
-      "Calves": "0", "NumConf": "Definite", "IDrel": "Definite", "Observer": "HDJ", "Images": "None"}),
-    ("1 o'clock, 500 meters, 1 Harbor seal, Cue body, number 1, calves, zero, numconf, definite, ID rail, definite, observer, HDJ, "
+      "Calves": "0", "NumConf": "Exact", "IDrel": "Definite", "Observer": "HDJ", "Images": "None"}),
+    ("1 o'clock, 500 meters, 1 Harbor seal, Cue body, number 1, calves, zero, numconf, exact, ID rail, definite, observer, HDJ, "
      "images, none, behaviors, none.",
      {"Bearing": "1", "BrgRef": "C", "Distance": "500", "DistUnit": "m", "Species": "Harbor seal", "Cue": "Body at surface", "Count": "1",
-      "Calves": "0", "NumConf": "Definite", "IDrel": "Definite", "Observer": "HDJ", "Images": "None"}),
-    ("Humpback, ID definite, three, probably, field ID HW seven, bearing two seven zero",
-     {"Species": "Humpback whale", "IDrel": "Definite", "Count": "3", "NumConf": "Probable", "FieldID": "HW7", "Bearing": "270"}),
-    ("Fin whale, I.D. probable, two animals, definitely", {"Species": "Fin whale", "IDrel": "Probable", "Count": "2", "NumConf": "Definite"}),
-    ("probably a humpback, three, possible", {"Species": "Humpback whale", "IDrel": "Probable", "Count": "3", "NumConf": "Possible"}),
+      "Calves": "0", "NumConf": "Exact", "IDrel": "Definite", "Observer": "HDJ", "Images": "None"}),
+    ("Humpback, ID definite, three, exactly, field ID HW seven, bearing two seven zero",
+     {"Species": "Humpback whale", "IDrel": "Definite", "Count": "3", "NumConf": "Exact", "FieldID": "HW7", "Bearing": "270"}),
+    ("Fin whale, I.D. probable, two animals, estimated", {"Species": "Fin whale", "IDrel": "Probable", "Count": "2", "NumConf": "Estimated"}),
+    ("probably a humpback, three, plus or minus five", {"Species": "Humpback whale", "IDrel": "Probable", "Count": "3", "NumConf": "±5"}),
 ])
 def test_voice_parse_column_names_and_confidence(text, want):
     """0.67.1 (the user's transcripts): column names as keywords ("numconf", "idrel", "ID rail", "I.D."), a comma
@@ -4221,7 +4247,7 @@ def test_voice_parse_column_names_and_confidence(text, want):
     from spyhop import voice_parse as V
     ctx = _parse_ctx("sightings")
     ctx.lists.raw["observers"].append({"name": "HDJ", "full_name": "Hansen Johnson"})
-    ctx.lists.raw["species"].append({"name": "Mola mola", "species_code": "MOMO"})
+    ctx.lists.raw["species"].append({"name": "Mola mola", "code": "MOMO"})
     ctx.lists.forms = {}
     r = V.parse(text, "sightings", ctx)
     assert {k: v["value"] for k, v in r["values"].items()} == want
@@ -4279,7 +4305,7 @@ def test_sightings_and_effort_columns_from_the_template(tmp_path):
     assert schema.headers("sightings")[:5] == ["RowID", "SightNo", "DateTime", "Lat", "Lon"] and schema.headers("sightings")[-2:] == ["Voice", "Map"]
     # rows: the switched-off columns are blank in memory and left out of the CSV
     row = r.new_row("sightings", {"Species": "Humpback whale", "Count": "2", "Calves": "1", "Depth": "40",
-                                        "NumConf": "Definite", "Observer": "JS", "Images": "None"})["row"]
+                                        "NumConf": "Exact", "Observer": "JS", "Images": "None"})["row"]
     assert row["Calves"] == "" and row["Depth"] == "40"
     hdr = read_csv(r._path("sightings"))[0].keys()
     assert "Calves" not in hdr and "Bearing" not in hdr and "Depth" in hdr
@@ -4512,9 +4538,9 @@ def test_imagery_preset_and_rules_on_template_tables(tmp_path):
          "message": "Images were taken but no Imagery row links to this sighting."},
         {"table": "imagery", "level": "error", "if": "FrameStart >= 0", "then": "FrameEnd >= [FrameStart]", "message": "Frames backwards."}])
     r.start_survey("IM")
-    s1 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Photo"})["row"]
+    s1 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Stills"})["row"]
     s2 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "None"})["row"]
-    s3 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Photo", "ResightOf": s1["SightNo"]})["row"]
+    s3 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Stills", "ResightOf": s1["SightNo"]})["row"]
 
     def broken():
         return sorted((i["tab"], i["label"]) for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
@@ -4681,3 +4707,131 @@ def test_internet_use_modes(tmp_path):
     r = _run(app.feed_data(_Req(query={"id": f["id"], "force": "1"})))
     assert r["stale"] and "No data" in r["error"] and len(r["features"]) == 1 and not calls
     assert net.policy_public()["policy"]["low"]["trackers"] is True     # (the bootstrap sends it as "net")
+
+
+# The valid codes of each coded list, as far as the default lists use them (checked against the database's guide)
+VALID_CODES = {
+    "species": {"RIWH", "HUWH", "FIWH", "SEWH", "BLWH", "SPWH", "UNFS", "UNRO", "UNLW", "MIWH", "LFPW", "GRAM", "SADO", "WSDO", "BODO",
+                "UNDO", "HAPO", "GRSE", "HASE", "UNSE", "LETU", "LOTU", "UNTU", "BASH", "WTSH", "OCSU", "UNBI", "UNVE", "FG-U", "DE-G",
+                "DE-U"},
+    "behaviors": {f"{i:02d}" for i in range(0, 99)} - {"27", "29", "31", "32", "33", "39", "46", "47", "48", "49", "66", "95", "96"},
+    "weather": set("BCDFGHLPRSTX"), "cloud": {"0", "1", "2", "3", "4", "9"}, "sea_state": {str(i) for i in range(8)},
+    "glare": {"0", "1", "2", "3"}, "count_precision": {f"{i:02d}" for i in range(12)}, "id_reliability": {"1", "2", "3", "9"},
+    "photos": {"1", "2", "3", "4", "5"}, "animal_heading": {f"{i:02d}" for i in range(18)} | {"20", "21", "22"},
+}
+
+
+def test_coded_default_lists():
+    """0.75: the coded lists are drop-down lists with codes (a small set as the defaults); labels unique,
+    every entry but Other coded; the effort list's Leg_ID; Transect off, Cloud and AnHead on in the default template."""
+    from spyhop.config import DEFAULT_LISTS, CODED_LISTS, LEGS, OTHER_LISTS
+    from spyhop import tables as T
+    for name in CODED_LISTS:
+        hdr, rows = DEFAULT_LISTS[name]
+        d = [dict(zip(hdr, r)) for r in rows]
+        labels = [r["name"] for r in d]
+        assert len(labels) == len(set(labels)), name
+        for r in d:
+            if r["name"] == "Other":
+                assert name in OTHER_LISTS and not r["code"]
+                continue
+            assert r["code"] in VALID_CODES[name], (name, r)
+    assert "Unid. baleen whale" not in [r[0] for r in DEFAULT_LISTS["species"][1]]          # UNBW is a beaked whale
+    assert all(dict(zip(DEFAULT_LISTS["species"][0], r))["shown"] == "yes" for r in DEFAULT_LISTS["species"][1])
+    vis = [dict(zip(DEFAULT_LISTS["visibility"][0], r)) for r in DEFAULT_LISTS["visibility"][1]]
+    assert all(float(v["value"]) > 0 for v in vis) and vis[-1]["name"] == "10+ nm"
+    ss = {r[0]: (r[1], r[2]) for r in DEFAULT_LISTS["sea_state"][1]}
+    assert ss["2.5"] == ("3", "2.5") and ss["7+"] == ("7", "7") and "9" not in ss                # halves round up
+    eff = {r[0]: dict(zip(DEFAULT_LISTS["effort"][0], r)) for r in DEFAULT_LISTS["effort"][1]}
+    assert all(e["leg_id"] in LEGS for e in eff.values()) and eff["TRANSECT"]["leg_id"] == "survey line"
+    assert eff["PHOTO-ID"]["leg_id"] == "circling" and eff["Start"]["leg_id"] == "off watch"
+    assert "Drone" not in [r[0] for r in DEFAULT_LISTS["photos"][1]]
+    sight = {c["key"]: c for c in T.builtin_default("sightings")["columns"]}
+    effort = {c["key"]: c for c in T.builtin_default("effort")["columns"]}
+    assert not sight["AnHead"].get("off") and not effort["Cloud"].get("off") and effort["Transect"]["off"]
+    assert effort["Cloud"]["required"] and not effort["Transect"]["required"] and not sight["AnHead"]["required"]
+    cols, off, _ = T.builtin_schema("effort", T.builtin_default("effort"))
+    keys = [c["key"] for c in cols]
+    assert off == ["Transect"] and "Transect" not in keys and keys.index("Cloud") == keys.index("Weather") - 1
+
+
+def test_coded_lists_in_use(tmp_path):
+    """0.75: hidden entries stay valid; a code typed stands for its label (unless shared); closed lists refuse
+    other values; the Error check reads visibility and sea state from the entries' values; Transect switched on."""
+    from spyhop import qc
+    rec = Recorder(tmp_path)
+    rec.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    sp = [dict(r) for r in rec.cfg.lists["species"]]
+    sp.insert(0, {"name": "Narwhal", "code": "NARW", "group": "Small cetaceans", "shown": "no"})
+    rec.cfg.save_list("species", sp)
+    rec.cfg.save_tables([{**T_builtin("effort", Transect=True)}])
+    rec.sync_tables()
+    assert any(c["key"] == "Transect" for c in schema.TABS["effort"]["columns"])
+    rec.start_survey("N", meta={"platform_type": "Shipboard"})
+    s = rec.new_row("sightings", {"Species": "narw", "Count": "1"})["row"]                 # hidden, by its code
+    assert s["Species"] == "Narwhal"
+    s = rec.edit("sightings", s["RowID"], {"Species": "HUWH", "Behaviors": "20; travel", "NumConf": "at least", "AnHead": "nne"})["row"]
+    assert (s["Species"], s["Behaviors"], s["NumConf"], s["AnHead"]) == ("Humpback whale", "Tail slap / lobtail; Travel", "At least", "NNE")
+    w = rec.edit("sightings", s["RowID"], {"Behaviors": "54"})          # shared by four behaviors: not a label
+    assert w["row"]["Behaviors"] == "54" and w["warnings"]
+    for col, bad in (("SeaState", "9"), ("Cloud", "Sunny"), ("NumConf", "Definite"), ("Images", "Drone")):
+        with pytest.raises(ValueErrorMsg, match="choose one of"):
+            rec.edit("sightings" if col in ("NumConf", "Images") else "effort",
+                     (s if col in ("NumConf", "Images") else rec.tables["effort"].rows[0])["RowID"], {col: bad})
+    e = rec.new_row("effort", {"Effort": "TRANSECT", "Transect": "12", "SeaState": "6.5", "Visibility": "0.5 nm", "Cloud": "Broken",
+                               "Weather": "Drizzle"})["row"]
+    assert (e["Transect"], e["SeaState"], e["Cloud"]) == ("12", "6.5", "Broken")
+    rec.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Bearing": "0", "BrgRef": "R", "Distance": "1", "DistUnit": "nm"})
+    iss = qc.run_qc(rec)["issues"]
+    cond = " | ".join(i["message"] for i in iss if i["check"] == "Survey conditions")
+    assert "sea state 6.5" in cond and "visibility under 0.5 nm" in cond
+    assert any(i["check"] == "Distance within visibility" and "(0.5 nm)" in i["message"] for i in iss)
+    assert not any(i["check"] == "Values from the lists" and i["column"] == "Species" and "Narwhal" in i["message"] for i in iss)
+    assert any(i["check"] == "Values from the lists" and "“54”" in i["message"] for i in iss)
+
+
+def T_builtin(tab, **on):
+    """A Sightings or Effort item of tables.json, as it comes, with these feature columns switched on."""
+    from spyhop import tables as T
+    d = T.builtin_default(tab)
+    for c in d["columns"]:
+        if on.get(c["key"]):
+            c.pop("off", None)
+    return d
+
+
+def test_new_survey_details_and_template_identity(tmp_path):
+    """0.75: platform code, data source and ID source codes and contact address start blank in each survey and are required;
+    a template carries a name and version, shown with "modified" once the current template differs; the survey
+    records it."""
+    import zipfile as _zf
+    from spyhop.server import App
+    from spyhop import templates, qc
+    app = App(tmp_path)
+    rec, cfg = app.rec, app.rec.cfg
+    _run(app.templates_save(_Req({"by": "HJ", "notes": "first", "name": "Pop", "identity": {"name": " Aerial  survey ", "version": "1.0"}})))
+    with _zf.ZipFile(cfg.saved_dir / "Pop.spyhop-template.zip") as z:
+        assert json.loads(z.read("spyhop-config.json"))["identity"] == {"name": "Aerial survey", "version": "1.0"}
+    st = templates.current_status(cfg)
+    assert st["saved"] and not st["modified"] and st["label"] == "Aerial survey 1.0"
+    cfg.save_list("cloud", [{"name": "Clear", "code": "1"}, {"name": "Overcast", "code": "4"}])
+    st = templates.current_status(cfg)
+    assert st["modified"] and st["label"] == "Aerial survey 1.0 (modified)" and st["changed"] == ["cloud.csv"]
+    _sim_fix(rec)
+    rec.start_survey("A", meta={"platform_type": "Shipboard", "platform_code": "194", "ddsource": "7", "contact_address": "1 Wharf\nBoston"})
+    m = rec.read_meta()
+    assert (m["platform_code"], m["contact_address"]) == ("194", "1 Wharf\nBoston")
+    assert rec.read_meta_system()["template_identity"] == "Aerial survey 1.0 (modified)"
+    assert rec.template_status()["identity"] == "Aerial survey 1.0 (modified)"
+    blank = next(i for i in qc.run_qc(rec)["issues"] if i["check"] == "Survey details complete")
+    assert "ID source code" in blank["message"] and "Platform code" not in blank["message"]
+    rec.end_survey()
+    assert not {"platform_code", "ddsource", "idsource", "contact_address"} & set(cfg.settings["last_meta"])
+    rec.start_survey("B", meta={"platform_type": "Shipboard"})
+    assert rec.read_meta()["platform_code"] == "" and rec.read_meta()["platform_name"] == ""
+    rec.end_survey()
+    # using a template takes its identity (none: none)
+    chk = _run(app.templates_check(_Req({"template": "Pop.spyhop-template.zip"})))
+    _run(app.templates_use(_Req({"token": chk["token"]})))
+    assert templates.identity(cfg) == {"name": "Aerial survey", "version": "1.0"} and not templates.current_status(cfg)["modified"]
+    assert templates.identity_label({}) == "" and templates.clean_identity({"name": "", "version": ""}) == {}

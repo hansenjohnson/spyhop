@@ -328,7 +328,7 @@ export class TablesEditor {
         body: el('p', {}, `Each row of ${add.filter((x) => need.includes(x.event?.type)).map((x) => x.label).join(' and ')} is a ${need.join(' / ')} event, so it needs that event type in Survey → Dropdowns → Event types.`),
         buttons: [{ label: 'Cancel', value: false }, { label: 'Add', primary: true, value: true }] });
       if (!ok) return;
-      const extra = need.map((et) => { const info = (this.S.config.table_event_types || {})[et] || ['', '']; return { name: et, color: info[0], event_code: info[1] }; });
+      const extra = need.map((et) => { const info = (this.S.config.table_event_types || {})[et] || ['', '']; return { name: et, color: info[0], code: info[1] }; });
       const rows = [...ets.filter((r) => r.name !== 'Other'), ...extra, ...ets.filter((r) => r.name === 'Other')];
       try { await api('/api/config/list', { list: 'event_types', rows }); } catch { return; }
     }

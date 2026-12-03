@@ -134,7 +134,7 @@ PRESETS = {
             _c("Bottles", "int", na=True),
             _c("BottleDepths", label="Bottle depths"),
             _c("Wind", "float", unit="kn"),
-            _c("SeaState", "choice", "Sea state", list="seastate"),
+            _c("SeaState", "choice", "Sea state", list="sea_state"),
             _c("Operator", "choice", copy_forward=True, **OBS),
             _c("Status", "choice", options=["Complete", "Partial", "Aborted", "Other"]),
         ]},
@@ -230,8 +230,9 @@ GROUPS = {"sightings": {"Bearing": "bearing", "BrgRef": "bearing", "Distance": "
           "effort": {"Glare": "glare", "GlareStart": "glare", "GlareEnd": "glare", "GlareRef": "glare"}}
 GROUP_LABELS = {"bearing": "Bearing, Ref, Dist and Unit", "glare": "Glare, Gstart, Gend and Gref"}
 # the built-in columns that may be blank (all the others are required by default; the Error check's old rule)
-NOT_REQUIRED = {"sightings": {"Behaviors", "Cue", "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "ResightOf", "FieldID", "Notes"},
-                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef"}}
+NOT_REQUIRED = {"sightings": {"Behaviors", "Cue", "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "ResightOf", "FieldID", "Notes",
+                              "AnHead"},
+                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef", "Transect"}}
 OWN_TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon")
 
 
@@ -264,6 +265,8 @@ def builtin_default(tab: str) -> dict:
              "required": tab in DATA_EDITABLE and c["key"] not in NOT_REQUIRED[tab] and not c.get("readonly")}
         if k == "position":
             d["position"] = True
+        if k == "feature" and c.get("off"):          # 0.75: off in the default template (Transect)
+            d["off"] = True
         cols.append(d)
     return {"key": tab, "builtin": True, "columns": cols}
 

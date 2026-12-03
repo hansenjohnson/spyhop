@@ -46,7 +46,7 @@ export class Links {
     if (!r) return { text: `${tab === 'sightings' ? '' : pre}${no}`, broken: true, title: `There's no ${this.name(tab, no)} (it may have been deleted or renumbered)` };
     if (tab !== 'sightings') return { text: this.rowWords(tab, r), row: r, title: `${this.S.schema.tabs[tab].title} ${pre}${no} — click to go there` };
     const sp = (this.S.config.lists.species || []).find((x) => x.name === r.Species);
-    const tag = r.FieldID || sp?.species_code || r.Species || '';
+    const tag = r.FieldID || sp?.code || r.Species || '';
     const re = r.ResightOf && this.byNo('sightings', r.ResightOf);
     return { text: `${no}${tag ? ` · ${tag}` : ''}${re ? ` (resight of ${r.ResightOf})` : ''}`, row: r,
       title: `Sighting ${no}${r.Species ? `: ${r.Species}` : ''}${r.Count ? ` ×${r.Count}` : ''}${re ? `, a resight of ${r.ResightOf}` : ''} — click to go there` };
@@ -90,7 +90,7 @@ export class Links {
       const sp = (this.S.config.lists.species || []).find((x) => x.name === r.Species);
       const p = timeParts(r.DateTime, this.app.clock());
       const desc = [r.Species, r.FieldID, r.Count ? `×${r.Count}` : '', p ? p.time : ''].filter(Boolean).join(' · ');
-      out.push({ name: String(r.SightNo), code: sp?.species_code || '', extra: desc, definition: desc });
+      out.push({ name: String(r.SightNo), code: sp?.code || '', extra: desc, definition: desc });
       if (!this.S.config.settings.link_resights) continue;      // 0.69.1: off by default: only first sightings
       for (const x of rows.filter((y) => String(y.ResightOf) === String(r.SightNo)).reverse()) {
         const q = timeParts(x.DateTime, this.app.clock());

@@ -15,23 +15,23 @@ from __future__ import annotations
 
 
 def col(key, type="text", label=None, list=None, auto=False, width=None, hidden=False,
-        default="", copy=True, skip=False, help="", optional=None, readonly=False, na=False):
+        default="", copy=True, skip=False, help="", optional=None, readonly=False, na=False, off=False):
     """skip=True: a new row's cursor jumps over this column (filled in later, e.g. IDs).
     help: one-line description shown under the table when the column is selected.
     optional: the name of a Settings → General choice that shows or hides the column (it's always in the CSV).
     readonly: worked out by Spyhop, not typed (e.g. the effort segment).
-    na: a number column that also takes NA (not applicable, e.g. calves of fishing gear)."""
-    return {"key": key, "type": type, "label": label or key, "list": list, "auto": auto,
-            "width": width, "hidden": hidden, "default": default, "copy": copy, "skip": skip,
-            "help": help, "optional": optional, "readonly": readonly, "na": na}
+    na: a number column that also takes NA (not applicable, e.g. calves of fishing gear).
+    off: a feature column switched off in the default template (0.75: Transect); Survey → Tables switches it on."""
+    d = {"key": key, "type": type, "label": label or key, "list": list, "auto": auto,
+         "width": width, "hidden": hidden, "default": default, "copy": copy, "skip": skip,
+         "help": help, "optional": optional, "readonly": readonly, "na": na}
+    if off:
+        d["off"] = True
+    return d
 
 
 FIXED_LISTS = {
-    "numconf": ["Definite", "Probable", "Possible", "At Least"],
-    "idrel": ["Definite", "Probable", "Possible"],
-    "seastate": [str(i) for i in range(0, 10)],
-    "glare": ["None", "Slight", "Moderate", "Severe"],
-    "images": ["None", "Photo", "Video", "Photo + Video", "Drone"],
+    # (0.75: count precision, ID reliability, sea state, glare and photos are drop-down lists, Survey → Dropdowns)
     "brgref": ["M", "T", "R", "C"],              # C: clock bearing (1–12) relative to the heading
     # plus one "reticles-<name>" for each entry of the reticles list (Survey → Dropdowns → Reticles)
     "distunit": ["m", "km", "nm", "mi", "yd"],
@@ -60,9 +60,15 @@ SURVEY_META = [
     ("organization", "Organization", "Organization running the survey"),
     ("chief_scientist", "Chief scientist", "Chief scientist for this survey"),
     ("chief_scientist_email", "Chief scientist email", "name@example.org"),
+    # 0.75: codes a database you submit to may assign, and the data contact's address; blank in each new survey
+    ("platform_code", "Platform code", "The platform's code, if the database you submit to assigns one"),
+    ("ddsource", "Data source code", "Your data source code, if the database you submit to assigns one"),
+    ("idsource", "ID source code", "Your identification source code, if the database you submit to assigns one"),
+    ("contact_address", "Contact address", "Postal address of the data contact"),
     ("survey_notes", "Survey notes", "General notes or a summary of the survey: conditions, what went well, problems, follow-up"),
 ]
-META_MULTILINE = {"survey_notes"}
+META_MULTILINE = {"survey_notes", "contact_address"}
+META_FRESH = ("platform_code", "ddsource", "idsource", "contact_address")   # 0.75: blank in each new survey
 STATION_META = ("platform_lat", "platform_lon")    # shown only for a Stationary platform (0.48)       # a text box of several lines in the Survey tab
 
 COMMON_HEAD = [
@@ -86,17 +92,18 @@ TABS = {
             # kept in the CSV (needed for bearings relative to the bow) but not shown in the table
             col("VesHdg", "float", "VesHdg", auto=True, hidden=True),
             col("Species", "choice", "Species", list="species", width=170,
-                help="Species seen. Type part of the name or its code (e.g. HUWH) to filter. List: species.csv."),
+                help="Species seen. Type part of the name or its code (e.g. HUWH) to filter: entries not shown in the drop-down are found this way too. List: Survey → Dropdowns → Species."),
             col("Count", "int", "Num", width=50, help="Best estimate of the number of animals."),
             col("Calves", "int", "Calves", width=55, na=True,
                 help="Number of calves, or NA where calves don't apply (dead birds, fishing gear, vessels…)."),
             col("ResightOf", "int", "ResNo", width=60, skip=True,
                 help="Resight number: for a resight of animals already recorded (an approach, a focal follow), the SigNo of their first sighting. Blank for a new sighting. Resights aren’t counted again in the summary. “Add resight” fills it in."),
-            col("NumConf", "choice", "NumConf", list="numconf",
-                help="Confidence in the number: Definite, Probable, Possible, or At Least (the number is a minimum)."),
-            col("IDrel", "choice", "IDrel", list="idrel", width=80, help="Confidence in the species identification."),
+            col("NumConf", "choice", "Prec", list="count_precision", width=70,
+                help="How precise Num is: Exact, ±1 … ±1000, At least (Num is a minimum), Estimated or Number unknown. List: Survey → Dropdowns → Count precision."),
+            col("IDrel", "choice", "IDrel", list="id_reliability", width=80,
+                help="Confidence in the species identification: Definite, Probable, Possible (or Not recorded, for vessels, gear and debris). List: Survey → Dropdowns → ID reliability."),
             col("Behaviors", "multi", "Behaviors", list="behaviors", width=160,
-                help="Behaviors seen. Press Enter or double-click, then ↑/↓ and Space to tick several (each one’s definition is shown). List: behaviors.csv."),
+                help="Behaviors seen. Press Enter or double-click, then ↑/↓ and Space to tick several (each one’s definition is shown). Entries not shown in the list: Show all. List: Survey → Dropdowns → Behaviors."),
             col("Cue", "choice", "Cue", list="cues", width=110,
                 help="The sighting cue: what first drew the observer’s eye to the animals (blow, body at surface, breach…). List: Survey → Dropdowns → Cues."),
             col("Observer", "choice", "Obs", list="observers", width=60, help="Who made the sighting. List: observers.csv."),
@@ -114,7 +121,9 @@ TABS = {
                 help="Animal latitude, calculated from Bearing and Dist (the vessel position if those are blank). You can also type it."),
             col("SigLon", "lon", "SigLon",
                 help="Animal longitude, calculated from Bearing and Dist (the vessel position if those are blank). You can also type it."),
-            col("Images", "choice", "Images", list="images", help="Photos or video collected of this sighting."),
+            col("AnHead", "choice", "AnHead", list="animal_heading", width=70,
+                help="Animal heading: the compass point the animals were heading, Circling or Various (vessels: Underway, Stationary, Anchored). List: Survey → Dropdowns → Animal heading."),
+            col("Images", "choice", "Photos", list="photos", help="Photos or video taken of this sighting. List: Survey → Dropdowns → Photos."),
             col("FieldID", "text", "FieldID", width=80, skip=True,
                 help="Your own ID for this sighting or animal (photo-ID, catalog number…). Added to the map label after the species code."),
             col("Notes", "text", "Notes", width=220, help="Free-text notes."),
@@ -134,10 +143,13 @@ TABS = {
                 help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Survey → Dropdowns → Effort."),
             col("Segment", "int", "Seg", width=45, copy=False, skip=True, readonly=True, optional="segment",
                 help="Effort segment: numbered by Spyhop, a new number each time the effort status changes from the row before (e.g. ON → OFF). Rows with the same status in a row share it."),
-            col("Visibility", "choice", "Vis", list="visibility", help="Estimated visibility. List: Survey → Dropdowns → Visibility."),
-            col("SeaState", "choice", "SeaSt", list="seastate", width=55, help="Sea state, 0–9."),
-            col("Weather", "choice", "Weather", list="weather", help="Weather. List: Survey → Dropdowns → Weather."),
-            col("Glare", "choice", "Glare", list="glare", help="Sun glare on the search area."),
+            col("Transect", "int", "Transect", width=65, off=True,
+                help="The survey line (transect) number. Switched on in Survey → Tables."),
+            col("Visibility", "choice", "Vis", list="visibility", help="Estimated clear visibility, averaged across both sides. List: Survey → Dropdowns → Visibility (each entry's value in nm)."),
+            col("SeaState", "choice", "SeaSt", list="sea_state", width=55, help="Sea state (Beaufort), 0 to 7+, halves allowed. List: Survey → Dropdowns → Sea state."),
+            col("Cloud", "choice", "Cloud", list="cloud", help="Cloud cover. List: Survey → Dropdowns → Cloud."),
+            col("Weather", "choice", "Weather", list="weather", help="Weather: precipitation, fog or haze (cloud cover is in Cloud). List: Survey → Dropdowns → Weather."),
+            col("Glare", "choice", "Glare", list="glare", help="Sun glare on the search area. List: Survey → Dropdowns → Glare."),
             col("GlareStart", "float", "Gstart", width=55, na=True,
                 help="Glare start: where the glare starts, a bearing in Gref (0–360°, or 1–12 o'clock with C), going clockwise to Gend. NA when Glare is None (filled in by Spyhop); needed for any other glare."),
             col("GlareEnd", "float", "Gend", width=55, na=True,
@@ -282,9 +294,14 @@ def default_off() -> str:
     return "OFF" if "OFF" in OFF_EFFORT else (OFF_EFFORT[0] if OFF_EFFORT else "OFF")
 
 
+# 0.75: the closed coded lists that used to be fixed lists (and Cloud and Animal heading): a value must be one of
+# their entries, like the fixed lists
+STRICT_LISTS = ("effort", "count_precision", "id_reliability", "sea_state", "glare", "photos", "cloud", "animal_heading")
+
+
 def strict_list(name: str) -> bool:
-    """Lists whose values must be in the list (refused otherwise): the fixed lists and the effort list."""
-    return name in FIXED_LISTS or name == "effort"
+    """Lists whose values must be in the list (refused otherwise): the fixed lists, the effort list and STRICT_LISTS."""
+    return name in FIXED_LISTS or name in STRICT_LISTS
 
 
 TRACK_COLUMNS = ["DateTime", "Lat", "Lon", "SOG", "COG", "Effort"]

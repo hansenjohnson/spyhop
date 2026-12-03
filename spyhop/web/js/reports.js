@@ -8,7 +8,7 @@ const TABLES = [['sightings', 'Sightings'], ['events', 'Events'], ['effort', 'Ef
 const NOUN = { sightings: ['sighting', 'sightings'], events: ['event', 'events'], effort: ['effort row', 'effort rows'] };
 const STARTING_COLUMNS = { sightings: ['time', 'position', 'Species', 'Count', 'Notes'], events: ['time', 'position', 'EventType', 'Notes'],
   effort: ['time', 'position', 'Effort', 'SeaState', 'Visibility', 'Notes'] };
-const LISTS = { sightings: ['species', 'species_code'], events: ['event_types', 'event_code'] };
+const LISTS = { sightings: ['species', 'code'], events: ['event_types', 'code'] };
 const blank = (table = 'sightings') => ({ name: '', table, codes: [], columns: [...STARTING_COLUMNS[table]], on_effort: false, time_from: '', time_to: '', rules: [] });
 const same = (a, b) => JSON.stringify(strip(a)) === JSON.stringify(strip(b));
 function strip(f) {

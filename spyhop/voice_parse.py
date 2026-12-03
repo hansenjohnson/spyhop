@@ -238,10 +238,10 @@ def _aliases(entry: dict, kind: str) -> list[tuple[str, bool]]:
         if s and s not in [a for a, _ in out]:
             out.append((s, sure))
     add(name)
-    for k in ("full_name", "species_code", "event_code", "behavior_code", "aliases"):
+    for k in ("full_name", "code", "aliases"):
         for a in str(entry.get(k) or "").split(";"):
-            if a.strip():
-                add(a, sure=k not in ("behavior_code",))
+            if a.strip() and (k != "code" or re.search(r"[A-Za-z]", a)):     # 0.75: not numeric codes (BEHAV 54, IDREL 3)
+                add(a, sure=k != "code" or kind != "behaviors")
     if kind == "species":
         tk = [w for w in tokens(name) if w != ","]
         short = [w for w in tk if w not in GENERIC]
@@ -256,10 +256,29 @@ def _aliases(entry: dict, kind: str) -> list[tuple[str, bool]]:
     if kind == "behaviors":
         for part in re.split(r"\s*/\s*", name):
             add(part)
-    if kind in ("numconf", "idrel"):                    # 0.67.1: "definitely", "probably", "possibly"
+    if kind == "id_reliability":                        # 0.67.1: "definitely", "probably", "possibly"
         for a in {"definite": ["definitely", "for sure", "certain", "sure"], "probable": ["probably", "likely"],
                   "possible": ["possibly"]}.get(name.lower(), []):
             add(a)
+    if kind == "count_precision":                       # 0.75: "exactly", "plus or minus five"
+        m = re.fullmatch(r"±(\d+)", name)
+        if m:
+            add(f"plus or minus {m.group(1)}")
+            w = {"1": "one", "2": "two", "5": "five", "10": "ten", "25": "twenty five", "50": "fifty", "100": "a hundred",
+                 "1000": "a thousand"}.get(m.group(1))
+            if w:
+                add(f"plus or minus {w}")
+        elif name.lower() == "exact":
+            add("exactly")
+    if kind == "animal_heading" and re.fullmatch(r"[NESW]{1,3}", name):    # 0.75: "north", "north northeast"
+        W = {"N": "north", "E": "east", "S": "south", "W": "west"}
+        if len(name) == 3:
+            add(f"{W[name[0]]} {W[name[1]]}{W[name[2]]}")
+            add(f"{W[name[0]]} {W[name[1]]} {W[name[2]]}")
+        else:
+            add("".join(W[c] for c in name))
+            if len(name) == 2:
+                add(" ".join(W[c] for c in name))
     if kind == "effort":
         up = name.upper()
         if up in ("ON", "OFF"):
@@ -290,6 +309,17 @@ class Lists:
             out.sort(key=lambda x: -len(x[0]))
             self.forms[kind] = out
         return self.forms[kind]
+
+    def by_value(self, kind: str, v: float) -> str | None:
+        """0.75: the entry whose value is v (sea state 7 → "7+"), else whose name is v."""
+        for e in self.raw.get(kind) or []:
+            if isinstance(e, dict) and e.get("value") not in (None, ""):
+                try:
+                    if float(e["value"]) == v:
+                        return e["name"]
+                except ValueError:
+                    pass
+        return None
 
     def find(self, ws, kind, start=0, end=None, used=None, near=True, first=True):
         """Best match of a list value in ws[start:end] → (value, i, n, sure) or None."""
@@ -357,7 +387,8 @@ KEYWORDS = {
         "IDrel": (["idrel", "id rel", "id rail", "id rails", "id real", "id reel", "id reliability", "id reliable",
                    "id confidence", "id certainty", "identification", "id is", "id"], []),
         "NumConf": (["numconf", "num conf", "number confidence", "num confidence", "count confidence", "confidence",
-                     "number conf", "numb conf"], []),
+                     "number conf", "numb conf", "precision", "count precision"], []),
+        "AnHead": (["animal heading", "heading", "headed", "heading towards", "heading toward"], []),     # 0.75
         "FieldID": (["field id", "fieldid", "field i d"], []),
         "Altitude": (["altitude"], ["feet", "ft"]),
         "Images": (["images", "image", "photos", "photo", "pictures"], []),
@@ -365,7 +396,9 @@ KEYWORDS = {
     "effort": {
         "SeaState": (["beaufort", "sea state", "seastate", "seas", "sea"], []),
         "Visibility": (["visibility", "vis", "viz"], []),
-        "Weather": (["weather", "sky"], []),
+        "Weather": (["weather"], []),
+        "Cloud": (["cloud", "clouds", "cloud cover", "sky"], []),                     # 0.75
+        "Transect": (["transect", "line", "track line"], []),
         "Glare": (["glare"], []),
         "Port": (["port"], []),
         "Recorder": (["recorder", "data", "center", "centre"], []),
@@ -555,12 +588,21 @@ class _Parser:
         if not cols:
             return
         kind = {c: self.ctx.list_of(c) for c in cols}
-        k0 = kind[cols[0]]
         ws = self.ws
         for _ in range(4):
-            m = self.ctx.lists.find(ws, k0, used=self.used, near=False)
+            # 0.75: the word may be in either list (NumConf is a count precision now: "definite" is an IDrel)
+            found = [m for m in (self.ctx.lists.find(ws, kind[c], used=self.used, near=False) for c in cols) if m]
+            m = min(found, key=lambda x: x[1]) if found else None
             if not m or all(c in self.values for c in cols):
                 return
+            fits = [c for c in cols if m[0] in [str(e.get("name") if isinstance(e, dict) else e) for e in self.ctx.lists.raw.get(kind[c]) or []]]
+            if len(fits) == 1:
+                if fits[0] in self.values:
+                    self.used.update(range(m[1], m[1] + m[2]))
+                    continue
+                self.put(fits[0], m[0], m[1], m[2], m[3])
+                continue
+            k0 = kind[cols[0]]
             i, n = m[1], m[2]
             def near(j):
                 return 0 <= j < len(ws) and ws[j] != BREAK and j not in self.used
@@ -649,9 +691,9 @@ class _Parser:
                             self.put(col, m[0], m[1], m[2], False)
                             break
                         r = self.num_after(j)
-                        if r and kind in ("seastate",) and 0 <= r[0] <= 12:
+                        if r and kind in ("sea_state",) and 0 <= r[0] <= 12:
                             self.used.update(range(i, i + n))
-                            self.put(col, fmt_num(r[0]), r[1], r[2] - r[1], r[4])
+                            self.put(col, self.ctx.lists.by_value(kind, r[0]) or fmt_num(r[0]), r[1], r[2] - r[1], r[4])
                             break
                         continue
                     if c.get("type") in ("int", "float", "seq"):
@@ -706,7 +748,8 @@ class _Parser:
                 if r:
                     self.put("Count", fmt_num(r[0]), i + 2, r[1])
                     if self.ctx.has("NumConf"):
-                        self.put("NumConf", "At Least", i, 2)
+                        names = [str(e.get("name") if isinstance(e, dict) else e) for e in (self.ctx.lists.raw.get("count_precision") or [])]
+                        self.put("NumConf", next((x for x in names if x.lower() == "at least"), "At least"), i, 2)
                         self.used.update((i, i + 1))
         # clock bearings: "two o'clock" (also "at two")
         for i in range(len(ws)):
@@ -826,15 +869,23 @@ class _Parser:
         # visibility as distances: "visibility one to two miles", "visibility five miles", "vis more than ten"
         self._visibility()
         self.keyword_values(self.kw)
-        self.lists_for(["Effort", "Weather", "Visibility", "Glare"])
+        self.lists_for(["Effort", "Weather", "Cloud", "Visibility", "Glare"])          # 0.75: Cloud ("clear" stays Weather)
 
     def _visibility(self):
         if not self.ctx.has("Visibility"):
             return
         ws = self.ws
-        entries = [str(e.get("name") if isinstance(e, dict) else e) for e in (self.ctx.lists.raw.get(self.ctx.list_of("Visibility")) or [])]
+        raw = self.ctx.lists.raw.get(self.ctx.list_of("Visibility")) or []
+        entries = [str(e.get("name") if isinstance(e, dict) else e) for e in raw]
         ranges = []
-        for e in entries:
+        for e in raw:                       # 0.75: entries with a value in nm ("2 nm" = 2): a point each
+            try:
+                v = float(e.get("value")) if isinstance(e, dict) and str(e.get("value") or "").strip() else None
+            except ValueError:
+                v = None
+            if v is not None:
+                ranges.append((e["name"], (v, v)))
+        for e in entries if not ranges else []:
             m = re.fullmatch(r"\s*([<>])\s*([\d.]+).*", e)
             if m:
                 v = float(m.group(2))
@@ -869,6 +920,13 @@ class _Parser:
             if "less" in words or "under" in words:
                 lo = hi = a[0] - 1e-3
             best = None
+            if all(x == y for _, (x, y) in ranges):          # 0.75: values: the nearest (sure when it's the one said)
+                said = hi if b else round(lo)  if abs(lo - round(lo)) < 0.01 else lo
+                e, (x, _) = min(ranges, key=lambda r: (abs(r[1][0] - said), -r[1][0]))
+                best = (e, abs(x - said) < 1e-6 and not b)
+                self.used.update(range(i, j))
+                self.put("Visibility", best[0], j, end - j, best[1])
+                return
             for e, (x, y) in ranges:
                 if b and abs(x - lo) < 1e-6 and abs(y - hi) < 1e-6:
                     best = (e, True)
@@ -899,7 +957,7 @@ class _Parser:
         for p in self.ctx.script:
             for k in p.get("columns") or []:
                 c = self.ctx.columns.get(k)
-                numeric = c and (c.get("type") in ("int", "float") or c.get("list") == "seastate")
+                numeric = c and (c.get("type") in ("int", "float") or c.get("list") == "sea_state")
                 if numeric and k not in cols and k not in self.NO_FALLBACK:
                     cols.append(k)
         if self.table == "effort" and self.ctx.has("SeaState") and "SeaState" not in cols:

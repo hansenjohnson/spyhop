@@ -716,7 +716,7 @@ class VoiceService:
             else:
                 lists[ln] = [{"name": v} for v in (self.rec.list_values(ln) or [])]
         lists.setdefault("observers", [dict(r) for r in self.rec.cfg.lists.get("observers", [])])
-        lists.setdefault("glare", [{"name": v} for v in schema.FIXED_LISTS.get("glare", [])])
+        lists.setdefault("glare", [dict(r) for r in self.rec.cfg.lists.get("glare", [])])
         ret = [r["name"] for r in self.rec.cfg.lists.get("reticles", [])]
         du = str(self.st.get("distance_unit") or "")
         default = du[len(schema.RETICLE_UNIT):] if du.startswith(schema.RETICLE_UNIT) else ""

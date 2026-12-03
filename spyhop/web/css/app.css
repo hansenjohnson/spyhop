@@ -202,6 +202,15 @@ table.grid td.editing { padding: 0; outline: 2px solid var(--sel-cell); outline-
 .dd-item.hi { background: var(--accent); color: var(--accent-text); }
 .dd-item .dd-code { margin-left: auto; padding-left: 1em; opacity: 0.7; font-size: 0.85em; }
 .dd-none { padding: 0.3em 0.6em; color: var(--muted); font-style: italic; }
+/* 0.75: long lists: group headings, entries not shown in the drop-down (found by typing) */
+.dd-group { padding: 0.35em 0.6em 0.15em; font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+  color: var(--muted); border-top: 1px solid var(--line); cursor: default; }
+.dd-group:first-child { border-top: none; }
+.dd-hidden > span:first-of-type, .ms-item.dd-hidden > span:first-of-type { font-style: italic; }
+.dd-tools { display: flex; flex-wrap: wrap; gap: 0.5em; align-items: center; margin: 0.4em 0; }
+.dd-tools input[type=search] { min-width: 16em; }
+.dd-edit td.shown-cell { text-align: center; }
+.dd-edit tr.dd-filtered { display: none; }
 
 /* ------------------------------------------------------------ modals / toasts */
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 4000; display: flex; align-items: center; justify-content: center; }
@@ -456,6 +465,7 @@ table.tpl-parts .tpl-note { color: var(--muted); font-weight: normal; font-size:
 table.tpl-list td { vertical-align: top; }
 table.tpl-list tr.tpl-inuse td { background: #eef6ee; }
 table.tpl-list .pill { margin-left: 0.5em; background: #1e7e34; color: #fff; font-size: 0.8em; padding: 0 0.5em; border-radius: 8px; }
+#tpl-identity .pill.warn { margin-left: 0.6em; background: #b9770e; color: #fff; font-size: 0.8em; }   /* 0.75: modified */
 table.tpl-list td:nth-child(2) { white-space: nowrap; }
 table.tpl-list .tpl-note { white-space: normal; color: var(--muted); max-width: 22em; }
 td.tpl-actions { display: flex; flex-direction: column; gap: 0.25em; align-items: stretch; }
