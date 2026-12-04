@@ -333,7 +333,8 @@ LOCKED_LISTS = ("species", "event_types", "observers", "behaviors", "cues", "eff
                 "glare", "count_precision", "id_reliability", "photos", "animal_heading", "reticles")
 # settings that change recorded or calculated data: locked during an active survey too
 # (0.45: the trackline-break settings are gone: the trackline breaks only at ERROR rows in the Effort table)
-LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)"}
+LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)",
+                   "narwc_export": "Export tool settings"}     # 0.77: an export tool's format and field mapping (template data part)
 # (0.73: link_resights is a preference in Settings → General → Resights, no longer locked)
 UNIQUE_COLUMNS = {"name"}           # 0.75: codes may repeat (several labels can export as one code)
 # 0.40: lists with Other, the placeholder for an entry missing from the list. 0.75: the coded lists of conditions and

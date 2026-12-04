@@ -1446,7 +1446,7 @@ class App {
     const form = el('div', { class: 'meta-form' }, this.S.schema.survey_meta.filter(([k]) => k !== 'survey_notes').map(([k, label, hint]) => {
       const inp = k === 'platform_type'
         ? el('select', { onchange: () => showStation() }, ['', ...this.S.schema.fixed_lists.platform_type].map((o) => el('option', { value: o, selected: (last[k] || '') === o }, o || '—')))
-        : (this.S.schema.meta_multiline || []).includes(k) ? el('textarea', { rows: 2, placeholder: hint, value: last[k] || '' })     // 0.75: Contact address
+        : (this.S.schema.meta_multiline || []).includes(k) ? el('textarea', { rows: 2, placeholder: hint, value: last[k] || '' })     // survey notes
         : el('input', { type: k.endsWith('email') ? 'email' : 'text', value: STATION.includes(k) && last[k] ? fmtCoord(+last[k], k === 'platform_lat', this.S.config.settings.latlon_format) : last[k] || '', placeholder: hint });
       fields[k] = inp;
       return el('label', { 'data-meta': k }, label, inp);
@@ -1456,7 +1456,7 @@ class App {
       body: el('div', {},
         el('label', { class: 'stack' }, 'Survey name, in your team’s own naming convention (it becomes the start of the file names)', nameBox),
         el('h4', {}, 'Survey details'), form,
-        el('p', { class: 'hint' }, 'Details are filled in from your last survey, except the platform, data source and ID source codes and the contact address, which start blank; you can change them later in the Survey tab. A Start row is added to the Effort tab and the trackline begins recording.')),
+        el('p', { class: 'hint' }, 'Details are filled in from your last survey; you can change them later in the Survey tab. A Start row is added to the Effort tab and the trackline begins recording.')),
       buttons: [{ label: 'Cancel', value: null },
         { label: 'Start', primary: true, value: () => ({ name: nameBox.value, meta: Object.fromEntries(Object.entries(fields).map(([k, i]) => [k, i.value])) }) }],
       onOpen: () => { setTimeout(() => nameBox.focus(), 0); return true; } });
@@ -1468,12 +1468,29 @@ class App {
       if (!await this.checkGpsBeforeStart()) return;
       if (!await this.checkClockBeforeStart()) return;
     }
+    if (!await this.checkNarwcTemplateBeforeStart(got.meta.platform_type)) return;     // 0.77
     const name = got.name;
     this.pendingTab = 'effort';
     try {
       await api('/api/survey/start', { name, meta: got.meta });
       toast(`Started survey “${name}” — tracking is on`);
     } catch { this.pendingTab = null; }
+  }
+
+  // 0.77: a NARWC template (one with NARWC export settings) with gaps: list them and ask before starting
+  async checkNarwcTemplateBeforeStart(platformType) {
+    if (!this.S.config.settings.narwc_export) return true;
+    let r;
+    try { r = await api('/api/narwc/template', { platform_type: platformType || '' }); } catch { return true; }
+    const gaps = r.findings.filter((f) => f.level !== 'info');
+    if (!gaps.length) return true;
+    const ok = await modal({ title: 'This template has NARWC gaps', width: 'min(640px, 94vw)',
+      body: el('div', { id: 'narwc-start-gaps' },
+        el('p', {}, 'The NARWC export would be missing things with this template. The lists and tables can’t change during the survey, so fix them first if you can.'),
+        el('ul', {}, gaps.map((f) => el('li', {}, el('span', { class: `qc-pill ${f.level}` }, f.level === 'error' ? 'Error' : 'Warning'), ' ', f.message,
+          f.fix ? el('div', { class: 'hint' }, f.fix) : null)))),
+      buttons: [{ label: 'Cancel', value: false }, { label: 'Start anyway', value: true, primary: true }] });
+    return !!ok;
   }
 
   async endSurvey() {
@@ -1557,7 +1574,7 @@ class App {
         const inp = k === 'platform_type'
           ? el('select', { onchange: (e) => save(k, e.target.value) },
             ['', ...this.S.schema.fixed_lists.platform_type].map((o) => el('option', { value: o, selected: val === o }, o || '—')))
-          : (this.S.schema.meta_multiline || []).includes(k) ? el('textarea', { rows: 2, value: val, placeholder: hint, 'data-meta': k,     // 0.75: Contact address
+          : (this.S.schema.meta_multiline || []).includes(k) ? el('textarea', { rows: 2, value: val, placeholder: hint, 'data-meta': k,     // survey notes
             oninput: (e) => { this.metaDraft[k] = e.target.value; }, onchange: (e) => save(k, e.target.value) })
           : el('input', { type: k.endsWith('email') ? 'email' : 'text', value: val, placeholder: hint,
             oninput: (e) => { this.metaDraft[k] = e.target.value; },
@@ -1841,7 +1858,7 @@ class App {
           el('thead', {}, el('tr', {}, ['', 'Where', 'Time', 'Problem', ''].map((h) => el('th', {}, h)))),
           el('tbody', {}, shown.map((x) => el('tr', { class: `qc-${x.level}` },
             el('td', {}, el('span', { class: `qc-pill ${x.level}` }, LEVEL[x.level])),
-            el('td', {}, x.label || x.tab),
+            el('td', {}, x.check.startsWith('NARWC: ') ? el('span', { class: 'qc-group', title: 'The NARWC group: the NARWC export’s checks (Tools → NARWC)' }, 'NARWC') : null, x.label || x.tab),
             el('td', { class: 'mono' }, when(x.time)),
             el('td', { title: `Check: ${x.check}` }, x.message),
             el('td', { class: 'nowrap' }, x.row_id || x.tab === 'survey' ? el('button', { onclick: () => this.showQcIssue(x) }, 'Show') : null,

@@ -393,8 +393,6 @@ An AIS receiver or transponder on the boat's network sends other vessels' positi
 
 The details are **platform name** (vessel, aircraft or station), **platform type**, **organization**, **chief scientist** and **chief scientist email**. They're filled in from your last survey and can be changed any time in Survey → Current.
 
-Four more are for submitting the data to a database that asks for them: the **platform code**, **data source code** and **ID source code** (codes the database gives your team) and a **contact address**. They start blank in every new survey, and the Error check asks for them, like the other details.
-
 - **Platform type** sets the map marker and how the trackline is kept:
   - **Shipboard:** a ship, turned to the heading.
   - **Aerial:** an aircraft, turned to the heading. The Sightings **Alt** column is shown.
@@ -963,6 +961,17 @@ The survey data folder is always `data/` inside Spyhop's folder, so every comput
 - **Voice recordings (audio)** and the **Whole-survey audio backup**, when the survey has them: the audio files (and the recordings' details) in an `audio/` folder of the zip, with their size shown. The separate CSVs include the Audio table (`<survey>_audio.csv`) and, when there are voice rows, each table's Voice column.
 
 One format is saved and downloaded as that file; several come as **one zip**. Everything is also kept in the survey folder's `exports/`.
+
+### Collecting data for NARWC
+
+Teams submitting to the North Atlantic Right Whale Consortium (NARWC) Sightings and Effort database can set Spyhop up with one of the public **NARWC templates** (POP, intermediate or line-transect). The templates' own README, in the repository they come from, is the guide: choosing a format, using and adapting a template, the practice survey, exporting and submitting. In short:
+
+- **Use the template** from Survey → Templates. It brings the full NARWC lists, Effort entries with their legs, the NARWC rules and the export settings, and it shows **Tools → NARWC**. (Settings → General → Export tools → NARWC shows the tool without a template.)
+- **Adapt it if you need to.** Spyhop checks that it can still produce a NARWC file when you save Survey → Tables or Dropdowns, at Start New Survey, and in **Tools → NARWC → Template**. It warns, never blocks.
+- **Run a practice survey before the season:** the simulator, a few Effort rows and sightings (one with a resight), then Tools → NARWC → Check and Export. It tests the template from end to end, as you've adapted it.
+- **During the survey,** Error check has a **NARWC** group with the export's checks.
+- **Resights** become one record with their sighting; where their values differ, **Tools → Resights → Combined values** shows the value the export uses and lets you choose another.
+- **Export** from Tools → NARWC: a zip with the NARWC CSV file and a report. Fill in the Consortium's cover sheet yourselves, with your summary of the day and the codes the database has given your team, and send it with the CSV file. The database currently accepts shipboard POP files: ask its data manager before sending another format.
 
 ## Quitting, updates and diagnostics
 

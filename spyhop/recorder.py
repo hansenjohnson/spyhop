@@ -563,7 +563,7 @@ class Recorder:
         meta = self._clean_meta(updates, self.read_meta())
         self._write_meta(meta)
         self._set_station(meta)
-        self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes" and k not in schema.META_FRESH}})
+        self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes"}})
         self.emit({"type": "reload"})
         return meta
 
@@ -610,7 +610,7 @@ class Recorder:
         if self.survey_active():
             raise ValueErrorMsg(f"“{self.survey['prefix']}” is still active. End or close it first.")
         base = {k: "" for k, _, _ in schema.SURVEY_META}
-        base.update({k: v for k, v in (self.cfg.settings.get("last_meta") or {}).items() if k in base and k not in schema.META_FRESH})
+        base.update({k: v for k, v in (self.cfg.settings.get("last_meta") or {}).items() if k in base})
         meta = self._clean_meta(meta or {}, base)        # check the details before creating anything
         survey = self._make_survey(name)
         if survey["prefix"].lower() in self.cfg.RESERVED_NAMES:
@@ -630,7 +630,7 @@ class Recorder:
         self._write_meta(meta, system={"spyhop_version_created": __version__, **self._template_meta(),
                                        "clock_offset_at_start": "" if not ck["known"] else f"{ck['offset_s']:+.1f}"})
         self._save_template_copy()
-        self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes" and k not in schema.META_FRESH}})
+        self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes"}})
         self._set_tracking(True)
         self._record_point("Start")                   # the track's first point is marked Start
         self.emit({"type": "reload"})

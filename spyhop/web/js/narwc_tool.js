@@ -12,12 +12,22 @@ export class NarwcTool {
   async load() {
     try { this.info = await api('/api/narwc/info'); } catch { this.info = null; }
     this.draft = JSON.parse(JSON.stringify(this.info?.settings || {}));
+    this.template = null;
+    this.render();
+    this.checkTemplate();
+  }
+
+  // 0.77: the template check, on the settings shown here
+  async checkTemplate() {
+    try { this.template = await api('/api/narwc/template', { settings: this.draft, platform_type: this.app.S.survey?.meta?.platform_type || '' }); }
+    catch { this.template = null; }
     this.render();
   }
 
   settingsSaved() { return JSON.stringify(this.draft) === JSON.stringify(this.info?.settings); }
 
   async saveSettings() {
+    if (this.app.S.survey?.active) { toast('The export settings are part of the template: they can’t change during a survey.', 'warn'); return; }
     await this.app.saveSettings({ narwc_export: this.draft }, true);
     this.info.settings = JSON.parse(JSON.stringify(this.draft));
     toast('Saved in the template’s preferences (Survey → Templates to share it).', 'info', 4000);
@@ -33,7 +43,8 @@ export class NarwcTool {
     const cur = app.S.survey?.prefix || '';
     if (!this.survey || !I.surveys.includes(this.survey)) this.survey = cur || I.surveys[0] || '';
     const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
-    const set = (k, v) => { d[k] = v; this.render(); };
+    const locked = !!app.S.survey?.active;      // 0.77: part of the template's data part
+    const set = (k, v) => { d[k] = v; this.render(); this.checkTemplate(); };
     const fmt = d.format || 'pop';
     const row = (label, input, title) => el('label', { class: 'row', title: title || '' }, el('span', { class: 'lbl' }, label), input);
 
@@ -66,9 +77,21 @@ export class NarwcTool {
       fmt !== 'pop' ? row('BLOCK', el('input', { type: 'text', maxlength: 10, value: d.block, onchange: (e) => set('block', e.target.value.trim()) })) : null,
       fmt !== 'pop' ? row('STRATUM', el('input', { type: 'text', maxlength: 10, value: d.stratum, onchange: (e) => set('stratum', e.target.value.trim()) })) : null,
     ];
-    const saveBtn = el('button', { id: 'narwc-save', class: this.settingsSaved() ? '' : 'primary', disabled: this.settingsSaved(), onclick: () => this.saveSettings() }, 'Save settings');
+    const saveBtn = el('button', { id: 'narwc-save', class: this.settingsSaved() ? '' : 'primary', disabled: this.settingsSaved() || locked, onclick: () => this.saveSettings() }, 'Save settings');
     const formatSec = sec('Format', el('div', { class: 'grid2' }, ...opts.filter(Boolean)),
-      el('div', { class: 'btnrow' }, saveBtn, this.settingsSaved() ? null : el('span', { class: 'hint' }, ' Not saved: Check and Export use what’s shown here.')));
+      el('div', { class: 'btnrow' }, saveBtn, this.settingsSaved() ? null : el('span', { class: 'hint' }, ' Not saved: Check and Export use what’s shown here.')),
+      locked ? el('p', { class: 'hint', id: 'narwc-locked' }, '🔒 These settings are part of the template, so they’re fixed during a survey (like the lists and tables). You can still try other settings for Check and Export; they’re not saved.') : null);
+
+    // -- the template check (0.77)
+    const T = this.template;
+    const tplSec = sec('Template',
+      el('p', { class: 'hint help' }, 'Can this template still produce a NARWC file? It checks the columns the field mapping uses (there, switched on, the right kind), the codes in the dropdowns behind them, and that every Effort entry has a Leg_ID. It needs no data. Spyhop also checks when Survey → Tables or Dropdowns is saved and at Start New Survey; it warns, never blocks. Problems in the data are in Check below and in Tools → Error check.'),
+      el('div', { class: 'btnrow' }, el('button', { id: 'narwc-template-check', onclick: () => this.checkTemplate() }, 'Check the template again')),
+      !T ? el('p', { class: 'hint' }, 'Checking…')
+        : (T.findings.length ? el('table', { class: 'qc-table narwc-issues', id: 'narwc-template' }, el('tbody', {}, ...T.findings.map((f) => el('tr', { class: `qc-${f.level}` },
+          el('td', {}, el('span', { class: `qc-pill ${f.level}` }, LEVEL[f.level])), el('td', { class: 'mono' }, f.field || ''),
+          el('td', {}, f.message, f.fix ? el('div', { class: 'hint' }, f.fix) : null)))))
+          : el('p', { id: 'narwc-template', class: 'ok-line' }, '✓ The template covers every field of this format.')));
 
     // -- field mapping
     const tabCols = (tab) => (app.S.schema.tabs[tab]?.columns || []).filter((c) => !['RowID', 'DateTime', 'Map', 'Voice'].includes(c.key));
@@ -124,7 +147,7 @@ export class NarwcTool {
         el('td', {}, el('span', { class: `qc-pill ${i.level}` }, LEVEL[i.level])), el('td', {}, i.check), el('td', {}, i.message),
         el('td', {}, showable(i) ? el('button', { class: 'link', onclick: () => app.selectRow(i.tab, i.row_id, null, { flash: true }) }, 'Show') : ''))))) : (r ? el('p', {}, 'No problems found.') : null));
 
-    pane.replaceChildren(help, surveySec, formatSec, mapSec, runSec);
+    pane.replaceChildren(help, surveySec, formatSec, mapSec, tplSec, runSec);
   }
 
   async run(what) {

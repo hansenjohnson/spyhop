@@ -1007,3 +1007,7 @@ label.row.block textarea { display: block; width: 100%; box-sizing: border-box; 
 .narwc-issues td:nth-child(3) { white-space: normal; }
 #narwc-exported { margin: 0.6em 0; padding: 0.5em 0.8em; border: 1px solid var(--border, #ccc); border-radius: 6px; }
 #narwc-exported ul { margin: 0.3em 0 0.5em 1.2em; padding: 0; }
+.qc-group { display: inline-block; margin-right: 0.4em; padding: 0 0.4em; border-radius: 4px; font-size: 0.78em; font-weight: 600; background: #e3ecf7; color: #2a5288; }
+.rs-combined-table tr.rs-differ td:first-child { font-weight: 600; }
+.rs-group h4 .qc-pill { margin-left: 0.6em; }
+.rs-chosen { color: #2a7a2a; font-size: 0.9em; }

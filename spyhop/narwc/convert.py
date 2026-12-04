@@ -173,17 +173,36 @@ def consolidate(group: list[dict], coder: Coder, sv: Survey, st: dict) -> tuple[
     how = {}
     if len(group) == 1:
         return vals, how
+    vals, how = _by_rules(group, vals, how, coder, raw, idrel, rank, src)
+    # 0.77: values chosen in Tools → Resights → Combined values win
+    ov = (getattr(sv, "overrides", None) or {}).get(str(first.get("SightNo", "")).strip()) or {}
+    for fld in COMBINED:
+        s = src(fld)
+        if s and s[1] in ov:
+            vals[fld] = ov[s[1]]
+            how[COMBINED[fld]] = (ov[s[1]], "chosen", "chosen in Tools → Resights")
+    return vals, how
+
+
+# the values combined from resights: field → what the report calls it
+COMBINED = {"SPECCODE": "Species", "IDREL": "ID reliability", "NUMBER": "Count", "CONFIDNC": "Count precision",
+            "NUMCALF": "Calves", "BEHAV": "Behaviors", "PHOTOS": "Photos", "ANHEAD": "Animal heading"}
+
+
+def _by_rules(group, vals, how, coder, raw, idrel, rank, src):
     when = [parse_time(r.get("DateTime", "")) for r in group]
     order = list(range(len(group)))
     best = max(order, key=lambda i: (rank.get(idrel(group[i]), 0), when[i] or datetime.min.replace(tzinfo=timezone.utc), i))
     vals["SPECCODE"], vals["IDREL"] = raw(group[best], "SPECCODE"), raw(group[best], "IDREL")
     how["Species"] = (vals["SPECCODE"], group[best].get("SightNo", ""), "the most reliable ID (latest on a tie)")
+    how["ID reliability"] = (vals["IDREL"], group[best].get("SightNo", ""), "with the species")
     counts = [(_num(raw(r, "NUMBER")), i) for i, r in enumerate(group)]
     counts = [(c, i) for c, i in counts if c is not None]
     if counts:
         c, i = max(counts, key=lambda x: (x[0], -x[1]))
         vals["NUMBER"], vals["CONFIDNC"] = raw(group[i], "NUMBER"), raw(group[i], "CONFIDNC")
-        how["Count"] = (vals["NUMBER"], group[i].get("SightNo", ""), "the largest count, with its precision")
+        how["Count"] = (vals["NUMBER"], group[i].get("SightNo", ""), "the largest count")
+        how["Count precision"] = (vals["CONFIDNC"], group[i].get("SightNo", ""), "with the count")
     calves = [(_num(raw(r, "NUMCALF")), i) for i, r in enumerate(group)]
     calves = [(c, i) for c, i in calves if c is not None]
     if calves:
@@ -202,7 +221,59 @@ def consolidate(group: list[dict], coder: Coder, sv: Survey, st: dict) -> tuple[
         best_p = max(range(len(group)), key=lambda i: (_num(coder.code("PHOTOS", s[0], s[1], raw(group[i], "PHOTOS"))) or 0, -i))
         vals["PHOTOS"] = raw(group[best_p], "PHOTOS")
         how["Photos"] = (vals["PHOTOS"], group[best_p].get("SightNo", ""), "the highest code")
+    if not vals.get("ANHEAD"):
+        for r in group:
+            if raw(r, "ANHEAD"):
+                vals["ANHEAD"] = raw(r, "ANHEAD")
+                how["Animal heading"] = (vals["ANHEAD"], r.get("SightNo", ""), "the first given (none on the first sighting)")
+                break
     return vals, how
+
+
+def conflicts(sv: Survey, settings: dict | None = None) -> list[dict]:
+    """Tools → Resights → Combined values: each sighting with resights whose rows differ in a combined value: the rows'
+    values, the rules' choice and any value chosen instead (0.77)."""
+    from .. import resights as R
+    st = F.clean_settings(settings if settings is not None else (sv.settings.get("narwc_export") or {}))
+    res = Result(st["format"], st, [], [])
+    coder = Coder(sv, res)
+    S = sv.sightings
+    index = R.by_sightno(S)
+    groups: dict[int, list[dict]] = {}
+    for r in S:
+        groups.setdefault(id(R.original_of(r, S, index)), []).append(r)
+    out = []
+    for grp in groups.values():
+        if len(grp) < 2:
+            continue
+        first = grp[0]
+        sn = str(first.get("SightNo", "")).strip()
+        ov = (sv.overrides or {}).get(sn) or {}
+        plain = Survey(**{**sv.__dict__, "overrides": {}})
+        rule_vals, _ = consolidate(grp, coder, plain, st)
+        cols = []
+        for fld, what in COMBINED.items():
+            s = F.source(st, fld)
+            if not s or s[0] != "sightings" or s[1] not in sv.columns.get("sightings", {}):
+                continue
+            key = s[1]
+            vals = [(r.get(key) or "").strip() for r in grp]
+            distinct = list(dict.fromkeys(v for v in vals if v))
+            differ = len(distinct) > 1
+            if not differ and key not in ov:
+                continue
+            cols.append({"key": key, "label": sv.label("sightings", key), "field": fld, "what": what, "values": vals,
+                         "rule": rule_vals.get(fld, ""), "chosen": ov.get(key), "differ": differ,
+                         "multi": fld == "BEHAV"})
+        if cols:
+            out.append({"sightno": sn, "rows": [{"sightno": str(r.get("SightNo", "")), "time": r.get("DateTime", ""),
+                                                 "row_id": r.get("RowID", "")} for r in grp],
+                        "columns": cols,
+                        # still to look at: values that differ with nothing chosen (behaviors are combined, and ID
+                        # reliability and precision follow the species and count)
+                        "open": [c["label"] for c in cols if c["differ"] and c["chosen"] is None
+                                 and c["field"] not in ("BEHAV", "IDREL", "CONFIDNC")]})
+    return out
 
 
 def resight_note(first: dict, resights: list[dict]) -> str:
@@ -581,7 +652,7 @@ def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
     # resight groups whose values differ
     for g in res.groups:
         res.issues.append(Issue("info", "Resights combined", f"Sighting {g['sightno']} combines {len(g['rows']) - 1} resight(s) "
-                                f"({', '.join(g['rows'][1:])}): " + "; ".join(f"{k}: {v[0] or 'blank'} (from {v[1]})" for k, v in g["chosen"].items()),
+                                f"({', '.join(g['rows'][1:])}): " + "; ".join(f"{k}: {v[0] or 'blank'} ({'chosen' if v[1] == 'chosen' else 'from ' + str(v[1])})" for k, v in g["chosen"].items()),
                                 "sightings"))
     # line-transect: on-effort sightings need right-angle distances (Spyhop leaves the angles blank)
     if fmt == "line-transect":

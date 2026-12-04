@@ -1,6 +1,6 @@
 // Tools → Resights: for each sighting with resights, the swim speed between resights and the dive times
 // (from a resight with a dive behavior to the next resight with the first-surfacing behavior).
-import { el, api, fmtDist, fmtDuration, distM, timeParts, toast } from './util.js';
+import { el, api, fmtDist, fmtDuration, distM, timeParts, toast, promptBox } from './util.js';
 import { Resights } from './resights.js';
 
 const KN = 1.943844, KMH = 3.6;          // m/s → knots, km/h
@@ -129,7 +129,59 @@ export class ResightTool {
         `${res.length} sighting${res.length === 1 ? '' : 's'} with resights. `,
         allDives.length ? `${allDives.length} dive${allDives.length === 1 ? '' : 's'}, mean ${fmtDuration(mean(allDives))} (${fmtDuration(Math.min(...allDives))}–${fmtDuration(Math.max(...allDives))}). ` : 'No dives found yet. ',
         'Speeds use the animals’ positions (SigLat/SigLon, worked out from the bearing and distance; the platform’s position when there was none), so errors in the distance estimates show up as speed, most of all over short intervals. Average swim speed follows the resights in turn; net speed is the straight line from the first sighting to the last resight.') : null,
+      app.narwcShown?.() ? el('div', { id: 'rs-combined' }) : null,
       setup);
+    if (app.narwcShown?.()) this.loadCombined();
+  }
+
+  // 0.77: Combined values (with Tools → NARWC): a sighting and its resights are one record in the NARWC export. Where
+  // their values differ, the export follows the consolidation rules unless a value is chosen here (kept in
+  // <survey>_consolidated.csv, not as edits to the sightings).
+  async loadCombined() {
+    if (this._combinedBusy) return;
+    this._combinedBusy = true;
+    try { this.combined = (await api('/api/narwc/resights')).groups; } catch { this.combined = null; }
+    finally { this._combinedBusy = false; }
+    this.renderCombined();
+  }
+
+  async choose(sightno, column, value) {
+    try { this.combined = (await api('/api/narwc/resights/override', { sightno, column, value })).groups; } catch { return; }
+    this.renderCombined();
+  }
+
+  renderCombined() {
+    const box = document.querySelector('#rs-combined');
+    if (!box) return;
+    const G = this.combined;
+    const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
+    const help = el('p', { class: 'hint help' }, 'In the NARWC export a sighting and its resights become one record. Where their values differ, the export follows its rules: the species with the most reliable ID (the latest on a tie) and its ID reliability, the largest count and its precision, the most calves, all the behaviors, the highest photos code, the first animal heading given. Choose another value here if the rule gets it wrong; it’s kept with the survey (in its _consolidated.csv), and the sightings themselves aren’t changed.');
+    if (!G) { box.replaceChildren(sec('Combined values for the NARWC export', help, el('p', { class: 'hint' }, 'Loading…'))); return; }
+    if (!G.length) { box.replaceChildren(sec('Combined values for the NARWC export', help, el('p', { class: 'hint', id: 'rs-combined-none' }, 'No sighting’s resights differ from it.'))); return; }
+    const groups = G.map((g) => {
+      const rows = g.columns.map((c) => {
+        const opts = [...new Set(c.values.filter(Boolean))];
+        const cur = c.chosen ?? '__rule';
+        const sel = el('select', { 'data-sightno': g.sightno, 'data-column': c.key, 'aria-label': `${c.label}: the export uses`, onchange: async (e) => {
+          let v = e.target.value;
+          if (v === '__type') { v = await promptBox(`${c.label} for sighting ${g.sightno}`, 'The value the export uses (as it would be typed in the table)', c.chosen ?? c.rule); if (v == null) { this.renderCombined(); return; } }
+          this.choose(g.sightno, c.key, v === '__rule' ? null : v);
+        } },
+          el('option', { value: '__rule', selected: cur === '__rule' }, `Rule: ${c.rule || '(blank)'}`),
+          ...opts.filter((v) => !c.multi || true).map((v) => el('option', { value: v, selected: cur === v }, v)),
+          c.chosen != null && !opts.includes(c.chosen) ? el('option', { value: c.chosen, selected: true }, c.chosen) : null,
+          el('option', { value: '__type' }, 'Type a value…'));
+        return el('tr', { class: c.differ ? 'rs-differ' : '' }, el('td', {}, c.label),
+          ...c.values.map((v) => el('td', {}, v || '—')),
+          el('td', {}, sel, c.chosen != null ? el('span', { class: 'rs-chosen', title: 'Chosen here, instead of the rule' }, ' ✓ chosen') : null));
+      });
+      return el('div', { class: 'rs-group', 'data-sightno': g.sightno },
+        el('h4', {}, `Sighting ${g.sightno}`, g.open.length ? el('span', { class: 'qc-pill info' }, `differs: ${g.open.join(', ')}`) : null),
+        el('div', { class: 'table-scroll' }, el('table', { class: 'summary rs-combined-table' },
+          el('thead', {}, el('tr', {}, el('th', {}, ''), ...g.rows.map((r, i) => el('th', {}, i ? `Resight ${r.sightno}` : `Sighting ${r.sightno}`)), el('th', {}, 'The export uses'))),
+          el('tbody', {}, rows))));
+    });
+    box.replaceChildren(sec('Combined values for the NARWC export', help, ...groups));
   }
 
   // an existing behaviors list (made before 0.32) has no First surfacing: add it with one click

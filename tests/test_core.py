@@ -704,8 +704,7 @@ def _qc(rec):
 
 def _complete_meta(rec):
     rec.set_meta({"platform_name": "R/V Test", "platform_type": "Shipboard", "organization": "NEAQ",
-                  "chief_scientist": "A. Person", "chief_scientist_email": "a@example.org",
-                  "platform_code": "194", "ddsource": "12", "idsource": "34", "contact_address": "1 Central Wharf, Boston MA"})
+                  "chief_scientist": "A. Person", "chief_scientist_email": "a@example.org"})
 
 
 GOOD_EFFORT = {"Effort": "ON", "Visibility": "10+ nm", "SeaState": "2", "Cloud": "Clear", "Weather": "Clear", "Glare": "None",
@@ -4801,8 +4800,7 @@ def T_builtin(tab, **on):
 
 
 def test_new_survey_details_and_template_identity(tmp_path):
-    """0.75: platform code, data source and ID source codes and contact address start blank in each survey and are required;
-    a template carries a name and version, shown with "modified" once the current template differs; the survey
+    """0.75: a template carries a name and version, shown with "modified" once the current template differs; the survey
     records it."""
     import zipfile as _zf
     from spyhop.server import App
@@ -4818,17 +4816,10 @@ def test_new_survey_details_and_template_identity(tmp_path):
     st = templates.current_status(cfg)
     assert st["modified"] and st["label"] == "Aerial survey 1.0 (modified)" and st["changed"] == ["cloud.csv"]
     _sim_fix(rec)
-    rec.start_survey("A", meta={"platform_type": "Shipboard", "platform_code": "194", "ddsource": "7", "contact_address": "1 Wharf\nBoston"})
-    m = rec.read_meta()
-    assert (m["platform_code"], m["contact_address"]) == ("194", "1 Wharf\nBoston")
+    rec.start_survey("A", meta={"platform_type": "Shipboard"})
+    assert not {"platform_code", "ddsource", "idsource", "contact_address"} & set(rec.read_meta())     # 0.77: not survey details
     assert rec.read_meta_system()["template_identity"] == "Aerial survey 1.0 (modified)"
     assert rec.template_status()["identity"] == "Aerial survey 1.0 (modified)"
-    blank = next(i for i in qc.run_qc(rec)["issues"] if i["check"] == "Survey details complete")
-    assert "ID source code" in blank["message"] and "Platform code" not in blank["message"]
-    rec.end_survey()
-    assert not {"platform_code", "ddsource", "idsource", "contact_address"} & set(cfg.settings["last_meta"])
-    rec.start_survey("B", meta={"platform_type": "Shipboard"})
-    assert rec.read_meta()["platform_code"] == "" and rec.read_meta()["platform_name"] == ""
     rec.end_survey()
     # using a template takes its identity (none: none)
     chk = _run(app.templates_check(_Req({"template": "Pop.spyhop-template.zip"})))

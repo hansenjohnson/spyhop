@@ -727,6 +727,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
 
     # ---- rules (0.52: Tools → Rules, the template's rules.csv)
     run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V, **X})      # 0.71: and the template's tables
+    narwc_on = run_narwc(rec, add, lab, S, E)                                        # 0.77: a NARWC template's checks
 
     order = {"error": 0, "warning": 1, "info": 2}
     tab_order = {"survey": 0, "sightings": 1, "effort": 2, "events": 3, "track": 4}
@@ -737,7 +738,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     counts = {k: sum(1 for x in issues if x["level"] == k) for k in order}
     return {"survey": rec.survey["prefix"], "generated": now.isoformat(), "counts": counts, "issues": issues,
             "checked": {"sightings": len(S), "effort": len(E), "events": len(V), "track": len(T)},
-            "checks": CHECKS, "limits": LIMITS, "track_limits": used_limits, "track_defaults": track_limit_defaults(rec)}
+            "checks": CHECKS + (NARWC_CHECKS if narwc_on else []), "limits": LIMITS, "track_limits": used_limits, "track_defaults": track_limit_defaults(rec)}
 
 
 def run_rules(rec, add, lab, tables: dict) -> int:
@@ -763,6 +764,53 @@ def run_rules(rec, add, lab, tables: dict) -> int:
             n += 1
             add(rule["level"], "Rules", f"{msg} (rule {k})", rule["table"], r, col, lab(rule["table"], r, index[id(r)]))
     return n
+
+
+def run_narwc(rec, add, lab, S, E) -> bool:
+    """0.77: with a NARWC template (one with NARWC export settings), the NARWC export's data checks (Tools → NARWC →
+    Check) as the NARWC group (checks named "NARWC: …"), and resight groups whose values differ. Reads the survey
+    folder's files, as the export does (the tables are saved after every change)."""
+    st = (getattr(rec.cfg, "settings", {}) or {}).get("narwc_export")
+    if not st or rec.survey is None:
+        return False
+    from .narwc import convert, source
+    prefix = rec.survey["prefix"]
+    try:
+        sv = source.load(rec.cfg.survey_dir(prefix), prefix)
+        res = convert.build(sv, st)
+        groups = convert.conflicts(sv, st)
+    except Exception as e:  # noqa: BLE001 — reported, the rest of the check stands
+        add("info", "NARWC: export", f"The NARWC checks couldn't run: {e}", "survey", label="NARWC")
+        return True
+    where = {r.get("RowID"): ("sightings", r, i) for i, r in enumerate(S)}
+    where.update({r.get("RowID"): ("effort", r, i) for i, r in enumerate(E)})
+    skip = {"Resights combined", "Template copy"}
+    for i in res.issues:
+        if i.check in skip:
+            continue
+        hit = where.get(i.row_id) if i.row_id else None
+        if hit:
+            tab, row, k = hit
+            add(i.level, f"NARWC: {i.check}", i.message, tab, row, "", lab(tab, row, k))
+        else:
+            add(i.level, f"NARWC: {i.check}", i.message, "survey", label="NARWC")
+    for g in groups:
+        if not g["open"]:
+            continue
+        hit = where.get(g["rows"][0]["row_id"])
+        add("info", "NARWC: Resight values differ",
+            f"Sighting {g['sightno']} and its resights differ in {', '.join(g['open'])}: the export uses the rules' choice "
+            "unless you choose one in Tools → Resights → Combined values.",
+            "sightings", hit[1] if hit else None, "", lab("sightings", hit[1], hit[2]) if hit else f"Sighting {g['sightno']}")
+    return True
+
+
+NARWC_CHECKS = [
+    ("NARWC", "With a NARWC template: the NARWC export's checks (Tools → NARWC → Check): required values on watch and on "
+     "sightings, labels with no code, Effort entries with no Leg_ID, speeds, sightings in the same second as a watch change, "
+     "more than 15 behaviors, calves and counts, missing angles (line-transect), and sightings whose resights differ "
+     "(Tools → Resights → Combined values)."),
+]
 
 
 # What is checked, for the report's "What is checked" list.

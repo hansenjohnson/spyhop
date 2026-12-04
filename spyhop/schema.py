@@ -60,15 +60,9 @@ SURVEY_META = [
     ("organization", "Organization", "Organization running the survey"),
     ("chief_scientist", "Chief scientist", "Chief scientist for this survey"),
     ("chief_scientist_email", "Chief scientist email", "name@example.org"),
-    # 0.75: codes a database you submit to may assign, and the data contact's address; blank in each new survey
-    ("platform_code", "Platform code", "The platform's code, if the database you submit to assigns one"),
-    ("ddsource", "Data source code", "Your data source code, if the database you submit to assigns one"),
-    ("idsource", "ID source code", "Your identification source code, if the database you submit to assigns one"),
-    ("contact_address", "Contact address", "Postal address of the data contact"),
     ("survey_notes", "Survey notes", "General notes or a summary of the survey: conditions, what went well, problems, follow-up"),
 ]
-META_MULTILINE = {"survey_notes", "contact_address"}
-META_FRESH = ("platform_code", "ddsource", "idsource", "contact_address")   # 0.75: blank in each new survey
+META_MULTILINE = {"survey_notes"}
 STATION_META = ("platform_lat", "platform_lon")    # shown only for a Stationary platform (0.48)       # a text box of several lines in the Survey tab
 
 COMMON_HEAD = [

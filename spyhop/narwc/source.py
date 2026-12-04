@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .. import schema
+from . import overrides
 
 
 def parse_time(s: str) -> datetime | None:
@@ -48,6 +48,7 @@ class Survey:
     settings: dict                   # the template copy's shared settings
     columns: dict[str, dict[str, dict]] = field(default_factory=dict)   # table → key → schema column
     problems: list[str] = field(default_factory=list)
+    overrides: dict[str, dict[str, str]] = field(default_factory=dict)   # 0.77: SightNo → {column: value} (_consolidated.csv)
 
     def list_of(self, tab: str, key: str) -> str | None:
         c = self.columns.get(tab, {}).get(key)
@@ -56,6 +57,22 @@ class Survey:
     def label(self, tab: str, key: str) -> str:
         c = self.columns.get(tab, {}).get(key)
         return (c.get("label") or key) if c else key
+
+
+def columns_of(ttext: str | None) -> dict[str, dict[str, dict]]:
+    """Sightings' and Effort's columns (key → schema column; switched-off ones left out) from a tables.json text."""
+    from .. import tables as T
+    items = {}
+    if ttext:
+        try:
+            items = {x["key"]: x for x in T.clean(json.loads(ttext))[0] if x.get("builtin")}
+        except Exception:  # noqa: BLE001 — an odd tables.json: the default columns
+            items = {}
+    columns = {}
+    for tab in ("sightings", "effort"):
+        cols = T.builtin_schema(tab, items.get(tab) or T.builtin_default(tab))[0]
+        columns[tab] = {c["key"]: c for c in cols}
+    return columns
 
 
 def find_prefix(folder: Path) -> str:
@@ -97,15 +114,7 @@ def load(folder: Path | str, prefix: str | None = None) -> Survey:
         lists = {n: [dict(zip(h, r)) for r in rows] for n, (h, rows) in DEFAULT_LISTS.items()}
     for x in T.load_lists(ttext):                   # the team's own lists (0.73)
         lists.setdefault(x["key"], [dict(e) for e in x.get("rows") or []])
-    items = {}
-    if ttext:
-        try:
-            items = {x["key"]: x for x in T.clean(json.loads(ttext))[0] if x.get("builtin")}
-        except Exception:  # noqa: BLE001 — an odd tables.json: the default columns
-            items = {}
-    columns = {}
-    for tab in ("sightings", "effort"):
-        cols = T.builtin_schema(tab, items.get(tab) or T.builtin_default(tab))[0]
-        columns[tab] = {c["key"]: c for c in cols}
+    columns = columns_of(ttext)
     return Survey(prefix=prefix, folder=folder, meta=meta, sightings=_read_csv(f("sightings")), effort=_read_csv(f("effort")),
-                  track=_read_csv(f("track")), lists=lists, settings=settings, columns=columns, problems=problems)
+                  track=_read_csv(f("track")), lists=lists, settings=settings, columns=columns, problems=problems,
+                  overrides=overrides.load(folder, prefix))

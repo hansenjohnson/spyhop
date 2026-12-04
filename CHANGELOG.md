@@ -6,6 +6,19 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.77.0 — 2026-12-03
+
+**NARWC templates and safeguards.**
+
+- **Survey details:** Platform code, Data source code, ID source code and Contact address are gone (added in 0.75). The database's own codes are given when the data are submitted, outside Spyhop. The NARWC file is now named `<survey>_narwc_<format>.csv`.
+- **NARWC templates** (POP, intermediate and line-transect, version 1.0), kept in their own public repository with a README on choosing a format, adapting a template, the practice survey, exporting and submitting. Each has the full NARWC lists, Effort entries with their legs, the NARWC rules (calves fewer than the count, Number unknown with no count, ID reliability Not recorded for vessels and gear, conditions on watch, unidentified species marked Definite) and the export settings.
+- **The template check:** can the template still produce a NARWC file? It looks at the columns the field mapping uses (there, switched on, of the right kind), the codes in their dropdowns (present, and in the NARWC guide), each Effort entry's Leg_ID, survey lines for the intermediate and line-transect formats, and the altitude for aircraft. It warns when Survey → Tables or Dropdowns is saved, lists the gaps at Start New Survey before the survey starts, and shows in **Tools → NARWC → Template**. It never blocks.
+- **The export settings** (format, options, field mapping) are part of the template's data part: fixed during a survey, like the lists and tables, and kept in the survey's template copy.
+- **Error check** has a **NARWC** group with a NARWC template: the export's checks, and sightings whose resights differ.
+- **Tools → Resights → Combined values** (with Tools → NARWC): for each sighting whose resights differ, each row's values, the value the export's rules choose, and a choice of another (kept with the survey in `<survey>_consolidated.csv`; the sightings aren't changed). The report says which values were chosen.
+- The report notes that the database currently accepts shipboard POP files.
+- **Guide:** a short "Collecting data for NARWC" section, pointing to the templates' README.
+
 ## 0.76.0 — 2026-12-03
 
 **Tools → NARWC: export a survey for the North Atlantic Right Whale Consortium's Sightings and Effort database.**

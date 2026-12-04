@@ -925,6 +925,52 @@ class App:
                        blank=fields.BLANK, defaults=fields.DEFAULTS, guide=fields.GUIDE, surveys=surveys,
                        settings=fields.clean_settings(self.rec.cfg.settings.get("narwc_export") or {}))
 
+    async def narwc_template(self, request):
+        """Tools → NARWC → Template and Start New Survey: the template check (body: settings to check instead of the
+        template's, platform_type)."""
+        from .narwc import fields, template_check
+        body = await request.json() if request.can_read_body else {}
+        cfg = self.rec.cfg
+        st = body.get("settings") if body.get("settings") is not None else cfg.settings.get("narwc_export")
+        saved = cfg.settings.get("narwc_export")
+        try:
+            cfg.settings["narwc_export"] = st
+            found = template_check.check_config(cfg, str(body.get("platform_type") or ""))
+        finally:
+            cfg.settings["narwc_export"] = saved
+        fmt = fields.clean_settings(st or {})["format"] if not any(f["message"].startswith("The NARWC export settings can't") for f in found) else "pop"
+        return json_ok(findings=found, format=fmt, narwc_template=bool(saved),
+                       counts={lv: sum(1 for f in found if f["level"] == lv) for lv in ("error", "warning", "info")})
+
+    async def narwc_resights(self, request):
+        """0.77: Tools → Resights → Combined values: the open survey's sightings whose resights differ."""
+        from .narwc import convert, source
+        if self.rec.survey is None:
+            return json_ok(groups=[])
+        pre = self.rec.survey["prefix"]
+        sv = source.load(self.rec.cfg.survey_dir(pre), pre)
+        st = self._narwc_settings({})
+        return json_ok(survey=pre, groups=convert.conflicts(sv, st))
+
+    async def narwc_override(self, request):
+        """0.77: choose (value) or clear (value null) a combined value for a sighting and its resights."""
+        from .narwc import overrides
+        body = await request.json()
+        if self.rec.survey is None:
+            raise ValueErrorMsg(self.rec.NO_SURVEY)
+        pre = self.rec.survey["prefix"]
+        sn, col = str(body.get("sightno") or "").strip(), str(body.get("column") or "").strip()
+        if not any(str(r.get("SightNo", "")).strip() == sn for r in self.rec.tables["sightings"].rows):
+            raise ValueErrorMsg(f"There's no sighting {sn}.")
+        if schema.column("sightings", col) is None:
+            raise ValueErrorMsg(f"Sightings has no column {col}.")
+        v = body.get("value")
+        try:
+            overrides.save(self.rec.cfg.survey_dir(pre), pre, sn, col, None if v is None else str(v))
+        except ValueError as e:
+            raise ValueErrorMsg(str(e))
+        return await self.narwc_resights(request)
+
     async def narwc_check(self, request):
         from . import narwc
         body = await request.json() if request.can_read_body else {}
@@ -1040,6 +1086,20 @@ class App:
         self._broadcast_soon({"type": "display", "display": self.rec.cfg.display})
         return json_ok(display=self.rec.cfg.display)
 
+    def _narwc_warnings(self) -> list[str]:
+        """0.77: a NARWC template (one with NARWC export settings) that can no longer produce a NARWC file: one warning."""
+        st = self.rec.cfg.settings.get("narwc_export")
+        if not st:
+            return []
+        from .narwc import fields, template_check
+        try:
+            fmt = fields.FORMATS[fields.clean_settings(st)["format"]].split(" (")[0]
+            line = template_check.summary(template_check.check_config(self.rec.cfg), fmt)
+        except Exception:  # noqa: BLE001 — never stops a save
+            log.exception("template check")
+            return []
+        return [line] if line else []
+
     async def save_list(self, request):
         b = await request.json()
         name = str(b.get("list", ""))
@@ -1052,7 +1112,7 @@ class App:
             raise ValueErrorMsg(str(e))
         log.info("list %s saved from Survey → Dropdowns (%d rows)", b.get("list"), len(self.rec.cfg.lists.get(b.get("list"), [])))
         self._broadcast_soon({"type": "reload"})
-        return json_ok()
+        return json_ok(warnings=self._narwc_warnings())
 
     async def save_shortcuts(self, request):
         b = await request.json()
@@ -1076,7 +1136,7 @@ class App:
         self.rec.sync_tables()
         log.info("custom tables saved from Survey → Tables (%d tables)", len(self.rec.cfg.tables))
         self._broadcast_soon({"type": "reload"})
-        return json_ok(tables=self.rec.cfg.tables)
+        return json_ok(tables=self.rec.cfg.tables, warnings=self._narwc_warnings())
 
     async def save_own_lists(self, request):
         """0.73: Survey → Dropdowns → + New list: the team's own lists (all of them at once), for the template's tables."""
@@ -1090,7 +1150,7 @@ class App:
         self.rec.sync_tables()
         log.info("own lists saved from Survey → Dropdowns (%d lists)", len(self.rec.cfg.custom_lists))
         self._broadcast_soon({"type": "reload"})
-        return json_ok(lists=self.rec.cfg.public()["custom_lists"])
+        return json_ok(lists=self.rec.cfg.public()["custom_lists"], warnings=self._narwc_warnings())
 
     async def save_rules(self, request):
         """0.52: Tools → Rules. 0.56: they only change what the Error check reports, so they can change during a survey."""
@@ -2146,6 +2206,9 @@ class App:
         r.add_get("/api/download/{name}", self.download)
         r.add_get("/api/narwc/info", self.narwc_info)                # 0.76: Tools → NARWC (not for viewers: sharing.ALLOWED)
         r.add_post("/api/narwc/check", self.narwc_check)
+        r.add_post("/api/narwc/template", self.narwc_template)
+        r.add_get("/api/narwc/resights", self.narwc_resights)
+        r.add_post("/api/narwc/resights/override", self.narwc_override)
         r.add_post("/api/narwc/export", self.narwc_export)
         r.add_get("/api/narwc/download/{survey}/{name}", self.narwc_download)
         r.add_post("/api/settings", self.settings)

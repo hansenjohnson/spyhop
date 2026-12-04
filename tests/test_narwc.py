@@ -100,8 +100,7 @@ def build_reference(tmp_path):
                                "Notes": r["NOTES"]})
         prev = r
     meta = {"platform_name": "Helen H", "platform_type": "Shipboard", "chief_scientist": "Amy Warren",
-            "chief_scientist_email": "data@example.org", "platform_code": "194", "ddsource": "NEA", "idsource": "RWC",
-            "contact_address": "New England Aquarium\nCentral Wharf, Boston, MA 02110",
+            "chief_scientist_email": "data@example.org",
             "survey_notes": "Steamed south of Nantucket.\n\nFive sightings."}
     fv = [{"name": "Fishing vessel", "code": "FV-U", "definition": "A fishing vessel, type unknown.", "group": "Vessels, gear and debris",
            "scientific_name": "", "aphia_id": "", "shown": "yes", "color": "gray"}]
@@ -160,7 +159,7 @@ def test_reference_fixture(tmp_path):
 def test_reference_export_files(tmp_path):
     folder, _ = build_reference(tmp_path)
     out = narwc.export(folder, {"format": "pop"})
-    assert out["csv_name"] == "2022-01-24-NEA-194.csv" and "cover" not in out
+    assert out["csv_name"] == "Ref_narwc_pop.csv" and "cover" not in out
     z = zipfile.ZipFile(io.BytesIO(out["zip"]))
     assert sorted(z.namelist()) == sorted([out["csv_name"], "narwc_report.html", "narwc_report.txt"])    # no cover sheet: the team's
     text = z.read(out["csv_name"]).decode()
@@ -168,7 +167,7 @@ def test_reference_export_files(tmp_path):
     assert first == ",".join(fields.COLUMNS["pop"]) and first.endswith("BEHAV15,NOTES")
     rpt = z.read("narwc_report.txt").decode()
     assert "Track fixes:" in rpt and "Spyhop" in rpt and "New England Aquarium" in rpt and "cover sheet" in rpt
-    for x in ("Helen H", "194", "24 JAN 2022", "Amy Warren", "NEA", "RWC"):     # the details the cover sheet asks for
+    for x in ("Helen H", "shipboard survey", "24 JAN 2022", "Amy Warren"):      # the details the cover sheet asks for
         assert x in rpt, x
     assert "Steamed south" not in rpt                                            # the day's summary is the team's
 
@@ -204,8 +203,7 @@ def _sample(tmp_path, aerial=False, fmt="pop", **kw):
             IDrel="Probable", Notes="more of them"),
         sig(5, 30, 0, Observer="OBS1"),                                                         # same second as OFF
     ]
-    meta = {"platform_name": "N1", "platform_type": "Aerial" if aerial else "Shipboard", "chief_scientist": "A. Person",
-            "ddsource": "XYZ", "idsource": "XYZ", "platform_code": "77"}
+    meta = {"platform_name": "N1", "platform_type": "Aerial" if aerial else "Shipboard", "chief_scientist": "A. Person"}
     settings = {"observer_altitude_ft": "1000"} if aerial else {}
     return make_survey(tmp_path, meta, effort, sightings, track, narwc_settings={"format": fmt, **kw}, settings=settings)
 
@@ -402,4 +400,180 @@ def test_server_routes_and_settings(tmp_path):
         async with TestClient(TestServer(a.build(viewer=True))) as c:     # not for viewers
             assert (await c.post("/api/narwc/export", json={"survey": folder.name})).status in (401, 403)
             assert (await c.get("/api/narwc/info")).status in (401, 403)
+    asyncio.run(go())
+
+
+# ------------------------------------------------------------------ 0.77: templates and safeguards
+def _cfg(tmp_path, **narwc):
+    from spyhop.config import Config
+    cfg = Config(tmp_path)
+    cfg.save_settings({"narwc_export": {"format": "pop", **narwc}})
+    return cfg
+
+
+def _levels(found, field=None):
+    return [f["level"] for f in found if field is None or f["field"] == field]
+
+
+def test_template_check_finds_gaps(tmp_path):
+    from spyhop.narwc import template_check as C
+    cfg = _cfg(tmp_path)
+    assert not [f for f in C.check_config(cfg, "Shipboard") if f["level"] != "info"]
+    # intermediate needs LEGNO from Transect, switched off in the default template
+    cfg.save_settings({"narwc_export": {"format": "intermediate"}})
+    f = C.check_config(cfg)
+    assert "error" in _levels(f, "LEGNO") and "switched off" in next(x for x in f if x["field"] == "LEGNO")["message"]
+    assert any("shipboard POP" in x["message"] for x in f if x["level"] == "info")
+    cfg.save_settings({"narwc_export": {"format": "pop"}})
+    # a list entry with no code, a code not in the guide, an Effort entry with no Leg_ID, a visibility with no value
+    sp = [dict(r) for r in cfg.lists["species"]] + [{"name": "Sea serpent", "code": ""}, {"name": "Kraken", "code": "KRKN"}]
+    cfg.save_list("species", sp)
+    vis = [dict(r) for r in cfg.lists["visibility"]] + [{"name": "Good", "value": ""}]
+    cfg.save_list("visibility", vis)
+    f = C.check_config(cfg)
+    assert "error" in _levels(f, "SPECCODE") and "warning" in _levels(f, "SPECCODE")
+    assert any("Sea serpent" in x["message"] for x in f) and any("Kraken (KRKN)" in x["message"] for x in f)
+    assert "error" in _levels(f, "VISIBLTY") and any("Good" in x["message"] for x in f)
+    # renaming a label changes nothing
+    cfg.save_list("species", [dict(r) for r in cfg.lists["species"] if r["name"] not in ("Sea serpent", "Kraken")])
+    cfg.save_list("visibility", [dict(r) for r in cfg.lists["visibility"] if r["name"] != "Good"])
+    cloud = [dict(r) for r in cfg.lists["cloud"]]
+    cloud[0]["name"] = "Clear sky"
+    cfg.save_list("cloud", cloud)
+    assert not [x for x in C.check_config(cfg) if x["level"] != "info"]
+    # a required column removed from the mapping's reach: map CLOUD to a column that isn't there
+    cfg.save_settings({"narwc_export": {"format": "pop", "mapping": {"CLOUD": "effort.Sky", "SPECCODE": ""}}})
+    f = C.check_config(cfg)
+    assert "isn't in the template" in next(x for x in f if x["field"] == "CLOUD")["message"]
+    assert "isn't mapped" in next(x for x in f if x["field"] == "SPECCODE")["message"]
+    # an aircraft with no altitude anywhere
+    cfg.save_settings({"narwc_export": {"format": "pop", "mapping": {"ALT": ""}}, "observer_altitude_ft": ""})
+    assert "error" in _levels(C.check_config(cfg, "Aerial"), "ALT")
+    assert C.summary(C.check_config(cfg, "Aerial"), "POP").startswith("This template no longer covers NARWC POP: ")
+
+
+def test_template_check_leg_ids_and_summary(tmp_path):
+    from spyhop.narwc import template_check as C
+    cfg = _cfg(tmp_path, format="line-transect")
+    eff = [dict(r) for r in cfg.lists["effort"]]
+    for r in eff:
+        if r["name"] == "TRANSECT":
+            r["leg_id"] = "transit"
+    cfg.save_list("effort", eff)
+    f = C.check_config(cfg)
+    assert any(x["field"] == "LEGTYPE" and "survey line" in x["message"] for x in f)
+    cols, _ = {"sightings": {}, "effort": {}}, None
+    # every entry off watch: nobody is ever on watch
+    f = C.check({"effort": [{"name": "OFF", "leg_id": "off watch"}, {"name": "Odd", "leg_id": ""}]}, cols, {"format": "pop"})
+    msgs = " ".join(x["message"] for x in f)
+    assert "Odd" in msgs and "puts observers on watch" in msgs
+    assert C.check({}, {}, {"format": "nope"})[0]["level"] == "error"
+
+
+def test_narwc_template_files(tmp_path):
+    """The public NARWC POP template (built from the Phase 0 lists): used in Spyhop, it covers NARWC POP, brings the
+    rules and the export settings, and the tool shows."""
+    from spyhop import templates
+    from spyhop.config import Config
+    from spyhop.narwc import template_check as C
+    cfg = Config(tmp_path)
+    t = templates.read_template(templates.unzip((DATA / "narwc-pop.spyhop-template.zip").read_bytes()))
+    templates.apply_all(cfg, t)
+    cfg.reload()
+    assert cfg.settings["narwc_export"]["format"] == "pop" and templates.identity(cfg) == {"name": "NARWC POP", "version": "1.0"}
+    assert not [f for f in C.check_config(cfg, "Shipboard") if f["level"] != "info"]
+    assert len(cfg.rules) == 5 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
+    assert len(cfg.lists["species"]) > 300 and {r["leg_id"] for r in cfg.lists["effort"]} == set(fields.LEGS)
+    assert any(r["name"] == "Number unknown" for r in cfg.lists["count_precision"])
+
+
+def _narwc_rec(tmp_path, fmt="pop"):
+    rec = Recorder(tmp_path)
+    rec.decoder.feed(__import__("spyhop.nmea", fromlist=["with_checksum"]).with_checksum(
+        "GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    rec.cfg.save_settings({"narwc_export": {"format": fmt}})
+    rec.start_survey("N", meta={"platform_type": "Shipboard", "platform_name": "P", "organization": "O",
+                                "chief_scientist": "C", "chief_scientist_email": "c@example.org"})
+    return rec
+
+
+def test_error_check_narwc_group_and_overrides(tmp_path):
+    from spyhop import qc
+    from spyhop.narwc import overrides
+    rec = _narwc_rec(tmp_path)
+    rec.new_row("effort", {"Effort": "ON", "SeaState": "2", "Visibility": "5 nm", "Cloud": "Clear", "Weather": "Clear",
+                           "Glare": "None", "Port": "OBS1", "Recorder": "OBS2", "Starboard": "OBS3"})
+    s1 = rec.new_row("sightings", {"Species": "Fin whale", "Count": "2", "NumConf": "Exact", "Images": "None", "Observer": "OBS1"})["row"]
+    rep = qc.run_qc(rec)
+    group = [i for i in rep["issues"] if i["check"].startswith("NARWC: ")]
+    miss = [i for i in group if i["check"] == "NARWC: Missing required values"]
+    assert miss and miss[0]["row_id"] == s1["RowID"] and "IDREL" in miss[0]["message"] and miss[0]["label"] == "Sighting 1"
+    assert any(c[0] == "NARWC" for c in rep["checks"])
+    rec.edit("sightings", s1["RowID"], {"IDrel": "Definite"})
+    assert not [i for i in qc.run_qc(rec)["issues"] if i["check"] == "NARWC: Missing required values"]
+    # a resight that differs: an info issue until a value is chosen
+    r1 = rec.new_row("sightings", {"Species": "Sei whale", "Count": "3", "NumConf": "±1", "IDrel": "Definite", "Images": "Stills",
+                                   "ResightOf": "1", "Observer": "OBS1"})["row"]
+    diff = [i for i in qc.run_qc(rec)["issues"] if i["check"] == "NARWC: Resight values differ"]
+    assert diff and "Species" in diff[0]["message"] and diff[0]["row_id"] == s1["RowID"]
+    folder, pre = rec.cfg.survey_dir(rec.survey["prefix"]), rec.survey["prefix"]
+    res = narwc.check(folder)
+    s = next(r for r in res.rows if r["SIGHTNO"] == "1")
+    assert s["SPECCODE"] == "SEWH" and s["NUMBER"] == "3"          # the rules: latest on a tie, largest count
+    overrides.save(folder, pre, "1", "Species", "Fin whale")
+    overrides.save(folder, pre, "1", "Count", "2")
+    overrides.save(folder, pre, "1", "NumConf", "Exact")
+    overrides.save(folder, pre, "1", "Images", "Stills")
+    assert overrides.load(folder, pre) == {"1": {"Species": "Fin whale", "Count": "2", "NumConf": "Exact", "Images": "Stills"}}
+    res = narwc.check(folder)
+    s = next(r for r in res.rows if r["SIGHTNO"] == "1")
+    assert s["SPECCODE"] == "FIWH" and s["NUMBER"] == "2" and s["CONFIDNC"] == "0"
+    assert "chosen in Tools" in narwc.report_text(res)
+    assert not [i for i in qc.run_qc(rec)["issues"] if i["check"] == "NARWC: Resight values differ"]
+    g = convert.conflicts(narwc.load(folder), rec.cfg.settings["narwc_export"])
+    sp = next(c for c in g[0]["columns"] if c["key"] == "Species")
+    assert sp["values"] == ["Fin whale", "Sei whale"] and sp["rule"] == "Sei whale" and sp["chosen"] == "Fin whale"
+    overrides.save(folder, pre, "1", "Species", None)
+    overrides.save(folder, pre, "1", "Count", None)
+    overrides.save(folder, pre, "1", "NumConf", None)
+    overrides.save(folder, pre, "1", "Images", None)
+    assert not overrides.path(folder, pre).exists()
+    # no NARWC template: no NARWC group
+    rec.cfg.settings["narwc_export"] = None
+    assert not [i for i in qc.run_qc(rec)["issues"] if i["check"].startswith("NARWC")]
+    assert r1
+
+
+def test_narwc_routes_0_77(tmp_path):
+    import asyncio
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop.server import App
+    a = App(tmp_path / "a")
+    a.rec.cfg.save_settings({"narwc_export": {"format": "pop"}})
+
+    async def go():
+        async with TestClient(TestServer(a.build())) as c:
+            r = await (await c.post("/api/narwc/template", json={"settings": {"format": "intermediate"}})).json()
+            assert r["ok"] and r["format"] == "intermediate" and r["counts"]["error"] >= 1 and r["narwc_template"]
+            # saving Dropdowns with a gap: a warning comes back
+            rows = [dict(x) for x in a.rec.cfg.lists["cloud"]] + [{"name": "Weird", "code": ""}]
+            r = await (await c.post("/api/config/list", json={"list": "cloud", "rows": rows})).json()
+            assert r["ok"] and r["warnings"] and r["warnings"][0].startswith("This template no longer covers NARWC POP")
+            # the export settings are fixed during a survey
+            _sim = __import__("spyhop.nmea", fromlist=["with_checksum"]).with_checksum
+            a.rec.decoder.feed(_sim("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+            await c.post("/api/survey/start", json={"name": "S", "meta": {"platform_type": "Shipboard"}})
+            bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "intermediate"}}})).json()
+            assert not bad["ok"] and "Export tool settings" in bad["error"]
+            # combined values: none yet; choosing one for a sighting
+            await c.post("/api/tab/sightings/add", json={"prefill": {"Species": "Fin whale", "Count": "1"}})
+            await c.post("/api/tab/sightings/add", json={"prefill": {"Species": "Sei whale", "Count": "1", "ResightOf": "1"}})
+            g = await (await c.get("/api/narwc/resights")).json()
+            assert g["groups"][0]["sightno"] == "1" and g["groups"][0]["open"] == ["Species"], g
+            g = await (await c.post("/api/narwc/resights/override", json={"sightno": "1", "column": "Species", "value": "Fin whale"})).json()
+            assert g["groups"][0]["open"] == [] and g["groups"][0]["columns"][0]["chosen"] == "Fin whale"
+            bad = await (await c.post("/api/narwc/resights/override", json={"sightno": "9", "column": "Species", "value": "x"})).json()
+            assert not bad["ok"]
+        async with TestClient(TestServer(a.build(viewer=True))) as c:
+            assert (await c.post("/api/narwc/resights/override", json={})).status in (401, 403)
     asyncio.run(go())

@@ -54,13 +54,8 @@ def _first_day(res: Result) -> datetime | None:
 
 
 def file_stem(res: Result) -> str:
-    """YYYY-MM-DD-<DDSOURCE>-<platform code> like the database's own names, else the survey's name."""
-    sv = res.survey
-    d = _first_day(res)
-    dd, pc = (sv.meta.get("ddsource") or "").strip(), (sv.meta.get("platform_code") or "").strip()
-    if d and dd:
-        return "-".join(x for x in (d.strftime("%Y-%m-%d"), dd, pc) if x)
-    return f"{sv.prefix}_narwc_{res.format}"
+    """<survey>_narwc_<format> (the database's own codes and file names are given at submission, outside Spyhop)."""
+    return f"{res.survey.prefix}_narwc_{res.format}"
 
 
 def conversions(res: Result) -> list[str]:
@@ -88,20 +83,22 @@ def survey_details(res: Result) -> dict:
     aerial = (m.get("platform_type") or "").strip() == "Aerial"
     return {
         "file_name": file_stem(res),
-        "ddsource": m.get("ddsource", ""), "idsource": m.get("idsource", ""),
+        "data_type": "aerial survey" if aerial else "shipboard survey",
         "date": f"{d.day} {MONTHS[d.month - 1]} {d.year}" if d else "",
-        "platform": m.get("platform_name", ""), "platform_code": m.get("platform_code", ""),
+        "platform": m.get("platform_name", ""),
         "altitude": ("meters" if res.settings["alt_unit"] == "m" else "feet") if aerial else "NA",
         "contact": m.get("chief_scientist", ""), "email": m.get("chief_scientist_email", ""),
     }
 
 
-DETAILS = (("file_name", "File name"), ("ddsource", "DDSOURCE"), ("idsource", "IDSOURCE"), ("date", "Date (UTC)"),
-           ("platform", "Platform"), ("platform_code", "Platform code"), ("altitude", "Altitude units"),
+DETAILS = (("file_name", "File name"), ("data_type", "Data type"), ("date", "Date (UTC)"),
+           ("platform", "Platform"), ("altitude", "Altitude units"),
            ("contact", "Contact"), ("email", "Email"))
+HOST_NOTE = ("The database (hosted by the New England Aquarium) currently accepts shipboard POP files; ask its data manager "
+             "before sending files in another format or from another platform.")
 SENDING = ("Fill in the Consortium's data submission cover sheet, with your own short summary of the day, and send it "
            "with the CSV file to the data manager of the NARWC Sightings and Effort database, hosted by the New England "
-           "Aquarium. Headings are true and times UTC. See the Consortium's website for the current contact.")
+           "Aquarium, with the codes the database has given your team (platform, data source and ID source). Headings are true and times UTC. See the Consortium's website for the current contact.")
 
 
 def _issue_line(i: Issue) -> str:
@@ -116,7 +113,7 @@ def report_text(res: Result, csv_name: str = "") -> str:
              *([f"File: {csv_name}"] if csv_name else []),
              f"Format: {fields.FORMATS[res.format]}", f"Guide: {fields.GUIDE} (column order {fields.FORMAT_VERSION})",
              f"Spyhop: {_version()}", f"Template: {sv.meta.get('template_identity') or '(no name)'}",
-             f"Records: {len(res.rows)}", ""]
+             f"Records: {len(res.rows)}", f"Note: {HOST_NOTE}", ""]
     lines.append("For the cover sheet")
     for k, lab in DETAILS:
         lines.append(f"  {lab}: {ci.get(k) or '(blank)'}")
@@ -130,7 +127,7 @@ def report_text(res: Result, csv_name: str = "") -> str:
         for g in res.groups:
             lines.append(f"  Sighting {g['sightno']} with {', '.join(g['rows'][1:])}")
             for k, (v, frm, why) in g["chosen"].items():
-                lines.append(f"    {k}: {v or 'blank'} (from {frm}: {why})")
+                lines.append(f"    {k}: {v or 'blank'} ({why})" if frm == "chosen" else f"    {k}: {v or 'blank'} (from {frm}: {why})")
     lines += ["", "Check"]
     lines += [f"  {_issue_line(i)}" for i in res.issues] or ["  No problems found."]
     import textwrap
@@ -149,7 +146,8 @@ def report_html(res: Result, csv_name: str = "") -> str:
              "h2{margin-top:1.6rem}.lev{font-weight:600}</style></head><body>",
              f"<h1>NARWC export report: {e(sv.prefix)}</h1><table>"]
     for k, v in (("File", csv_name), ("Format", fields.FORMATS[res.format]), ("Guide", f"{fields.GUIDE} (column order {fields.FORMAT_VERSION})"),
-                 ("Spyhop", _version()), ("Template", sv.meta.get("template_identity") or "(no name)"), ("Records", str(len(res.rows)))):
+                 ("Spyhop", _version()), ("Template", sv.meta.get("template_identity") or "(no name)"), ("Records", str(len(res.rows))),
+                 ("Note", HOST_NOTE)):
         parts.append(f"<tr><th>{e(k)}</th><td>{e(v)}</td></tr>")
     parts.append("</table><h2>For the cover sheet</h2><table>")
     for k, lab in DETAILS:
@@ -163,7 +161,7 @@ def report_html(res: Result, csv_name: str = "") -> str:
     if res.groups:
         parts.append("<h2>Resights combined</h2><table><tr><th>Sighting</th><th>Resights</th><th>Values used</th></tr>")
         for g in res.groups:
-            vals = "<br>".join(f"{e(k)}: {e(v or 'blank')} <small>(from {e(frm)}: {e(why)})</small>" for k, (v, frm, why) in g["chosen"].items())
+            vals = "<br>".join(f"{e(k)}: {e(v or 'blank')} <small>({e(why) if frm == 'chosen' else 'from ' + e(frm) + ': ' + e(why)})</small>" for k, (v, frm, why) in g["chosen"].items())
             parts.append(f"<tr><td>{e(g['sightno'])}</td><td>{e(', '.join(g['rows'][1:]))}</td><td>{vals}</td></tr>")
         parts.append("</table>")
     parts.append("<h2>Check</h2>")
