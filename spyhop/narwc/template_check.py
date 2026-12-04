@@ -80,21 +80,24 @@ def check(lists: dict, columns: dict, settings: dict | None, platform_type: str 
             if col.get("type") not in NUMBER_TYPES and not lst:
                 out.append(_finding("warning", f"{where} needs numbers, but {src[1]} is a {col.get('type')} column: "
                                     "anything that isn't a number is left blank.", fld))
+        elif kind == "heading":                          # 0.78: a bearing in degrees, with AnHeadRef
+            if col.get("type") not in NUMBER_TYPES:
+                out.append(_finding("warning", f"{where} needs a bearing in degrees, but {src[1]} is a {col.get('type')} column.", fld))
         elif kind == "position" and col.get("type") not in ("lat", "lon", "float"):
             out.append(_finding("error", f"{where} needs a latitude or longitude column.", fld))
     # the effort list: every entry has a leg; the formats with survey lines need one
     eff = lists.get("effort") or []
-    no_leg = [r.get("name", "") for r in eff if (r.get("leg_id") or "").strip().lower() not in F.LEGS]
+    no_leg = [r.get("name", "") for r in eff if (r.get("code") or "").strip() not in F.LEG_OF_CODE]
     if no_leg:
-        out.append(_finding("error", f"Effort entr{'y' if len(no_leg) == 1 else 'ies'} with no Leg_ID ({_few(no_leg)}): "
-                            "their rows would be exported as off watch.", "LEGSTAGE", "Set the Leg_ID in Survey → Dropdowns → Effort."))
-    legs = {(r.get("leg_id") or "").strip().lower() for r in eff} & set(F.LEGS)
+        out.append(_finding("error", f"Effort entr{'y' if len(no_leg) == 1 else 'ies'} with no leg code ({_few(no_leg)}): "
+                            "their rows would be exported as off watch.", "LEGSTAGE", "Set the Code in Survey → Dropdowns → Effort."))
+    legs = {F.LEG_OF_CODE.get((r.get("code") or "").strip(), "") for r in eff} & set(F.LEGS)
     if not legs - {"off watch"}:
-        out.append(_finding("error", "No Effort entry puts observers on watch (a Leg_ID other than off watch).", "LEGSTAGE",
-                            "Set the Leg_ID of the on-watch entries in Survey → Dropdowns → Effort."))
+        out.append(_finding("error", "No Effort entry puts observers on watch (a code other than 0).", "LEGSTAGE",
+                            "Set the Code of the on-watch entries in Survey → Dropdowns → Effort."))
     if fmt != "pop" and "survey line" not in legs:
         out.append(_finding("error", f"No Effort entry is a survey line, which the {name} format is built on.", "LEGTYPE",
-                            "Give an entry (e.g. TRANSECT) the Leg_ID survey line."))
+                            "Give an entry (e.g. TRANSECT) the Code 2 (survey line)."))
     if fmt != "pop" and "circling" not in legs:
         out.append(_finding("info", "No Effort entry is circling, so a survey line can't be broken off and resumed.", "LEGSTAGE"))
     # the survey's platform (at Start New Survey)
@@ -105,9 +108,6 @@ def check(lists: dict, columns: dict, settings: dict | None, platform_type: str 
                                 "keep an Altitude column on Sightings.", "ALT"))
     elif platform_type == "Other":
         out.append(_finding("warning", "The platform type is Other: the export treats it as a ship (LEGTYPE 5 in POP).", "LEGTYPE"))
-    if fmt != "pop" or platform_type == "Aerial":
-        out.append(_finding("info", f"The database (hosted by NEAq) currently accepts shipboard POP files; ask its data manager "
-                            f"before sending {'aerial ' if platform_type == 'Aerial' else ''}{name} files."))
     order = {"error": 0, "warning": 1, "info": 2}
     return sorted(out, key=lambda f: order[f["level"]])
 
@@ -158,7 +158,7 @@ def check_config(cfg, platform_type: str = "") -> list[dict]:
         item = items.get(tab) or T.builtin_default(tab)
         every[tab] = {c["key"]: c for c in (item.get("columns") or [])}
     return check(cfg.lists, cols, cfg.settings.get("narwc_export"), platform_type,
-                 cfg.settings.get("observer_altitude_ft", ""), every)
+                 cfg.settings.get("observer_altitude", ""), every)
 
 
 def summary(findings: list[dict], fmt_name: str) -> str:

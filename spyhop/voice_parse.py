@@ -130,6 +130,22 @@ def _small(ws, i):
     return None
 
 
+_POINTS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+_CW = {"north": "N", "east": "E", "south": "S", "west": "W", "northeast": "NE", "northwest": "NW", "southeast": "SE",
+       "southwest": "SW", "northnortheast": "NNE", "eastnortheast": "ENE", "eastsoutheast": "ESE", "southsoutheast": "SSE",
+       "southsouthwest": "SSW", "westsouthwest": "WSW", "westnorthwest": "WNW", "northnorthwest": "NNW"}
+
+
+def compass_at(ws: list[str], i: int) -> tuple[float, int] | None:
+    """0.78: a compass point spoken at ws[i] ("north", "north east", "north north east") → (degrees, words used)."""
+    best = None
+    for n in (1, 2, 3):
+        w = "".join(ws[i:i + n])
+        if i + n <= len(ws) and w in _CW:
+            best = (_POINTS.index(_CW[w]) * 22.5, n)
+    return best
+
+
 def number_at(ws: list[str], i: int):
     """A spoken or written number starting at ws[i]: (value, n_tokens, digits) or None.
     digits keeps leading zeros of digit-by-digit numbers ("zero two zero" → "020")."""
@@ -270,15 +286,6 @@ def _aliases(entry: dict, kind: str) -> list[tuple[str, bool]]:
                 add(f"plus or minus {w}")
         elif name.lower() == "exact":
             add("exactly")
-    if kind == "animal_heading" and re.fullmatch(r"[NESW]{1,3}", name):    # 0.75: "north", "north northeast"
-        W = {"N": "north", "E": "east", "S": "south", "W": "west"}
-        if len(name) == 3:
-            add(f"{W[name[0]]} {W[name[1]]}{W[name[2]]}")
-            add(f"{W[name[0]]} {W[name[1]]} {W[name[2]]}")
-        else:
-            add("".join(W[c] for c in name))
-            if len(name) == 2:
-                add(" ".join(W[c] for c in name))
     if kind == "effort":
         up = name.upper()
         if up in ("ON", "OFF"):
@@ -390,7 +397,7 @@ KEYWORDS = {
                      "number conf", "numb conf", "precision", "count precision"], []),
         "AnHead": (["animal heading", "heading", "headed", "heading towards", "heading toward"], []),     # 0.75
         "FieldID": (["field id", "fieldid", "field i d"], []),
-        "Altitude": (["altitude"], ["feet", "ft"]),
+        "Altitude": (["altitude"], ["feet", "ft", "meters", "metres"]),
         "Images": (["images", "image", "photos", "photo", "pictures"], []),
     },
     "effort": {
@@ -696,6 +703,14 @@ class _Parser:
                             self.put(col, self.ctx.lists.by_value(kind, r[0]) or fmt_num(r[0]), r[1], r[2] - r[1], r[4])
                             break
                         continue
+                    if col == "AnHead" and self.free(j):            # 0.78: "heading north east" → 45, true
+                        cp = compass_at(ws, j)
+                        if cp:
+                            self.used.update(range(i, i + n))
+                            self.put(col, fmt_num(cp[0]), j, cp[1])
+                            if self.ctx.has("AnHeadRef") and "AnHeadRef" not in self.values:
+                                self.values["AnHeadRef"] = {"value": "T", "sure": True, "heard": " ".join(ws[j:j + cp[1]])}
+                            break
                     if c.get("type") in ("int", "float", "seq"):
                         r = self.num_after(j)
                         if r:
@@ -949,7 +964,7 @@ class _Parser:
 
     # -- numbers with no keyword, in the script's order
     LIMITS = {"Bearing": (0, 360), "SeaState": (0, 12), "Calves": (0, 1e9), "Count": (1, 1e9), "Distance": (0, 1e9)}
-    NO_FALLBACK = {"GlareStart", "GlareEnd", "Segment", "Altitude", "ResightOf", "VesHdg"}
+    NO_FALLBACK = {"GlareStart", "GlareEnd", "Segment", "Altitude", "ResightOf", "VesHdg", "AnHead"}
 
     def order_fallback(self):
         """Numbers said with no keyword go to the script's number columns in order (the first sure, others unsure)."""

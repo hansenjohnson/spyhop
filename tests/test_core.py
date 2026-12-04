@@ -1180,12 +1180,17 @@ def test_save_lists_and_shortcuts(tmp_path):
     cfg.save_list("visibility", [{"name": "Near", "value": "0,5"}, {"name": "Far", "value": "10"}])
     assert [v["value"] for v in cfg.lists["visibility"]] == ["0.5", "10"]            # no Other in the closed lists
     eff = [dict(r) for r in cfg.lists["effort"]]
-    eff[0]["leg_id"] = "transit"                                       # Start
+    eff[0]["code"] = "1"                                               # Start: always 0 (0.78: the leg as a code)
     cfg.save_list("effort", eff)
-    assert cfg.lists["effort"][0]["leg_id"] == "off watch"
-    eff[1]["leg_id"] = "sideways"
-    with pytest.raises(ValueError, match="Leg_ID must be one of"):
+    assert cfg.lists["effort"][0]["code"] == "0"
+    eff[1]["code"] = "7"
+    with pytest.raises(ValueError, match="Code must be 0"):
         cfg.save_list("effort", eff)
+    eff[1]["code"] = "0"                                               # ON is on: 0 is off watch
+    with pytest.raises(ValueError, match="doesn't go with Code 0"):
+        cfg.save_list("effort", eff)
+    eff[1]["code"], eff[1]["status"] = "0", "off"
+    cfg.save_list("effort", eff)
     cfg.save_list("observers", [{"name": "HJ", "full_name": "Hansen Johnson"}, {"name": "NA", "full_name": "None"}])
     assert cfg.lists["observers"][0]["full_name"] == "Hansen Johnson"
     with pytest.raises(ValueError):
@@ -1885,7 +1890,7 @@ def test_template_carries_settings_feeds_waypoints_routes_overlays(tmp_path):
     assert names == {"spyhop-config.json", "species.csv", "event_types.csv", "observers.csv", "behaviors.csv", "shortcuts.csv",
                      "visibility.csv", "weather.csv", "cues.csv", "reticles.csv", "effort.csv", "rules.csv", "tables.json",
                      "cloud.csv", "sea_state.csv", "glare.csv", "count_precision.csv", "id_reliability.csv", "photos.csv",
-                     "animal_heading.csv",                                           # 0.75: the coded lists
+                     # 0.75: the coded lists (0.78: no animal_heading.csv: AnHead is a bearing)
                      "waypoints.csv", "routes/Line 1.gpx", "overlays/zones.geojson"}      # no feed data, no display.csv
     assert doc["min_spyhop"] == "0.28.0" and doc["includes"] == ["waypoints", "routes", "overlays"] and doc["made_with"] == __version__
     # 0.41: serial inputs are in templates too, named; which are in use stays with each computer
@@ -2198,7 +2203,7 @@ def test_reticle_sighting_altitude_and_platforms(tmp_path):
     rec = Recorder(tmp_path)
     rec.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
     rec.cfg.save_settings({"distance_unit": "reticles-binos", "tracking_interval": 1})      # 0.37: the reticles list
-    rec.cfg.save_settings({"observer_altitude_ft": "33"})          # 0.54: Settings → General (was the survey's Platform altitude)
+    rec.cfg.save_settings({"observer_altitude": "33"})          # 0.54: Settings → General (was the survey's Platform altitude)
     rec.start_survey("R", meta={"platform_type": "Shipboard"})
     r = rec.new_row("sightings", {"Bearing": "90", "BrgRef": "T", "Distance": "1"}, lat=41.0, lon=-70.0)["row"]
     row = next(x for x in rec.tables["sightings"].rows if x["RowID"] == r["RowID"])
@@ -2208,8 +2213,8 @@ def test_reticle_sighting_altitude_and_platforms(tmp_path):
     rec.edit("sightings", r["RowID"], {"Altitude": "66"})                      # a higher eye: further away
     row = next(x for x in rec.tables["sightings"].rows if x["RowID"] == r["RowID"])
     assert geo.haversine_m(41.0, -70.0, float(row["SigLat"]), float(row["SigLon"])) > got * 1.2
-    with pytest.raises(ValueError, match="number of feet"):
-        rec.cfg.save_settings({"observer_altitude_ft": "high"})
+    with pytest.raises(ValueError, match="is a number"):
+        rec.cfg.save_settings({"observer_altitude": "high"})
     assert "platform_altitude_ft" not in [m[0] for m in schema.SURVEY_META]
     with pytest.raises(ValueErrorMsg, match="Shipboard, Aerial, Stationary or Other"):
         rec.set_meta({"platform_type": "Vessel"})
@@ -2581,7 +2586,7 @@ def test_reticles_visibility_weather_lists_and_glare(tmp_path):
     assert "marks" not in cfg.list_header("reticles")
     assert by["big-eyes"]["method"] == "binoculars"
     _sim_fix(rec)
-    rec.cfg.save_settings({"observer_altitude_ft": "750"})
+    rec.cfg.save_settings({"observer_altitude": "750"})
     rec.start_survey("R", meta={"platform_type": "Aerial"})
     def place(unit, dist):
         r = rec.new_row("sightings", {"Bearing": "90", "BrgRef": "T", "Distance": dist, "DistUnit": unit}, lat=41.0, lon=-70.0)
@@ -3998,7 +4003,7 @@ def _parse_ctx(tab):
       "DistUnit": "reticles-binos", "Behaviors": "Fluke-up dive"}, {"DistUnit"}, ""),
     ("sightings", "right whale two, with a calf, probable, bearing one fifty, one and a half miles, heading north",
      {"Species": "North Atlantic right whale", "Count": "2", "Calves": "1", "IDrel": "Probable", "Bearing": "150",
-      "Distance": "1.5", "DistUnit": "nm", "AnHead": "N"}, set(), ""),
+      "Distance": "1.5", "DistUnit": "nm", "AnHead": "0", "AnHeadRef": "T"}, set(), ""),
     ("sightings", "minke whale single at 2 o'clock 300 meters breach",
      {"Species": "Minke whale", "Count": "1", "Bearing": "2", "BrgRef": "C", "Distance": "300", "DistUnit": "m", "Cue": "Breach"}, set(), ""),
     ("sightings", "humpback whale 3 animals 270 degrees 2 big eyes reticles",
@@ -4716,7 +4721,7 @@ VALID_CODES = {
     "behaviors": {f"{i:02d}" for i in range(0, 99)} - {"27", "29", "31", "32", "33", "39", "46", "47", "48", "49", "66", "95", "96"},
     "weather": set("BCDFGHLPRSTX"), "cloud": {"0", "1", "2", "3", "4", "9"}, "sea_state": {str(i) for i in range(8)},
     "glare": {"0", "1", "2", "3"}, "count_precision": {f"{i:02d}" for i in range(12)}, "id_reliability": {"1", "2", "3", "9"},
-    "photos": {"1", "2", "3", "4", "5"}, "animal_heading": {f"{i:02d}" for i in range(18)} | {"20", "21", "22"},
+    "photos": {"1", "2", "3", "4", "5"},
 }
 
 
@@ -4742,8 +4747,9 @@ def test_coded_default_lists():
     ss = {r[0]: (r[1], r[2]) for r in DEFAULT_LISTS["sea_state"][1]}
     assert ss["2.5"] == ("3", "2.5") and ss["7+"] == ("7", "7") and "9" not in ss                # halves round up
     eff = {r[0]: dict(zip(DEFAULT_LISTS["effort"][0], r)) for r in DEFAULT_LISTS["effort"][1]}
-    assert all(e["leg_id"] in LEGS for e in eff.values()) and eff["TRANSECT"]["leg_id"] == "survey line"
-    assert eff["PHOTO-ID"]["leg_id"] == "circling" and eff["Start"]["leg_id"] == "off watch"
+    assert all(LEGS[int(e["code"])] for e in eff.values()) and LEGS[int(eff["TRANSECT"]["code"])] == "survey line"
+    assert eff["PHOTO-ID"]["code"] == "4" and eff["Start"]["code"] == "0"                  # 0.78: the leg as a code
+    assert all((e["status"] == "off") == (e["code"] == "0") for e in eff.values())
     assert "Drone" not in [r[0] for r in DEFAULT_LISTS["photos"][1]]
     sight = {c["key"]: c for c in T.builtin_default("sightings")["columns"]}
     effort = {c["key"]: c for c in T.builtin_default("effort")["columns"]}
@@ -4751,7 +4757,7 @@ def test_coded_default_lists():
     assert effort["Cloud"]["required"] and not effort["Transect"]["required"] and not sight["AnHead"]["required"]
     cols, off, _ = T.builtin_schema("effort", T.builtin_default("effort"))
     keys = [c["key"] for c in cols]
-    assert off == ["Transect"] and "Transect" not in keys and keys.index("Cloud") == keys.index("Weather") - 1
+    assert off == ["Transect", "Block", "Stratum"] and "Transect" not in keys and keys.index("Cloud") == keys.index("Weather") - 1
 
 
 def test_coded_lists_in_use(tmp_path):
@@ -4769,8 +4775,8 @@ def test_coded_lists_in_use(tmp_path):
     rec.start_survey("N", meta={"platform_type": "Shipboard"})
     s = rec.new_row("sightings", {"Species": "narw", "Count": "1"})["row"]                 # hidden, by its code
     assert s["Species"] == "Narwhal"
-    s = rec.edit("sightings", s["RowID"], {"Species": "HUWH", "Behaviors": "20; travel", "NumConf": "at least", "AnHead": "nne"})["row"]
-    assert (s["Species"], s["Behaviors"], s["NumConf"], s["AnHead"]) == ("Humpback whale", "Tail slap / lobtail; Travel", "At least", "NNE")
+    s = rec.edit("sightings", s["RowID"], {"Species": "HUWH", "Behaviors": "20; travel", "NumConf": "at least", "AnHead": "-20"})["row"]
+    assert (s["Species"], s["Behaviors"], s["NumConf"], s["AnHead"]) == ("Humpback whale", "Tail slap / lobtail; Travel", "At least", "340")
     w = rec.edit("sightings", s["RowID"], {"Behaviors": "54"})          # shared by four behaviors: not a label
     assert w["row"]["Behaviors"] == "54" and w["warnings"]
     for col, bad in (("SeaState", "9"), ("Cloud", "Sunny"), ("NumConf", "Definite"), ("Images", "Drone")):
@@ -4826,3 +4832,22 @@ def test_new_survey_details_and_template_identity(tmp_path):
     _run(app.templates_use(_Req({"token": chk["token"]})))
     assert templates.identity(cfg) == {"name": "Aerial survey", "version": "1.0"} and not templates.current_status(cfg)["modified"]
     assert templates.identity_label({}) == "" and templates.clean_identity({"name": "", "version": ""}) == {}
+
+
+def test_animal_heading_is_a_bearing(tmp_path):
+    """0.78: AnHead is a bearing with its reference (AnHeadRef, from the bearing reference setting); spoken as a number
+    or a compass point (true); Error check's range; the effort list's Code is its leg type and the Status follows."""
+    from spyhop import voice_parse as V, qc
+    ctx = _parse_ctx("sightings")
+    got = V.parse("humpback two, heading north east", "sightings", ctx)["values"]
+    assert got["AnHead"]["value"] == "45" and got["AnHeadRef"]["value"] == "T"
+    got = V.parse("humpback two, heading two seven zero", "sightings", ctx)["values"]
+    assert got["AnHead"]["value"] == "270" and "AnHeadRef" not in got
+    rec = Recorder(tmp_path)
+    rec.cfg.save_settings({"bearing_reference": "R"})
+    rec.start_survey("A", meta={"platform_type": "Shipboard"})
+    s = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1", "AnHead": "-90"})["row"]
+    assert (s["AnHead"], s["AnHeadRef"]) == ("270", "R")
+    s = rec.edit("sightings", s["RowID"], {"AnHeadRef": "C", "AnHead": "14"})["row"]
+    assert any(i["column"] == "AnHead" and "clock" in i["message"] for i in qc.run_qc(rec)["issues"])
+    assert rec.label_of_code("effort", "2") is None                  # leg codes aren't shorthand for an entry

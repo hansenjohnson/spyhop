@@ -21,7 +21,7 @@ from pathlib import Path
 
 from . import __version__, geo, resights, reticle, schema, tzguess, voice_parse
 from .clock import zone_abbr
-from .config import LEGS, Config
+from .config import LEG_CODES, Config
 from .nmea import NmeaDecoder, RawLog, VesselState
 import uuid
 
@@ -567,11 +567,16 @@ class Recorder:
         self.emit({"type": "reload"})
         return meta
 
+    def alt_ft(self, alt) -> float:
+        """0.78: an altitude as recorded (Survey → Data collection → Altitude unit) in feet, for the reticles."""
+        v = float(alt)
+        return v / 0.3048 if self.cfg.settings.get("altitude_unit") == "m" else v
+
     def platform(self) -> tuple[str, str]:
         """(platform type of the open survey, else of the last survey details; the default observer altitude in ft,
         Settings → General → Altitude and reticles, 0.54: it was the survey details' Platform altitude)."""
         meta = self.read_meta() if self.survey else (self.cfg.settings.get("last_meta") or {})
-        return meta.get("platform_type") or "", str(self.cfg.settings.get("observer_altitude_ft") or "")
+        return meta.get("platform_type") or "", str(self.cfg.settings.get("observer_altitude") or "")
 
     def survey_info(self) -> dict | None:
         if self.survey is None:
@@ -1230,6 +1235,8 @@ class Recorder:
         """0.75: the label of the one entry of a list with this code (codes may repeat: None if several have it).
         Not a number in a list whose labels are numbers (sea state: "3" is the label 3, not the code 3)."""
         code = (code or "").strip().lower()
+        if name == "effort":                     # 0.78: its codes are leg types (0–4), not shorthand for an entry
+            return None
         rows = self.cfg.lists.get(name) or []
         if not code or (not re.search(r"[a-z]", code) and any(re.fullmatch(r"[\d.]+\+?", r.get("name", "")) for r in rows)):
             return None
@@ -1269,7 +1276,7 @@ class Recorder:
                 v = float(s.replace(",", "."))
             except ValueError:
                 raise ValueErrorMsg(f"{c['label']} must be a number")
-            if key in ("Bearing", "VesHdg"):
+            if key in ("Bearing", "VesHdg", "AnHead"):
                 # negative bearings count back from 360 (−10 = 350), handy for relative bearings to port
                 if not -360 <= v <= 360:
                     raise ValueErrorMsg(f"{c['label']} must be between −360 and 360 (−10 is the same as 350)")
@@ -1519,7 +1526,7 @@ class Recorder:
                         warnings.append("Set the platform altitude (Survey tab, or this row's Alt) to turn the reticle reading into a distance.")
                         return warnings
                     try:
-                        dist_m = reticle.distance_m(float(d), float(alt), reticle.settings_for(entry))
+                        dist_m = reticle.distance_m(float(d), self.alt_ft(alt), reticle.settings_for(entry))
                     except reticle.ReticleError as e:
                         warnings.append(f"{e} The animal's position wasn't calculated.")
                         return warnings
@@ -1561,7 +1568,7 @@ class Recorder:
             alt = row.get("Altitude") or self.platform()[1]
             entry = self.reticle_entry(unit)
             try:
-                d = reticle.reading_for(dm, float(alt), reticle.settings_for(entry)) if alt and entry else None
+                d = reticle.reading_for(dm, self.alt_ft(alt), reticle.settings_for(entry)) if alt and entry else None
             except (ValueError, ZeroDivisionError):
                 d = None
             if d is None or d < 0:                 # no reading for it (marks, no altitude): give it in meters
@@ -1866,6 +1873,8 @@ class Recorder:
             row["VesHdg"] = f"{v['best_heading']:.0f}"
         if "BrgRef" in row:
             row["BrgRef"] = self.cfg.settings.get("bearing_reference", "M")
+        if "AnHeadRef" in row:                                       # 0.78
+            row["AnHeadRef"] = self.cfg.settings.get("bearing_reference", "M")
         if "DistUnit" in row:
             row["DistUnit"] = self.cfg.settings.get("distance_unit", "nm")
         if "Altitude" in row:
@@ -2730,8 +2739,8 @@ class Recorder:
             "schema": {"tabs": schema.TABS, "fixed_lists": schema.FIXED_LISTS, "survey_meta": schema.SURVEY_META,
                        "reticle": {"methods": reticle.METHODS, "presets": {k: list(v) for k, v in reticle.PRESETS.items()}},
                        "template_parts": templates.PARTS,
-                       # 0.75: the legs (the effort list's Leg_ID), the survey details shown as text boxes
-                       "legs": list(LEGS), "meta_multiline": sorted(schema.META_MULTILINE)},
+                       # 0.75: the legs (the effort list's codes, 0.78), the survey details shown as text boxes
+                       "legs": [[c, n] for c, n in LEG_CODES.items()], "meta_multiline": sorted(schema.META_MULTILINE)},
             "survey": self.survey_info(),
             "resume_prompt": self.pending_resume,
             "surveys": self.list_surveys(),

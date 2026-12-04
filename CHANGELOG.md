@@ -6,6 +6,29 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.78.0 — 2026-12-04
+
+- **Effort list:** its columns are now Label, Status and **Code**. The Code is the leg type (0 off watch, 1 transit, 2 survey line, 3 cross-leg, 4 circling; Leg_ID before) and goes with the Status: off with 0, on with 1–4. Choosing one sets the other.
+- **Animal heading is a bearing:** AnHead is now a number of degrees, with its reference in a new **AnHRef** column (M, T, R or C, like Bearing's Ref; it starts at your bearing reference). It can be spoken as a number or a compass point ("heading north east", a true heading). The Animal heading dropdown list is gone. The NARWC export turns the heading into a compass point.
+- **Event log:** the Events tab is now called **Event log** (it's made from the event tables). Settings → General → Tables → **Event log tab**: Automatic (shown when the template has two or more event tables), Shown or Hidden.
+- **Survey → Data collection:** new **Altitude unit** (feet or meters: the unit of Alt and the default observer altitude, which is now in that unit) and **Survey monitored for all species listed in the species dropdown** (with a ? that explains it). Both are part of the template and fixed during a survey.
+- **Effort:** new optional columns **Block** and **Stratum** (off to start with; Survey → Tables).
+- **Templates:**
+  - The list shows each template's **Description** instead of "Compared with here". The description is a new field in the save dialog, separate from what changed.
+  - **Select** replaces "Use this template…". It still shows what would change before anything does.
+  - **Update** applies only to the template in use. It's now one button below the list.
+- **NARWC export:**
+  - It exports only the open survey.
+  - The "Aircraft: restricted" option is gone. An aircraft's LEGTYPE is 7 or 9 from the new all-species setting.
+  - ALT is in the altitude unit as recorded.
+  - BLOCK and STRATUM come from the new Effort columns.
+  - ANGLEL, ANGLER and STRIP can be mapped to columns (blank by default).
+  - The tool no longer has a Template section (the template check still runs on save and at Start New Survey).
+  - The Check button is now **Error check**.
+  - **Export** asks where to save the zip (a copy stays in the survey's exports folder).
+  - The report no longer has the note about which formats the database accepts.
+- **NARWC templates:** now in the **spyhop-templates** repository as `narwc-pop`, `narwc-intermediate` and `narwc-line-transect`, each with a description. Effort entries use leg codes, Transect/Block/Stratum are on for intermediate and line-transect, and there's no animal heading list.
+
 ## 0.77.0 — 2026-12-03
 
 **NARWC templates and safeguards.**

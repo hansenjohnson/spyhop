@@ -59,11 +59,11 @@ Untick or delete the simulator in Settings → Inputs, make your real GPS the **
 The lists, shortcuts and settings Spyhop records with are the **current template**. If your team shares a template, start with that:
 
 - **Survey → Templates → Get a template from the web:** paste the address your team gave you and press **Check**. Spyhop shows what would change; **Pull it** makes it this computer's current template (a backup of the old one is kept).
-- Or, for a template file you've been sent, put it in the templates folder (**Open the templates folder**), press **Refresh**, and press **Use this template…** on it.
+- Or, for a template file you've been sent, put it in the templates folder (**Open the templates folder**), press **Refresh**, and press **Select** on it.
 
 To change the template yourself:
 
-- **Survey → Dropdowns:** the Species, Events, Behaviors, Cues and Observers lists; count precision, ID reliability, photos and animal heading; the Effort, Visibility, Sea state, Cloud, Weather and Glare lists; Reticles; and lists of your own (**+ New list**). The coded lists carry standard codes behind readable labels. Edit, add, reorder, hide or remove entries, then press **Save**.
+- **Survey → Dropdowns:** the Species, Events, Behaviors, Cues and Observers lists; count precision, ID reliability and photos; the Effort, Visibility, Sea state, Cloud, Weather and Glare lists; Reticles; and lists of your own (**+ New list**). The coded lists carry standard codes behind readable labels. Edit, add, reorder, hide or remove entries, then press **Save**.
 - **Survey → Tables:** the data tables. Relabel or switch off Sightings and Effort columns and set Effort's watch positions; add your own tables from presets: **Other events** (in the default template, for any event), **Drones**, **Casts** (CTD), **Acoustics** (drifters), **Imagery** (photo passes of a sighting), **Follows**, **Blow**, **Poop**, **Biopsy**, or a blank one. Tables whose rows are events (a drone flight, a CTD cast…) make the **Events** tab and the event markers. See [Custom tables](#custom-tables).
 - **Settings → Shortcuts:** the keyboard shortcuts, including ones that start a sighting of a given species.
 - **Tools → Rules:** your team's own checks, such as "every CTD cast has an ID" (see [Rules](#rules)).
@@ -142,7 +142,7 @@ Spyhop doesn't look for updates by itself: check before a field season, or to ge
 
 ### The three panes
 
-The **map** (top left), **Survey, Tools and Settings** (top right), and the **data tables** (Sightings, Effort, the template's tables, Events and Audio, across the full width at the bottom so their columns have room). A data table and a Survey/Tools/Settings page show at the same time (e.g. Sightings below, Tools → Summary above).
+The **map** (top left), **Survey, Tools and Settings** (top right), and the **data tables** (Sightings, Effort, the template's tables, the Event log and Audio, across the full width at the bottom so their columns have room). A data table and a Survey/Tools/Settings page show at the same time (e.g. Sightings below, Tools → Summary above).
 
 - **Resize:** drag the bar between the map and Survey/Tools/Settings, or the bar above the data tables (or click a bar and use the arrow keys; double-click it for the starting size).
 - **Minimize** (▁, the larger buttons at the right of a pane's header): the map or Survey/Tools/Settings shrinks to a thin strip at the side and the other takes the top (click the strip to bring it back); the data tables shrink to their tab bar (click a tab, or ▴, to bring them back; Ctrl/⌘+Shift+M toggles it). With both top panes minimized, the data tables get almost the whole window.
@@ -194,9 +194,9 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Current:** start, end, close and delete the survey; export data; save a survey package; the survey details and notes; the survey's template. With no survey open, the **Survey** tab opens here.
   - **Saved:** the surveys in the data folder, with **Open Data Folder**, **Open Survey Package…** and **Refresh**.
   - **Data collection**, **Dropdowns**, **Tables** and **Templates** are the template: what changes how data are recorded, so they're fixed while a survey is active (a 🔒 on their tabs, and a yellow note over them; see [Templates](#templates)):
-    - **Data collection:** the track point interval (a point every second by default) and the magnetic variation.
+    - **Data collection:** the track point interval (a point every second by default), the magnetic variation, the **altitude unit** (feet or meters: the unit of Alt and the default observer altitude) and **Survey monitored for all species listed in the species dropdown** (tick it when observers watched for and recorded every species in the list; the ? says more; exports that need to know use it).
     - **Dropdowns:** the drop-down lists of the current template.
-    - **Tables:** the columns of Sightings, Effort, Events and Audio, and your own data tables (see [Custom tables](#custom-tables)).
+    - **Tables:** the columns of Sightings, Effort, the Event log and Audio, and your own data tables (see [Custom tables](#custom-tables)).
     - **Templates:** using, saving and sharing templates.
 - **Entry → Voice:** the record buttons (Sighting, Effort, Event, Note only), the microphone and the backup (see [Voice recording](#voice-recording)).
 - **Tools:**
@@ -249,8 +249,8 @@ The tables work like a spreadsheet:
   - **Calibrated marks:** evenly spaced marks (e.g. on an aircraft's window or wing strut), counted down from the horizontal (mark 0). **Degrees per division** is the angle from one mark to the next; type the mark number (it can be a fraction, e.g. 2.5) in Dist.
   - **Inclinometer degrees:** the angle below the horizontal, in degrees (90° is straight down).
   - The default list has `binos` (7×, 0.573°), `big-eyes` (25×, 0.0771°) and `incl` (inclinometer). Several can be used in one survey, and each sighting records which.
-- **Prec** (count precision, the CSV column is NumConf) says how precise Num is: **Exact**, **±1** to **±1000**, **At least** (Num is a minimum), **Estimated** or **Number unknown**. **IDrel** says how sure the identification is (**Definite**, **Probable**, **Possible**, or **Not recorded** for vessels, gear and debris). **Photos** (the CSV column is Images) is **None**, **Stills**, **Video** or **Stills + video**. **AnHead** (animal heading) is where the animals were heading: a compass point (N, NNE…), **Circling** or **Various**, or for a vessel **Underway, course unknown**, **Stationary** or **Anchored**. All four come from their lists in Survey → Dropdowns and take only values from them.
-- **Default observer altitude (ft)** (Settings → General → Altitude and reticles): the observers' eye height above the water on a ship or station, or the usual survey altitude for an aircraft. It fills in each new sighting's Alt, which turns reticle readings into distances. It's a shared setting, so it travels with the template.
+- **Prec** (count precision, the CSV column is NumConf) says how precise Num is: **Exact**, **±1** to **±1000**, **At least** (Num is a minimum), **Estimated** or **Number unknown**. **IDrel** says how sure the identification is (**Definite**, **Probable**, **Possible**, or **Not recorded** for vessels, gear and debris). **Photos** (the CSV column is Images) is **None**, **Stills**, **Video** or **Stills + video**. All three come from their lists in Survey → Dropdowns and take only values from them. **AnHead** (animal heading) is the direction the animals were heading, in degrees, with its reference in **AnHRef**: **M** magnetic, **T** true, **R** relative to the bow, or **C** a clock position (12 = the way the vessel is heading). AnHRef starts at your bearing reference (Settings → General); they're switched on and off together in Survey → Tables.
+- **Default observer altitude** (Settings → General → Altitude and reticles; in the altitude unit of Survey → Data collection, feet by default): the observers' eye height above the water on a ship or station, or the usual survey altitude for an aircraft. It fills in each new sighting's Alt, which turns reticle readings into distances. It's a shared setting, so it travels with the template.
 - **The Alt column** (Settings → General → Altitude and reticles): *Automatic* shows it for aerial surveys and hides it for shipboard and stationary ones; it can also be always shown or hidden. It is always kept in the file.
 
 ### Resights
@@ -266,7 +266,7 @@ A resight is another sighting of animals already recorded: closing in for photos
 
 ### Effort
 
-- The Effort column's values come from the **effort list** (Survey → Dropdowns → Effort). Each entry has a **name**, a **status** (on or off effort), a **Leg_ID** (the leg: off watch, transit, survey line, cross-leg or circling), a **definition** (shown in the drop-down) and a **color** (the track's color while that value is in force). The default list has **ON** (observers on watch), **TRANSECT** (a systematic line-transect survey), **DIRECTED** (a directed survey or activity), **PHOTO-ID** and **FOLLOW** (a focal follow), all on effort, and **OFF**. The status decides what counts as on effort on the track, in the Summary (which also gives the time in each on-effort value), in reports and in the Error check. **Start**, **End** and **ERROR** are always in the list and always off effort.
+- The Effort column's values come from the **effort list** (Survey → Dropdowns → Effort). Each entry has a **label**, a **status** (on or off effort), a **code** (the leg type: 0 off watch, 1 transit, 2 survey line, 3 cross-leg or 4 circling; off goes with 0 and on with 1–4, and choosing one sets the other), a **definition** (shown in the drop-down) and a **color** (the track's color while that value is in force). The default list has **ON** (observers on watch), **TRANSECT** (a systematic line-transect survey), **DIRECTED** (a directed survey or activity), **PHOTO-ID** and **FOLLOW** (a focal follow), all on effort, and **OFF**. The status decides what counts as on effort on the track, in the Summary (which also gives the time in each on-effort value), in reports and in the Error check. **Start**, **End** and **ERROR** are always in the list and always off effort.
 - The first row is always **Start** (added when the survey starts; it can't be changed or deleted), and **End** can only be the last row.
 - A new row copies everything from the previous row except the notes. Right after the Start row, Effort is left blank for you to choose. The Toggle effort shortcut (Ctrl/⌘+Shift+F) goes OFF, then back on as the last on-effort value you were on.
 - **Seg** (effort segment) is numbered by Spyhop: each Effort row whose status differs from the row before starts a new segment (e.g. TRANSECT, TRANSECT with new conditions, OFF, TRANSECT → 2, 2, 3, 4 after the Start row's 1). It's renumbered after every change and carried onto sightings and events in the merged CSV. Hide it in **Settings → General → Tables**.
@@ -278,8 +278,9 @@ A resight is another sighting of animals already recorded: closing in for photos
 ### Events and waypoints
 
 - **Events** are recorded in the template's tables (see [Custom tables](#custom-tables)). The default template has an **Other events** table (O1, O2…): time, position, **Event** (the type), **ID** and Notes, for anything without a table of its own. The default Event types list has CTD casts, drifters, acoustic drifters, drone flights, tags, biopsies, moorings, plankton tows and **Other**. Vessels, marine debris and fishing gear are recorded as Sightings (they're at the end of the default species list). **ID** is free text for an instrument or sample ID (CTD cast number, tag ID…). Each event type has a short code (e.g. `CTD`); type the code to pick the event, and the map label shows code + ID.
-- **The Events tab** (after the template's tables, next to Audio) is made from every table whose rows are events: Other events, Drones (each row a Drone flight), Casts… in time order. Its **ID** is the event's number in its own table, with the table's prefix (O3, D1, C2). It can't be typed in: **Go to its row** (or a click on its **ID**, or starting to type in a cell) goes to the event's own row, where you change or delete it. Adding an event (**Add event here** on the map, the add-event shortcut, a recording for an event) adds an Other events row. Event markers on the map can still be dragged.
-- **Export Data → All events in one CSV file** (off by default) writes the Events tab as `<survey>_events.csv`, with the table each event came from; the separate CSVs have each table as its own file, and the merged CSV has each event with its table (EventTable).
+- **The Event log** (after the template's tables, next to Audio; Events before 0.78) is made from every table whose rows are events: Other events, Drones (each row a Drone flight), Casts… in time order. Its **ID** is the event's number in its own table, with the table's prefix (O3, D1, C2). It can't be typed in: **Go to its row** (or a click on its **ID**, or starting to type in a cell) goes to the event's own row, where you change or delete it. Adding an event (**Add event here** on the map, the add-event shortcut, a recording for an event) adds an Other events row. Event markers on the map can still be dragged.
+- **Showing it:** Settings → General → Tables → **Event log tab**: Automatic (shown when the template has two or more event tables), Shown or Hidden. Hiding it changes nothing else: the events stay in their own tables, on the map and in the exports.
+- **Export Data → All events in one CSV file** (off by default) writes the Event log as `<survey>_events.csv`, with the table each event came from; the separate CSVs have each table as its own file, and the merged CSV has each event with its table (EventTable).
 - **Waypoints** (Tools → Waypoints): each has its own **Shape** (Circle, Diamond, Square, Triangle, Star) and **Color** (pick from the list or type a `#hex` code). Waypoints belong to no survey and are kept across surveys.
 
 ### Insert row, columns and row colors
@@ -300,7 +301,7 @@ A resight is another sighting of animals already recorded: closing in for photos
 | Ctrl+Shift+R, Ctrl+Shift+H | Add a sighting pre-filled with North Atlantic right whale / Humpback whale |
 | Ctrl+Shift+L | Add a resight of the selected sighting |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo in the table you're in (while typing in a box they undo the typing, as usual) |
-| Ctrl+1 … 5 | Sightings, Effort, Events, Tools → Summary, Settings → General |
+| Ctrl+1 … 5 | Sightings, Effort, Event log, Tools → Summary, Settings → General |
 | Ctrl+PageUp/PageDown, Alt+←/→ | Previous/next tab |
 | Ctrl+Shift+C | Center on the vessel |
 | Ctrl+Shift+M | Minimize / restore the data tables |
@@ -399,7 +400,7 @@ The details are **platform name** (vessel, aircraft or station), **platform type
   - **Stationary:** a tower. The platform doesn't move, so only the Start and End positions are recorded, with no trackline in between. The status bar says *Stationary (no trackline)*.
     - **Station latitude / longitude** (shown only for Stationary): the station's position, in any lat/lon format (e.g. `41 54.05 N`, `070 19.80 W`). When both are given, that position is the platform position for the whole survey (every row, the map), the status bar says **STATION**, and no GPS is needed: Start New Survey doesn't ask for a GPS fix or check the clock. Give both or neither; leave them blank to use the GPS. They can be corrected during the survey (new records use the new position).
   - **Other:** a dot. The trackline is recorded.
-- The observers' height above the water is **Default observer altitude (ft)** in Settings → General → Altitude and reticles (see [Sightings](#sightings)).
+- The observers' height above the water is **Default observer altitude** in Settings → General → Altitude and reticles (see [Sightings](#sightings)).
 - **Survey notes** (below the details): general notes or a summary of the survey, as many lines as you like. They're shown in the Summary and its HTML and PDF files.
 - The details are saved with the survey as `<survey>_metadata.csv` and included in exports and the summary (the exported file has the station position only for a Stationary survey).
 
@@ -499,7 +500,7 @@ After each recording stops, it waits its turn and is transcribed in the backgrou
 **How the words become values.** Spyhop reads the transcript using the table's **script** and the Dropdowns lists:
 
 - **Lists:** species, behaviors, cues, observers, event types, effort, weather and glare are found by their name, code or short name ("humpback" for *Humpback whale*, "right whale", "travelling" for *Travel*), also when slightly misheard. Nothing outside a list is ever filled in.
-- **Keywords:** a value after a column's name goes to that column: its label or key as written in the table ("**numconf** exact", "**IDrel** probable", "**images** none", "**cue** blow"), also after a comma ("calves, zero"), and the usual words: **bearing**, **distance**, **number**, **observer**, **precision**, **heading** (AnHead: "heading north"), **Beaufort** or **sea state**, **visibility**, **cloud**, **weather**, **glare**, **transect**, **port / recorder / starboard** (the observers in Effort), **field ID**, **ID** (IDrel in Sightings; the ID column in Events). Whisper's spellings "ID rail" and "I.D." are understood. "**None**" fills None where the list has it, else leaves the cell empty. A word that starts a list entry ("cue, body") is a guess at that entry. A number before **animals**, **calf/calves** or a unit (**reticles**, **meters**, **miles**, **nautical miles**, **yards**, **kilometers**, or a reticle's name: "two big eyes reticles") too.
+- **Keywords:** a value after a column's name goes to that column: its label or key as written in the table ("**numconf** exact", "**IDrel** probable", "**images** none", "**cue** blow"), also after a comma ("calves, zero"), and the usual words: **bearing**, **distance**, **number**, **observer**, **precision**, **heading** (AnHead: "heading two seven zero", or a compass point, "heading north east", which is a true heading), **Beaufort** or **sea state**, **visibility**, **cloud**, **weather**, **glare**, **transect**, **port / recorder / starboard** (the observers in Effort), **field ID**, **ID** (IDrel in Sightings; the ID column in Events). Whisper's spellings "ID rail" and "I.D." are understood. "**None**" fills None where the list has it, else leaves the cell empty. A word that starts a list entry ("cue, body") is a guess at that entry. A number before **animals**, **calf/calves** or a unit (**reticles**, **meters**, **miles**, **nautical miles**, **yards**, **kilometers**, or a reticle's name: "two big eyes reticles") too.
 - **Numbers** can be said digit by digit ("two seven zero"), the usual way ("two seventy", "one fifty", "two hundred and seventy") or as fractions ("two and a half", "half a mile"). "**Two o'clock**" is a clock bearing (Ref C). "**At least five**" sets Prec to At least ("**plus or minus five**", "**exactly**" and "**estimated**" work too); "**visibility two miles**" picks the Vis entry whose value is nearest; "**Beaufort three and a half**" is 3.5; "**no calves**" is 0, "**with a calf**" 1; "**single**" is 1, "**pair**" 2. A bearing followed by **relative**, **true** or **magnetic** sets Ref.
 - **A number said with no keyword** ("humpback, three") goes to the script's number columns in order: Num first, then Calves, Bearing, Distance.
 - **Definite / probable / possible** (or *definitely, probably, possibly*) said without a keyword go to **IDrel** ("probably a humpback", "humpback, definite"). (If your template's count-precision list has those words too, they go by where they're said: next to the number to Prec, next to the species to IDrel.)
@@ -555,9 +556,9 @@ A table's **Position hidden in the table** box (in its settings) keeps the vesse
 
 A **label** is only what the table shows: the CSV keeps the column's **CSV name** (Species, Count…), so scripts and pipelines that read the CSVs don't change. Drag the rows to set the order of the columns in the CSV. **Restore defaults** undoes all the changes to a table.
 
-### Events and Audio columns
+### Event log and Audio columns
 
-**Events** and **Audio** are in the list too (after the template's tables, as in the data pane). Their columns can be relabelled (the CSV keeps their names), and columns added:
+The **Event log** and **Audio** are in the list too (after the template's tables, as in the data pane). Their columns can be relabelled (the CSV keeps their names), and columns added:
 
 - **Events:** **+ Column from the event tables** shows the column of that CSV name from each table whose rows are events (e.g. *Station* from Casts and Other events, or *ID*), blank where a table has none. It's edited in the event's own table, like the rest of Events, and the all-events CSV includes it.
 - **Audio:** **+ Custom column** adds a column of your team's own (e.g. a quality or review column), kept in the audio CSV and typed in the Audio table.
@@ -578,14 +579,14 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 
 ### Tables whose rows are events
 
-**Its rows are events** (in the table's settings) makes a table's rows show in the Events tab and on the map:
+**Its rows are events** (in the table's settings) makes a table's rows show in the Event log and on the map:
 
 - **Yes, all of one type:** every row is that event type (Drones → Drone flight, Acoustics → Acoustic drifter, Casts → CTD cast).
 - **Yes, the type is chosen in each row:** a *One choice* column from the Event types list holds it (Other events' **Event** column).
 
 Only one table can be the second kind (new events with no table of their own go there), and an event type can belong to one table only. If a preset's event type isn't in Survey → Dropdowns → Event types, Spyhop offers to add it. The Error check's event checks (on land, out of order…) point at the row in its own table.
 
-**Each event table is its own CSV** (`<survey>_other_events.csv`, `<survey>_drones.csv`…), with its own columns; the Events tab, the event markers and the merged CSV bring them together. **Export Data → All events in one CSV file** writes them as one file too.
+**Each event table is its own CSV** (`<survey>_other_events.csv`, `<survey>_drones.csv`…), with its own columns; the Event log, the event markers and the merged CSV bring them together. **Export Data → All events in one CSV file** writes them as one file too.
 
 ## Internet use
 
@@ -662,11 +663,11 @@ Good to know:
 
 **Tools → Error check:** press **Run error check** before you finish a survey (or any time). It lists problems as **errors** (must fix), **warnings** (probably wrong) and **notes** (worth a look). **Show** takes you to the row and column in the data table (the row flashes). It doesn't change anything, except when you press a **Fix** button. **Save report…** downloads the list as a CSV.
 
-**Check** and the counts of the last check (errors, warnings, notes) show at the right of the data tables' header, next to the Sightings, Effort and Events tabs, whenever a survey is open (– – – until it's been checked). Click it to run the check and open the Error check. A dot means the data has changed since. **What is checked** lists every check, with a link to your rules (Tools → Rules).
+**Check** and the counts of the last check (errors, warnings, notes) show at the right of the data tables' header, next to the data tabs, whenever a survey is open (– – – until it's been checked). Click it to run the check and open the Error check. A dot means the data has changed since. **What is checked** lists every check, with a link to your rules (Tools → Rules).
 
 **Check automatically** runs the check quietly every 1, 2, 5, 10, 15 or 30 minutes while a survey is active (off by default). The counts next to the data tabs, the highlights in the tables are kept up to date, and a message pops up when a check finds more errors or warnings than the one before. It's a shared setting, so it travels with the template.
 
-**Highlight in the tables** (next to the Show filter) colors each cell with a problem in the Sightings, Effort and Events tables, in the color of its level (red for errors, amber for warnings, blue for notes), for the levels ticked in Show. A problem with a whole row colors the row number; hover over a cell to read its problems. The colors are from the last check: run it again after fixing things. It's remembered on this computer.
+**Highlight in the tables** (next to the Show filter) colors each cell with a problem in the Sightings, Effort, Event log and event tables, in the color of its level (red for errors, amber for warnings, blue for notes), for the levels ticked in Show. A problem with a whole row colors the row number; hover over a cell to read its problems. The colors are from the last check: run it again after fixing things. It's remembered on this computer.
 
 It checks:
 
@@ -682,11 +683,11 @@ It checks:
 
 ### Rules
 
-**Tools → Rules** holds your team's own checks of the values in one row of **Sightings**, **Effort**, **Events** or one of the template's own tables (Imagery, Drones, Casts…). Each rule reads as a sentence: *if* every "if" condition is true, *then* every "then" condition must be true too. For example:
+**Tools → Rules** holds your team's own checks of the values in one row of **Sightings**, **Effort**, the **Event log** or one of the template's own tables (Imagery, Drones, Casts…). Each rule reads as a sentence: *if* every "if" condition is true, *then* every "then" condition must be true too. For example:
 
 | Table | If | Then |
 |---|---|---|
-| Events | Event is CTD cast | ID isn't blank |
+| Event log | Event is CTD cast | ID isn't blank |
 | Effort | Weather is Fog | Glare is not Severe |
 | Sightings | Behaviors includes Mom/calf | Calves > 0 |
 | Sightings | Species is Unid. large whale | IDrel is Definite |
@@ -727,8 +728,8 @@ The last one is the rule Spyhop starts with: there can't be more calves than ani
 
 Reports can be run, saved and changed at any time, during a survey too: they never change the data. Saved reports are part of the template's preferences, so every computer reports a survey the same way.
 
-- **Table:** Sightings, Events or Effort. Sightings reports leave out resights: each group of animals appears once, as its first sighting.
-- **Species** (Sightings) or **Event types** (Events): the codes in this survey, with how many rows each has. Click one or more to keep only those; none picked keeps all. **Add a species…** finds any entry in the list.
+- **Table:** Sightings, Event log or Effort. Sightings reports leave out resights: each group of animals appears once, as its first sighting.
+- **Species** (Sightings) or **Event types** (Event log): the codes in this survey, with how many rows each has. Click one or more to keep only those; none picked keeps all. **Add a species…** finds any entry in the list.
 - **Columns:** tick the columns to show; drag a ticked one by its **⠿** to set the order. Besides the table's own columns there are **Time**, **Time (formatted)** (`2026-11-07 10:54 EST`), **Date**, **Clock time**, **Position**, **Latitude**, **Longitude** (in the lat/lon format of Settings → General; for sightings the animals' position) and the **Species code** or **Event code**.
 - **More conditions:** **On effort only**, a **time range**, and any number of conditions on a column: *is*, *is not*, *contains*, *doesn't contain*, *is blank*, *isn't blank*, *is more than*, *is less than*. All must hold.
 - The result is in time order, with a **total** under number columns (Num, Calves). Click a row to show it in its table.
@@ -820,7 +821,7 @@ A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's
 
 - **The data part**, which defines or works out what's recorded, and so can't change during a survey:
   - the drop-down lists: species, event types, behaviors, cues, observers, effort, visibility, weather, and your own lists
-  - the tables (Survey → Tables): Sightings, Effort, Events and Audio as your team keeps them, and your own tables
+  - the tables (Survey → Tables): Sightings, Effort, the Event log and Audio as your team keeps them, and your own tables
   - the reticles
   - the track point interval and the magnetic variation
 - **The preferences**, which can change at any time:
@@ -840,7 +841,7 @@ Every computer has a **current template**: the one in use, kept unzipped in `tem
 
 ### Drop-down lists
 
-**Survey → Dropdowns** edits the lists of the current template: **Species**, **Events**, **Behaviors**, **Cues**, **Observers**, **Count precision**, **ID reliability**, **Photos**, **Animal heading**, **Effort**, **Visibility**, **Sea state**, **Cloud**, **Weather**, **Glare** and **Reticles**.
+**Survey → Dropdowns** edits the lists of the current template: **Species**, **Events**, **Behaviors**, **Cues**, **Observers**, **Count precision**, **ID reliability**, **Photos**, **Effort**, **Visibility**, **Sea state**, **Cloud**, **Weather**, **Glare** and **Reticles**.
 
 - **Label, code and definition.** The label is what observers see in the drop-down and what the tables store. The code is what an export for a database can use instead. The default lists carry standard codes: HUWH for a humpback whale, 54 for feeding, 03 for a count precision of ±5, and so on. A template can bring a database's full lists, or your own codes. The definition is shown in the drop-down (hover over an entry) and in the Behaviors checklist.
   - **Codes may repeat:** several labels can share one code. *Surface feed*, *Subsurface feed* and *Skim feed* are all behavior 54, for example, so your team keeps its finer labels and the export still has the database's code. Labels must be unique.
@@ -850,8 +851,8 @@ Every computer has a **current template**: the one in use, kept unzipped in `tem
   - An entry that isn't shown is left out of the drop-down, but it's still a valid value: type its label or its code in the cell to find it (it's marked *not shown*). In the Behaviors checklist, **Show all** lists them.
   - This keeps the drop-downs short when a template brings a long list (a full species list can have about 300 codes).
   - **Find** (above a long list, or one with Shown) filters the rows by label, code or group. **Show all** / **Hide all** (or **Show these** / **Hide these** while finding) tick or untick Shown for every row in view.
-- **Effort entries** have a status (on or off effort), a **Leg_ID**, a definition and a color.
-  - **Leg_ID** is the leg: *off watch*, *transit*, *survey line*, *cross-leg* or *circling*. Exports that code the watch and the leg use it. Start, End and ERROR are always off watch.
+- **Effort entries** have a label, a status (on or off effort), a **code**, a definition and a color.
+  - The **code** is the leg type: *0* off watch, *1* transit, *2* survey line, *3* cross-leg or *4* circling. Exports that code the watch and the leg use it. Off goes with 0 and on with 1–4: choosing one sets the other. Start, End and ERROR are always 0.
 - **Colors:** species and events have a color: a color name such as `red` or `darkorange`, a code such as `#1f6fd1`, or picked with the color picker beside it. **Color names…** (below the list) shows every color name Spyhop understands as a chart of swatches: click one to use it for the row whose color box you clicked last. The color boxes also suggest names as you type.
 - Drag an entry by its **⠿** handle to set the order of the drop-down (or focus the handle and press ↑ / ↓); entries with a group are gathered under its heading. **✕** removes an entry, **Add entry** and **Sort A–Z** do what they say, and **Save** keeps the changes. Spyhop shows what's wrong and saves nothing until it's fixed.
 - Renaming or removing an entry doesn't change rows already recorded; the Error check flags values that are no longer in the list.
@@ -874,17 +875,17 @@ In **Settings → Shortcuts**, click a shortcut's keys and press the new ones, c
 
 ### Using, saving and sharing templates
 
-**Survey → Templates** lists the templates in the templates folder (`templates/saved`), with each one's latest change, whether it matches this computer, and which one is in use.
+**Survey → Templates** lists the templates in the templates folder (`templates/saved`), with each one's description, its latest change, and which one is in use.
 
-- **Use this template…** shows what would change, grouped as data, preferences and added items, then replaces this computer's current template with it, with no merging. A backup of the current template is kept first (**Backups → Restore…** undoes it).
-- **Save as a new template…** saves the current template as a new file; **Update…** replaces a saved template with the current template. Both ask for your name and what changed, and add it to the template's record of changes (a new template's record starts fresh, with that entry first).
-- **Name and version** (optional, when saving): what the template says it is, e.g. *Aerial survey* and *1.0*. Survey → Templates shows it under the file name and as **Name and version** for the current template, and each survey records it. Once anything in the current template differs from the saved template it came from, it's marked **modified**: you can still record with it, but it's no longer exactly the published template.
+- **Select** shows what a template would change, grouped as data, preferences and added items; nothing changes until you press **Use it** there, which replaces this computer's current template with it, with no merging. A backup of the current template is kept first (**Backups → Restore…** undoes it).
+- **Save as a new template…** saves the current template as a new file; **Update <name>…** (below the list) replaces the saved template in use with the current template. Only the template in use can be updated: to change another, select it first. Both ask for your name and what changed, and add it to the template's record of changes (a new template's record starts fresh, with that entry first).
+- **Name and version** (optional, when saving): what the template says it is, e.g. *Aerial survey* and *1.0*. Survey → Templates shows it under the file name and as **Name and version** for the current template, and each survey records it. A **Description** says what the template is for and who uses it, shown in the list (what changed in each save is kept separately, in its record of changes). Once anything in the current template differs from the saved template it came from, it's marked **modified**: you can still record with it, but it's no longer exactly the published template.
 - **Get a template from the web:** paste the template's web address and press **Check** to see what would change, then **Pull it**. A copy is kept in the templates folder for offline use. A team can keep its template on Google Drive, Dropbox or GitHub, and each computer gets the latest with one button. See [TEMPLATES.md](TEMPLATES.md) for sharing and hosting templates.
 - **Open the current template** opens its folder, for editing files by hand.
 
 ### What can't change during a survey
 
-From Start until End, nothing in the template's data part can change: the drop-down lists (except their colors, groups and Shown ticks), the reticles, the custom tables, the track point interval and the magnetic variation (Survey → Data collection, Dropdowns and Tables). Their controls are greyed out, and editing their files by hand is undone when they're read again. So the copy of the template kept with each survey is exactly what its data were recorded with.
+From Start until End, nothing in the template's data part can change: the drop-down lists (except their colors, groups and Shown ticks), the reticles, the custom tables, the track point interval, the magnetic variation, the altitude unit, whether all species were watched for and an export tool's settings (Survey → Data collection, Dropdowns and Tables). Their controls are greyed out, and editing their files by hand is undone when they're read again. So the copy of the template kept with each survey is exactly what its data were recorded with.
 
 **Survey → Templates is greyed out during a survey:** no template can be used, saved, updated, got from the web or restored from a backup until the survey ends. You can still download a saved template and open the templates folders. The preferences (shortcuts, rules, saved reports, map display, the lists' colors and so on) can still be changed in their own tabs, and reports can be run during a survey.
 
@@ -964,14 +965,14 @@ One format is saved and downloaded as that file; several come as **one zip**. Ev
 
 ### Collecting data for NARWC
 
-Teams submitting to the North Atlantic Right Whale Consortium (NARWC) Sightings and Effort database can set Spyhop up with one of the public **NARWC templates** (POP, intermediate or line-transect). The templates' own README, in the repository they come from, is the guide: choosing a format, using and adapting a template, the practice survey, exporting and submitting. In short:
+Teams submitting to the North Atlantic Right Whale Consortium (NARWC) Sightings and Effort database can set Spyhop up with one of the public **NARWC templates** (narwc-pop, narwc-intermediate or narwc-line-transect, in the spyhop-templates repository on GitHub). That repository's README is the guide: choosing a format, using and adapting a template, the practice survey, exporting and submitting. In short:
 
-- **Use the template** from Survey → Templates. It brings the full NARWC lists, Effort entries with their legs, the NARWC rules and the export settings, and it shows **Tools → NARWC**. (Settings → General → Export tools → NARWC shows the tool without a template.)
-- **Adapt it if you need to.** Spyhop checks that it can still produce a NARWC file when you save Survey → Tables or Dropdowns, at Start New Survey, and in **Tools → NARWC → Template**. It warns, never blocks.
-- **Run a practice survey before the season:** the simulator, a few Effort rows and sightings (one with a resight), then Tools → NARWC → Check and Export. It tests the template from end to end, as you've adapted it.
+- **Use the template** from Survey → Templates. It brings the full NARWC lists, Effort entries with their leg codes, the NARWC rules and the export settings, and it shows **Tools → NARWC**. (Settings → General → Export tools → NARWC shows the tool without a template.)
+- **Adapt it if you need to.** Spyhop checks that it can still produce a NARWC file when you save Survey → Tables or Dropdowns, and at Start New Survey. It warns, never blocks.
+- **Run a practice survey before the season:** the simulator, a few Effort rows and sightings (one with a resight), then Tools → NARWC → **Error check** and **Export**. It tests the template from end to end, as you've adapted it.
 - **During the survey,** Error check has a **NARWC** group with the export's checks.
 - **Resights** become one record with their sighting; where their values differ, **Tools → Resights → Combined values** shows the value the export uses and lets you choose another.
-- **Export** from Tools → NARWC: a zip with the NARWC CSV file and a report. Fill in the Consortium's cover sheet yourselves, with your summary of the day and the codes the database has given your team, and send it with the CSV file. The database currently accepts shipboard POP files: ask its data manager before sending another format.
+- **Export** from Tools → NARWC (the open survey): it asks where to save a zip with the NARWC CSV file and a report, and keeps a copy in the survey's exports folder. For an aircraft, set the altitude unit and whether all species were watched for in Survey → Data collection. Fill in the Consortium's cover sheet yourselves, with your summary of the day and the codes the database has given your team, and send it with the CSV file. The database currently accepts shipboard POP files: ask its data manager before sending another format.
 
 ## Quitting, updates and diagnostics
 

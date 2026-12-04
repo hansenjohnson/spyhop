@@ -544,7 +544,7 @@ export class Grid {
     const original = this.editText(col, r[col.key]);
     const input = el('input', { type: 'text', class: 'cell-editor', spellcheck: 'false', autocomplete: 'off' });
     input.value = initial !== undefined ? initial : original;
-    const clock = (this.tab === 'sightings' && col.key === 'Bearing' && r.BrgRef === 'C')
+    const clock = (this.tab === 'sightings' && ((col.key === 'Bearing' && r.BrgRef === 'C') || (col.key === 'AnHead' && r.AnHeadRef === 'C')))
       || (this.tab === 'effort' && (col.key === 'GlareStart' || col.key === 'GlareEnd') && r.GlareRef === 'C');
     const touch = Grid.touch() && initial === undefined;
     if (touch) this.touchBar(col, r, input, col.type === 'choice' || col.type === 'link' || clock);     // 0.70.2: above the keyboard

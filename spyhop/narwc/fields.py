@@ -46,7 +46,8 @@ REQUIRED = {
 
 # The fields that come from a Spyhop column (the field mapping): field → (table, default column, what it is,
 # how the value is turned into the field: code (the list's code), value (the list entry's number), number,
-# position, text, split (BEHAV1–15), glare (GLAREL/GLARER from the amount, bearings and heading))
+# position, text, split (BEHAV1–15), glare (GLAREL/GLARER from the amount, bearings and heading), heading (a
+# bearing with its reference, AnHead + AnHeadRef, → the 16 compass points' codes 0–15))
 MAPPABLE = {
     "SIGHTNO": ("sightings", "SightNo", "Sighting number", "number"),
     "SPECCODE": ("sightings", "Species", "Species code", "code"),
@@ -55,10 +56,14 @@ MAPPABLE = {
     "CONFIDNC": ("sightings", "NumConf", "Count precision", "code"),
     "PHOTOS": ("sightings", "Images", "Photos", "code"),
     "NUMCALF": ("sightings", "Calves", "Number of calves (blank for none)", "number"),
-    "ANHEAD": ("sightings", "AnHead", "Animal heading", "code"),
+    "ANHEAD": ("sightings", "AnHead", "Animal heading (a bearing and its reference → a compass point)", "heading"),
     "BEHAV": ("sightings", "Behaviors", "Behaviors (BEHAV1–BEHAV15)", "split"),
     "S_LAT": ("sightings", "SigLat", "Sighting latitude (intermediate, line-transect)", "position"),
     "S_LONG": ("sightings", "SigLon", "Sighting longitude (intermediate, line-transect)", "position"),
+    # 0.78: from a column if a team records them (blank by default: Spyhop doesn't work out declination angles)
+    "ANGLEL": ("sightings", "", "Declination angle, left (degrees; line-transect, intermediate)", "number"),
+    "ANGLER": ("sightings", "", "Declination angle, right (degrees; line-transect, intermediate)", "number"),
+    "STRIP": ("sightings", "", "Strip (line-transect, intermediate)", "number"),
     "ALT": ("sightings", "Altitude", "Aircraft altitude (aircraft only; else the default observer altitude)", "number"),
     "BEAUFORT": ("effort", "SeaState", "Beaufort sea state", "code"),
     "VISIBLTY": ("effort", "Visibility", "Visibility (nmi)", "value"),
@@ -66,10 +71,12 @@ MAPPABLE = {
     "WX": ("effort", "Weather", "Weather", "code"),
     "GLARE": ("effort", "Glare", "Glare (GLAREL/GLARER per side, from Gstart, Gend, Gref and the heading)", "glare"),
     "LEGNO": ("effort", "Transect", "Leg (survey line) number (intermediate, line-transect)", "number"),
+    "BLOCK": ("effort", "Block", "Survey block (intermediate, line-transect)", "text"),          # 0.78: Effort columns
+    "STRATUM": ("effort", "Stratum", "Stratum (intermediate, line-transect)", "text"),
     "SURFTEMP": ("effort", "", "Sea surface temperature (°C)", "number"),
 }
 MAPPABLE_FOR = {
-    "pop": [k for k in MAPPABLE if k not in ("S_LAT", "S_LONG", "LEGNO")],
+    "pop": [k for k in MAPPABLE if k not in ("S_LAT", "S_LONG", "LEGNO", "BLOCK", "STRATUM", "ANGLEL", "ANGLER", "STRIP")],
     "intermediate": list(MAPPABLE),
     "line-transect": list(MAPPABLE),
 }
@@ -81,25 +88,22 @@ DERIVED = {
     "TIME": "hhmmss, UTC",
     "LAT_DD": "The platform's position (5 decimals, west negative)", "LONG_DD": "The platform's position (5 decimals, west negative)",
     "HEADING": "Degrees true: the vessel heading of a sighting, else the GPS course (360 written as 0)",
-    "LEGTYPE": "From the platform type (POP) or the Effort entry's Leg_ID",
-    "LEGSTAGE": "From the Effort entries' Leg_ID: begin, continue, end (and break off / resume on survey lines)",
+    "LEGTYPE": "From the platform type (POP) or the Effort entry's code",
+    "LEGSTAGE": "From the Effort entries' codes: begin, continue, end (and break off / resume on survey lines)",
     "S_TIME": "The sighting's time (hhmmss, UTC)",
     "NOTES": "The row's own Notes (a sighting combined from resights also lists theirs)",
 }
-CONSTANT = {"BLOCK": "Survey block (a constant, or blank)", "STRATUM": "Stratum (a constant, or blank)"}
-BLANK = {"ANGLEL": "Declination angle, left: not worked out (blank)", "ANGLER": "Declination angle, right: not worked out (blank)",
-         "STRIP": "Strip: not used (blank)"}
+CONSTANT: dict[str, str] = {}      # 0.78: BLOCK and STRATUM are Effort columns now
+BLANK: dict[str, str] = {}         # 0.78: ANGLEL, ANGLER and STRIP can be mapped (blank by default)
 
 LEGS = ("off watch", "transit", "survey line", "cross-leg", "circling")
 LEGTYPE_OF_LEG = {"off watch": "0", "transit": "1", "survey line": "2", "cross-leg": "3", "circling": "4"}
+LEG_OF_CODE = {v: k for k, v in LEGTYPE_OF_LEG.items()}     # 0.78: the effort list's Code (0–4) → its leg
 
 DEFAULTS = {
     "format": "pop",
     "fix_interval": 30,          # seconds: one track fix per block of the clock
     "offwatch": "0",             # POP LEGSTAGE off watch: "0" or "" (blank)
-    "restricted": False,         # aerial POP recording only some species: LEGTYPE 9
-    "alt_unit": "m",             # aircraft ALT in metres (or "ft", said on the cover sheet)
-    "block": "", "stratum": "",
     "mapping": {},               # field → "<table>.<column key>" or "" (blank); missing: the default column
 }
 
@@ -121,13 +125,6 @@ def clean_settings(d) -> dict:
         raise ValueError("The fix interval is 1–3600 s.")
     out["fix_interval"] = n
     out["offwatch"] = "" if str(d.get("offwatch", "0")) == "" else "0"
-    out["restricted"] = bool(d.get("restricted"))
-    out["alt_unit"] = "ft" if d.get("alt_unit") == "ft" else "m"
-    for k in ("block", "stratum"):
-        v = str(d.get(k) or "").strip()
-        if len(v) > 10 or "," in v:
-            raise ValueError(f"{k.upper()} is a short code (at most 10 characters, no commas).")
-        out[k] = v
     m = d.get("mapping") or {}
     if not isinstance(m, dict):
         raise ValueError("The field mapping should be an object.")

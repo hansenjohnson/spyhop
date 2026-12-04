@@ -72,7 +72,6 @@ TABLES = {
     "count_precision.csv": ["name"],
     "id_reliability.csv": ["name"],
     "photos.csv": ["name"],
-    "animal_heading.csv": ["name"],
     "cues.csv": ["name"],
     "effort.csv": ["name", "status"],
     "reticles.csv": ["name", "method"],
@@ -484,7 +483,14 @@ def clean_identity(d) -> dict:
     d = d if isinstance(d, dict) else {}
     name = re.sub(r"\s+", " ", str(d.get("name") or "")).strip()[:60]
     version = re.sub(r"\s+", " ", str(d.get("version") or "")).strip()[:20]
-    return {"name": name, "version": version} if name or version else {}
+    # 0.78: what the template is for, in a sentence or two (not a change: those are in its record of changes)
+    desc = re.sub(r"[ \t]+", " ", str(d.get("description") or "")).strip()[:600]
+    if not (name or version or desc):
+        return {}
+    out = {"name": name, "version": version}
+    if desc:
+        out["description"] = desc
+    return out
 
 
 def identity(cfg) -> dict:

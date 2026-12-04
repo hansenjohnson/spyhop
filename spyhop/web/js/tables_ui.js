@@ -277,7 +277,7 @@ export class TablesEditor {
     const choiceCols = (t.columns || []).filter((c) => c.type === 'choice' && c.list === 'event_types');
     const redo = () => { this.mark(); this.render(); };
     return el('div', { class: 'row tbl-event' }, el('span', {}, 'Its rows are events'),
-      el('select', { id: 'tbl-event', disabled: lock, title: 'Event rows are shown in the Events tab and on the map',
+      el('select', { id: 'tbl-event', disabled: lock, title: 'Event rows are shown in the Event log and on the map',
         onchange: (e) => {
           const v = e.target.value;
           if (!v) delete t.event;

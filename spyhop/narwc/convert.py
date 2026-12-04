@@ -6,7 +6,7 @@ order, each with the conditions in force. Here they become NARWC events:
 - track points thinned to one fix per block of the clock (fix_interval, 30 s), plus every Effort row and
   sighting; a point in the same second as one of those is left out (the record is there already);
 - resights left out, their values combined into their first sighting (§8 of the spec);
-- watch stages (LEGSTAGE) and leg types (LEGTYPE) from the Effort entries' Leg_ID;
+- watch stages (LEGSTAGE) and leg types (LEGTYPE) from the Effort entries' codes (leg types 0–4);
 - labels turned into the codes of the survey's template copy; Behaviors split into BEHAV1–15.
 """
 from __future__ import annotations
@@ -162,6 +162,8 @@ def consolidate(group: list[dict], coder: Coder, sv: Survey, st: dict) -> tuple[
         return F.source(st, fld)
 
     def raw(r, fld):
+        if fld == "ANHEAD":                       # 0.78: worked out from the bearing and its reference (build)
+            return r.get("_ANHEAD", "")
         s = src(fld)
         return (r.get(s[1], "") or "").strip() if s else ""
 
@@ -186,7 +188,7 @@ def consolidate(group: list[dict], coder: Coder, sv: Survey, st: dict) -> tuple[
 
 # the values combined from resights: field → what the report calls it
 COMBINED = {"SPECCODE": "Species", "IDREL": "ID reliability", "NUMBER": "Count", "CONFIDNC": "Count precision",
-            "NUMCALF": "Calves", "BEHAV": "Behaviors", "PHOTOS": "Photos", "ANHEAD": "Animal heading"}
+            "NUMCALF": "Calves", "BEHAV": "Behaviors", "PHOTOS": "Photos"}
 
 
 def _by_rules(group, vals, how, coder, raw, idrel, rank, src):
@@ -301,12 +303,14 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
     # -- the platform ----------------------------------------------------------------------------------------
     ptype = (sv.meta.get("platform_type") or "").strip()
     aerial = ptype == "Aerial"
-    pop_legtype = ("9" if st["restricted"] else "7") if aerial else ("6" if ptype == "Stationary" else "5")
+    # 0.78: an aerial survey that didn't watch for every species in the list is restricted (Survey → Data collection)
+    pop_legtype = ("7" if sv.settings.get("all_species") else "9") if aerial else ("6" if ptype == "Stationary" else "5")
     if ptype not in ("Shipboard", "Aerial", "Stationary"):
         res.issues.append(Issue("warning", "Platform type", f"The platform type is “{ptype or 'blank'}”: exported as a ship (LEGTYPE 5)."))
 
     # -- watch and legs ----------------------------------------------------------------------------------------
-    legs = {str(r.get("name", "")).strip().lower(): (r.get("leg_id") or "").strip().lower() for r in sv.lists.get("effort") or []}
+    legs = {str(r.get("name", "")).strip().lower(): F.LEG_OF_CODE.get((r.get("code") or "").strip(), "")
+            for r in sv.lists.get("effort") or []}
     bad_leg = set()
 
     def leg_of(effort_value: str, row: dict | None = None) -> str:
@@ -317,7 +321,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         if lg not in F.LEGS:
             if v not in bad_leg:
                 bad_leg.add(v)
-                res.issues.append(Issue("error", "Leg_ID", f"The Effort entry “{v}” has no Leg_ID (Survey → Dropdowns → Effort): "
+                res.issues.append(Issue("error", "Leg code", f"The Effort entry “{v}” has no leg code (Survey → Dropdowns → Effort, Code): "
                                         "its rows were exported as off watch.", "effort", (row or {}).get("RowID", "")))
             return "off watch"
         return lg
@@ -394,13 +398,37 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         from ..geo import magnetic_variation
         return magnetic_variation(lat, lon, t) if lat is not None and lon is not None else None
 
-    alt_default = _num(sv.settings.get("observer_altitude_ft"))
-    alt_k = 0.3048 if st["alt_unit"] == "m" else 1.0
+    alt_default = _num(sv.settings.get("observer_altitude"))     # 0.78: ALT in the unit recorded (Data collection)
+
+    # 0.78: animal heading, a bearing with its reference → the 16 compass points (codes 0–15), on each sighting row
+    s_ah = F.source(st, "ANHEAD")
+    stats_anhead_unknown = []
+    for r in sv.sightings:
+        r["_ANHEAD"] = ""
+        v = _num(r.get(s_ah[1])) if s_ah else None
+        if v is None:
+            continue
+        ref = (r.get("AnHeadRef") or "T").strip().upper()[:1] or "T"
+        rt = parse_time(r.get("DateTime", ""))
+        hdg = _num(r.get("VesHdg"))
+        if hdg is None and rt is not None:
+            hdg = track_heading(int(rt.timestamp()))
+        la, lo = _num(r.get("Lat")), _num(r.get("Lon"))
+        from ..geo import to_true_bearing
+        true = to_true_bearing(v, ref, hdg, variation(la, lo, rt) if ref == "M" and rt else None)
+        if true is None:
+            stats_anhead_unknown.append(r)
+            continue
+        r["_ANHEAD"] = str(int(math.floor(true / 22.5 + 0.5)) % 16)
 
     # -- the records -----------------------------------------------------------------------------------------------
     leg, broke_off, cur_eff = "off watch", False, None
     positions = [k for k, c in sv.columns.get("effort", {}).items() if c.get("position")]
     duty = [k for k in positions if k.lower() != "recorder"]
+    for r in stats_anhead_unknown:
+        res.issues.append(Issue("info", "Animal heading", f"Sighting {r.get('SightNo', '')}: its heading ({r.get(s_ah[1])} "
+                                f"{r.get('AnHeadRef') or ''}) can't be turned into a true heading (no vessel heading or "
+                                "variation), so ANHEAD is blank.", "sightings", r.get("RowID", ""), r.get("DateTime", "")))
     stats = {"track_points": n_track, "fixes": 0, "effort": 0, "sightings": 0, "resights": len(sightings) - len(firsts),
              "half_sea_states": 0, "heading_360": 0, "glare_unknown": 0, "behav_over": 0}
     out = []
@@ -493,15 +521,17 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
                 stats["glare_unknown"] += 1
                 sides = ("", "")
             rec["GLAREL"], rec["GLARER"] = sides
-        if "BLOCK" in header:
-            rec["BLOCK"], rec["STRATUM"] = st["block"], st["stratum"]
+        for fld in ("BLOCK", "STRATUM"):             # 0.78: Effort columns (the row in force)
+            s = F.source(st, fld)
+            if s and fld in header:
+                rec[fld] = (r.get(s[1]) or "").strip()
         if aerial:
-            a = alt_default * alt_k if alt_default is not None else None
+            a = alt_default
             if kind == "Sighting":
                 sa = F.source(st, "ALT")
                 v = _num(src.get(sa[1])) if sa else None
                 if v is not None:
-                    a = v * alt_k
+                    a = v
             rec["ALT"] = fmt_num(a, 0)
         # the record itself
         if kind == "Effort":
@@ -516,10 +546,15 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
                 rec[fld] = fmt_num(_num(vals.get(fld)), 0) if F.source(st, fld) else ""
             calves = _num(vals.get("NUMCALF"))
             rec["NUMCALF"] = fmt_num(calves, 0) if calves else ""
-            for fld in ("SPECCODE", "IDREL", "CONFIDNC", "PHOTOS", "ANHEAD"):
+            for fld in ("SPECCODE", "IDREL", "CONFIDNC", "PHOTOS"):
                 s = F.source(st, fld)
                 if s:
                     rec[fld] = coder.code(fld, "sightings", s[1], vals.get(fld, ""), rec["TIME"])
+            rec["ANHEAD"] = vals.get("ANHEAD", "")          # already a compass point's code (0.78)
+            for fld in ("ANGLEL", "ANGLER", "STRIP"):          # 0.78: from columns when mapped
+                s = F.source(st, fld)
+                if s and fld in header:
+                    rec[fld] = fmt_num(_num(src.get(s[1])), 1)
             s = F.source(st, "BEHAV")
             if s:
                 codes = []
@@ -656,10 +691,12 @@ def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
                                 "sightings"))
     # line-transect: on-effort sightings need right-angle distances (Spyhop leaves the angles blank)
     if fmt == "line-transect":
-        n = sum(1 for rec in res.rows if rec["_kind"] == "Sighting" and rec["LEGTYPE"] == "2" and rec["LEGSTAGE"] == "2")
+        n = sum(1 for rec in res.rows if rec["_kind"] == "Sighting" and rec["LEGTYPE"] == "2" and rec["LEGSTAGE"] == "2"
+                and not rec["ANGLEL"] and not rec["ANGLER"] and not rec["STRIP"])
         if n:
-            res.issues.append(Issue("warning", "Angles", f"{n} on-effort sighting(s) have no declination angles (ANGLEL/ANGLER): "
-                                    "Spyhop doesn't work them out; add them before sending, or use the intermediate format."))
+            res.issues.append(Issue("warning", "Angles", f"{n} on-effort sighting(s) have no declination angle or strip (ANGLEL, "
+                                    "ANGLER, STRIP): map them to the columns your team records them in (Tools → NARWC → Field "
+                                    "mapping), add them before sending, or use the intermediate format."))
     if res.stats.get("glare_unknown"):
         res.issues.append(Issue("info", "Glare side", f"{res.stats['glare_unknown']} record(s) have glare with no bearings (or no heading "
                                 "for true or magnetic ones), so GLAREL/GLARER are blank on them."))

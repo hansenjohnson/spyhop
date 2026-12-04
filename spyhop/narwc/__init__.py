@@ -86,7 +86,7 @@ def survey_details(res: Result) -> dict:
         "data_type": "aerial survey" if aerial else "shipboard survey",
         "date": f"{d.day} {MONTHS[d.month - 1]} {d.year}" if d else "",
         "platform": m.get("platform_name", ""),
-        "altitude": ("meters" if res.settings["alt_unit"] == "m" else "feet") if aerial else "NA",
+        "altitude": ("meters" if sv.settings.get("altitude_unit") == "m" else "feet") if aerial else "NA",   # 0.78: as recorded
         "contact": m.get("chief_scientist", ""), "email": m.get("chief_scientist_email", ""),
     }
 
@@ -94,8 +94,6 @@ def survey_details(res: Result) -> dict:
 DETAILS = (("file_name", "File name"), ("data_type", "Data type"), ("date", "Date (UTC)"),
            ("platform", "Platform"), ("altitude", "Altitude units"),
            ("contact", "Contact"), ("email", "Email"))
-HOST_NOTE = ("The database (hosted by the New England Aquarium) currently accepts shipboard POP files; ask its data manager "
-             "before sending files in another format or from another platform.")
 SENDING = ("Fill in the Consortium's data submission cover sheet, with your own short summary of the day, and send it "
            "with the CSV file to the data manager of the NARWC Sightings and Effort database, hosted by the New England "
            "Aquarium, with the codes the database has given your team (platform, data source and ID source). Headings are true and times UTC. See the Consortium's website for the current contact.")
@@ -113,7 +111,7 @@ def report_text(res: Result, csv_name: str = "") -> str:
              *([f"File: {csv_name}"] if csv_name else []),
              f"Format: {fields.FORMATS[res.format]}", f"Guide: {fields.GUIDE} (column order {fields.FORMAT_VERSION})",
              f"Spyhop: {_version()}", f"Template: {sv.meta.get('template_identity') or '(no name)'}",
-             f"Records: {len(res.rows)}", f"Note: {HOST_NOTE}", ""]
+             f"Records: {len(res.rows)}", ""]
     lines.append("For the cover sheet")
     for k, lab in DETAILS:
         lines.append(f"  {lab}: {ci.get(k) or '(blank)'}")
@@ -146,8 +144,7 @@ def report_html(res: Result, csv_name: str = "") -> str:
              "h2{margin-top:1.6rem}.lev{font-weight:600}</style></head><body>",
              f"<h1>NARWC export report: {e(sv.prefix)}</h1><table>"]
     for k, v in (("File", csv_name), ("Format", fields.FORMATS[res.format]), ("Guide", f"{fields.GUIDE} (column order {fields.FORMAT_VERSION})"),
-                 ("Spyhop", _version()), ("Template", sv.meta.get("template_identity") or "(no name)"), ("Records", str(len(res.rows))),
-                 ("Note", HOST_NOTE)):
+                 ("Spyhop", _version()), ("Template", sv.meta.get("template_identity") or "(no name)"), ("Records", str(len(res.rows)))):
         parts.append(f"<tr><th>{e(k)}</th><td>{e(v)}</td></tr>")
     parts.append("</table><h2>For the cover sheet</h2><table>")
     for k, lab in DETAILS:

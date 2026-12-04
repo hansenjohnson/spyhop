@@ -897,10 +897,11 @@ class App:
                        url=f"/api/download/{quote(f.name)}")
 
     # ---------------------------------------------------------------- 0.76: Tools → NARWC (spyhop/narwc)
-    def _narwc_folder(self, body) -> Path:
-        pre = str((body or {}).get("survey") or "").strip() or (self.rec.survey or {}).get("prefix", "")
+    def _narwc_folder(self, body=None, pre: str | None = None) -> Path:
+        """The survey folder: the open survey's (0.78: Tools → NARWC exports only that), or a named one (downloads)."""
+        pre = pre if pre is not None else (self.rec.survey or {}).get("prefix", "")
         if not pre:
-            raise ValueErrorMsg("Choose a survey to export.")
+            raise ValueErrorMsg("Open a survey to check or export it.")
         folder = self.rec.cfg.survey_dir(pre)
         if pre != Path(pre).name or pre.startswith(".") or not folder.is_dir():
             raise ValueErrorMsg(f"There's no survey called “{pre}”.")
@@ -919,10 +920,9 @@ class App:
     async def narwc_info(self, request):
         from .narwc import fields
         fm = {f: {"table": t, "default": k, "label": lab, "kind": kind} for f, (t, k, lab, kind) in fields.MAPPABLE.items()}
-        surveys = [s["prefix"] for s in self.rec.list_surveys()]
         return json_ok(formats=fields.FORMATS, columns=fields.COLUMNS, required={k: sorted(v) for k, v in fields.REQUIRED.items()},
                        mappable=fm, mappable_for=fields.MAPPABLE_FOR, derived=fields.DERIVED, constant=fields.CONSTANT,
-                       blank=fields.BLANK, defaults=fields.DEFAULTS, guide=fields.GUIDE, surveys=surveys,
+                       blank=fields.BLANK, defaults=fields.DEFAULTS, guide=fields.GUIDE,
                        settings=fields.clean_settings(self.rec.cfg.settings.get("narwc_export") or {}))
 
     async def narwc_template(self, request):
@@ -997,7 +997,7 @@ class App:
                        report=narwc.report_html(res, out["csv_name"]))
 
     async def narwc_download(self, request):
-        folder = self._narwc_folder({"survey": request.match_info["survey"]})
+        folder = self._narwc_folder(pre=request.match_info["survey"])
         name = request.match_info["name"]
         p = plain_file(folder / "exports", name)
         if p is None or "_narwc_" not in name:

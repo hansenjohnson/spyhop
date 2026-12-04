@@ -289,7 +289,7 @@ def run(rec, spec: dict) -> dict:
 def describe(spec: dict) -> str:
     """One line saying what a report picks (used in the Export Data and Run Reports lists)."""
     s = clean(spec)
-    what = {"sightings": "Sightings", "events": "Events", "effort": "Effort rows"}[s["table"]]
+    what = {"sightings": "Sightings", "events": "Event log rows", "effort": "Effort rows"}[s["table"]]
     bits = []
     if s["codes"]:
         bits.append(", ".join(s["codes"]))

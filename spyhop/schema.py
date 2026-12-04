@@ -109,14 +109,16 @@ TABS = {
                 help="Distance from the platform to the animals, in Unit. With a reticles-… Unit: the reading (reticles below the horizon, a calibrated mark, or degrees below the horizontal, as that entry of Survey → Dropdowns → Reticles says)."),
             col("DistUnit", "choice", "Unit", list="distunit", width=60,
                 help="Unit of Dist: m, km, nm, mi, yd, or reticles-<name> (a reading taken the way that entry of Survey → Dropdowns → Reticles says, turned into a distance with the platform altitude)."),
-            col("Altitude", "float", "Alt (ft)", width=60, optional="altitude",
-                help="Platform altitude (ft) for this sighting: eye height, or the aircraft’s altitude. Filled in from the survey details; used to turn reticle readings into distances. Show or hide it in Settings → General."),
+            col("Altitude", "float", "Alt", width=60, optional="altitude",
+                help="Platform altitude for this sighting, in feet or meters (Survey → Data collection → Altitude unit): eye height, or the aircraft’s altitude. Filled in from the survey details; used to turn reticle readings into distances. Show or hide it in Settings → General."),
             col("SigLat", "lat", "SigLat",
                 help="Animal latitude, calculated from Bearing and Dist (the vessel position if those are blank). You can also type it."),
             col("SigLon", "lon", "SigLon",
                 help="Animal longitude, calculated from Bearing and Dist (the vessel position if those are blank). You can also type it."),
-            col("AnHead", "choice", "AnHead", list="animal_heading", width=70,
-                help="Animal heading: the compass point the animals were heading, Circling or Various (vessels: Underway, Stationary, Anchored). List: Survey → Dropdowns → Animal heading."),
+            col("AnHead", "float", "AnHead", width=60,       # 0.78: a bearing, with its reference (was a compass-point list)
+                help="Animal heading: the direction the animals were heading, 0–360° (negative counts back from 360). Its reference is in AnHRef. With AnHRef C, a clock bearing 1–12 relative to the bow."),
+            col("AnHeadRef", "choice", "AnHRef", list="brgref", width=50,
+                help="Animal heading reference: M = magnetic, T = true, R = relative to the bow (000 = the way the vessel is heading), C = clock relative to the bow (12 = the same way as the vessel)."),
             col("Images", "choice", "Photos", list="photos", help="Photos or video taken of this sighting. List: Survey → Dropdowns → Photos."),
             col("FieldID", "text", "FieldID", width=80, skip=True,
                 help="Your own ID for this sighting or animal (photo-ID, catalog number…). Added to the map label after the species code."),
@@ -139,6 +141,10 @@ TABS = {
                 help="Effort segment: numbered by Spyhop, a new number each time the effort status changes from the row before (e.g. ON → OFF). Rows with the same status in a row share it."),
             col("Transect", "int", "Transect", width=65, off=True,
                 help="The survey line (transect) number. Switched on in Survey → Tables."),
+            col("Block", "text", "Block", width=60, off=True,           # 0.78: survey design
+                help="The survey block (area) the platform is in, as the survey design names it. Switched on in Survey → Tables."),
+            col("Stratum", "text", "Stratum", width=60, off=True,
+                help="The survey design's stratum the platform is in. Switched on in Survey → Tables."),
             col("Visibility", "choice", "Vis", list="visibility", help="Estimated clear visibility, averaged across both sides. List: Survey → Dropdowns → Visibility (each entry's value in nm)."),
             col("SeaState", "choice", "SeaSt", list="sea_state", width=55, help="Sea state (Beaufort), 0 to 7+, halves allowed. List: Survey → Dropdowns → Sea state."),
             col("Cloud", "choice", "Cloud", list="cloud", help="Cloud cover. List: Survey → Dropdowns → Cloud."),
@@ -160,7 +166,7 @@ TABS = {
     # 0.68: made from the rows of every table whose rows are events (Other events, Drones, Casts…), read-only;
     # recorder.DerivedEvents builds it. Clicking a row goes to it in its own table.
     "events": {
-        "title": "Events",
+        "title": "Event log",         # 0.78: was "Events" (it's made from the event tables)
         "marker": True,
         "derived": True,
         "seq": "",
@@ -290,7 +296,7 @@ def default_off() -> str:
 
 # 0.75: the closed coded lists that used to be fixed lists (and Cloud and Animal heading): a value must be one of
 # their entries, like the fixed lists
-STRICT_LISTS = ("effort", "count_precision", "id_reliability", "sea_state", "glare", "photos", "cloud", "animal_heading")
+STRICT_LISTS = ("effort", "count_precision", "id_reliability", "sea_state", "glare", "photos", "cloud")
 
 
 def strict_list(name: str) -> bool:

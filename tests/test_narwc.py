@@ -31,9 +31,15 @@ def _header(path: Path) -> list[str]:
 
 
 def make_survey(tmp_path, meta: dict, effort: list[dict], sightings: list[dict], track: list[dict], extra_species=(),
-                narwc_settings: dict | None = None, settings: dict | None = None):
-    """A Spyhop survey folder (with its template copy) holding the given rows."""
+                narwc_settings: dict | None = None, settings: dict | None = None, on=()):
+    """A Spyhop survey folder (with its template copy) holding the given rows (on: Effort columns to switch on)."""
     rec = Recorder(tmp_path)
+    if on:
+        it = T.builtin_default("effort")
+        for c in it["columns"]:
+            if c["key"] in on:
+                c.pop("off", None)
+        rec.cfg.save_tables([it] + [x for x in (rec.cfg.tables or []) if not x.get("builtin")])
     if extra_species:
         rows = [dict(r) for r in rec.cfg.lists["species"]] + [dict(r) for r in extra_species]
         rec.cfg.save_list("species", rows)
@@ -173,7 +179,7 @@ def test_reference_export_files(tmp_path):
 
 
 # ------------------------------------------------------------------ sample surveys (ship and aircraft)
-def _sample(tmp_path, aerial=False, fmt="pop", **kw):
+def _sample(tmp_path, aerial=False, fmt="pop", settings=None, **kw):
     T0 = "2026-06-01T12:"
     track = []
     for s in range(0, 40 * 60, 7):                         # a point every 7 s for 40 minutes, heading 090
@@ -182,7 +188,7 @@ def _sample(tmp_path, aerial=False, fmt="pop", **kw):
                       "SOG": "100" if aerial else "8", "COG": "360" if s == 0 else "90"})
     t = lambda m, s=0: f"{T0}{m:02d}:{s:02d}{LT}"          # noqa: E731
     cond = {"Visibility": "5 nm", "SeaState": "2.5", "Cloud": "Broken", "Weather": "Haze", "Glare": "Slight",
-            "GlareStart": "300", "GlareEnd": "330", "GlareRef": "R"}
+            "GlareStart": "300", "GlareEnd": "330", "GlareRef": "R", "Block": "B1", "Stratum": "S"}
     effort = [
         {"DateTime": t(0), "Effort": "Start", **cond},
         {"DateTime": t(2), "Effort": "ON", "Port": "OBS1", "Starboard": "OBS2", "Recorder": "OBS3", **cond},
@@ -195,17 +201,18 @@ def _sample(tmp_path, aerial=False, fmt="pop", **kw):
     sig = lambda n, m, s, **x: {"SightNo": str(n), "DateTime": t(m, s), "Lat": "41.0", "Lon": "-69.99", "Species": "North Atlantic right whale",  # noqa: E731
                                 "Count": "2", "IDrel": "Definite", "NumConf": "Exact", "Images": "Stills", **x}
     sightings = [
-        sig(1, 5, 0, Calves="0", Behaviors="Travel; Feed", AnHead="NE", Observer="OBS1", SigLat="41.01", SigLon="-69.98",
+        sig(1, 5, 0, Calves="0", Behaviors="Travel; Feed", AnHead="90", AnHeadRef="R", Observer="OBS1", SigLat="41.01", SigLon="-69.98",
             Notes="first"),
         sig(2, 5, 0, Species="Fin whale", Count="1", Behaviors="Mill", Observer="OBS2"),         # simultaneous
-        sig(3, 12, 0, Observer="OBS4"),                                                         # LEGSTAGE 6 (line-transect)
+        sig(3, 12, 0, Observer="OBS4", Bearing="12.5", BrgRef="R"),                                                         # LEGSTAGE 6 (line-transect)
         sig(4, 13, 0, ResightOf="1", Count="4", NumConf="±1", Calves="1", Behaviors="Feed; Breach", Images="Stills + video",
             IDrel="Probable", Notes="more of them"),
         sig(5, 30, 0, Observer="OBS1"),                                                         # same second as OFF
     ]
     meta = {"platform_name": "N1", "platform_type": "Aerial" if aerial else "Shipboard", "chief_scientist": "A. Person"}
-    settings = {"observer_altitude_ft": "1000"} if aerial else {}
-    return make_survey(tmp_path, meta, effort, sightings, track, narwc_settings={"format": fmt, **kw}, settings=settings)
+    settings = {**({"observer_altitude": "1000"} if aerial else {}), **(settings or {})}
+    return make_survey(tmp_path, meta, effort, sightings, track, narwc_settings={"format": fmt, **kw}, settings=settings,
+                       on=() if fmt == "pop" else ("Transect", "Block", "Stratum"))
 
 
 def _rows(res):
@@ -225,6 +232,7 @@ def test_pop_ship(tmp_path):
     s1, s2 = _rows(res)[("120500", "1")], _rows(res)[("120500", "2")]
     assert s1["EVENTNO"] == s2["EVENTNO"] and s1["BEAUFORT"] == s2["BEAUFORT"] == "3" and s1["LAT_DD"] == s2["LAT_DD"]
     assert s1["SPECCODE"] == "RIWH" and s2["SPECCODE"] == "FIWH"
+    assert s1["ANHEAD"] == "8" and s2["ANHEAD"] == ""             # 0.78: 90° relative, heading 090 → 180° true → S (8)
     # resight 4 combined into 1: largest count with its precision, larger calves, behaviors combined, highest photos
     assert s1["NUMBER"] == "4" and s1["CONFIDNC"] == "1" and s1["NUMCALF"] == "1" and s1["PHOTOS"] == "5"
     assert s1["IDREL"] == "3" and s1["SPECCODE"] == "RIWH"
@@ -244,18 +252,19 @@ def test_pop_ship(tmp_path):
 
 
 def test_pop_aircraft(tmp_path):
-    res = narwc.check(_sample(tmp_path, aerial=True, restricted=True, alt_unit="ft"))
+    res = narwc.check(_sample(tmp_path, aerial=True))            # not every species watched for: restricted (0.78)
     assert {r["LEGTYPE"] for r in res.rows} == {"9"}
     assert {r["ALT"] for r in res.rows} == {"1000"}
     assert not any(i.check == "Speed" and "below" in i.message for i in res.issues)
     assert narwc.survey_details(res)["altitude"] == "feet"
-    res = narwc.check(_sample(tmp_path / "m", aerial=True))
+    res = narwc.check(_sample(tmp_path / "m", aerial=True, settings={"altitude_unit": "m", "observer_altitude": "305", "all_species": True}))
     assert {r["ALT"] for r in res.rows} == {"305"} and {r["LEGTYPE"] for r in res.rows} == {"7"}
+    assert narwc.survey_details(res)["altitude"] == "meters"
 
 
 @pytest.mark.parametrize("fmt", ["intermediate", "line-transect"])
 def test_survey_line_formats(tmp_path, fmt):
-    res = narwc.check(_sample(tmp_path, fmt=fmt, block="B1", stratum="S"))
+    res = narwc.check(_sample(tmp_path, fmt=fmt, mapping={"ANGLEL": "sightings.Bearing"}))   # 0.78: angles from a column
     assert res.header == fields.COLUMNS[fmt] and res.header[-1] == "NOTES"
     eff = [(r["TIME"], r["LEGTYPE"], r["LEGSTAGE"]) for r in res.rows if r["_kind"] == "Effort"]
     assert eff == [("120000", "0", ""), ("120200", "1", ""), ("121000", "2", "1"), ("121500", "2", "3"),
@@ -266,7 +275,7 @@ def test_survey_line_formats(tmp_path, fmt):
     assert s3["LEGTYPE"] == "2" and s3["LEGSTAGE"] == ("6" if fmt == "line-transect" else "2")
     s1 = rows[("120500", "1")]
     assert s1["S_LAT"] == "41.01000" and s1["S_LONG"] == "-69.98000" and s1["S_TIME"] == "120500"
-    assert s1["BLOCK"] == "B1" and s1["STRATUM"] == "S" and s1["ANGLEL"] == ""
+    assert s1["BLOCK"] == "B1" and s1["STRATUM"] == "S" and s1["ANGLEL"] == "" and s3["ANGLEL"] == "12.5"
     fix = next(r for r in res.rows if r["TIME"] > "121600" and r["_kind"] == "Track")
     assert fix["LEGTYPE"] == "4" and fix["LEGSTAGE"] == ""             # circling, after a break-off
     if fmt == "line-transect":
@@ -335,7 +344,7 @@ def test_settings_clean():
     s = fields.clean_settings({"format": "intermediate", "fix_interval": "60", "mapping": {"SPECCODE": "sightings.Species",
                                                                                           "SURFTEMP": "effort.SST", "XX": "a.b"}})
     assert s["format"] == "intermediate" and s["fix_interval"] == 60 and s["mapping"] == {"SURFTEMP": "effort.SST"}
-    for bad in ({"format": "x"}, {"fix_interval": 0}, {"mapping": {"SPECCODE": "effort.Species"}}, {"block": "a,b"}):
+    for bad in ({"format": "x"}, {"fix_interval": 0}, {"mapping": {"SPECCODE": "effort.Species"}}):
         with pytest.raises(ValueError):
             fields.clean_settings(bad)
     assert fields.source(fields.clean_settings({"mapping": {"NUMBER": ""}}), "NUMBER") is None
@@ -346,13 +355,13 @@ def test_unknown_leg_and_settings_in_template(tmp_path):
     folder = _sample(tmp_path, fmt="intermediate")
     res = narwc.check(folder)              # the template copy's settings
     assert res.format == "intermediate"
-    # an Effort entry without a Leg_ID: off watch, and an error
+    # an Effort entry without a leg code: off watch, and an error
     p = next(folder.glob("*_effort.csv"))
     rows = list(csv.DictReader(open(p, newline="")))
     rows[1]["Effort"] = "Mystery"
     _write(p, list(rows[0].keys()), rows)
     res = narwc.check(folder)
-    assert any(i.check == "Leg_ID" and "Mystery" in i.message for i in res.issues)
+    assert any(i.check == "Leg code" and "Mystery" in i.message for i in res.issues)
 
 
 def test_cli_equals_tool(tmp_path, capsys):
@@ -382,16 +391,18 @@ def test_server_routes_and_settings(tmp_path):
     async def go():
         async with TestClient(TestServer(a.build())) as c:
             info = await (await c.get("/api/narwc/info")).json()
-            assert info["ok"] and folder.name in info["surveys"] and info["settings"]["format"] == "pop"
-            r = await (await c.post("/api/narwc/check", json={"survey": folder.name, "settings": {"format": "intermediate"}})).json()
+            assert info["ok"] and info["settings"]["format"] == "pop"
+            bad = await (await c.post("/api/narwc/check", json={})).json()          # 0.78: the open survey only
+            assert not bad["ok"] and "Open a survey" in bad["error"]
+            assert (await (await c.post("/api/survey/open", json={"prefix": folder.name})).json())["ok"]
+            r = await (await c.post("/api/narwc/check", json={"survey": "ignored", "settings": {"format": "intermediate"}})).json()
             assert r["ok"] and r["format"] == "intermediate" and r["records"] > 50
-            r = await (await c.post("/api/narwc/export", json={"survey": folder.name})).json()
+            r = await (await c.post("/api/narwc/export", json={})).json()
             assert r["ok"] and (folder / "exports" / r["zip"]).is_file() and "cover" not in r
             dl = await c.get(r["zip_url"])
             assert dl.status == 200 and (await dl.read())[:2] == b"PK"
             assert (await c.get(f"/api/narwc/download/{folder.name}/..%2Fx")).status in (404, 400)
-            bad = await (await c.post("/api/narwc/check", json={"survey": "nope"})).json()
-            assert not bad["ok"] and "nope" in bad["error"]
+            assert (await c.get(r["zip_url"].replace(folder.name, "nope"))).status in (400, 404)
             bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "x"}}})).json()
             assert not bad["ok"]
             ok = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "pop", "fix_interval": 60},
@@ -423,7 +434,7 @@ def test_template_check_finds_gaps(tmp_path):
     cfg.save_settings({"narwc_export": {"format": "intermediate"}})
     f = C.check_config(cfg)
     assert "error" in _levels(f, "LEGNO") and "switched off" in next(x for x in f if x["field"] == "LEGNO")["message"]
-    assert any("shipboard POP" in x["message"] for x in f if x["level"] == "info")
+    assert not any("shipboard POP" in x["message"] for x in f)          # 0.78: that's for the templates' README
     cfg.save_settings({"narwc_export": {"format": "pop"}})
     # a list entry with no code, a code not in the guide, an Effort entry with no Leg_ID, a visibility with no value
     sp = [dict(r) for r in cfg.lists["species"]] + [{"name": "Sea serpent", "code": ""}, {"name": "Kraken", "code": "KRKN"}]
@@ -447,7 +458,7 @@ def test_template_check_finds_gaps(tmp_path):
     assert "isn't in the template" in next(x for x in f if x["field"] == "CLOUD")["message"]
     assert "isn't mapped" in next(x for x in f if x["field"] == "SPECCODE")["message"]
     # an aircraft with no altitude anywhere
-    cfg.save_settings({"narwc_export": {"format": "pop", "mapping": {"ALT": ""}}, "observer_altitude_ft": ""})
+    cfg.save_settings({"narwc_export": {"format": "pop", "mapping": {"ALT": ""}}, "observer_altitude": ""})
     assert "error" in _levels(C.check_config(cfg, "Aerial"), "ALT")
     assert C.summary(C.check_config(cfg, "Aerial"), "POP").startswith("This template no longer covers NARWC POP: ")
 
@@ -458,13 +469,13 @@ def test_template_check_leg_ids_and_summary(tmp_path):
     eff = [dict(r) for r in cfg.lists["effort"]]
     for r in eff:
         if r["name"] == "TRANSECT":
-            r["leg_id"] = "transit"
+            r["code"] = "1"
     cfg.save_list("effort", eff)
     f = C.check_config(cfg)
     assert any(x["field"] == "LEGTYPE" and "survey line" in x["message"] for x in f)
     cols, _ = {"sightings": {}, "effort": {}}, None
     # every entry off watch: nobody is ever on watch
-    f = C.check({"effort": [{"name": "OFF", "leg_id": "off watch"}, {"name": "Odd", "leg_id": ""}]}, cols, {"format": "pop"})
+    f = C.check({"effort": [{"name": "OFF", "code": "0"}, {"name": "Odd", "code": ""}]}, cols, {"format": "pop"})
     msgs = " ".join(x["message"] for x in f)
     assert "Odd" in msgs and "puts observers on watch" in msgs
     assert C.check({}, {}, {"format": "nope"})[0]["level"] == "error"
@@ -480,10 +491,10 @@ def test_narwc_template_files(tmp_path):
     t = templates.read_template(templates.unzip((DATA / "narwc-pop.spyhop-template.zip").read_bytes()))
     templates.apply_all(cfg, t)
     cfg.reload()
-    assert cfg.settings["narwc_export"]["format"] == "pop" and templates.identity(cfg) == {"name": "NARWC POP", "version": "1.0"}
+    assert cfg.settings["narwc_export"]["format"] == "pop" and templates.identity(cfg)["name"] == "narwc-pop" and templates.identity(cfg)["description"]
     assert not [f for f in C.check_config(cfg, "Shipboard") if f["level"] != "info"]
     assert len(cfg.rules) == 5 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
-    assert len(cfg.lists["species"]) > 300 and {r["leg_id"] for r in cfg.lists["effort"]} == set(fields.LEGS)
+    assert len(cfg.lists["species"]) > 300 and {fields.LEG_OF_CODE[r["code"]] for r in cfg.lists["effort"]} == set(fields.LEGS)
     assert any(r["name"] == "Number unknown" for r in cfg.lists["count_precision"])
 
 

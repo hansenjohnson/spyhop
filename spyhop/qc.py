@@ -626,6 +626,11 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             add("error", "Plausible bearings and distances", "Bearing must be between 0 and 360°.", "sightings", r, "Bearing", name)
         if d is not None and d < 0:
             add("error", "Plausible bearings and distances", "Distance can't be negative.", "sightings", r, "Distance", name)
+        ah = _num(r.get("AnHead"))                                   # 0.78: animal heading, a bearing
+        if ah is not None and r.get("AnHeadRef") == "C" and not 0 <= ah <= 12:
+            add("error", "Plausible bearings and distances", "A clock heading (AnHRef C) must be between 1 and 12.", "sightings", r, "AnHead", name)
+        elif ah is not None and not 0 <= ah <= 360:
+            add("error", "Plausible bearings and distances", "AnHead must be between 0 and 360°.", "sightings", r, "AnHead", name)
         if (b is None) != (d is None):
             add("warning", "Plausible bearings and distances",
                 f"{'Bearing' if b is not None else 'Dist'} is given without {'Dist' if b is not None else 'Bearing'}, so the animals' position is the vessel's.",
@@ -807,7 +812,7 @@ def run_narwc(rec, add, lab, S, E) -> bool:
 
 NARWC_CHECKS = [
     ("NARWC", "With a NARWC template: the NARWC export's checks (Tools → NARWC → Check): required values on watch and on "
-     "sightings, labels with no code, Effort entries with no Leg_ID, speeds, sightings in the same second as a watch change, "
+     "sightings, labels with no code, Effort entries with no leg code, speeds, sightings in the same second as a watch change, "
      "more than 15 behaviors, calves and counts, missing angles (line-transect), and sightings whose resights differ "
      "(Tools → Resights → Combined values)."),
 ]

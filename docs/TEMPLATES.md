@@ -19,7 +19,7 @@ A template has two parts, which follow different rules:
 
 | Part | What's in it | During a survey |
 |---|---|---|
-| **Data** | The drop-down lists (species, event types, behaviors, cues, observers, effort, visibility, weather, reticles), the tables and your own lists (`tables.json`, 0.65) and the data settings (magnetic variation, track point interval, and since 0.77 an export tool's settings: `narwc_export`, the format, options and field mapping of Tools → NARWC; a template that has them shows that tool): what recorded values mean and how they are worked out. Edited in Spyhop's **Templates** tab (0.67). | **Fixed.** Copied into the survey's folder at Start (`<survey>_template.zip`; the survey's tables are read from it), and the only part a survey's copy is compared with. Only the lists' **colors** can change. |
+| **Data** | The drop-down lists (species, event types, behaviors, cues, observers, effort, visibility, weather, reticles), the tables and your own lists (`tables.json`, 0.65) and the data settings (magnetic variation, track point interval, altitude unit and whether all species were watched for (0.78), and since 0.77 an export tool's settings: `narwc_export`, the format, options and field mapping of Tools → NARWC; a template that has them shows that tool): what recorded values mean and how they are worked out. Edited in Spyhop's **Templates** tab (0.67). | **Fixed.** Copied into the survey's folder at Start (`<survey>_template.zip`; the survey's tables are read from it), and the only part a survey's copy is compared with. Only the lists' **colors** can change. |
 | **Preferences** | Shortcuts, the **rules** (0.56), the **saved reports** (0.67; part of the data before), map display, the other shared settings (lat/lon format, clock, bearing reference, distance unit, the reminders (Tools → Reminders) and battery warning, voice recording (how recordings start and stop, the format, beeps, the whole-survey backup, the scripts, and for speech to text the unsure values, extra words and cutting low rumble; never the microphone, the speech-to-text engine or its models), keep awake, raw NMEA log, Altitude column, automatic error check, navigation), the named GPS / NMEA inputs (serial, UDP, TCP, gpsd; which a computer uses, and its primary, stay its own choice), map feeds and online overlays. | **Can change at any time** in their own tabs. Since 0.57 no template can be used or saved during a survey (Survey → Templates is greyed out until it ends). |
 | *Extras* | Waypoints, routes and overlays, if included. | Only ever added. |
 
@@ -29,7 +29,7 @@ Survey → Templates shows what would change under these headings. A list change
 
 Offline charts are not in templates (they are far too big); copy them between computers separately (see the [user guide](USER_GUIDE.md#base-maps-and-offline-charts)). Survey data, file replays, the simulator and the data folder are never in a template either.
 
-Templates are updated by hand: Spyhop never looks for a newer template, or changes anything, until someone presses **Check** or **Use this template…**.
+Templates are updated by hand: Spyhop never looks for a newer template, or changes anything, until someone presses **Check** or **Select…**.
 
 ## Where templates are kept
 
@@ -37,7 +37,7 @@ Templates live in the **`templates` folder in Spyhop's own folder** (Settings �
 
 | Folder | What it holds |
 |---|---|
-| `templates/current/` | **The current template**: the lists (`species.csv`, `event_types.csv`, `observers.csv`, `behaviors.csv`, `cues.csv`, `count_precision.csv`, `id_reliability.csv`, `photos.csv`, `animal_heading.csv`, `effort.csv`, `visibility.csv`, `sea_state.csv`, `cloud.csv`, `weather.csv`, `glare.csv`, `reticles.csv`), `shortcuts.csv`, `rules.csv` and `spyhop-config.json`. It is a template, unzipped: everything you change in Survey → Dropdowns, Shortcuts, Rules, General and Inputs, and in Tools → Reports, is saved here. |
+| `templates/current/` | **The current template**: the lists (`species.csv`, `event_types.csv`, `observers.csv`, `behaviors.csv`, `cues.csv`, `count_precision.csv`, `id_reliability.csv`, `photos.csv`, `effort.csv`, `visibility.csv`, `sea_state.csv`, `cloud.csv`, `weather.csv`, `glare.csv`, `reticles.csv`), `shortcuts.csv`, `rules.csv` and `spyhop-config.json`. It is a template, unzipped: everything you change in Survey → Dropdowns, Shortcuts, Rules, General and Inputs, and in Tools → Reports, is saved here. |
 | `templates/saved/` | Your templates, `<name>.spyhop-template.zip`, and copies of the ones you got from the web. |
 | `templates/backups/` | The current template as it was before each other template was used. |
 
@@ -49,7 +49,7 @@ You can edit the files in `templates/current` by hand (keep a copy first), then 
 
 Templates are managed in **Survey → Templates**. Spyhop lists every template in `templates/saved`. For each one it shows the latest change, whether it matches the current template, and which template is in use. From the list you can:
 
-- **Use this template…:** see what would change, then use it (a backup is saved first).
+- **Select:** see what would change, then use it (a backup is saved first). **Update <name>…** below the list replaces the saved template in use (only that one) with the current template.
 - **Update…:** replace the template with the current template, adding your name and what changed to its record of changes.
 - **Download:** get the file, to upload it for the team.
 - **Save as a new template…** (under the list): give it a name, your name and what changed.
@@ -67,7 +67,7 @@ A template is a zip file (or, on GitHub, a repository or a folder in one) contai
 | File | What it is |
 |---|---|
 | `spyhop-config.json` | Everything that isn't a table (see below). |
-| `species.csv`, `event_types.csv`, `observers.csv`, `behaviors.csv`, `cues.csv`, `count_precision.csv`, `id_reliability.csv`, `photos.csv`, `animal_heading.csv`, `effort.csv`, `visibility.csv`, `sea_state.csv`, `cloud.csv`, `weather.csv`, `glare.csv`, `reticles.csv` | The drop-down lists (the data part). Each has `name` (the label the tables store) and, as the list needs, `code` (0.75: the code exports use; codes may repeat), `definition`, `value` (visibility in nm, sea state as a number), `group` and `shown` (yes/no: species and behaviors), `scientific_name` and `aphia_id` (species), `color`, and for effort `status` (on/off) and `leg_id` (off watch, transit, survey line, cross-leg or circling). A list's file holds the list in full; one missing from a template leaves that list as it is. |
+| `species.csv`, `event_types.csv`, `observers.csv`, `behaviors.csv`, `cues.csv`, `count_precision.csv`, `id_reliability.csv`, `photos.csv`, `effort.csv`, `visibility.csv`, `sea_state.csv`, `cloud.csv`, `weather.csv`, `glare.csv`, `reticles.csv` | The drop-down lists (the data part). Each has `name` (the label the tables store) and, as the list needs, `code` (0.75: the code exports use; codes may repeat), `definition`, `value` (visibility in nm, sea state as a number), `group` and `shown` (yes/no: species and behaviors), `scientific_name` and `aphia_id` (species), `color`, and for effort `status` (on/off) and `code` (0.78, was `leg_id`: the leg type, 0 off watch, 1 transit, 2 survey line, 3 cross-leg or 4 circling; off goes with 0, on with 1–4). A list's file holds the list in full; one missing from a template leaves that list as it is. |
 | `shortcuts.csv` | Keyboard shortcuts. |
 | `tables.json` | The custom tables (Survey → Tables; the data part, since 0.65): a list of tables, each with `key`, `label`, `file`, `number_column`, `prefix`, `event` (rows are events: `{"type": "Drone flight"}`, or `{"column": "EventType"}` for a choice column from `event_types`; 0.68), the standard-column switches and `columns` (each with `key`, `label`, `type`, and as the type needs `options` or `list`, `target` (`sightings` or another table's key) and `where` for links, `unit`, `derive`, `now_button`, `required` (shown as Mandatory), `hidden`, `copy`). Easiest made in Survey → Tables. 0.69: items with `"key": "sightings"`, `"effort"` (0.70.3: also `"events"`, `"recordings"`; an Events column `{"key": "Station", "pulled": true}` shows that column of the event tables) and `"builtin": true` change those tables: their `columns` in CSV order, each a built-in column (`key`, `label`, `required`, `"off": true` to switch it off), a watch position (`"position": true`) or a column of the team's own (with a `type`); left out when they're the default. 0.73: also `lists`, the team's own drop-down lists (Survey → Dropdowns → + New list): `[{"key", "label", "rows": [{"name", "code", "definition"}]}]`, which a choice column names in `list`. |
 | `rules.csv` | The rules checked by the Error check (Tools → Rules; preferences since 0.56, so they can change during a survey). Columns: `on` (yes/no), `table` (sightings, effort, events, or a key of one of the template's tables, e.g. imagery; 0.71), `level` (error, warning or info), `if` and `then` (conditions joined by ` AND `, e.g. `EventType is CTD cast`, `Count >= [Calves]`), `message` and `resights` (include or skip). 0.71: a condition's column `@<table>` is the number of that table's rows linking to the row, e.g. `Images is not None` → `@imagery >= 1`. |
@@ -80,7 +80,7 @@ The lists, shortcuts and rules stay as CSV files so they can be edited in a spre
 | Key | What it is |
 |---|---|
 | `spyhop_template`, `min_spyhop`, `made_with`, `includes` | The template's format, the **oldest Spyhop that can use it**, the version that made it, and which optional parts it has. |
-| `identity` | 0.75: the template's name and version, `{"name": "Aerial survey", "version": "1.0"}` (optional; set when saving). Using the template makes it the current template's; once the current template differs from the saved one it came from, it's shown as modified. |
+| `identity` | 0.75: the template's name and version, `{"name": "Aerial survey", "version": "1.0", "description": "…"}` (optional; set when saving; 0.78: `description`, what the template is for, shown in the list of templates). Using the template makes it the current template's; once the current template differs from the saved one it came from, it's shown as modified. |
 | `history` | The record of changes (see below). |
 | `settings` | The shared settings. |
 | `nmea_inputs` | The GPS / NMEA inputs (serial, UDP, TCP, gpsd, SPOT feeds, inReach MapShare feeds), each with its name, without which are in use, and without tracker passwords (each computer keeps its own). |
@@ -136,7 +136,7 @@ You can also type the **path of a zip or folder on this computer**, such as a te
 
 ## Using a template
 
-1. Press **Use this template…** on a template in the list. For the team's template on the web, paste its address once under **Get a template from the web** (Spyhop remembers it) and press **Check**.
+1. Press **Select** on a template in the list. For the team's template on the web, paste its address once under **Get a template from the web** (Spyhop remembers it) and press **Check**.
 2. Spyhop lists what would happen to each part of the template: new, changed, same, removed, or *already here — this computer's is kept*, with row counts and the settings that would change (e.g. *Clock: local → UTC*). It also shows the minimum Spyhop version, which online overlays it switches on, the template's recent changes and any problems.
 3. Leave **Save a backup of the current template first** ticked. Backups go in `templates/backups`.
 4. Press **Use it** (or **Pull it** for a template from the web). The template's files replace the ones in `templates/current`, and the new lists, shortcuts, settings and inputs are used straight away, with no need to restart. A template from the web is also saved in `templates/saved`, replacing an older copy with the same name.

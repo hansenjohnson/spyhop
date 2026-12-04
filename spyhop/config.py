@@ -109,18 +109,19 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
     # Start, End and ERROR are required (Start/End begin and end a survey; ERROR is added by Error check → Fix).
     # Effort values (0.39): status on/off decides plotting, reporting and the Error check; color = the track.
     # Start, End and ERROR are required (Start/End begin and end a survey; ERROR is added by Error check → Fix).
-    # 0.75: leg_id, the leg (LEGS): how an export codes the watch and the leg for the value
-    "effort": (["name", "status", "leg_id", "definition", "color"], [
-        ["Start", "off", "off watch", "Survey began (the first row only).", "#7a7a7a"],
-        ["ON", "on", "transit", "Observers are on watch.", "#00a000"],
-        ["TRANSECT", "on", "survey line", "Conducting a systematic line-transect survey.", "#1f6fd1"],
-        ["DIRECTED", "on", "transit", "Conducting a directed survey or activity.", "#d97a00"],
-        ["PHOTO-ID", "on", "circling", "Conducting a photo-ID survey.", "#9b30d9"],
-        ["FOLLOW", "on", "circling", "Conducting a focal follow.", "#c0306a"],
-        ["OFF", "off", "off watch", "Observers are off watch.", "#7a7a7a"],
-        ["Other", "off", "off watch", "An effort value not in this list: fill in the right one after the survey.", "#a0a0a0"],
-        ["End", "off", "off watch", "Survey ended (the last row only; use End survey in the Survey tab).", "#7a7a7a"],
-        ["ERROR", "off", "off watch", "A trackline break (GPS jump or loss), added by Error check → Fix; not drawn or counted.", "#d00000"],
+    # 0.78: code, the leg type (LEG_CODES: 0 off watch … 4 circling; was leg_id 0.75–0.77): how an export codes the
+    # watch and the leg. Status off goes with 0, on with 1–4.
+    "effort": (["name", "status", "code", "definition", "color"], [
+        ["Start", "off", "0", "Survey began (the first row only).", "#7a7a7a"],
+        ["ON", "on", "1", "Observers are on watch.", "#00a000"],
+        ["TRANSECT", "on", "2", "Conducting a systematic line-transect survey.", "#1f6fd1"],
+        ["DIRECTED", "on", "1", "Conducting a directed survey or activity.", "#d97a00"],
+        ["PHOTO-ID", "on", "4", "Conducting a photo-ID survey.", "#9b30d9"],
+        ["FOLLOW", "on", "4", "Conducting a focal follow.", "#c0306a"],
+        ["OFF", "off", "0", "Observers are off watch.", "#7a7a7a"],
+        ["Other", "off", "0", "An effort value not in this list: fill in the right one after the survey.", "#a0a0a0"],
+        ["End", "off", "0", "Survey ended (the last row only; use End survey in the Survey tab).", "#7a7a7a"],
+        ["ERROR", "off", "0", "A trackline break (GPS jump or loss), added by Error check → Fix; not drawn or counted.", "#d00000"],
     ]),
     # value: the visibility in nautical miles (to 0.1 nm; 2 nm is a usual survey threshold)
     "visibility": (["name", "value", "definition"], [
@@ -216,16 +217,6 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
         ["Video", "4", "Video."],
         ["Stills + video", "5", "Both still photos and video."],
     ]),
-    # where the animals (or a vessel) were heading
-    "animal_heading": (["name", "code", "definition"], [
-        *[[p, f"{i:02d}", f"Heading {p} ({-int(-(i * 22.5 - 11.25) // 1) % 360:03d}–{int(i * 22.5 + 11.25):03d}°)."]
-          for i, p in enumerate(["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"])],
-        ["Circling", "16", "Moving in a circle."],
-        ["Various", "17", "Group members heading in different directions."],
-        ["Underway, course unknown", "20", "Vessels: moving, course not known or not relevant."],
-        ["Stationary", "21", "Vessels: stopped but not anchored."],
-        ["Anchored", "22", "Vessels: anchored, including a construction vessel on jack-up legs."],
-    ]),
     # 0.59: the cue that first drew the observer's eye to the animals (the Cue column in Sightings)
     "cues": (["name", "definition"], [
         ["Blow", "The blow (spout) was seen first."],
@@ -309,7 +300,7 @@ LIST_COLUMNS = {
     "event_types": {"name": "Name", "code": "Code", "color": "Color"},
     "behaviors": {"name": "Label", "code": "Code", "definition": "Definition", "group": "Group", "shown": "Shown"},
     "observers": {"name": "Initials", "full_name": "Full name"},
-    "effort": {"name": "Name", "status": "Status", "leg_id": "Leg_ID", "definition": "Definition", "color": "Color"},
+    "effort": {"name": "Label", "status": "Status", "code": "Code", "definition": "Definition", "color": "Color"},
     "visibility": {"name": "Label", "value": "Value (nm)", "definition": "Definition"},
     "weather": {"name": "Label", "code": "Code", "definition": "Definition"},
     "cloud": {"name": "Label", "code": "Code", "definition": "Definition"},
@@ -318,22 +309,22 @@ LIST_COLUMNS = {
     "count_precision": {"name": "Label", "code": "Code", "definition": "Definition"},
     "id_reliability": {"name": "Label", "code": "Code", "definition": "Definition"},
     "photos": {"name": "Label", "code": "Code", "definition": "Definition"},
-    "animal_heading": {"name": "Label", "code": "Code", "definition": "Definition"},
     "cues": {"name": "Cue", "definition": "Definition"},
     "reticles": {"name": "Name", "method": "How readings are taken", "magnification": "Magnification",
                  "deg_per_division": "Degrees per division"},
 }
 # 0.75: the lists whose entries carry a code (an export can swap the label for it)
-CODED_LISTS = ("species", "behaviors", "weather", "cloud", "sea_state", "glare", "count_precision", "id_reliability", "photos",
-               "animal_heading")
-# the leg of an Effort value (the effort list's Leg_ID): how an export codes the watch and the leg
+CODED_LISTS = ("species", "behaviors", "weather", "cloud", "sea_state", "glare", "count_precision", "id_reliability", "photos")
+# the leg of an Effort value (the effort list's Code since 0.78; Leg_ID before): how an export codes the watch and the leg
 LEGS = ("off watch", "transit", "survey line", "cross-leg", "circling")
+LEG_CODES = {str(i): leg for i, leg in enumerate(LEGS)}        # 0.78: the effort list's Code: 0 off watch … 4 circling
 # lists that define what recorded values mean: none can change during an active survey (only DISPLAY_COLUMNS can)
 LOCKED_LISTS = ("species", "event_types", "observers", "behaviors", "cues", "effort", "visibility", "weather", "cloud", "sea_state",
-                "glare", "count_precision", "id_reliability", "photos", "animal_heading", "reticles")
+                "glare", "count_precision", "id_reliability", "photos", "reticles")
 # settings that change recorded or calculated data: locked during an active survey too
 # (0.45: the trackline-break settings are gone: the trackline breaks only at ERROR rows in the Effort table)
 LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)",
+                   "altitude_unit": "Altitude unit", "all_species": "Survey watched for every species in the list",
                    "narwc_export": "Export tool settings"}     # 0.77: an export tool's format and field mapping (template data part)
 # (0.73: link_resights is a preference in Settings → General → Resights, no longer locked)
 UNIQUE_COLUMNS = {"name"}           # 0.75: codes may repeat (several labels can export as one code)
@@ -477,6 +468,8 @@ DEFAULT_SETTINGS = {
     "map_distance_unit": "nm",      # distances on the map, in popups, routes and the Summary (no reticles)
     "mag_variation": "auto",
     "tracking_interval": 1,         # 0.47: a track point every second (was 10)
+    "altitude_unit": "ft",          # 0.78: the unit altitudes are recorded in (Alt, the default observer altitude): ft or m
+    "all_species": False,           # 0.78: the survey watched for every species in the species list (exports: NARWC's restricted or not)
     "link_resights": False,         # 0.69.1: a link column may hold a resight's SigNo (off: its first sighting's)
     # 0.63: Tools → Reminders. Weather (the conditions check, was effort_reminder_min) is always first and is
     # reset by a new Effort row; the others are the team's own (watch change, visual scan…). every: minutes;
@@ -506,7 +499,7 @@ DEFAULT_SETTINGS = {
     "nmea_log_enabled": False,      # write every received NMEA sentence to <data folder>/nmea_logs
     "nmea_log_timestamps": True,
     "altitude_column": "auto",      # Sightings' Alt column: auto (shown for aerial surveys) | show | hide
-    "observer_altitude_ft": "",     # 0.54: the default observer altitude (ft), filled in as new sightings' Alt (was the survey details' Platform altitude)
+    "observer_altitude": "",     # 0.54: the default observer altitude, filled in as new sightings' Alt (was the survey details' Platform altitude); 0.78: in altitude_unit (was _ft)
     "segment_column": "show",       # Effort's Seg (effort segment) column: show | hide
     "tracker_stale_min": 30,        # 0.55: a satellite tracker's marker is greyed out when its last fix is older (min)
     "qc_auto_minutes": 0,           # 0.52: run the Error check every N minutes (1–30) during a survey; 0: off
@@ -542,6 +535,7 @@ DEFAULT_SETTINGS = {
     "viewer_port": 8766,            # … on this port (0.0.0.0); Spyhop itself stays on 127.0.0.1:8765
     "viewer_pin": "",               # … with this PIN (blank: anyone on the network)
     "trusted_devices": [],          # 0.70: devices approved for data entry: [{id, name, access, hash, browser, added, seen}]
+    "event_log": "auto",            # 0.78: the Event log tab (Events before): auto (two or more event tables), show, hide
     "export_tools": [],             # 0.76: export tools shown in Tools on this computer (Settings → General → Export tools): ["narwc"]
     "internet_use": "full",         # 0.74: full | low | none (net.py; Settings → General → Internet use). 0.74 also
                                     # dropped the update check at start-up: updates are checked from Settings → About
@@ -575,6 +569,8 @@ SHARED_SETTINGS = {
     "unit_guess_above": "Guess: above (Dist)", "unit_guess_large": "Guess: unit above",
     "mag_variation": "Magnetic variation",
     "tracking_interval": "Track point every (s)",
+    "altitude_unit": "Altitude unit",
+    "all_species": "Survey watched for every species in the list",
     "link_resights": "Links to resights",
     "reminders": "Reminders",
     "voice_mode": "Voice: start and stop",
@@ -598,7 +594,7 @@ SHARED_SETTINGS = {
     "nmea_log_enabled": "Raw NMEA log",
     "nmea_log_timestamps": "Raw NMEA log time stamps",
     "altitude_column": "Altitude column",
-    "observer_altitude_ft": "Default observer altitude (ft)",
+    "observer_altitude": "Default observer altitude",
     "segment_column": "Effort segment column",
     "qc_auto_minutes": "Error check automatically (min)",
     "tracker_stale_min": "Trackers greyed out after (min)",
@@ -825,7 +821,7 @@ DEFAULT_VOICE_SCRIPTS = {
         {"label": "Bearing", "columns": ["Bearing", "BrgRef"], "example": "bearing two seven zero · two o'clock"},
         {"label": "Distance", "columns": ["Distance", "DistUnit"], "example": "two reticles · half a mile"},
         {"label": "Cue and behavior", "columns": ["Cue", "Behaviors"], "example": "blow, travelling"},
-        {"label": "Heading", "columns": ["AnHead"], "example": "heading north"},
+        {"label": "Heading", "columns": ["AnHead", "AnHeadRef"], "example": "heading two seven zero · heading north"},
         {"label": "Anything else", "columns": ["Notes"], "example": "fluke up"},
     ],
     "effort": [
@@ -1211,13 +1207,17 @@ class Config:
                     row["value"] = f"{v:g}"
                 except ValueError:
                     problems.append(f"Row {i} ({row['name']}): {cols.get('value', 'Value')} must be a number, 0 or more.")
-            if name == "effort" and row["name"]:            # 0.75: the leg
-                leg = row.get("leg_id", "").lower()
+            if name == "effort" and row["name"]:            # 0.75: the leg; 0.78: as a code, 0–4
+                code = row.get("code", "").strip()
                 if row["name"] in schema.EFFORT_REQUIRED:
-                    leg = "off watch"
-                if leg and leg not in LEGS:
-                    problems.append(f"Row {i} ({row['name']}): Leg_ID must be one of {', '.join(LEGS)} (or blank).")
-                row["leg_id"] = leg
+                    code, row["status"] = "0", "off"
+                if code and code not in LEG_CODES:
+                    problems.append(f"Row {i} ({row['name']}): Code must be 0 (off watch), 1 (transit), 2 (survey line), "
+                                    "3 (cross-leg) or 4 (circling), or blank.")
+                elif code and (row.get("status") == "off") != (code == "0"):
+                    problems.append(f"Row {i} ({row['name']}): Status {row.get('status') or 'blank'} doesn't go with Code {code} "
+                                    f"({LEG_CODES[code]}): off goes with 0, on with 1–4.")
+                row["code"] = code
             if row.get("color") and not _COLOR.match(row["color"]):
                 problems.append(f"Row {i}: “{row['color']}” isn't a color (use a name like red, or #rrggbb).")
             for c, prev in seen.items():
@@ -1452,19 +1452,27 @@ class Config:
             updates = {**updates, "export_tools": [x for x in EXPORT_TOOLS if isinstance(v, (list, tuple)) and x in v]}
         if updates and "internet_use" in updates and updates["internet_use"] not in ("full", "low", "none"):
             raise ValueError("Internet use is Full, Low data or No data.")
+        if updates and "event_log" in updates and updates["event_log"] not in ("auto", "show", "hide"):
+            updates = {**updates, "event_log": "auto"}
         if updates and "keep_awake" in updates and updates["keep_awake"] not in ("off", "survey", "always"):
             updates = {**updates, "keep_awake": "survey"}
-        if updates and "observer_altitude_ft" in updates:
-            v = str(updates["observer_altitude_ft"] if updates["observer_altitude_ft"] is not None else "").strip()
+        if updates and "altitude_unit" in updates and updates["altitude_unit"] not in ("ft", "m"):
+            raise ValueError("The altitude unit is ft or m.")
+        if updates and "all_species" in updates:
+            updates = {**updates, "all_species": bool(updates["all_species"])}
+        if updates and "observer_altitude" in updates:
+            v = str(updates["observer_altitude"] if updates["observer_altitude"] is not None else "").strip()
+            unit = updates.get("altitude_unit") or self.settings.get("altitude_unit", "ft")
             if v:
                 try:
                     f = float(v)
                 except ValueError:
-                    raise ValueError("The default observer altitude is a number of feet (or blank).")
-                if not 0 < f <= 60000:
-                    raise ValueError("The default observer altitude is more than 0 and at most 60000 ft.")
+                    raise ValueError("The default observer altitude is a number (or blank).")
+                top = 60000 if unit == "ft" else 18000
+                if not 0 < f <= top:
+                    raise ValueError(f"The default observer altitude is more than 0 and at most {top} {unit}.")
                 v = f"{f:g}"
-            updates = {**updates, "observer_altitude_ft": v}
+            updates = {**updates, "observer_altitude": v}
         if updates and "tracker_stale_min" in updates:
             try:
                 n = int(float(updates["tracker_stale_min"]))

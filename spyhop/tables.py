@@ -226,13 +226,14 @@ CORE = {"sightings": ("SightNo", "DateTime", "Lat", "Lon", "Species", "Count", "
         "effort": ("DateTime", "Lat", "Lon", "Effort", "Notes")}
 POSITIONS = ("Port", "Recorder", "Starboard")          # Effort's default watch positions
 # columns switched on and off together (Ref goes with Bearing, Unit with Dist…)
-GROUPS = {"sightings": {"Bearing": "bearing", "BrgRef": "bearing", "Distance": "bearing", "DistUnit": "bearing"},
+GROUPS = {"sightings": {"Bearing": "bearing", "BrgRef": "bearing", "Distance": "bearing", "DistUnit": "bearing",
+                        "AnHead": "anhead", "AnHeadRef": "anhead"},
           "effort": {"Glare": "glare", "GlareStart": "glare", "GlareEnd": "glare", "GlareRef": "glare"}}
-GROUP_LABELS = {"bearing": "Bearing, Ref, Dist and Unit", "glare": "Glare, Gstart, Gend and Gref"}
+GROUP_LABELS = {"bearing": "Bearing, Ref, Dist and Unit", "glare": "Glare, Gstart, Gend and Gref", "anhead": "AnHead and AnHRef"}
 # the built-in columns that may be blank (all the others are required by default; the Error check's old rule)
 NOT_REQUIRED = {"sightings": {"Behaviors", "Cue", "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "ResightOf", "FieldID", "Notes",
-                              "AnHead"},
-                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef", "Transect"}}
+                              "AnHead", "AnHeadRef"},
+                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef", "Transect", "Block", "Stratum"}}
 OWN_TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon")
 
 
