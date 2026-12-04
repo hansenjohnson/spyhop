@@ -112,6 +112,7 @@ class VesselState:
 INSTRUMENTS = {
     "lat": ("Navigation", "Latitude", "°"),
     "lon": ("Navigation", "Longitude", "°"),
+    "gps_alt": ("Navigation", "GPS altitude (above mean sea level)", "m"),
     "sog": ("Navigation", "Speed over ground", "kn"),
     "stw": ("Navigation", "Speed through water", "kn"),
     "cog": ("Navigation", "Course over ground", "°T"),
@@ -342,6 +343,8 @@ class NmeaDecoder:
         self.put("sats", self.state.sats)
         if len(f) > 7:
             self.put("hdop", _f(f[7]))
+        if q and len(f) > 9 and f[9].upper() == "M":         # 0.82: the antenna's altitude above mean sea level
+            self.put("gps_alt", _f(f[8]))
         if q == 0:
             return False
         return self._set_pos(_latlon(f[1], f[2], True), _latlon(f[3], f[4], False), source)

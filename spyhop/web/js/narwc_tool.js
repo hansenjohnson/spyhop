@@ -49,7 +49,7 @@ export class NarwcTool {
         + 'Then fill in the Consortium’s data submission cover sheet with the team’s own summary of the day (the report lists the survey details it asks for) and send it with the CSV file to the database’s data manager at the New England Aquarium.'),
       el('p', { id: 'narwc-survey' }, survey ? ['Survey: ', el('b', {}, survey), app.S.survey?.active ? '' : ' (ended)'] : el('span', { class: 'hint' }, 'Open a survey (Survey → Saved) to check and export it.')));
 
-    // -- format and options (the altitude unit and which species were watched for are in Survey → Data collection)
+    // -- format and options (the altitude unit is in Settings → General, which species were watched for in Survey → Data collection)
     const opts = [
       row('Format', el('select', { id: 'narwc-format', onchange: (e) => set('format', e.target.value) },
         Object.entries(I.formats).map(([k, l]) => el('option', { value: k, selected: k === fmt }, l)))),
@@ -60,7 +60,7 @@ export class NarwcTool {
     ];
     const saveBtn = el('button', { id: 'narwc-save', class: this.settingsSaved() ? '' : 'primary', disabled: this.settingsSaved() || locked, onclick: () => this.saveSettings() }, 'Save settings');
     const formatSec = sec('Format', el('div', { class: 'grid2' }, ...opts.filter(Boolean)),
-      el('p', { class: 'hint' }, 'Aircraft: ALT is in the altitude unit, and LEGTYPE says whether every species was watched for: both are set in Survey → Data collection.'),
+      el('p', { class: 'hint' }, 'Aircraft: ALT is in the altitude unit (Settings → General → Altitude and reticles: a sighting’s own Alt, else the GPS altitude if chosen there, else the default observer altitude), and LEGTYPE says whether every species was watched for (Survey → Data collection).'),
       el('div', { class: 'btnrow' }, saveBtn, this.settingsSaved() ? null : el('span', { class: 'hint' }, ' Not saved: Error check and Export use what’s shown here.')),
       locked ? el('p', { class: 'hint', id: 'narwc-locked' }, '🔒 These settings are part of the template, so they’re fixed during a survey (like the lists and tables). You can still try other settings for Error check and Export; they’re not saved.') : null);
 

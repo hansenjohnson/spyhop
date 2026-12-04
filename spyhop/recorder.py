@@ -22,7 +22,7 @@ from pathlib import Path
 
 from . import __version__, fill, geo, resights, reticle, schema, tzguess, voice_parse
 from .clock import zone_abbr
-from .config import LEG_CODES, Config
+from .config import Config
 from .nmea import NmeaDecoder, RawLog, VesselState
 import uuid
 
@@ -1920,6 +1920,11 @@ class Recorder:
         record."""
         manual = set(self.cfg.settings.get("fill_manual") or [])      # 0.80: typed in on this computer (Settings → Inputs)
         cols = [c for c in schema.TABS[tab]["columns"] if c.get("fill") and c["key"] not in typed and c["fill"]["instrument"] not in manual]
+        # 0.82: Settings → General → New sightings' Alt: the GPS altitude, else the default observer altitude
+        if (self.cfg.settings.get("altitude_source") == "gps" and "Altitude" in row and "Altitude" not in typed
+                and "gps_alt" not in manual):
+            cols.append({"key": "Altitude", "label": "Alt", "fill": {"instrument": "gps_alt"},
+                         "unit": "m" if self.cfg.settings.get("altitude_unit") == "m" else "ft", "default": self.platform()[1]})
         if not cols:
             return
         when = parse_time(row.get("DateTime", "")) if row.get("DateTime") else None
@@ -1944,7 +1949,7 @@ class Recorder:
                 if r is not None and isinstance(r.get("value"), (int, float)) and now_wall - r.get("t", 0) <= fill.MAX_AGE_S:
                     value = r["value"]
             if value is None:
-                row[c["key"]] = ""
+                row[c["key"]] = c.get("default", "")
                 missing.append(c["key"])
             else:
                 row[c["key"]] = fill.text(value, key, unit)
@@ -2789,7 +2794,7 @@ class Recorder:
                        "reticle": {"methods": reticle.METHODS, "presets": {k: list(v) for k, v in reticle.PRESETS.items()}},
                        "template_parts": templates.PARTS,
                        # 0.75: the legs (the effort list's codes, 0.78), the survey details shown as text boxes
-                       "legs": [[c, n] for c, n in LEG_CODES.items()], "meta_multiline": sorted(schema.META_MULTILINE)},
+                       "meta_multiline": sorted(schema.META_MULTILINE)},
             "survey": self.survey_info(),
             "resume_prompt": self.pending_resume,
             "surveys": self.list_surveys(),

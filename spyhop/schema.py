@@ -141,10 +141,10 @@ TABS = {
                 help="Effort segment: numbered by Spyhop, a new number each time the effort status changes from the row before (e.g. ON → OFF). Rows with the same status in a row share it."),
             col("Transect", "int", "Transect", width=65, off=True,
                 help="The survey line (transect) number. Switched on in Survey → Tables."),
-            col("Block", "text", "Block", width=60, off=True,           # 0.78: survey design
-                help="The survey block (area) the platform is in, as the survey design names it. Switched on in Survey → Tables."),
+            col("Area", "text", "Area", width=60, off=True,             # 0.78: survey design (0.81: Area, was Block)
+                help="The survey area (block) the platform is in, as the survey design names it. Switched on in Survey → Tables."),
             col("Stratum", "text", "Stratum", width=60, off=True,
-                help="The survey design's stratum the platform is in. Switched on in Survey → Tables."),
+                help="The survey design's stratum the platform is in: a part of the area surveyed with its own line spacing or effort. Switched on in Survey → Tables."),
             col("Visibility", "choice", "Vis", list="visibility", help="Estimated clear visibility, averaged across both sides. List: Survey → Dropdowns → Visibility (each entry's value in nm)."),
             col("SeaState", "choice", "SeaSt", list="sea_state", width=55, help="Sea state (Beaufort), 0 to 7+, halves allowed. List: Survey → Dropdowns → Sea state."),
             col("Cloud", "choice", "Cloud", list="cloud", help="Cloud cover. List: Survey → Dropdowns → Cloud."),

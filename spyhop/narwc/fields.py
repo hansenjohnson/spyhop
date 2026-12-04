@@ -71,7 +71,7 @@ MAPPABLE = {
     "WX": ("effort", "Weather", "Weather", "code"),
     "GLARE": ("effort", "Glare", "Glare (GLAREL/GLARER per side, from Gstart, Gend, Gref and the heading)", "glare"),
     "LEGNO": ("effort", "Transect", "Leg (survey line) number (intermediate, line-transect)", "number"),
-    "BLOCK": ("effort", "Block", "Survey block (intermediate, line-transect)", "text"),          # 0.78: Effort columns
+    "BLOCK": ("effort", "Area", "Survey block: the survey area (intermediate, line-transect)", "text"),          # 0.78: Effort columns
     "STRATUM": ("effort", "Stratum", "Stratum (intermediate, line-transect)", "text"),
 }
 MAPPABLE_FOR = {

@@ -618,7 +618,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             if calves < 0 or calves != int(calves):
                 add("error", "Plausible numbers", "Calves should be a whole number, 0 or more.", "sightings", r, "Calves", name)
             elif n is not None and calves == n and n > 0:      # more calves than animals: the default rule (0.52)
-                add("warning", "Plausible numbers", "Every animal is a calf — is Num missing the adults?", "sightings", r, "Calves", name)
+                add("info", "Plausible numbers", "Every animal is a calf: only calves were seen (a calf on its own)? If so, say so in the notes; "
+                    "if not, Num is missing the adults.", "sightings", r, "Calves", name)     # 0.81: a note
         b, d = _num(r.get("Bearing")), _num(r.get("Distance"))
         if b is not None and r.get("BrgRef") == "C" and not 0 <= b <= 12:
             add("error", "Plausible bearings and distances", "A clock bearing (Ref C) must be between 1 and 12.", "sightings", r, "Bearing", name)
@@ -830,7 +831,7 @@ CHECKS = [
     ("Effort starts with Start / Survey ended", "The first Effort row is Start; the survey has an End row."),
     ("Times within the survey", "Nothing is timed before Start, after End, or in the future; rows are in time order."),
     ("Unique numbers", "No SigNo or EventNo is used twice; gaps in the numbering are noted."),
-    ("Plausible numbers", f"Num is a whole number ≥ 1 (flagged above {LIMITS['max_group']}); Calves a whole number (or NA), not all of Num."),
+    ("Plausible numbers", f"Num is a whole number ≥ 1 (flagged above {LIMITS['max_group']}); Calves a whole number (or NA); all of Num is noted (only calves)."),
     ("Plausible bearings and distances", f"Bearing 0–360°, Dist not negative, both or neither given, Ref/Unit set, "
      f"relative bearings have a heading, animals within {LIMITS['max_sighting_nm']:g} nm of the vessel."),
     ("Positions match the trackline", f"Vessel positions within {LIMITS['pos_vs_track_nm']:g} nm of the trackline at that time."),

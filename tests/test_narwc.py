@@ -82,7 +82,7 @@ CLOUD = {"1": "Clear", "2": "Scattered"}
 SPECIES = {"RIWH": "North Atlantic right whale", "FV-U": "Fishing vessel"}
 IDREL = {"1": "Possible", "3": "Definite", "9": "Not recorded"}
 CONF = {"0": "Exact", "9": "At least"}
-PHOTOS = {"1": "None", "2": "Stills"}
+PHOTOS = {"1": "None", "2": "Photos"}
 POS = {"P": "Port", "S": "Starboard", "R": "Recorder", "REC": "Recorder"}
 
 
@@ -114,7 +114,7 @@ def build_reference(tmp_path):
             "chief_scientist_email": "data@example.org",
             "survey_notes": "Steamed south of Nantucket.\n\nFive sightings."}
     fv = [{"name": "Fishing vessel", "code": "FV-U", "definition": "A fishing vessel, type unknown.", "group": "Vessels, gear and debris",
-           "scientific_name": "", "aphia_id": "", "shown": "yes", "color": "gray"}]
+           "scientific_name": "", "shown": "yes", "color": "gray"}]
     return make_survey(tmp_path, meta, effort, sightings, track, extra_species=fv), rows
 
 
@@ -193,7 +193,7 @@ def _sample(tmp_path, aerial=False, fmt="pop", settings=None, **kw):
                       "SOG": "100" if aerial else "8", "COG": "360" if s == 0 else "90"})
     t = lambda m, s=0: f"{T0}{m:02d}:{s:02d}{LT}"          # noqa: E731
     cond = {"Visibility": "5 nm", "SeaState": "2.5", "Cloud": "Broken", "Weather": "Haze", "Glare": "Slight",
-            "GlareStart": "300", "GlareEnd": "330", "GlareRef": "R", "Block": "B1", "Stratum": "S"}
+            "GlareStart": "300", "GlareEnd": "330", "GlareRef": "R", "Area": "B1", "Stratum": "S"}
     effort = [
         {"DateTime": t(0), "Effort": "Start", **cond},
         {"DateTime": t(2), "Effort": "ON", "Port": "OBS1", "Starboard": "OBS2", "Recorder": "OBS3", **cond},
@@ -204,20 +204,20 @@ def _sample(tmp_path, aerial=False, fmt="pop", settings=None, **kw):
         {"DateTime": t(39), "Effort": "End", **cond},
     ]
     sig = lambda n, m, s, **x: {"SightNo": str(n), "DateTime": t(m, s), "Lat": "41.0", "Lon": "-69.99", "Species": "North Atlantic right whale",  # noqa: E731
-                                "Count": "2", "IDrel": "Definite", "NumConf": "Exact", "Images": "Stills", **x}
+                                "Count": "2", "IDrel": "Definite", "NumConf": "Exact", "Images": "Photos", **x}
     sightings = [
         sig(1, 5, 0, Calves="0", Behaviors="Travel; Feed", AnHead="90", AnHeadRef="R", Observer="OBS1", SigLat="41.01", SigLon="-69.98",
             Notes="first"),
         sig(2, 5, 0, Species="Fin whale", Count="1", Behaviors="Mill", Observer="OBS2"),         # simultaneous
         sig(3, 12, 0, Observer="OBS4", Bearing="12.5", BrgRef="R"),                                                         # LEGSTAGE 6 (line-transect)
-        sig(4, 13, 0, ResightOf="1", Count="4", NumConf="±1", Calves="1", Behaviors="Feed; Breach", Images="Stills + video",
+        sig(4, 13, 0, ResightOf="1", Count="4", NumConf="±1", Calves="1", Behaviors="Feed; Breach", Images="Photos and video",
             IDrel="Probable", Notes="more of them"),
         sig(5, 30, 0, Observer="OBS1"),                                                         # same second as OFF
     ]
     meta = {"platform_name": "N1", "platform_type": "Aerial" if aerial else "Shipboard", "chief_scientist": "A. Person"}
     settings = {**({"observer_altitude": "1000"} if aerial else {}), **(settings or {})}
     return make_survey(tmp_path, meta, effort, sightings, track, narwc_settings={"format": fmt, **kw}, settings=settings,
-                       on=() if fmt == "pop" else ("Transect", "Block", "Stratum"))
+                       on=() if fmt == "pop" else ("Transect", "Area", "Stratum"))
 
 
 def _rows(res):
@@ -265,6 +265,17 @@ def test_pop_aircraft(tmp_path):
     res = narwc.check(_sample(tmp_path / "m", aerial=True, settings={"altitude_unit": "m", "observer_altitude": "305", "all_species": True}))
     assert {r["ALT"] for r in res.rows} == {"305"} and {r["LEGTYPE"] for r in res.rows} == {"7"}
     assert narwc.survey_details(res)["altitude"] == "meters"
+    # 0.82: New sightings' Alt from the GPS altitude: records without an Alt of their own take the GPS altitude near
+    # their time (the survey's instrument record), in the altitude unit; where there's none, the default
+    folder = _sample(tmp_path / "g", aerial=True, settings={"altitude_source": "gps"})
+    pre = folder.name if (folder / f"{folder.name}_metadata.csv").exists() else next(folder.glob("*_metadata.csv")).name[:-13]
+    rows = [{"DateTime": f"2026-06-01T12:{m:02d}:00{LT}", "Source": "GPS", "Role": "primary", "Key": "gps_alt", "Label": "GPS altitude",
+             "Unit": "m", "Value": "152.4"} for m in range(0, 20)]
+    _write(folder / f"{pre}_nmea.csv", ["DateTime", "Source", "Role", "Key", "Label", "Unit", "Value"], rows)
+    res = narwc.check(folder)
+    alt = [(r["TIME"], r["ALT"]) for r in res.rows if r["_kind"] in ("Track", "Effort")]
+    assert all(a == "500" for t, a in alt if t <= "121900") and all(a == "1000" for t, a in alt if t >= "122200"), alt
+    assert {a for _, a in alt} == {"500", "1000"}                     # 152.4 m = 500 ft; after 12:20, the default
 
 
 @pytest.mark.parametrize("fmt", ["intermediate", "line-transect"])
@@ -309,7 +320,7 @@ def test_behav_over_15_and_unmapped(tmp_path):
 def test_consolidation_rules():
     class Sv:
         lists = {"id_reliability": [{"name": "Definite", "code": "3"}, {"name": "Probable", "code": "2"}, {"name": "Not recorded", "code": "9"}],
-                 "photos": [{"name": "None", "code": "1"}, {"name": "Stills", "code": "2"}, {"name": "Video", "code": "4"}]}
+                 "photos": [{"name": "None", "code": "1"}, {"name": "Photos", "code": "2"}, {"name": "Video", "code": "4"}]}
         columns = {"sightings": {"IDrel": {"list": "id_reliability"}, "Images": {"list": "photos"}, "Species": {}, "Count": {}}}
 
         def list_of(self, tab, key):
@@ -321,7 +332,7 @@ def test_consolidation_rules():
     g = [{"SightNo": "1", "DateTime": "2026-01-01T10:00:00+00:00", "Species": "Unid whale", "IDrel": "Probable", "Count": "2",
           "NumConf": "Exact", "Images": "Video", "Behaviors": "A", "Notes": ""},
          {"SightNo": "1a", "DateTime": "2026-01-01T10:05:00+00:00", "Species": "Fin whale", "IDrel": "Definite", "Count": "2",
-          "NumConf": "±1", "Images": "Stills", "Behaviors": "B; A", "Notes": "close"},
+          "NumConf": "±1", "Images": "Photos", "Behaviors": "B; A", "Notes": "close"},
          {"SightNo": "1b", "DateTime": "2026-01-01T10:09:00+00:00", "Species": "Sei whale", "IDrel": "Definite", "Count": "",
           "NumConf": "", "Images": "None", "Behaviors": "", "Notes": ""}]
     vals, how = convert.consolidate(g, coder, sv, st)
@@ -484,6 +495,10 @@ def test_template_check_leg_ids_and_summary(tmp_path):
     msgs = " ".join(x["message"] for x in f)
     assert "Odd" in msgs and "puts observers on watch" in msgs
     assert C.check({}, {}, {"format": "nope"})[0]["level"] == "error"
+    # 0.81: codes are written in: a Status that doesn't match the leg is a warning; a code that isn't a leg, an error
+    f = C.check({"effort": [{"name": "ON", "status": "off", "code": "1"}, {"name": "X", "status": "on", "code": "ON"}]}, cols, {"format": "pop"})
+    assert any(x["level"] == "warning" and "Status doesn't match" in x["message"] and "ON" in x["message"] for x in f)
+    assert any(x["level"] == "error" and "without a NARWC leg code (X)" in x["message"] for x in f)
 
 
 def test_narwc_template_files(tmp_path):
@@ -498,9 +513,11 @@ def test_narwc_template_files(tmp_path):
     cfg.reload()
     assert cfg.settings["narwc_export"]["format"] == "pop" and templates.identity(cfg)["name"] == "narwc-pop" and templates.identity(cfg)["description"]
     assert not [f for f in C.check_config(cfg, "Shipboard") if f["level"] != "info"]
-    assert len(cfg.rules) == 7 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
+    assert len(cfg.rules) == 8 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
     # 0.80: the Event log hidden, audio off, Photos without Cine
     assert cfg.settings["event_log"] == "hide" and cfg.settings["audio"] is False
+    assert "narwc" in cfg.settings["export_tools"]                     # 0.81: using it ticks the tool (untick to hide)
+    assert "aphia_id" not in cfg.lists["species"][0] and [r["code"] for r in cfg.lists["effort"]][:3] == ["0", "1", "2"]
     assert [r["name"] for r in cfg.lists["photos"]] == ["None", "Photos", "Video", "Photos and video"]
     # 0.80: the rules on a few sightings (unidentified → Definite; calves ↔ Mother and calf; travelling → AnHead)
     from spyhop import rules as RU
@@ -510,9 +527,11 @@ def test_narwc_template_files(tmp_path):
          {"SightNo": "4", "Species": "Fin whale", "IDrel": "Definite", "Count": "1", "Behaviors": "Travelling"},
          {"SightNo": "5", "Species": "North Atlantic right whale", "IDrel": "Definite", "Calves": "1", "NumConf": "Number unknown",
           "Behaviors": "Travelling", "AnHead": "90", "AnHeadRef": "T"},
-         {"SightNo": "6", "Species": "Unidentified vessel", "IDrel": "Definite", "Count": "1"}]
+         {"SightNo": "6", "Species": "Unidentified vessel", "IDrel": "Definite", "Count": "1"},
+         {"SightNo": "7", "Species": "North Atlantic right whale", "IDrel": "Definite", "Count": "1", "Calves": "1"}]
     hit = {(i, r0["SightNo"]) for i, rule in enumerate(cfg.rules) for r0, _ in RU.broken(rule, S)}
-    assert hit == {(3, "1"), (4, "2"), (5, "3"), (6, "4")}, hit
+    assert hit == {(4, "1"), (5, "2"), (6, "3"), (7, "4"), (1, "7")}, hit       # 0.81: only calves → a note
+    assert cfg.rules[1]["level"] == "info"
     assert len(cfg.lists["species"]) > 300 and {fields.LEG_OF_CODE[r["code"]] for r in cfg.lists["effort"]} == set(fields.LEGS)
     assert any(r["name"] == "Number unknown" for r in cfg.lists["count_precision"])
 
@@ -542,7 +561,7 @@ def test_error_check_narwc_group_and_overrides(tmp_path):
     rec.edit("sightings", s1["RowID"], {"IDrel": "Definite"})
     assert not [i for i in qc.run_qc(rec)["issues"] if i["check"] == "NARWC: Missing required values"]
     # a resight that differs: an info issue until a value is chosen
-    r1 = rec.new_row("sightings", {"Species": "Sei whale", "Count": "3", "NumConf": "±1", "IDrel": "Definite", "Images": "Stills",
+    r1 = rec.new_row("sightings", {"Species": "Sei whale", "Count": "3", "NumConf": "±1", "IDrel": "Definite", "Images": "Photos",
                                    "ResightOf": "1", "Observer": "OBS1"})["row"]
     diff = [i for i in qc.run_qc(rec)["issues"] if i["check"] == "NARWC: Resight values differ"]
     assert diff and "Species" in diff[0]["message"] and diff[0]["row_id"] == s1["RowID"]
@@ -553,8 +572,8 @@ def test_error_check_narwc_group_and_overrides(tmp_path):
     overrides.save(folder, pre, "1", "Species", "Fin whale")
     overrides.save(folder, pre, "1", "Count", "2")
     overrides.save(folder, pre, "1", "NumConf", "Exact")
-    overrides.save(folder, pre, "1", "Images", "Stills")
-    assert overrides.load(folder, pre) == {"1": {"Species": "Fin whale", "Count": "2", "NumConf": "Exact", "Images": "Stills"}}
+    overrides.save(folder, pre, "1", "Images", "Photos")
+    assert overrides.load(folder, pre) == {"1": {"Species": "Fin whale", "Count": "2", "NumConf": "Exact", "Images": "Photos"}}
     res = narwc.check(folder)
     s = next(r for r in res.rows if r["SIGHTNO"] == "1")
     assert s["SPECCODE"] == "FIWH" and s["NUMBER"] == "2" and s["CONFIDNC"] == "0"

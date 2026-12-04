@@ -399,7 +399,22 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         from ..geo import magnetic_variation
         return magnetic_variation(lat, lon, t) if lat is not None and lon is not None else None
 
-    alt_default = _num(sv.settings.get("observer_altitude"))     # 0.78: ALT in the unit recorded (Data collection)
+    alt_default = _num(sv.settings.get("observer_altitude"))     # 0.78: ALT in the unit recorded (Settings → General since 0.82)
+    # 0.82: with New sightings' Alt from the GPS altitude, records without an Alt of their own take the GPS altitude
+    # near their time (the survey's instrument record, within 60 s), in the altitude unit; else the default
+    alt_gps = sv.gps_alt if sv.settings.get("altitude_source") == "gps" else []
+    alt_gps_t = [p[0] for p in alt_gps]
+
+    def alt_at(t):
+        if not alt_gps or t is None:
+            return alt_default
+        import bisect
+        i = bisect.bisect_left(alt_gps_t, t.timestamp())
+        near = [alt_gps[j] for j in (i - 1, i) if 0 <= j < len(alt_gps) and abs(alt_gps[j][0] - t.timestamp()) <= 60]
+        if not near:
+            return alt_default
+        m = min(near, key=lambda p: abs(p[0] - t.timestamp()))[1]
+        return m if sv.settings.get("altitude_unit") == "m" else m / 0.3048
     # 0.79: the columns filled from the water temperature, by record kind
     sst_cols = {kind: [(k, c.get("unit") or "°C") for k, c in sv.columns.get(tab, {}).items()
                        if (c.get("fill") or {}).get("instrument") == "water_temp"]
@@ -537,7 +552,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
             if s and fld in header:
                 rec[fld] = (r.get(s[1]) or "").strip()
         if aerial:
-            a = alt_default
+            a = alt_at(t)
             if kind == "Sighting":
                 sa = F.source(st, "ALT")
                 v = _num(src.get(sa[1])) if sa else None
@@ -652,7 +667,10 @@ def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
                 add("warning", "Count blank", f"Sighting {rec['SIGHTNO']} at {t(rec)}: no count, and its precision isn't "
                     "“number unknown” (11).", rec)
             n, c = _num(rec["NUMBER"]), _num(rec["NUMCALF"])
-            if n is not None and c is not None and c >= n:
+            if n is not None and c is not None and c == n:       # 0.81: only calves (a calf on its own): a note
+                add("info", "Only calves", f"Sighting {rec['SIGHTNO']} at {t(rec)}: the count is all calves ({int(c)}), so only "
+                    "calves were seen. The guide records a lone calf with NUMBER blank and NUMCALF 1; say so in the notes.", rec)
+            elif n is not None and c is not None and c > n:
                 add("warning", "Calves", f"Sighting {rec['SIGHTNO']} at {t(rec)}: {int(c)} calves with a count of {int(n)} "
                     "(NARWC wants calves fewer than the count).", rec)
         if aerial and not rec["ALT"]:

@@ -48,39 +48,39 @@ def default_data_dir() -> Path:
 # (several labels can export as one code); labels may not.
 DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
     # group: a heading in the drop-down; shown: no = left out of the drop-down (still valid; found by typing)
-    "species": (["name", "code", "definition", "group", "scientific_name", "aphia_id", "shown", "color"], [
-        ["North Atlantic right whale", "RIWH", "", "Large whales", "Eubalaena glacialis", "", "yes", "red"],
-        ["Humpback whale", "HUWH", "", "Large whales", "Megaptera novaeangliae", "", "yes", "darkorange"],
-        ["Fin whale", "FIWH", "", "Large whales", "Balaenoptera physalus", "", "yes", "royalblue"],
-        ["Sei whale", "SEWH", "", "Large whales", "Balaenoptera borealis", "", "yes", "teal"],
-        ["Blue whale", "BLWH", "", "Large whales", "Balaenoptera musculus", "", "yes", "navy"],
-        ["Sperm whale", "SPWH", "", "Large whales", "Physeter macrocephalus", "", "yes", "saddlebrown"],
-        ["Fin or sei whale", "UNFS", "A large rorqual that was either a fin or a sei whale.", "Large whales", "Balaenoptera", "", "yes", "steelblue"],
-        ["Unid. rorqual", "UNRO", "A rorqual (baleen whale with throat grooves), species not known.", "Large whales", "Balaenopteridae", "", "yes", "gray"],
-        ["Unid. large whale", "UNLW", "A large whale whose species couldn't be told.", "Large whales", "Cetacea", "", "yes", "dimgray"],
-        ["Minke whale", "MIWH", "", "Medium whales", "Balaenoptera acutorostrata", "", "yes", "mediumseagreen"],
-        ["Long-finned pilot whale", "LFPW", "", "Small cetaceans", "Globicephala melas", "", "yes", "black"],
-        ["Risso's dolphin", "GRAM", "", "Small cetaceans", "Grampus griseus", "", "yes", "slategray"],
-        ["Common dolphin", "SADO", "", "Small cetaceans", "Delphinus delphis", "", "yes", "gold"],
-        ["Atlantic white-sided dolphin", "WSDO", "", "Small cetaceans", "Lagenorhynchus acutus", "", "yes", "khaki"],
-        ["Bottlenose dolphin", "BODO", "A bottlenose dolphin, either species.", "Small cetaceans", "Tursiops", "", "yes", "lightslategray"],
-        ["Unid. dolphin", "UNDO", "A small toothed whale whose species couldn't be told.", "Small cetaceans", "Odontoceti", "", "yes", "silver"],
-        ["Harbor porpoise", "HAPO", "", "Small cetaceans", "Phocoena phocoena", "", "yes", "plum"],
-        ["Gray seal", "GRSE", "", "Other marine mammals", "Halichoerus grypus", "", "yes", "rosybrown"],
-        ["Harbor seal", "HASE", "", "Other marine mammals", "Phoca vitulina", "", "yes", "tan"],
-        ["Unid. seal", "UNSE", "A seal whose species couldn't be told.", "Other marine mammals", "Phocidae", "", "yes", "wheat"],
-        ["Leatherback sea turtle", "LETU", "", "Sea turtles", "Dermochelys coriacea", "", "yes", "darkgreen"],
-        ["Loggerhead sea turtle", "LOTU", "", "Sea turtles", "Caretta caretta", "", "yes", "olive"],
-        ["Unid. sea turtle", "UNTU", "A sea turtle whose species couldn't be told.", "Sea turtles", "Testudines", "", "yes", "yellowgreen"],
-        ["Basking shark", "BASH", "", "Sharks", "Cetorhinus maximus", "", "yes", "darkolivegreen"],
-        ["White shark", "WTSH", "", "Sharks", "Carcharodon carcharias", "", "yes", "darkslategray"],
-        ["Ocean sunfish", "OCSU", "An ocean sunfish or a sharp-tailed mola.", "Other fish", "Molidae", "", "yes", "lightsteelblue"],
-        ["Dead bird", "UNBI", "A dead bird of any species (exported as an unidentified bird; note the species in Notes).", "Birds", "Aves", "", "yes", "sienna"],
-        ["Vessel sighted", "UNVE", "A vessel of any type.", "Vessels, gear and debris", "", "", "yes", "gray"],
-        ["Fishing gear - reported", "FG-U", "Fixed fishing gear seen in the water (buoys, high-flyers).", "Vessels, gear and debris", "", "", "yes", "darkorange"],
-        ["Fishing gear - recovered", "DE-G", "Loose or lost fishing gear taken out of the water.", "Vessels, gear and debris", "", "", "yes", "chocolate"],
-        ["Marine debris", "DE-U", "Debris or pollution of any kind.", "Vessels, gear and debris", "", "", "yes", "sienna"],
-        ["Other", "", "A species not in this list: fill in the right one after the survey.", "", "", "", "yes", "black"],
+    "species": (["name", "code", "definition", "group", "scientific_name", "shown", "color"], [
+        ["North Atlantic right whale", "RIWH", "", "Large whales", "Eubalaena glacialis", "yes", "red"],
+        ["Humpback whale", "HUWH", "", "Large whales", "Megaptera novaeangliae", "yes", "darkorange"],
+        ["Fin whale", "FIWH", "", "Large whales", "Balaenoptera physalus", "yes", "royalblue"],
+        ["Sei whale", "SEWH", "", "Large whales", "Balaenoptera borealis", "yes", "teal"],
+        ["Blue whale", "BLWH", "", "Large whales", "Balaenoptera musculus", "yes", "navy"],
+        ["Sperm whale", "SPWH", "", "Large whales", "Physeter macrocephalus", "yes", "saddlebrown"],
+        ["Fin or sei whale", "UNFS", "A large rorqual that was either a fin or a sei whale.", "Large whales", "Balaenoptera", "yes", "steelblue"],
+        ["Unid. rorqual", "UNRO", "A rorqual (baleen whale with throat grooves), species not known.", "Large whales", "Balaenopteridae", "yes", "gray"],
+        ["Unid. large whale", "UNLW", "A large whale whose species couldn't be told.", "Large whales", "Cetacea", "yes", "dimgray"],
+        ["Minke whale", "MIWH", "", "Medium whales", "Balaenoptera acutorostrata", "yes", "mediumseagreen"],
+        ["Long-finned pilot whale", "LFPW", "", "Small cetaceans", "Globicephala melas", "yes", "black"],
+        ["Risso's dolphin", "GRAM", "", "Small cetaceans", "Grampus griseus", "yes", "slategray"],
+        ["Common dolphin", "SADO", "", "Small cetaceans", "Delphinus delphis", "yes", "gold"],
+        ["Atlantic white-sided dolphin", "WSDO", "", "Small cetaceans", "Lagenorhynchus acutus", "yes", "khaki"],
+        ["Bottlenose dolphin", "BODO", "A bottlenose dolphin, either species.", "Small cetaceans", "Tursiops", "yes", "lightslategray"],
+        ["Unid. dolphin", "UNDO", "A small toothed whale whose species couldn't be told.", "Small cetaceans", "Odontoceti", "yes", "silver"],
+        ["Harbor porpoise", "HAPO", "", "Small cetaceans", "Phocoena phocoena", "yes", "plum"],
+        ["Gray seal", "GRSE", "", "Other marine mammals", "Halichoerus grypus", "yes", "rosybrown"],
+        ["Harbor seal", "HASE", "", "Other marine mammals", "Phoca vitulina", "yes", "tan"],
+        ["Unid. seal", "UNSE", "A seal whose species couldn't be told.", "Other marine mammals", "Phocidae", "yes", "wheat"],
+        ["Leatherback sea turtle", "LETU", "", "Sea turtles", "Dermochelys coriacea", "yes", "darkgreen"],
+        ["Loggerhead sea turtle", "LOTU", "", "Sea turtles", "Caretta caretta", "yes", "olive"],
+        ["Unid. sea turtle", "UNTU", "A sea turtle whose species couldn't be told.", "Sea turtles", "Testudines", "yes", "yellowgreen"],
+        ["Basking shark", "BASH", "", "Sharks", "Cetorhinus maximus", "yes", "darkolivegreen"],
+        ["White shark", "WTSH", "", "Sharks", "Carcharodon carcharias", "yes", "darkslategray"],
+        ["Ocean sunfish", "OCSU", "An ocean sunfish or a sharp-tailed mola.", "Other fish", "Molidae", "yes", "lightsteelblue"],
+        ["Dead bird", "UNBI", "A dead bird of any species (exported as an unidentified bird; note the species in Notes).", "Birds", "Aves", "yes", "sienna"],
+        ["Vessel sighted", "UNVE", "A vessel of any type.", "Vessels, gear and debris", "", "yes", "gray"],
+        ["Fishing gear - reported", "FG-U", "Fixed fishing gear seen in the water (buoys, high-flyers).", "Vessels, gear and debris", "", "yes", "darkorange"],
+        ["Fishing gear - recovered", "DE-G", "Loose or lost fishing gear taken out of the water.", "Vessels, gear and debris", "", "yes", "chocolate"],
+        ["Marine debris", "DE-U", "Debris or pollution of any kind.", "Vessels, gear and debris", "", "yes", "sienna"],
+        ["Other", "", "A species not in this list: fill in the right one after the survey.", "", "", "yes", "black"],
     ]),
     "event_types": (["name", "code", "color"], [
         ["CTD cast", "CTD", "blue"],
@@ -109,8 +109,8 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
     # Start, End and ERROR are required (Start/End begin and end a survey; ERROR is added by Error check → Fix).
     # Effort values (0.39): status on/off decides plotting, reporting and the Error check; color = the track.
     # Start, End and ERROR are required (Start/End begin and end a survey; ERROR is added by Error check → Fix).
-    # 0.78: code, the leg type (LEG_CODES: 0 off watch … 4 circling; was leg_id 0.75–0.77): how an export codes the
-    # watch and the leg. Status off goes with 0, on with 1–4.
+    # 0.78: code, how an export codes the entry (0.81: written in, like the other lists' codes; the default ones are
+    # leg types: 0 off watch, 1 transit, 2 survey line, 4 circling).
     "effort": (["name", "status", "code", "definition", "color"], [
         ["Start", "off", "0", "Survey began (the first row only).", "#7a7a7a"],
         ["ON", "on", "1", "Observers are on watch.", "#00a000"],
@@ -213,9 +213,9 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
     # photos and video taken
     "photos": (["name", "code", "definition"], [
         ["None", "1", "No photos or video taken."],
-        ["Stills", "2", "Still photos."],
+        ["Photos", "2", "Still photos (digital or film)."],
         ["Video", "4", "Video."],
-        ["Stills + video", "5", "Both still photos and video."],
+        ["Photos and video", "5", "Both still photos and video."],
     ]),
     # 0.59: the cue that first drew the observer's eye to the animals (the Cue column in Sightings)
     "cues": (["name", "definition"], [
@@ -296,7 +296,7 @@ RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<
 # what each list's columns are called in Survey → Dropdowns, and which must be unique
 LIST_COLUMNS = {
     "species": {"name": "Label", "code": "Code", "definition": "Definition", "group": "Group", "scientific_name": "Scientific name",
-                "aphia_id": "AphiaID", "shown": "Shown", "color": "Color"},
+                "shown": "Shown", "color": "Color"},
     "event_types": {"name": "Name", "code": "Code", "color": "Color"},
     "behaviors": {"name": "Label", "code": "Code", "definition": "Definition", "group": "Group", "shown": "Shown"},
     "observers": {"name": "Initials", "full_name": "Full name"},
@@ -315,9 +315,6 @@ LIST_COLUMNS = {
 }
 # 0.75: the lists whose entries carry a code (an export can swap the label for it)
 CODED_LISTS = ("species", "behaviors", "weather", "cloud", "sea_state", "glare", "count_precision", "id_reliability", "photos")
-# the leg of an Effort value (the effort list's Code since 0.78; Leg_ID before): how an export codes the watch and the leg
-LEGS = ("off watch", "transit", "survey line", "cross-leg", "circling")
-LEG_CODES = {str(i): leg for i, leg in enumerate(LEGS)}        # 0.78: the effort list's Code: 0 off watch … 4 circling
 # lists that define what recorded values mean: none can change during an active survey (only DISPLAY_COLUMNS can)
 LOCKED_LISTS = ("species", "event_types", "observers", "behaviors", "cues", "effort", "visibility", "weather", "cloud", "sea_state",
                 "glare", "count_precision", "id_reliability", "photos", "reticles")
@@ -499,6 +496,7 @@ DEFAULT_SETTINGS = {
     "nmea_log_enabled": False,      # write every received NMEA sentence to <data folder>/nmea_logs
     "nmea_log_timestamps": True,
     "altitude_column": "auto",      # Sightings' Alt column: auto (shown for aerial surveys) | show | hide
+    "altitude_source": "setting",   # 0.82: new sightings' Alt: setting (the default observer altitude) | gps (GGA altitude, else the default)
     "observer_altitude": "",     # 0.54: the default observer altitude, filled in as new sightings' Alt (was the survey details' Platform altitude); 0.78: in altitude_unit (was _ft)
     "segment_column": "show",       # Effort's Seg (effort segment) column: show | hide
     "event_log": "auto",            # 0.78: the Event log tab (Events before): auto (two or more event tables), show, hide; 0.80: shared
@@ -597,6 +595,7 @@ SHARED_SETTINGS = {
     "nmea_log_timestamps": "Raw NMEA log time stamps",
     "altitude_column": "Altitude column",
     "observer_altitude": "Default observer altitude",
+    "altitude_source": "New sightings' Alt",
     "segment_column": "Effort segment column",
     "event_log": "Event log tab",
     "audio": "Audio recording",
@@ -1211,17 +1210,8 @@ class Config:
                     row["value"] = f"{v:g}"
                 except ValueError:
                     problems.append(f"Row {i} ({row['name']}): {cols.get('value', 'Value')} must be a number, 0 or more.")
-            if name == "effort" and row["name"]:            # 0.75: the leg; 0.78: as a code, 0–4
-                code = row.get("code", "").strip()
-                if row["name"] in schema.EFFORT_REQUIRED:
-                    code, row["status"] = "0", "off"
-                if code and code not in LEG_CODES:
-                    problems.append(f"Row {i} ({row['name']}): Code must be 0 (off watch), 1 (transit), 2 (survey line), "
-                                    "3 (cross-leg) or 4 (circling), or blank.")
-                elif code and (row.get("status") == "off") != (code == "0"):
-                    problems.append(f"Row {i} ({row['name']}): Status {row.get('status') or 'blank'} doesn't go with Code {code} "
-                                    f"({LEG_CODES[code]}): off goes with 0, on with 1–4.")
-                row["code"] = code
+            if name == "effort" and row["name"] in schema.EFFORT_REQUIRED:   # 0.81: the code is written in, like the others
+                row["status"] = "off"
             if row.get("color") and not _COLOR.match(row["color"]):
                 problems.append(f"Row {i}: “{row['color']}” isn't a color (use a name like red, or #rrggbb).")
             for c, prev in seen.items():
@@ -1464,6 +1454,8 @@ class Config:
             updates = {**updates, "event_log": "auto"}
         if updates and "keep_awake" in updates and updates["keep_awake"] not in ("off", "survey", "always"):
             updates = {**updates, "keep_awake": "survey"}
+        if updates and "altitude_source" in updates and updates["altitude_source"] not in ("setting", "gps"):
+            raise ValueError("New sightings' Alt must be setting or gps.")
         if updates and "altitude_unit" in updates and updates["altitude_unit"] not in ("ft", "m"):
             raise ValueError("The altitude unit is ft or m.")
         if updates and "audio" in updates:

@@ -6,6 +6,28 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.82.0 — 2026-12-04
+
+- **Altitude settings back in Settings → General → Altitude and reticles.** The default observer altitude can be changed during a survey again. The **altitude unit** is there now too (from Survey → Data collection). Exports take ALT's unit from it. It's still fixed during a survey, because the Alt values already recorded are in that unit.
+- **New sightings' Alt from:** *the default*, or **GPS altitude (NMEA)**. The second uses the GPS's altitude above mean sea level from its GGA sentences, when it's at most 60 s old. It's converted to the altitude unit and the cell is marked ⚙. With no recent reading, the default is used and marked *no reading*. A row added for a past time uses the survey's instrument record. This is meant for aircraft.
+- **NMEA:** the GPS altitude is decoded (Tools → Instruments, the survey's instrument record). It can also be used as an Instrument reading column.
+- **NARWC export:** with GPS altitude chosen, an aircraft's track and Effort records take ALT from the GPS altitude at their time, else the default. Sightings use their own Alt.
+
+## 0.81.0 — 2026-12-04
+
+- **Effort codes are written in,** like the other lists' codes. The Status is set on its own (Start, End and ERROR are always off effort).
+- **Default observer altitude** moved from Settings → General to **Survey → Data collection**. It's now part of the template and fixed during a survey.
+- **Species list:** no AphiaID column.
+- **Photos list:** Stills is now **Photos**, and Stills + video is now **Photos and video**.
+- **Effort:** the optional Block column is now **Area** (the survey area; NARWC exports it as BLOCK).
+- **Only calves:** a sighting whose count is all calves is now a note in the Error check, not a warning.
+- **Settings panes keep their place:** changing a setting no longer jumps to the top of the page.
+- **Export tools:** unticking NARWC in Settings → General now hides Tools → NARWC. Using a NARWC template ticks it.
+- **NARWC:**
+  - The template check warns when an Effort entry's Status doesn't match its leg code.
+  - The export notes a count that's all calves instead of warning.
+  - Templates: Num = Calves is a note (a calf on its own); Mother and calf is needed only when there are adults too.
+
 ## 0.80.0 — 2026-12-04
 
 - **Audio recording on or off:** Settings → General → **Audio**. Off, nothing is recorded, and Settings → Audio, the Audio table, Entry → Voice and the Record buttons are hidden. It travels with the template. Settings → Voice is now called **Settings → Audio**, like the table.

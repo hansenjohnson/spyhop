@@ -166,6 +166,7 @@ class App {
     if (before && this.S.about?.spyhop && this.S.about.spyhop !== before) { location.reload(); return; }
     // a survey action can ask for a tab to show once the new data is in (e.g. Effort after Start)
     const tab = this.pendingTab || this.tab, dataTab = this.dataTab, utilTab = this.utilTab;
+    const utilTop = $(`#pane-${utilTab}`)?.scrollTop || 0;      // 0.81: kept across the redraw
     this.pendingTab = null;
     if (this.narwcTool) this.narwcTool.info = null;      // 0.76: the template (and its NARWC settings) may have changed
     this.rebuildTabs();
@@ -180,6 +181,7 @@ class App {
     this.showTab(utilTab, { reveal: false });
     this.showTab(dataTab, { reveal: false });
     this.showTab(this.allTabs().includes(tab) ? tab : 'sightings', { reveal: tab !== dataTab && tab !== utilTab });
+    if (utilTop && this.utilTab === utilTab) this.holdScroll($(`#pane-${utilTab}`), utilTop);
     if (this.pendingFit) { this.pendingFit = false; this.map.fitSurvey({ quiet: true }); }
   }
 
@@ -255,7 +257,8 @@ class App {
       ...(this.audioOn() ? [['entry', 'Entry', [['voice', 'Voice']]]] : [])];          // 0.64: ways of entering data (Focal follow, Scan later)
   }
   // 0.76: Tools → NARWC, once switched on (Settings → General → Export tools) or with a template made for it
-  narwcShown() { const st = this.S?.config?.settings || {}; return !this.S?.viewer && ((st.export_tools || []).includes('narwc') || !!st.narwc_export); }
+  // 0.81: only the switch (a template made for it switches it on when used), so unticking it hides the tool
+  narwcShown() { const st = this.S?.config?.settings || {}; return !this.S?.viewer && (st.export_tools || []).includes('narwc'); }
   groupTabs() { return this.tabGroups().flatMap(([g, , tabs]) => tabs.map(([k, l]) => [k, l, g])); }
   groupOf(tab) { return this.groupTabs().find(([k]) => k === tab)?.[2] || null; }
   // "Settings → General", "Tools → Instruments", "Survey → Current"
@@ -783,6 +786,25 @@ class App {
     $$('#subtabs button.tpl-tab').forEach((t) => t.classList.toggle('locked', on));
   }
 
+  // 0.81: a pane redrawn (a setting changed, a broadcast) stays where it was scrolled to
+  keepScroll(pane, fn) {
+    const top = pane?.scrollTop || 0;
+    fn();
+    this.holdScroll(pane, top);
+  }
+
+  // put a pane back at top; parts drawn a moment later can move it again, so again a few times, unless the user
+  // has scrolled since
+  holdScroll(pane, top) {
+    if (!pane || !top) return;
+    pane.scrollTop = top;
+    let moved = false;
+    const mine = () => { moved = true; };
+    for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown']) pane.addEventListener(ev, mine, { once: true, passive: true });
+    const again = () => { if (!moved && pane.isConnected && Math.abs(pane.scrollTop - top) > 1) pane.scrollTop = top; };
+    requestAnimationFrame(again); setTimeout(again, 150); setTimeout(again, 500); setTimeout(again, 1200);
+  }
+
   // draw one of the panes that aren't data tables
   renderPane(tab) {
     const f = { survey: this.renderSurvey, saved: this.renderSaved, settings: this.renderSettings, datacollection: this.renderDataCollection, shortcuts: this.renderShortcuts, dropdowns: this.renderDropdowns, rules: this.renderRules, sharing: this.renderSharing, nmea: this.renderNmea,
@@ -791,7 +813,7 @@ class App {
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
       voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(),
       tablesconfig: () => this.tablesEditor?.render() }[tab];
-    if (f) f.call(this);
+    if (f) this.keepScroll($(`#pane-${tab}`), () => f.call(this));
   }
 
   renderTab(tab) {
@@ -2904,15 +2926,22 @@ class App {
   // Settings → General → Altitude and reticles: the Sightings Alt column, and how Unit = reticle
   // readings become distances (spyhop/reticle.py)
   // Settings → General: the Alt column (the reticles themselves are a list: Survey → Dropdowns → Reticles)
+  // 0.82: the altitude unit (locked during a survey: the Alt values are in it), the default observer altitude and
+  // where new sightings' Alt comes from (the default, or the GPS altitude) are here again (Data collection in 0.81)
   altitudeSection(sec, sel) {
+    const st = this.S.config.settings, lockedNow = !!this.S.survey?.active, u = st.altitude_unit === 'm' ? 'm' : 'ft';
     return sec('Altitude and reticles',
       el('div', { class: 'grid2' },
-        el('label', { class: 'row' }, 'Altitude column in Sightings', sel('altitude_column', [['auto', 'Automatic'], ['show', 'Always shown'], ['hide', 'Hidden']])),
-        // 0.54: was the survey details' Platform altitude
-        el('label', { class: 'row' }, `Default observer altitude (${this.S.config.settings.altitude_unit === 'm' ? 'm' : 'ft'})`, el('input', { type: 'number', id: 'observer-altitude', min: 0, max: 60000, step: 'any',
-          value: this.S.config.settings.observer_altitude ?? '', placeholder: 'none',
-          onchange: (e) => this.saveSettings({ observer_altitude: e.target.value.trim() }) }))),
-      el('p', { class: 'hint help' }, 'Default observer altitude: the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft). It fills in each new sighting’s Alt, which turns reticle readings into distances; change a row’s Alt if the height was different. Automatic shows the Alt column for aerial surveys and hides it for shipboard and stationary ones (Survey tab → Platform type). It is always kept in the file. How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Survey → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
+        el('label', { class: 'row' }, 'Altitude unit', el('select', { id: 'altitude-unit', disabled: lockedNow, title: lockedNow ? 'Fixed during a survey: the Alt values recorded so far are in this unit' : '',
+          onchange: (e) => this.saveSettings({ altitude_unit: e.target.value }) },
+          [['ft', 'feet'], ['m', 'meters']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_unit || 'ft') === v }, l)))),
+        el('label', { class: 'row' }, `Default observer altitude (${u})`, el('input', { type: 'number', id: 'observer-altitude', min: 0, max: 60000, step: 'any',
+          value: st.observer_altitude ?? '', placeholder: 'none',
+          onchange: (e) => this.saveSettings({ observer_altitude: e.target.value.trim() }) })),
+        el('label', { class: 'row' }, 'New sightings’ Alt from', el('select', { id: 'altitude-source', onchange: (e) => this.saveSettings({ altitude_source: e.target.value }) },
+          [['setting', 'The default'], ['gps', 'GPS altitude (NMEA)']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_source || 'setting') === v }, l)))),
+        el('label', { class: 'row' }, 'Altitude column in Sightings', sel('altitude_column', [['auto', 'Automatic'], ['show', 'Always shown'], ['hide', 'Hidden']]))),
+      el('p', { class: 'hint help' }, 'The altitude unit is the unit of Alt and of the default observer altitude, and exports that need altitudes say it (NARWC’s ALT, for example); it’s fixed during a survey, since the Alt values recorded so far are in it. The default observer altitude is the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft); it can change during a survey (a new height from now on). It fills in each new sighting’s Alt, which turns reticle readings into distances; change a row’s Alt if the height was different. With “GPS altitude (NMEA)”, a new sighting’s Alt is the GPS’s altitude above mean sea level (from its GGA sentences, at most 60 s old; marked ⚙), or the default when there is none: right for an aircraft whose GPS is on the NMEA inputs, not for a ship (a GPS antenna’s height isn’t the observers’). Automatic shows the Alt column for aerial surveys and hides it for shipboard and stationary ones (Survey tab → Platform type). It is always kept in the file. How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Survey → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
       el('p', {}, 'Reticles: ', el('a', { href: '#', id: 'link-reticles', onclick: (e) => { e.preventDefault(); this.ddTab = 'reticles'; this.showTab('dropdowns'); } }, 'Survey → Dropdowns → Reticles')));
   }
 
@@ -2971,6 +3000,10 @@ class App {
   renderSettings() {
     const pane = $('#pane-settings');
     if (!pane) return;
+    this.keepScroll(pane, () => this.drawSettings(pane));
+  }
+
+  drawSettings(pane) {
     const S = this.S, st = S.config.settings, d = S.config.display;
     const num = (key, min, max, step = 1) => el('input', { type: 'number', min, max, step, value: st[key],
       onchange: (e) => { const v = +e.target.value; if (v >= min && v <= max) this.saveSettings({ [key]: v }); else { toast(`Must be ${min}–${max}`, 'warn'); e.target.value = st[key]; } } });
@@ -3102,7 +3135,7 @@ class App {
         el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and Entry → Voice. Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. The setting travels with the template.')),
       this.resightSection(sec, dnum, dchk),
       this.S.viewer ? null : sec('Export tools',            // 0.76: tools for one database's format, hidden until switched on here
-        el('p', { class: 'hint help' }, 'Show extra export tools in Tools, for databases that take data in their own format. Each has its own help. Kept on this computer only; a template made for one of them shows its tool anyway.'),
+        el('p', { class: 'hint help' }, 'Show extra export tools in Tools, for databases that take data in their own format. Each has its own help. Kept on this computer only. Using a template made for one of them ticks its tool here; untick it to hide the tool.'),
         el('div', { class: 'grid2 checks' },
           el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'export-tool-narwc', checked: (st.export_tools || []).includes('narwc'),
             onchange: (e) => { const on = new Set(st.export_tools || []); if (e.target.checked) on.add('narwc'); else on.delete('narwc'); this.saveSettings({ export_tools: [...on] }); } }),
@@ -3137,9 +3170,7 @@ class App {
           el('label', { class: 'row' }, 'Track point every (s)', lockNum('tracking_interval', 1, 300)),
           el('label', { class: 'row' }, 'Magnetic variation (° E+/W−, or auto)', variation,
             el('span', { class: 'hint' }, ` now ${this.variation() === null ? '—' : this.variation().toFixed(1) + '°'}`)),
-          // 0.78: the unit of Alt and the default observer altitude
-          el('label', { class: 'row' }, 'Altitude unit', el('select', { id: 'altitude-unit', disabled: lockedNow, onchange: (e) => this.saveSettings({ altitude_unit: e.target.value }) },
-            [['ft', 'feet'], ['m', 'meters']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_unit || 'ft') === v }, l))))),
+          ),
         // 0.78: which species the team watched for (an aerial NARWC file's LEGTYPE: 7 all, 9 restricted)
         el('div', { class: 'grid2 checks' },
           el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'all-species', checked: !!st.all_species, disabled: lockedNow,
@@ -3475,11 +3506,7 @@ class App {
       if (cur === 'effort' && c === 'status') {
         return el('td', {}, el('select', { disabled: locked || required(r), 'data-col': c,
           title: required(r) ? `${r.name} always counts as off effort` : 'On effort: drawn and counted as on effort (Summary, reports, Error check)',
-          onchange: (e) => {           // 0.78: the Code follows (off: 0; on: a leg, transit unless one is set)
-            const row = edit()[i]; row.status = e.target.value;
-            if (row.status === 'off') row.code = '0'; else if (row.status === 'on' && (!row.code || row.code === '0')) row.code = '1';
-            markDirty(); this.renderDropdowns();
-          } },
+          onchange: (e) => { edit()[i].status = e.target.value; markDirty(); } },
           el('option', { value: '', selected: !r.status }, '—'),
           [['on', 'on effort'], ['off', 'off effort']].map(([v, l]) => el('option', { value: v, selected: r.status === v }, l))));
       }
@@ -3487,13 +3514,6 @@ class App {
         return el('td', { class: 'shown-cell' }, el('input', { type: 'checkbox', checked: r.shown !== 'no', 'data-col': c,
           title: 'Shown in the drop-down. An entry not shown is still valid and is found by typing its label or code.',
           onchange: (e) => { edit()[i].shown = e.target.checked ? 'yes' : 'no'; markDirty(); } }));
-      }
-      if (cur === 'effort' && c === 'code') {     // 0.75: the leg; 0.78: its code, 0–4 (the Status follows)
-        return el('td', {}, el('select', { disabled: locked || required(r), 'data-col': c,
-          title: required(r) ? `${r.name} is always off watch (0)` : 'The leg type: how an export codes the watch and the leg (0 off watch, 1 transit, 2 survey line, 3 cross-leg, 4 circling)',
-          onchange: (e) => { const row = edit()[i]; row.code = e.target.value; if (row.code) row.status = row.code === '0' ? 'off' : 'on'; markDirty(); this.renderDropdowns(); } },
-          el('option', { value: '', selected: !r.code }, '—'),
-          (S.schema.legs || []).map(([v, n]) => el('option', { value: v, selected: r.code === v }, `${v} ${n}`))));
       }
       if (c === 'name' && fixedName(r)) {
         return el('td', {}, el('input', { type: 'text', value: r.name, disabled: true, 'data-col': c, size: 26,
@@ -3569,7 +3589,7 @@ class App {
       observers: 'The observer drop-downs (Obs in Sightings; the watch positions, Port, Recorder and Stbd by default, in Effort). The initials are what’s recorded; NA means nobody in that position.',
       visibility: 'The Vis drop-down in Effort. Value is the visibility in nautical miles: exports can write it, and the Error check uses it to flag sightings beyond the visibility. (An entry with no value is read from its label, e.g. “1-2 nm” is at most 2 nm.)',
       weather: 'The Weather drop-down in Effort: precipitation, fog and haze (cloud cover is in Cloud). Each entry has a code for exports.',
-      effort: 'The Effort drop-down in Effort. The Code is the leg type: 0 off watch, 1 transit, 2 survey line, 3 cross-leg or 4 circling, for exports that code the watch and the leg; it goes with the Status (off: 0; on: 1–4), and choosing one sets the other. Status decides whether a value counts as on or off effort: for the track on the map (drawn in the value’s color, with the on- or off-effort width and line from Settings → General → Map display), the Summary’s time on effort and distances, reports and the Error check. Start, End and ERROR are needed by Spyhop and can’t be renamed or removed: Start and End are the first and last rows (Start / End survey in the Survey tab), and Error check → Fix adds ERROR rows to mark a trackline break.',
+      effort: 'The Effort drop-down in Effort. The Code is what an export writes for the entry: type the code your database uses (a template made for one brings them). Status decides whether a value counts as on or off effort: for the track on the map (drawn in the value’s color, with the on- or off-effort width and line from Settings → General → Map display), the Summary’s time on effort and distances, reports and the Error check. Start, End and ERROR are needed by Spyhop and can’t be renamed or removed: Start and End are the first and last rows (Start / End survey in the Survey tab), and Error check → Fix adds ERROR rows to mark a trackline break.',
       reticles: 'How reticle readings are turned into distances. Each entry is a Unit in Sightings, reticles-<name> (e.g. reticles-binos): type the reading in Dist and the animals’ position comes from the bearing, the reading and the observer altitude (the row’s Alt; new rows get the default from Settings → General), allowing for the curvature of the earth (Lerczak & Hobbs 1998). Binocular reticles: divisions counted down from the horizon, each a fixed angle (the magnification suggests one, but check the binoculars’ manual or calibrate them: many 7×50 and 10× marine binoculars have a 10-mil scale, 0.573° per division; Fujinon 25×150 big-eyes are 0.0771°, Kinzey & Gerrodette 2001). Calibrated marks: evenly spaced marks (e.g. on an aircraft’s window or strut), counted down from the horizontal (mark 0); Degrees per division is the angle between one mark and the next, so mark n is n × that angle below the horizontal (no magnification). Inclinometer degrees: the reading is the angle below the horizontal (90 = straight down). Other (reticles-Other) is the placeholder: the reading is kept, but no distance is worked out until the right reticle is put in after the survey. Names may use letters, digits, - _ and . (no spaces).' }[cur];
     const usedBy = own ? Object.values(S.schema.tabs).flatMap((t) => (t.columns || []).filter((c) => c.list === cur).map((c) => `${t.title} → ${c.label}`)) : [];
     pane.replaceChildren(pills, el('section', { class: `settings-sec dd-sec${locked ? ' dd-locked' : ''}` },
@@ -4510,6 +4530,14 @@ function toHex(color) {
   c.fillStyle = color || '#000';
   const v = c.fillStyle;
   return v.startsWith('#') ? v : '#000000';
+}
+
+// 0.81: these panes are redrawn whole when something changes (a setting saved, a broadcast): each keeps its scroll
+for (const [m, id] of [['renderDataCollection', 'datacollection'], ['renderInputs', 'inputs'], ['renderDropdowns', 'dropdowns'],
+  ['renderShortcuts', 'shortcuts'], ['renderSharing', 'sharing'], ['renderTemplates', 'templates'], ['renderOverlays', 'overlays'],
+  ['renderBasemap', 'basemap'], ['renderRules', 'rules'], ['renderSurvey', 'survey']]) {
+  const f = App.prototype[m];
+  if (f) App.prototype[m] = function (...args) { let r; this.keepScroll(document.getElementById(`pane-${id}`), () => { r = f.apply(this, args); }); return r; };
 }
 
 const app = new App();

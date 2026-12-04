@@ -233,7 +233,7 @@ GROUP_LABELS = {"bearing": "Bearing, Ref, Dist and Unit", "glare": "Glare, Gstar
 # the built-in columns that may be blank (all the others are required by default; the Error check's old rule)
 NOT_REQUIRED = {"sightings": {"Behaviors", "Cue", "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "ResightOf", "FieldID", "Notes",
                               "AnHead", "AnHeadRef"},
-                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef", "Transect", "Block", "Stratum"}}
+                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef", "Transect", "Area", "Stratum"}}
 OWN_TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon")
 
 

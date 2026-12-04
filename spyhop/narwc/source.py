@@ -49,6 +49,7 @@ class Survey:
     columns: dict[str, dict[str, dict]] = field(default_factory=dict)   # table → key → schema column
     problems: list[str] = field(default_factory=list)
     overrides: dict[str, dict[str, str]] = field(default_factory=dict)   # 0.77: SightNo → {column: value} (_consolidated.csv)
+    gps_alt: list = field(default_factory=list)      # 0.82: [(epoch s, metres)] from <survey>_nmea.csv, the platform's GPS altitude
 
     def list_of(self, tab: str, key: str) -> str | None:
         c = self.columns.get(tab, {}).get(key)
@@ -115,6 +116,20 @@ def load(folder: Path | str, prefix: str | None = None) -> Survey:
     for x in T.load_lists(ttext):                   # the team's own lists (0.73)
         lists.setdefault(x["key"], [dict(e) for e in x.get("rows") or []])
     columns = columns_of(ttext)
-    return Survey(prefix=prefix, folder=folder, meta=meta, sightings=_read_csv(f("sightings")), effort=_read_csv(f("effort")),
+    gps_alt = []                                    # 0.82: the platform's GPS altitude (primary input first)
+    for r in _read_csv(f("nmea")):
+        if r.get("Key") != "gps_alt" or (r.get("Role") or "primary") in ("other", "external"):
+            continue
+        t = parse_time(r.get("DateTime", ""))
+        try:
+            v = float(r.get("Value", ""))
+        except ValueError:
+            continue
+        if t is not None:
+            gps_alt.append((t.timestamp(), v, (r.get("Role") or "primary") == "primary"))
+    if any(p for _, _, p in gps_alt):
+        gps_alt = [x for x in gps_alt if x[2]]
+    gps_alt.sort()
+    return Survey(gps_alt=[(t, v) for t, v, _ in gps_alt], prefix=prefix, folder=folder, meta=meta, sightings=_read_csv(f("sightings")), effort=_read_csv(f("effort")),
                   track=_read_csv(f("track")), lists=lists, settings=settings, columns=columns, problems=problems,
                   overrides=overrides.load(folder, prefix))

@@ -964,6 +964,9 @@ def apply_all(cfg, t: dict, data: bool = True) -> tuple[list[str], dict]:
         save_local_history(cfg, list(reversed(t["history"])))
     if data:                                      # 0.75: the template's identity comes with its data part
         cfg.save_settings({"template_identity": (t.get("info") or {}).get("identity") or {}})
+    # 0.81: a template made for an export tool switches its tool on (Settings → General → Export tools can switch it off)
+    if cfg.settings.get("narwc_export") and "narwc" not in (cfg.settings.get("export_tools") or []):
+        cfg.save_settings({"export_tools": [*(cfg.settings.get("export_tools") or []), "narwc"]})
     cfg.ensure_defaults()          # a list the template doesn't have keeps the one in use (or the default)
     cfg.reload()
     return [r["file"] for r in plan if r["status"] not in ("same", "kept") and r["file"] not in kept], done

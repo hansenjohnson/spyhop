@@ -21,6 +21,7 @@ SOURCES = {
     "pressure": ("Barometric pressure", "hPa", ("hPa", "inHg")),
     "depth": ("Depth", "m", ("m", "ft")),
     "stw": ("Speed through water", "kn", ("kn", "m/s", "km/h")),
+    "gps_alt": ("GPS altitude (above mean sea level)", "m", ("m", "ft")),     # 0.82: GGA
 }
 DECIMALS = {"°": 0, "%": 0, "kn": 1, "m/s": 1, "km/h": 1, "°C": 1, "°F": 1, "hPa": 1, "inHg": 2, "m": 1, "ft": 0}
 
@@ -50,7 +51,7 @@ def text(value: float, key: str, unit: str) -> str:
     v = convert(value, key, unit)
     if SOURCES[key][1] == "°":
         v = v % 360
-    d = DECIMALS.get(unit or SOURCES[key][1], 1)
+    d = 0 if key == "gps_alt" else DECIMALS.get(unit or SOURCES[key][1], 1)
     s = f"{v:.{d}f}"
     return s.rstrip("0").rstrip(".") if "." in s else s
 

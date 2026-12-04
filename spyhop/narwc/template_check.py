@@ -89,8 +89,16 @@ def check(lists: dict, columns: dict, settings: dict | None, platform_type: str 
     eff = lists.get("effort") or []
     no_leg = [r.get("name", "") for r in eff if (r.get("code") or "").strip() not in F.LEG_OF_CODE]
     if no_leg:
-        out.append(_finding("error", f"Effort entr{'y' if len(no_leg) == 1 else 'ies'} with no leg code ({_few(no_leg)}): "
-                            "their rows would be exported as off watch.", "LEGSTAGE", "Set the Code in Survey → Dropdowns → Effort."))
+        out.append(_finding("error", f"Effort entr{'y' if len(no_leg) == 1 else 'ies'} without a NARWC leg code ({_few(no_leg)}): "
+                            "their rows would be exported as off watch.", "LEGSTAGE",
+                            "Set the Code in Survey → Dropdowns → Effort: 0 off watch, 1 transit, 2 survey line, 3 cross-leg or 4 circling."))
+    # 0.81: codes are written in, so the Status may not match the leg
+    odd = [r.get("name", "") for r in eff if (r.get("code") or "").strip() in F.LEG_OF_CODE
+           and (r.get("status") == "off") != ((r.get("code") or "").strip() == "0") and r.get("status") in ("on", "off")]
+    if odd:
+        out.append(_finding("warning", f"Effort entr{'y' if len(odd) == 1 else 'ies'} whose Status doesn't match the leg code ({_few(odd)}): "
+                            "the export goes by the code (0 off watch, 1–4 on watch), the map and Summary by the Status.", "LEGSTAGE",
+                            "Make them agree in Survey → Dropdowns → Effort."))
     legs = {F.LEG_OF_CODE.get((r.get("code") or "").strip(), "") for r in eff} & set(F.LEGS)
     if not legs - {"off watch"}:
         out.append(_finding("error", "No Effort entry puts observers on watch (a code other than 0).", "LEGSTAGE",

@@ -1180,17 +1180,10 @@ def test_save_lists_and_shortcuts(tmp_path):
     cfg.save_list("visibility", [{"name": "Near", "value": "0,5"}, {"name": "Far", "value": "10"}])
     assert [v["value"] for v in cfg.lists["visibility"]] == ["0.5", "10"]            # no Other in the closed lists
     eff = [dict(r) for r in cfg.lists["effort"]]
-    eff[0]["code"] = "1"                                               # Start: always 0 (0.78: the leg as a code)
+    eff[0]["code"], eff[0]["status"] = "S", "on"                     # 0.81: codes written in; Start is always off
+    eff[1]["code"] = "TR7"
     cfg.save_list("effort", eff)
-    assert cfg.lists["effort"][0]["code"] == "0"
-    eff[1]["code"] = "7"
-    with pytest.raises(ValueError, match="Code must be 0"):
-        cfg.save_list("effort", eff)
-    eff[1]["code"] = "0"                                               # ON is on: 0 is off watch
-    with pytest.raises(ValueError, match="doesn't go with Code 0"):
-        cfg.save_list("effort", eff)
-    eff[1]["code"], eff[1]["status"] = "0", "off"
-    cfg.save_list("effort", eff)
+    assert (cfg.lists["effort"][0]["code"], cfg.lists["effort"][0]["status"], cfg.lists["effort"][1]["code"]) == ("S", "off", "TR7")
     cfg.save_list("observers", [{"name": "HJ", "full_name": "Hansen Johnson"}, {"name": "NA", "full_name": "None"}])
     assert cfg.lists["observers"][0]["full_name"] == "Hansen Johnson"
     with pytest.raises(ValueError):
@@ -3648,6 +3641,36 @@ def _voice_service(rec, monkeypatch, tmp_path, **settings):
     return svc
 
 
+def test_altitude_settings_and_gps_altitude(tmp_path):
+    """0.82: the altitude settings are in Settings → General: the unit is fixed during a survey (the Alt values are in
+    it), the default observer altitude isn't. New sightings' Alt can come from the GPS altitude (GGA, at most 60 s old,
+    in the altitude unit, marked i), else the default (marked n); typed values are kept."""
+    import time as _time
+    from spyhop import nmea, voice_parse as V
+    from spyhop.config import LOCKED_SETTINGS
+    assert "observer_altitude" not in LOCKED_SETTINGS and "altitude_unit" in LOCKED_SETTINGS
+    rec = Recorder(tmp_path)
+    with pytest.raises(ValueError):
+        rec.cfg.save_settings({"altitude_source": "baro"})
+    rec.cfg.save_settings({"observer_altitude": "1000", "altitude_unit": "ft"})
+    feed = lambda s: rec.decoder.feed(nmea.with_checksum(s))       # noqa: E731
+    feed("GPRMC,120000,A,4154.000,N,07020.000,W,110.0,045.0,041126,14.5,W")
+    feed("GPGGA,120000,4154.000,N,07020.000,W,1,09,0.9,304.8,M,-33.0,M,,")
+    assert rec.decoder.inst["gps_alt"]["value"] == 304.8
+    rec.start_survey("Air", {"platform_type": "Aerial"})
+    r = rec.new_row("sightings", {"Species": "Fin whale"})["row"]
+    assert r["Altitude"] == "1000" and not V.flags(r.get("Voice"))["i"]            # the default (altitude_source: setting)
+    rec.cfg.save_settings({"altitude_source": "gps"})
+    r = rec.new_row("sightings", {"Species": "Fin whale"})["row"]
+    assert r["Altitude"] == "1000" and V.flags(r["Voice"])["i"] == ["Altitude"]    # 304.8 m = 1000 ft, from the GPS
+    r = rec.new_row("sightings", {"Species": "Fin whale", "Altitude": "800"})["row"]
+    assert r["Altitude"] == "800" and not V.flags(r.get("Voice"))["i"]             # typed: kept
+    rec.cfg.save_settings({"observer_altitude": "900"})                          # changed during the survey: fine
+    rec.decoder.inst["gps_alt"]["t"] = _time.time() - 90                         # stale: the default, marked n
+    r = rec.new_row("sightings", {"Species": "Fin whale"})["row"]
+    assert r["Altitude"] == "900" and V.flags(r["Voice"])["n"] == ["Altitude"]
+
+
 def test_audio_off_records_nothing(rec, monkeypatch, tmp_path):
     """0.80: with audio recording off (Settings → General → Audio, travels with the template), a press is refused,
     the microphone and the backup stay closed."""
@@ -4558,9 +4581,9 @@ def test_imagery_preset_and_rules_on_template_tables(tmp_path):
          "message": "Images were taken but no Imagery row links to this sighting."},
         {"table": "imagery", "level": "error", "if": "FrameStart >= 0", "then": "FrameEnd >= [FrameStart]", "message": "Frames backwards."}])
     r.start_survey("IM")
-    s1 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Stills"})["row"]
+    s1 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Photos"})["row"]
     s2 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "None"})["row"]
-    s3 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Stills", "ResightOf": s1["SightNo"]})["row"]
+    s3 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Photos", "ResightOf": s1["SightNo"]})["row"]
 
     def broken():
         return sorted((i["tab"], i["label"]) for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
@@ -4744,7 +4767,8 @@ VALID_CODES = {
 def test_coded_default_lists():
     """0.75: the coded lists are drop-down lists with codes (a small set as the defaults); labels unique,
     every entry but Other coded; the effort list's Leg_ID; Transect off, Cloud and AnHead on in the default template."""
-    from spyhop.config import DEFAULT_LISTS, CODED_LISTS, LEGS, OTHER_LISTS
+    from spyhop.config import DEFAULT_LISTS, CODED_LISTS, OTHER_LISTS
+    from spyhop.narwc.fields import LEGS
     from spyhop import tables as T
     for name in CODED_LISTS:
         hdr, rows = DEFAULT_LISTS[name]
@@ -4773,7 +4797,7 @@ def test_coded_default_lists():
     assert effort["Cloud"]["required"] and not effort["Transect"]["required"] and not sight["AnHead"]["required"]
     cols, off, _ = T.builtin_schema("effort", T.builtin_default("effort"))
     keys = [c["key"] for c in cols]
-    assert off == ["Transect", "Block", "Stratum"] and "Transect" not in keys and keys.index("Cloud") == keys.index("Weather") - 1
+    assert off == ["Transect", "Area", "Stratum"] and "Transect" not in keys and keys.index("Cloud") == keys.index("Weather") - 1
 
 
 def test_coded_lists_in_use(tmp_path):

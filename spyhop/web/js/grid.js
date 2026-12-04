@@ -389,12 +389,16 @@ export class Grid {
           td.title = `${fl === 'q' ? 'A guess from speech' : fl === 'm' ? 'Not heard in the recording' : 'Filled from speech'} (recording ${vf.rec}): not checked yet. `
             + (fl === 'm' ? 'Type the value (or press Enter twice to leave it as it is).' : 'Press Enter to keep it as it is, or edit it.');
         }
-        const ins = c.fill && vf ? vf.instOf(c.key) : '';      // 0.79: a column filled from an instrument
+        // 0.79: a column filled from an instrument; 0.82: Alt from the GPS altitude (Settings → General)
+        const altGps = c.key === 'Altitude' && !c.fill;
+        const ins = (c.fill || altGps) && vf ? vf.instOf(c.key) : '';
         if (ins && !fl) {
-          const src = this.app.S.config.fill_sources?.[c.fill.instrument]?.label || c.fill.instrument;
+          const fk = c.fill?.instrument || 'gps_alt';
+          const src = this.app.S.config.fill_sources?.[fk]?.label || fk;
           td.classList.add(ins === 'i' ? 'if-i' : 'if-n');
           if (ins === 'n' && !v) td.append(el('span', { class: 'if-none' }, 'no reading'));
           td.title = ins === 'i' ? `From the instrument: ${src}, when the row was added. Type a value to replace it.`
+            : altGps ? `No recent GPS altitude when the row was added (none in the 60 s before, or near the row’s time)${v ? ': this is the default observer altitude' : ''}. Type the value if you have it.`
             : `No recent reading of ${src} when the row was added (none in the 60 s before, or near the row’s time). Type the value if you have it. If this vessel’s network never has it, choose Typed in (Settings → Inputs → Instrument columns).`;
         }
         const hit = qc?.get(`${r.RowID}|${c.key}`);
