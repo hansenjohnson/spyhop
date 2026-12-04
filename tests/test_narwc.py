@@ -31,15 +31,19 @@ def _header(path: Path) -> list[str]:
 
 
 def make_survey(tmp_path, meta: dict, effort: list[dict], sightings: list[dict], track: list[dict], extra_species=(),
-                narwc_settings: dict | None = None, settings: dict | None = None, on=()):
+                narwc_settings: dict | None = None, settings: dict | None = None, on=(), own=None):
     """A Spyhop survey folder (with its template copy) holding the given rows (on: Effort columns to switch on)."""
     rec = Recorder(tmp_path)
-    if on:
-        it = T.builtin_default("effort")
-        for c in it["columns"]:
-            if c["key"] in on:
-                c.pop("off", None)
-        rec.cfg.save_tables([it] + [x for x in (rec.cfg.tables or []) if not x.get("builtin")])
+    if on or own:
+        items = []
+        for tab in ("sightings", "effort"):
+            it = T.builtin_default(tab)
+            for c in it["columns"]:
+                if c["key"] in on:
+                    c.pop("off", None)
+            it["columns"] += (own or {}).get(tab, [])          # 0.79: the team's own columns (instrument readings)
+            items.append(it)
+        rec.cfg.save_tables(items + [x for x in (rec.cfg.tables or []) if not x.get("builtin")])
     if extra_species:
         rows = [dict(r) for r in rec.cfg.lists["species"]] + [dict(r) for r in extra_species]
         rec.cfg.save_list("species", rows)
@@ -55,6 +59,7 @@ def make_survey(tmp_path, meta: dict, effort: list[dict], sightings: list[dict],
     for kind, rows in (("effort", effort), ("sightings", sightings)):
         p = folder / f"{pre}_{kind}.csv"
         hdr = _header(p) if p.exists() else [c["key"] for c in T.builtin_schema(kind, T.builtin_default(kind))[0]]
+        hdr += [k for r in rows for k in r if k not in hdr and k != "RowID"]          # 0.79: own columns too
         for i, r in enumerate(rows, 1):
             r.setdefault("RowID", f"{kind[0]}{i}")
         _write(p, hdr, rows)
@@ -342,8 +347,8 @@ def test_glare_sides(code, gs, ge, ref, hdg, exp):
 
 def test_settings_clean():
     s = fields.clean_settings({"format": "intermediate", "fix_interval": "60", "mapping": {"SPECCODE": "sightings.Species",
-                                                                                          "SURFTEMP": "effort.SST", "XX": "a.b"}})
-    assert s["format"] == "intermediate" and s["fix_interval"] == 60 and s["mapping"] == {"SURFTEMP": "effort.SST"}
+                                                                                          "LEGNO": "effort.Leg", "XX": "a.b"}})
+    assert s["format"] == "intermediate" and s["fix_interval"] == 60 and s["mapping"] == {"LEGNO": "effort.Leg"}
     for bad in ({"format": "x"}, {"fix_interval": 0}, {"mapping": {"SPECCODE": "effort.Species"}}):
         with pytest.raises(ValueError):
             fields.clean_settings(bad)
@@ -588,3 +593,30 @@ def test_narwc_routes_0_77(tmp_path):
         async with TestClient(TestServer(a.build(viewer=True))) as c:
             assert (await c.post("/api/narwc/resights/override", json={})).status in (401, 403)
     asyncio.run(go())
+
+
+def test_surftemp_from_records_own_reading(tmp_path):
+    """0.79: SURFTEMP only on a record with its own water-temperature reading (an instrument column on Effort or
+    Sightings, °F converted), never carried forward; track fixes have none."""
+    T0 = "2026-06-01T12:"
+    t = lambda m: f"{T0}{m:02d}:00{LT}"          # noqa: E731
+    sst = lambda unit: {"key": "SST", "label": "SST", "type": "float", "fill": {"instrument": "water_temp"}, "unit": unit,  # noqa: E731
+                        "hidden_by_default": True}
+    track = [{"DateTime": f"{T0}{m:02d}:{s:02d}{LT}", "Lat": "41", "Lon": f"{-70 + m * 0.01:.4f}", "SOG": "8", "COG": "90"}
+             for m in range(10) for s in (0, 30)]
+    cond = {"Visibility": "5 nm", "SeaState": "2", "Cloud": "Clear", "Weather": "Clear", "Glare": "None"}
+    effort = [{"DateTime": t(0), "Effort": "Start", **cond}, {"DateTime": t(1), "Effort": "ON", "SST": "59", **cond},
+              {"DateTime": t(5), "Effort": "ON", **cond}, {"DateTime": t(9), "Effort": "End", **cond}]
+    sightings = [{"SightNo": "1", "DateTime": t(3), "Lat": "41", "Lon": "-69.97", "Species": "Fin whale", "Count": "1",
+                  "IDrel": "Definite", "NumConf": "Exact", "Images": "None", "SST": "15.2"},
+                 {"SightNo": "2", "DateTime": t(6), "Lat": "41", "Lon": "-69.94", "Species": "Fin whale", "Count": "1",
+                  "IDrel": "Definite", "NumConf": "Exact", "Images": "None"}]
+    folder = make_survey(tmp_path, {"platform_type": "Shipboard"}, effort, sightings, track, narwc_settings={"format": "pop"},
+                         own={"sightings": [sst("°C")], "effort": [sst("°F")]})
+    res = narwc.check(folder)
+    by = {(r["_kind"], r["TIME"]): r for r in res.rows}
+    assert by[("Effort", "120100")]["SURFTEMP"] == "15"                     # 59 °F
+    assert by[("Sighting", "120300")]["SURFTEMP"] == "15.2"
+    assert by[("Effort", "120500")]["SURFTEMP"] == "" and by[("Sighting", "120600")]["SURFTEMP"] == ""   # not carried forward
+    assert all(r["SURFTEMP"] == "" for r in res.rows if r["_kind"] == "Track")
+    assert "SURFTEMP" not in fields.MAPPABLE and "SURFTEMP" in fields.DERIVED

@@ -389,6 +389,14 @@ export class Grid {
           td.title = `${fl === 'q' ? 'A guess from speech' : fl === 'm' ? 'Not heard in the recording' : 'Filled from speech'} (recording ${vf.rec}): not checked yet. `
             + (fl === 'm' ? 'Type the value (or press Enter twice to leave it as it is).' : 'Press Enter to keep it as it is, or edit it.');
         }
+        const ins = c.fill && vf ? vf.instOf(c.key) : '';      // 0.79: a column filled from an instrument
+        if (ins && !fl) {
+          const src = this.app.S.config.fill_sources?.[c.fill.instrument]?.label || c.fill.instrument;
+          td.classList.add(ins === 'i' ? 'if-i' : 'if-n');
+          if (ins === 'n' && !v) td.append(el('span', { class: 'if-none' }, 'no reading'));
+          td.title = ins === 'i' ? `From the instrument: ${src}, when the row was added. Type a value to replace it.`
+            : `No recent reading of ${src} when the row was added (none in the 60 s before, or near the row’s time). Type the value if you have it.`;
+        }
         const hit = qc?.get(`${r.RowID}|${c.key}`);
         if (hit) mark(td, hit);
         if (this.sel && this.sel.id === r.RowID && this.sel.key === c.key) td.classList.add('sel');

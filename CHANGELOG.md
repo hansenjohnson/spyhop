@@ -6,6 +6,17 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.79.0 — 2026-12-04
+
+**Columns filled from instruments.**
+
+- **Instrument reading,** a new column type in Survey → Tables (under *From instruments*), for Sightings, Effort and the template's own tables. It's a decimal number that Spyhop fills from the NMEA inputs. Readings: true wind speed and direction, apparent wind speed and angle, water temperature, air temperature, relative humidity, barometric pressure, depth and speed through water. Each column has its own unit (kn, m/s or km/h; °C or °F; hPa or inHg; m or ft).
+- **When a row is added,** the cell is filled from the latest reading if it's at most 60 s old. Without one, the cell stays blank and says *no reading*.
+- **Rows added for a past time** (Insert row…) are filled from the survey's record of instrument readings near that time, and their *Inserted:* note says so.
+- **Typed values are never overwritten.** Filled cells are tinted and marked in the grid, and typing over one removes the mark.
+- The default template has no instrument columns.
+- **NARWC:** SURFTEMP now comes only from a record's own water-temperature reading (an instrument column on Effort or Sightings). It's never carried forward, and it's no longer in the field mapping. The NARWC templates add a hidden **SST** column on Sightings (they now need Spyhop 0.79).
+
 ## 0.78.0 — 2026-12-04
 
 - **Effort list:** its columns are now Label, Status and **Code**. The Code is the leg type (0 off watch, 1 transit, 2 survey line, 3 cross-leg, 4 circling; Leg_ID before) and goes with the Status: off with 0, on with 1–4. Choosing one sets the other.

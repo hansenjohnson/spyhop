@@ -73,7 +73,6 @@ MAPPABLE = {
     "LEGNO": ("effort", "Transect", "Leg (survey line) number (intermediate, line-transect)", "number"),
     "BLOCK": ("effort", "Block", "Survey block (intermediate, line-transect)", "text"),          # 0.78: Effort columns
     "STRATUM": ("effort", "Stratum", "Stratum (intermediate, line-transect)", "text"),
-    "SURFTEMP": ("effort", "", "Sea surface temperature (°C)", "number"),
 }
 MAPPABLE_FOR = {
     "pop": [k for k in MAPPABLE if k not in ("S_LAT", "S_LONG", "LEGNO", "BLOCK", "STRATUM", "ANGLEL", "ANGLER", "STRIP")],
@@ -91,6 +90,8 @@ DERIVED = {
     "LEGTYPE": "From the platform type (POP) or the Effort entry's code",
     "LEGSTAGE": "From the Effort entries' codes: begin, continue, end (and break off / resume on survey lines)",
     "S_TIME": "The sighting's time (hhmmss, UTC)",
+    # 0.79: only a record's own reading (never carried forward: the guide wants SST measured where the record is)
+    "SURFTEMP": "°C, from the record's own water-temperature reading: an instrument column (water temperature) on Effort or Sightings",
     "NOTES": "The row's own Notes (a sighting combined from resights also lists theirs)",
 }
 CONSTANT: dict[str, str] = {}      # 0.78: BLOCK and STRATUM are Effort columns now

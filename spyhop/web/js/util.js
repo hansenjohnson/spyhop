@@ -538,7 +538,7 @@ export function rowHandle(i, n, move) {
 // 0.66: the Voice column's flags: "rec=15; u=Species,Count; q=Calves; m=Observer" →
 // {rec: '15', u: [...], q: [...], m: [...], of(key) → 'u' | 'q' | 'm' | ''}
 export function voiceFlags(v) {
-  const f = { rec: '', u: [], q: [], m: [] };
+  const f = { rec: '', u: [], q: [], m: [], i: [], n: [] };     // 0.79: i, n: instrument-filled / no reading
   for (const part of String(v || '').split(';')) {
     const [k, val = ''] = part.split('=').map((x) => x.trim());
     if (k === 'rec') f.rec = val;
@@ -546,5 +546,6 @@ export function voiceFlags(v) {
   }
   f.of = (key) => (f.q.includes(key) ? 'q' : f.m.includes(key) ? 'm' : f.u.includes(key) ? 'u' : '');
   f.count = f.u.length + f.q.length + f.m.length;
+  f.instOf = (key) => (f.i.includes(key) ? 'i' : f.n.includes(key) ? 'n' : '');
   return f;
 }

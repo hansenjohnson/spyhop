@@ -1568,6 +1568,7 @@ class Config:
             "rules_info": rules_info(),
             "tables": self.tables, "table_problems": self.table_problems,     # 0.65: custom tables
             "table_presets": _table_presets(), "table_event_types": _table_event_types(),
+            "fill_sources": __import__("spyhop.fill", fromlist=["public"]).public(),          # 0.79: instrument readings
             "table_builtins": _table_builtins(),                              # 0.69: Sightings and Effort
             "display": self.display,
             "settings": self.settings,

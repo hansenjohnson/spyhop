@@ -26,41 +26,46 @@ import re
 
 # ------------------------------------------------------------------ the Voice column
 FLAG_KEYS = ("u", "q", "m")
+# 0.79: the same text marks cells filled from an instrument (i) and instrument cells with no recent reading (n);
+# they're not voice flags (nothing to check), but an edit of the cell clears them too
+INST_KEYS = ("i", "n")
+ALL_KEYS = FLAG_KEYS + INST_KEYS
 
 
 def flags(v: str | None) -> dict:
     """'rec=15; u=Species,Count; q=Calves' → {'rec': '15', 'u': ['Species', 'Count'], 'q': ['Calves'], 'm': []}"""
-    out = {"rec": "", "u": [], "q": [], "m": []}
+    out = {"rec": "", "u": [], "q": [], "m": [], "i": [], "n": []}
     for part in str(v or "").split(";"):
         k, _, val = part.strip().partition("=")
         k = k.strip()
         if k == "rec":
             out["rec"] = val.strip()
-        elif k in FLAG_KEYS:
+        elif k in ALL_KEYS:
             out[k] = [c.strip() for c in val.split(",") if c.strip()]
     return out
 
 
 def flags_text(f: dict) -> str:
     parts = [f"rec={f['rec']}"] if f.get("rec") else []
-    for k in FLAG_KEYS:
+    for k in ALL_KEYS:
         cols = list(dict.fromkeys(f.get(k) or []))
         if cols:
             parts.append(f"{k}={','.join(cols)}")
     return "; ".join(parts)
 
 
-def clear_flags(v: str | None, columns=None) -> str:
-    """The Voice text with these columns' flags cleared (all of them when columns is None)."""
+def clear_flags(v: str | None, columns=None, keys=FLAG_KEYS) -> str:
+    """The Voice text with these columns' flags cleared (all of them when columns is None); keys: which kinds
+    (the voice flags; ALL_KEYS for the instrument marks too, 0.79)."""
     f = flags(v)
-    for k in FLAG_KEYS:
+    for k in keys:
         f[k] = [] if columns is None else [c for c in f[k] if c not in columns]
     return flags_text(f)
 
 
-def flagged(v: str | None) -> set:
+def flagged(v: str | None, keys=FLAG_KEYS) -> set:
     f = flags(v)
-    return {c for k in FLAG_KEYS for c in f[k]}
+    return {c for k in keys for c in f[k]}
 
 
 # ------------------------------------------------------------------ words and numbers

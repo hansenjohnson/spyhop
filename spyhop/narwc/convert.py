@@ -399,6 +399,11 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         return magnetic_variation(lat, lon, t) if lat is not None and lon is not None else None
 
     alt_default = _num(sv.settings.get("observer_altitude"))     # 0.78: ALT in the unit recorded (Data collection)
+    # 0.79: the columns filled from the water temperature, by record kind
+    sst_cols = {kind: [(k, c.get("unit") or "°C") for k, c in sv.columns.get(tab, {}).items()
+                       if (c.get("fill") or {}).get("instrument") == "water_temp"]
+                for kind, tab in (("Effort", "effort"), ("Sighting", "sightings"))}
+    sst_cols = {k: v for k, v in sst_cols.items() if v}
 
     # 0.78: animal heading, a bearing with its reference → the 16 compass points (codes 0–15), on each sighting row
     s_ah = F.source(st, "ANHEAD")
@@ -508,10 +513,15 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         s = F.source(st, "VISIBLTY")
         if s:
             rec["VISIBLTY"] = fmt_num(coder.value("VISIBLTY", "effort", s[1], r.get(s[1], "") or "", rec["TIME"]), 1)
-        for fld in ("LEGNO", "SURFTEMP"):
-            s = F.source(st, fld)
-            if s and fld in header:
-                rec[fld] = fmt_num(_num(r.get(s[1], "")), 0 if fld == "LEGNO" else 1)
+        s = F.source(st, "LEGNO")
+        if s and "LEGNO" in header:
+            rec["LEGNO"] = fmt_num(_num(r.get(s[1], "")), 0)
+        if kind in sst_cols:                          # 0.79: the record's own water temperature, if it has one
+            for key, unit in sst_cols[kind]:
+                v = _num(src.get(key))
+                if v is not None:
+                    rec["SURFTEMP"] = fmt_num((v - 32) * 5 / 9 if unit == "°F" else v, 1)
+                    break
         s = F.source(st, "GLARE")
         if s:
             gcode = coder.code("GLARE", "effort", s[1], r.get(s[1], "") or "", rec["TIME"])
@@ -584,7 +594,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         if kind == "Sighting" and first_of_event is not None and first_of_event["_kind"] == "Sighting" and last_sec == sec:
             for k in header:
                 if k in ("EVENTNO", "YEAR", "MONTH", "DAY", "TIME", "LAT_DD", "LONG_DD", "HEADING", "ALT", "LEGTYPE", "BEAUFORT",
-                         "VISIBLTY", "CLOUD", "WX", "GLAREL", "GLARER", "SURFTEMP", "BLOCK", "STRATUM", "LEGNO"):
+                         "VISIBLTY", "CLOUD", "WX", "GLAREL", "GLARER", "BLOCK", "STRATUM", "LEGNO"):
                     rec[k] = first_of_event[k]
             if rec["LEGSTAGE"] != "6":
                 rec["LEGSTAGE"] = first_of_event["LEGSTAGE"]

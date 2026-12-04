@@ -586,9 +586,17 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
             d["derive"] = {"since_prev": [str(g) for g in grp]}
         else:
             problems.append(f"{cw}: say what it works out (a duration, or the time since the previous row).")
-    for k in ("fill", "suggest"):           # Phase 2 of the spec: kept, not used yet
-        if c.get(k):
-            d[k] = str(c[k])[:100]
+    if c.get("fill"):                       # 0.79: an instrument reading (spyhop/fill.py)
+        from . import fill as FILL
+        fl, unit, prob = FILL.clean(c["fill"], c.get("unit"))
+        if ty != "float":
+            problems.append(f"{cw}: an instrument reading is a decimal-number column.")
+        elif prob:
+            problems.append(f"{cw}: {prob}")
+        if fl:
+            d["fill"], d["unit"] = fl, unit
+    if c.get("suggest"):                    # Phase 2 of the custom tables spec: kept, not used yet
+        d["suggest"] = str(c["suggest"])[:100]
     return d
 
 
@@ -693,7 +701,8 @@ def _schema_col(table: str, d: dict, fixed: dict) -> dict:
     label = d["label"] + (f" ({d['unit']})" if d.get("unit") else "")
     c = schema.col(d["key"], stype, label, list=lst, copy=bool(d.get("copy_forward")), skip=bool(d.get("skip")),
                    help=d.get("help", ""), readonly=ty == "derived", na=bool(d.get("na")), width=110 if ty in ("links", "multi") else None)
-    for k in ("target", "where", "derive", "now_button", "required", "from_selection", "hidden_by_default", "show_in_links_panel", "group", "unit"):
+    for k in ("target", "where", "derive", "now_button", "required", "from_selection", "hidden_by_default", "show_in_links_panel", "group", "unit",
+              "fill"):
         if k in d:
             c[k] = d[k]
     c["required"] = bool(d.get("required"))

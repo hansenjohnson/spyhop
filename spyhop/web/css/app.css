@@ -1011,3 +1011,8 @@ label.row.block textarea { display: block; width: 100%; box-sizing: border-box; 
 .rs-combined-table tr.rs-differ td:first-child { font-weight: 600; }
 .rs-group h4 .qc-pill { margin-left: 0.6em; }
 .rs-chosen { color: #2a7a2a; font-size: 0.9em; }
+
+/* 0.79: cells filled from an instrument, and instrument cells with no reading */
+td.if-i { background-image: linear-gradient(90deg, rgba(42, 120, 196, 0.10), rgba(42, 120, 196, 0.10)); }
+td.if-i::after { content: '⚙'; font-size: 0.7em; color: #2a78c4; margin-left: 0.3em; vertical-align: super; }
+td.if-n .if-none { color: #999; font-style: italic; font-size: 0.85em; }

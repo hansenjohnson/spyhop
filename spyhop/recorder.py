@@ -5,6 +5,7 @@ and computed fields (sighting position) stay in step.
 """
 from __future__ import annotations
 
+import bisect
 import csv
 import glob
 import io
@@ -19,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape as xml_escape, unescape as xml_unescape
 from pathlib import Path
 
-from . import __version__, geo, resights, reticle, schema, tzguess, voice_parse
+from . import __version__, fill, geo, resights, reticle, schema, tzguess, voice_parse
 from .clock import zone_abbr
 from .config import LEG_CODES, Config
 from .nmea import NmeaDecoder, RawLog, VesselState
@@ -1897,6 +1898,7 @@ class Recorder:
                 row[k] = "" if v is None else str(v)
         if tab == "sightings" and {"SigLat", "SigLon"} <= changed and not row.get("Bearing"):
             self._fill_bearing_distance(row)
+        self._fill_instruments(tab, row, changed | set(_extra or {}))        # 0.79
         warnings += self.compute(tab, row, changed)
         if tab == "effort":
             if row.get("Effort") == "Start" and t.rows and not _allow_start:
@@ -1909,6 +1911,51 @@ class Recorder:
             self._sync_tracking()
         self.emit_tab(tab)
         return {"row": added or row, "warnings": warnings}
+
+    # -- 0.79: columns filled from instruments (spyhop/fill.py) ---------------------------------------------------
+    def _fill_instruments(self, tab: str, row: dict, typed: set):
+        """Fill the row's instrument columns that weren't typed: from the latest reading (at most fill.MAX_AGE_S
+        old), or, for a row added for a past time, from the survey's instrument record near its time. Marks the
+        cells in the Voice column: i (filled) or n (no reading). An inserted row's note says what came from the
+        record."""
+        cols = [c for c in schema.TABS[tab]["columns"] if c.get("fill") and c["key"] not in typed]
+        if not cols:
+            return
+        when = parse_time(row.get("DateTime", "")) if row.get("DateTime") else None
+        now_wall = time.time()
+        past = when is not None and abs(when.timestamp() - self.now().timestamp()) > fill.MAX_AGE_S
+        filled, missing, from_record = [], [], []
+        inst = self.decoder.inst
+        for c in cols:
+            key, unit = c["fill"]["instrument"], c.get("unit") or ""
+            value = None
+            if past:
+                pts = (getattr(self, "inst_hist", {}).get(key) or {}).get("points") or []
+                if pts:
+                    target = when.timestamp()
+                    i = bisect.bisect_left(pts, (target, float("-inf")))
+                    near = [pts[j] for j in (i - 1, i) if 0 <= j < len(pts) and abs(pts[j][0] - target) <= fill.MAX_AGE_S]
+                    if near:
+                        value = min(near, key=lambda p: abs(p[0] - target))[1]
+                        from_record.append(c)
+            else:
+                r = inst.get(key)
+                if r is not None and isinstance(r.get("value"), (int, float)) and now_wall - r.get("t", 0) <= fill.MAX_AGE_S:
+                    value = r["value"]
+            if value is None:
+                row[c["key"]] = ""
+                missing.append(c["key"])
+            else:
+                row[c["key"]] = fill.text(value, key, unit)
+                filled.append(c["key"])
+        if "Voice" in row:
+            f = voice_parse.flags(row.get("Voice"))
+            f["i"] = [k for k in f["i"] if k not in missing] + filled
+            f["n"] = [k for k in f["n"] if k not in filled] + missing
+            row["Voice"] = voice_parse.flags_text(f)
+        if from_record and str(row.get("Notes", "")).startswith("Inserted:"):
+            what = ", ".join(c["label"].split(" (")[0] for c in from_record)
+            row["Notes"] = f"{row['Notes'].rstrip()} {what} from the survey's instrument record."
 
     def _number_segments(self):
         """Effort segments: a new number on each Effort row whose status differs from the row before;
@@ -2090,8 +2137,9 @@ class Recorder:
                 row[k] = val
                 changed.add(k)
         warnings += self.compute(tab, row, changed, old=t.get(row_id))
-        if changed and row.get("Voice") and voice_parse.flagged(row["Voice"]) & changed:
-            row["Voice"] = voice_parse.clear_flags(row["Voice"], changed)    # 0.66: an edited cell is checked
+        if changed and row.get("Voice") and voice_parse.flagged(row["Voice"], voice_parse.ALL_KEYS) & changed:
+            # 0.66: an edited cell is checked; 0.79: and no longer the instrument's
+            row["Voice"] = voice_parse.clear_flags(row["Voice"], changed, voice_parse.ALL_KEYS)
         was_ended = tab == "effort" and self.survey_ended()
         if tab == "effort" and "Effort" in changed:
             self._check_effort_value(t, t.index_of(row_id), row.get("Effort", ""), adding=False)

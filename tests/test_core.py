@@ -4039,7 +4039,7 @@ def test_voice_parse_numbers_and_flags():
         assert V.number_at(V.tokens(words), 0)[0] == value, words
     assert V.number_at(V.tokens("zero two zero"), 0)[2] == "020"
     f = V.flags("rec=15; u=Species,Count; q=Calves; m=Observer")
-    assert f == {"rec": "15", "u": ["Species", "Count"], "q": ["Calves"], "m": ["Observer"]}
+    assert f == {"rec": "15", "u": ["Species", "Count"], "q": ["Calves"], "m": ["Observer"], "i": [], "n": []}
     assert V.flags_text(f) == "rec=15; u=Species,Count; q=Calves; m=Observer"
     assert V.clear_flags("rec=15; u=Species,Count; q=Calves", {"Count", "Calves"}) == "rec=15; u=Species"
     assert V.clear_flags("rec=15; u=Species") == "rec=15" and V.flagged("rec=3") == set()
@@ -4052,7 +4052,7 @@ def test_voice_fill_flags_edit_undo_validate(rec):
                          {"q": ["Count"], "m": ["NumConf"]})
     r = rec.tables["sightings"].get(row["RowID"])
     assert r["Species"] == "Humpback whale" and r["Count"] == "3" and "Calves" in res["skipped"]
-    assert V_flags(r) == {"rec": "1", "u": ["Species"], "q": ["Count"], "m": ["Calves", "NumConf"]}
+    assert V_flags(r) == {"rec": "1", "u": ["Species"], "q": ["Count"], "m": ["Calves", "NumConf"], "i": [], "n": []}
     rec.edit("sightings", row["RowID"], {"Count": "4"})
     assert V_flags(rec.tables["sightings"].get(row["RowID"]))["q"] == []
     rec.undo("sightings")
@@ -4851,3 +4851,55 @@ def test_animal_heading_is_a_bearing(tmp_path):
     s = rec.edit("sightings", s["RowID"], {"AnHeadRef": "C", "AnHead": "14"})["row"]
     assert any(i["column"] == "AnHead" and "clock" in i["message"] for i in qc.run_qc(rec)["issues"])
     assert rec.label_of_code("effort", "2") is None                  # leg codes aren't shorthand for an entry
+
+
+def test_instrument_columns(tmp_path):
+    """0.79: an instrument reading column (a decimal number with fill + unit): filled at row creation from a reading
+    at most 60 s old (converted), else blank and marked n; typed values kept; an edit clears the mark; a row added
+    for a past time filled from the survey's instrument record, its note saying so; a bad definition refused."""
+    from spyhop import tables as T, nmea, fill, voice_parse as V
+    from spyhop.recorder import parse_time
+    from datetime import timezone
+    rec = Recorder(tmp_path)
+    eff = T.builtin_default("effort")
+    eff["columns"] += [{"key": "SST", "label": "SST", "type": "float", "fill": {"instrument": "water_temp"}, "unit": "°F"},
+                       {"key": "Wind", "label": "Wind", "type": "float", "fill": "nmea:wind_true_speed", "unit": "m/s"}]
+    rec.cfg.save_tables([eff])
+    with pytest.raises(ValueError, match="decimal-number"):
+        bad = T.builtin_default("effort")
+        bad["columns"].append({"key": "P", "type": "int", "fill": {"instrument": "pressure"}})
+        rec.cfg.save_tables([bad])
+    with pytest.raises(ValueError, match="hPa or inHg"):
+        bad = T.builtin_default("effort")
+        bad["columns"].append({"key": "P", "type": "float", "fill": {"instrument": "pressure"}, "unit": "psi"})
+        rec.cfg.save_tables([bad])
+    feed = lambda s: rec.decoder.feed(nmea.with_checksum(s))       # noqa: E731
+    feed("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W")
+    feed("IIMTW,15.0,C")
+    feed("IIMWV,045,T,20.0,N,A")
+    rec.start_survey("I", meta={"platform_type": "Shipboard"})
+    cols = {c["key"]: c for c in schema.TABS["effort"]["columns"]}
+    assert cols["SST"]["fill"] == {"instrument": "water_temp"} and cols["SST"]["unit"] == "°F"
+    r = rec.new_row("effort", {"Effort": "ON"})["row"]
+    assert (r["SST"], r["Wind"]) == ("59", "10.3") and V.flags(r["Voice"])["i"] == ["SST", "Wind"]
+    r2 = rec.new_row("effort", {"Effort": "ON", "Wind": "7"})["row"]                       # typed: kept
+    assert r2["Wind"] == "7" and V.flags(r2["Voice"])["i"] == ["SST"]
+    for src in rec.decoder.inst_src.values():                                              # the readings go stale
+        for x in src.values():
+            x["t"] -= fill.MAX_AGE_S + 5
+    r3 = rec.new_row("effort", {"Effort": "ON"})["row"]
+    assert r3["SST"] == "" and V.flags(r3["Voice"])["n"] == ["SST", "Wind"]
+    r3 = rec.edit("effort", r3["RowID"], {"SST": "60"})["row"]
+    assert V.flags(r3["Voice"])["n"] == ["Wind"] and V.flags(r3["Voice"])["i"] == []
+    assert V.flagged(r3["Voice"]) == set()                                                 # not voice flags
+    # a row for a past time: from the instrument record near its time
+    start = parse_time(rec.tables["effort"].rows[0]["DateTime"])
+    later = start + timedelta(minutes=15)
+    rec.now = lambda: later                                    # the survey has gone on: insert 2 minutes after Start
+    t0 = start.timestamp() + 120
+    rec.inst_hist = {"water_temp": {"label": "W", "unit": "°C", "points": [(t0 - 100, 10.0), (t0 + 20, 12.0), (t0 + 500, 14.0)]}}
+    when = datetime.fromtimestamp(t0, tz=timezone.utc).astimezone().strftime("%H:%M:%S")
+    ins = rec.insert_row("effort", r3["RowID"], "time", time_text=when)["row"]
+    assert ins["SST"] == "53.6" and "SST from the survey's instrument record" in ins["Notes"]
+    assert V.flags(ins["Voice"])["i"] == ["SST"] and V.flags(ins["Voice"])["n"] == ["Wind"]
+    assert fill.text(1013.25, "pressure", "inHg") == "29.92" and fill.text(370, "wind_true_dir", "°") == "10"

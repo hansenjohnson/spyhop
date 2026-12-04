@@ -10,12 +10,34 @@ const TYPE_GROUPS = [
   ['Choices', [['choice', 'One choice'], ['multi', 'Several choices'], ['bool', 'Yes / no']]],
   ['Time and place', [['time', 'Time of day'], ['lat', 'Latitude'], ['lon', 'Longitude']]],
   ['Links', [['link', 'Link to a row (a sighting, a flight…)'], ['links', 'Links to several']]],
-  ['Calculated', [['derived', 'Calculated (duration, time since)']]]];
+  ['Calculated', [['derived', 'Calculated (duration, time since)']]],
+  // 0.79: a decimal-number column with a fill source (spyhop/fill.py), shown as a type of its own
+  ['From instruments', [['instrument', 'Instrument reading']]]];
+const typeOf = (c) => (c.fill ? 'instrument' : c.type);
+function setType(c, v, sources) {
+  if (v === 'instrument') {
+    const k = Object.keys(sources || {})[0] || 'water_temp';
+    c.type = 'float'; c.fill = { instrument: c.fill?.instrument || k }; c.unit = sources?.[c.fill.instrument]?.unit || '';
+  } else {
+    if (c.fill) { delete c.fill; delete c.unit; }
+    c.type = v;
+  }
+}
+// 0.79: which reading, and its unit
+function instrumentDetails(c, lock, sources, ch) {
+  const src = sources?.[c.fill?.instrument] || { units: [] };
+  return el('span', { class: 'inline tbl-instrument' },
+    el('select', { 'aria-label': 'Reading', class: 'tbl-fill', disabled: lock, title: 'Filled when a row is added, from the latest reading (at most 60 s old); typed values are kept',
+      onchange: (e) => { c.fill = { instrument: e.target.value }; c.unit = sources[e.target.value].unit; ch(true); } },
+      Object.entries(sources || {}).map(([k, s]) => el('option', { value: k, selected: c.fill?.instrument === k }, s.label))),
+    el('select', { 'aria-label': 'Unit', class: 'tbl-fill-unit', disabled: lock || src.units.length < 2, onchange: (e) => { c.unit = e.target.value; ch(false); } },
+      src.units.map((u) => el('option', { value: u, selected: (c.unit || src.unit) === u }, u))));
+}
 const PRESETS = [['other_events', 'Other events'], ['imagery', 'Imagery'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const BUILTINS = ['sightings', 'effort', 'events', 'recordings'];          // 0.70.3: Events and Recordings too
 const DERIVED = new Set(['events', 'recordings']);
-const OWN_TYPES = new Set(['text', 'int', 'float', 'choice', 'multi', 'bool', 'time', 'lat', 'lon']);
+const OWN_TYPES = new Set(['text', 'int', 'float', 'choice', 'multi', 'bool', 'time', 'lat', 'lon', 'instrument']);
 // 0.69.1: what each column is: Required (always in the table), Default (can be switched off), a watch position, Custom
 const KIND_LABEL = { core: 'Required', feature: 'Default', position: 'Watch position' };
 const GROUP_SHORT = { bearing: 'Bearing group', glare: 'Glare group' };
@@ -140,7 +162,8 @@ export class TablesEditor {
           c.target && c.target !== 'sightings' && !this.draft.some((x) => x.key === c.target) ? el('option', { value: c.target, selected: true }, `${c.target} (not in this template)`) : null),
         txt('where', c.target && c.target !== 'sightings' ? 'only where… e.g. Aircraft is M3T' : 'only where… e.g. Species is Humpback', '15em'));
       c.target ||= 'sightings';
-    } else if (c.type === 'float') details = txt('unit', 'unit (m, kn…)', '6em');
+    } else if (c.fill) details = instrumentDetails(c, lock, this.S.config.fill_sources, (re) => { ch(); if (re) this.render(); });
+    else if (c.type === 'float') details = txt('unit', 'unit (m, kn…)', '6em');
     else if (c.type === 'derived') {
       const kind = c.derive?.since_prev ? 'since_prev' : 'duration';
       const others = cols.filter((x) => x.type === 'time').map((x) => x.key);
@@ -162,8 +185,8 @@ export class TablesEditor {
       el('td', { class: 'drag-cell' }, lock ? null : rowHandle(i, cols.length, move), ` ${i + 1}`),
       el('td', {}, txt('key', 'Key', '7em')),
       el('td', {}, txt('label', 'Label', '8em')),
-      el('td', {}, el('select', { 'aria-label': 'Type', class: 'tbl-type', disabled: lock, onchange: (e) => { c.type = e.target.value; ch(); this.render(); } },
-        TYPE_GROUPS.map(([g, types]) => el('optgroup', { label: g }, types.map(([v, l]) => el('option', { value: v, selected: c.type === v }, l)))))),
+      el('td', {}, el('select', { 'aria-label': 'Type', class: 'tbl-type', disabled: lock, onchange: (e) => { setType(c, e.target.value, this.S.config.fill_sources); ch(); this.render(); } },
+        TYPE_GROUPS.map(([g, types]) => el('optgroup', { label: g }, types.map(([v, l]) => el('option', { value: v, selected: typeOf(c) === v }, l)))))),
       el('td', {}, details),
       el('td', {}, opts),
       el('td', { class: 'inline' }, lock ? null : [
@@ -223,13 +246,14 @@ export class TablesEditor {
       } else if (own) {
         const lists = Object.keys(this.S.config.lists || {});
         details = el('span', { class: 'inline' },
-          el('select', { 'aria-label': 'Type', class: 'tbl-type', disabled: lock, onchange: (e) => { c.type = e.target.value; ch(); } },
-            TYPE_GROUPS.map(([gl, types]) => types.some(([v]) => OWN_TYPES.has(v)) ? el('optgroup', { label: gl }, types.filter(([v]) => OWN_TYPES.has(v)).map(([v, l]) => el('option', { value: v, selected: c.type === v }, l))) : null)),
+          el('select', { 'aria-label': 'Type', class: 'tbl-type', disabled: lock, onchange: (e) => { setType(c, e.target.value, this.S.config.fill_sources); ch(); } },
+            TYPE_GROUPS.map(([gl, types]) => types.some(([v]) => OWN_TYPES.has(v)) ? el('optgroup', { label: gl }, types.filter(([v]) => OWN_TYPES.has(v)).map(([v, l]) => el('option', { value: v, selected: typeOf(c) === v }, l))) : null)),
           c.type === 'choice' || c.type === 'multi' ? el('select', { 'aria-label': 'From', disabled: lock, onchange: (e) => { if (e.target.value === '_own') { delete c.list; c.options ||= ['Other']; } else { c.list = e.target.value; delete c.options; } ch(); } },
             el('option', { value: '_own', selected: !c.list }, 'Its own options'), lists.map((n) => el('option', { value: n, selected: c.list === n }, `Dropdowns: ${listLabel(n)}`))) : null,
           (c.type === 'choice' || c.type === 'multi') && !c.list ? el('input', { type: 'text', class: 'tbl-options', value: (c.options || []).join('; '), placeholder: 'A; B; Other', disabled: lock, style: 'width:12em',
             title: 'The choices, separated by ;', oninput: (e) => { c.options = e.target.value.split(';').map((x) => x.trim()).filter(Boolean); this.mark(); } }) : null,
-          c.type === 'float' ? el('input', { type: 'text', value: c.unit || '', placeholder: 'unit (m, kn…)', disabled: lock, style: 'width:6em', oninput: (e) => { c.unit = e.target.value; this.mark(); } }) : null);
+          c.fill ? instrumentDetails(c, lock, this.S.config.fill_sources, (re) => (re ? ch() : this.mark()))
+            : c.type === 'float' ? el('input', { type: 'text', value: c.unit || '', placeholder: 'unit (m, kn…)', disabled: lock, style: 'width:6em', oninput: (e) => { c.unit = e.target.value; this.mark(); } }) : null);
       }
       return el('tr', { class: `${c.off ? 'col-off' : ''} kind-${kind}`, 'data-key': c.key },
         el('td', { class: 'drag-cell' }, lock ? null : rowHandle(i, cols.length, move)),
