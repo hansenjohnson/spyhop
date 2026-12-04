@@ -395,7 +395,7 @@ export class Grid {
           td.classList.add(ins === 'i' ? 'if-i' : 'if-n');
           if (ins === 'n' && !v) td.append(el('span', { class: 'if-none' }, 'no reading'));
           td.title = ins === 'i' ? `From the instrument: ${src}, when the row was added. Type a value to replace it.`
-            : `No recent reading of ${src} when the row was added (none in the 60 s before, or near the row’s time). Type the value if you have it.`;
+            : `No recent reading of ${src} when the row was added (none in the 60 s before, or near the row’s time). Type the value if you have it. If this vessel’s network never has it, choose Typed in (Settings → Inputs → Instrument columns).`;
         }
         const hit = qc?.get(`${r.RowID}|${c.key}`);
         if (hit) mark(td, hit);

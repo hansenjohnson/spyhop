@@ -498,7 +498,21 @@ def test_narwc_template_files(tmp_path):
     cfg.reload()
     assert cfg.settings["narwc_export"]["format"] == "pop" and templates.identity(cfg)["name"] == "narwc-pop" and templates.identity(cfg)["description"]
     assert not [f for f in C.check_config(cfg, "Shipboard") if f["level"] != "info"]
-    assert len(cfg.rules) == 5 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
+    assert len(cfg.rules) == 7 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
+    # 0.80: the Event log hidden, audio off, Photos without Cine
+    assert cfg.settings["event_log"] == "hide" and cfg.settings["audio"] is False
+    assert [r["name"] for r in cfg.lists["photos"]] == ["None", "Photos", "Video", "Photos and video"]
+    # 0.80: the rules on a few sightings (unidentified → Definite; calves ↔ Mother and calf; travelling → AnHead)
+    from spyhop import rules as RU
+    S = [{"SightNo": "1", "Species": "Unidentified large whale", "IDrel": "Probable", "Count": "2"},
+         {"SightNo": "2", "Species": "North Atlantic right whale", "IDrel": "Definite", "Count": "2", "Calves": "1", "Behaviors": "Feeding"},
+         {"SightNo": "3", "Species": "North Atlantic right whale", "IDrel": "Definite", "Count": "2", "Behaviors": "Mother and calf"},
+         {"SightNo": "4", "Species": "Fin whale", "IDrel": "Definite", "Count": "1", "Behaviors": "Travelling"},
+         {"SightNo": "5", "Species": "North Atlantic right whale", "IDrel": "Definite", "Calves": "1", "NumConf": "Number unknown",
+          "Behaviors": "Travelling", "AnHead": "90", "AnHeadRef": "T"},
+         {"SightNo": "6", "Species": "Unidentified vessel", "IDrel": "Definite", "Count": "1"}]
+    hit = {(i, r0["SightNo"]) for i, rule in enumerate(cfg.rules) for r0, _ in RU.broken(rule, S)}
+    assert hit == {(3, "1"), (4, "2"), (5, "3"), (6, "4")}, hit
     assert len(cfg.lists["species"]) > 300 and {fields.LEG_OF_CODE[r["code"]] for r in cfg.lists["effort"]} == set(fields.LEGS)
     assert any(r["name"] == "Number unknown" for r in cfg.lists["count_precision"])
 
@@ -620,3 +634,22 @@ def test_surftemp_from_records_own_reading(tmp_path):
     assert by[("Effort", "120500")]["SURFTEMP"] == "" and by[("Sighting", "120600")]["SURFTEMP"] == ""   # not carried forward
     assert all(r["SURFTEMP"] == "" for r in res.rows if r["_kind"] == "Track")
     assert "SURFTEMP" not in fields.MAPPABLE and "SURFTEMP" in fields.DERIVED
+
+
+def test_idrel_9_for_non_animal_sightings(tmp_path):
+    """0.80: any ID reliability may be recorded for vessels, gear and debris; the export writes the guide's 9 for
+    them (and says how many in the report), and keeps an animal's own."""
+    T0 = "2026-06-01T12:"
+    t = lambda m: f"{T0}{m:02d}:00{LT}"          # noqa: E731
+    track = [{"DateTime": t(m), "Lat": "41", "Lon": f"{-70 + m * 0.01:.4f}", "SOG": "8", "COG": "90"} for m in range(6)]
+    cond = {"Visibility": "5 nm", "SeaState": "2", "Cloud": "Clear", "Weather": "Clear", "Glare": "None"}
+    effort = [{"DateTime": t(0), "Effort": "Start", **cond}, {"DateTime": t(1), "Effort": "ON", **cond}, {"DateTime": t(5), "Effort": "End", **cond}]
+    base = {"Lat": "41", "Lon": "-69.97", "Count": "1", "NumConf": "Exact", "Images": "None"}
+    sightings = [{"SightNo": "1", "DateTime": t(2), "Species": "Vessel sighted", "IDrel": "Definite", **base},
+                 {"SightNo": "2", "DateTime": t(3), "Species": "Marine debris", "IDrel": "", **base},
+                 {"SightNo": "3", "DateTime": t(4), "Species": "Fin whale", "IDrel": "Probable", **base}]
+    folder = make_survey(tmp_path, {"platform_type": "Shipboard"}, effort, sightings, track, narwc_settings={"format": "pop"})
+    res = narwc.check(folder)
+    got = {r["SIGHTNO"]: r["IDREL"] for r in res.rows if r["_kind"] == "Sighting"}
+    assert got == {"1": "9", "2": "9", "3": "2"}
+    assert res.stats["idrel_9"] == 1

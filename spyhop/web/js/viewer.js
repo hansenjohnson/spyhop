@@ -46,7 +46,7 @@ async function accessDialog(app) {
   if (!st) { toast('Can’t reach the laptop right now.', 'warn'); return; }
   if (st.trusted) {
     await modal({ title: 'This device', width: '30em', body: el('div', {},
-      el('p', {}, el('b', {}, st.name), ` has ${ACCESS_WORDS[st.access]} access${st.access === 'events' ? ': it adds and edits rows of the template’s tables (Other events, Drones, Casts, samples…)' : st.access === 'full' ? ': every data table and waypoints, and starting and ending the survey' : ''}.`),
+      el('p', {}, el('b', {}, st.name), ` has ${ACCESS_WORDS[st.access]} access${st.access === 'events' ? ': it adds and edits rows of the template’s tables (Events, Drones, Casts, samples…)' : st.access === 'full' ? ': every data table and waypoints, and starting and ending the survey' : ''}.`),
       el('p', { class: 'hint' }, 'The laptop running Spyhop changes or removes it (Settings → Sharing). Voice recording, settings and templates are on the laptop.')),
       buttons: [{ label: 'Close', primary: true, value: true }] });
     return;

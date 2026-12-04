@@ -163,7 +163,7 @@ TABS = {
             col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
         ],
     },
-    # 0.68: made from the rows of every table whose rows are events (Other events, Drones, Casts…), read-only;
+    # 0.68: made from the rows of every table whose rows are events (Events, Drones, Casts…), read-only;
     # recorder.DerivedEvents builds it. Clicking a row goes to it in its own table.
     "events": {
         "title": "Event log",         # 0.78: was "Events" (it's made from the event tables)
@@ -172,15 +172,15 @@ TABS = {
         "seq": "",
         "columns": [
             col("RowID", "hidden", "RowID", hidden=True),
-            col("EventNo", "text", "ID", width=60, readonly=True, help="The event's ID: its row's number in its own table, with the table's prefix (O3, D1, C2…). Click it to go to that row."),
+            col("EventNo", "text", "ID", width=60, readonly=True, help="The event's ID: its row's number in its own table, with the table's prefix (E3, D1, C2…). Click it to go to that row."),
             col("DateTime", "datetime", "Time", readonly=True, help=T_HELP),
             col("Lat", "lat", "Lat", readonly=True, help="Where it happened (from its row)."),
             col("Lon", "lon", "Lon", readonly=True, help="Where it happened (from its row)."),
             col("EventType", "choice", "Event", list="event_types", width=190, readonly=True,
-                help="Type of event: the table's own type (Drones → Drone flight), or the row's Event (Other events)."),
+                help="Type of event: the table's own type (Drones → Drone flight), or the row's Event (Events)."),
             # 0.72: not shown (the ID goes to the row); kept for the events CSV and the merged CSV's EventTable
             col("Table", "text", "Table", width=110, hidden=True, readonly=True, help="The table the event is in."),
-            # 0.69.1: the row's own ID column (Other events: a tag, a station…): not shown (the event's ID is its
+            # 0.69.1: the row's own ID column (Events: a tag, a station…): not shown (the event's ID is its
             # number), but Rules can test it (e.g. CTD casts need an ID)
             {**col("ID", "text", "ID", hidden=True, readonly=True, help="The ID column of the event's own row, if its table has one."), "rules": True},
             col("Notes", "text", "Notes", width=280, readonly=True, help="The row's notes."),
@@ -209,7 +209,7 @@ TABS = {
             col("LinkedTab", "text", "LinkedTab", hidden=True, readonly=True),
             col("LinkedRowID", "text", "LinkedRowID", hidden=True, readonly=True),
             col("File", "text", "File", readonly=True, width=200, help="The audio file, in the survey folder's audio folder."),
-            col("Transcript", "text", "Transcript", readonly=True, width=220, help="The start of what was said (speech to text: Settings → Voice)."),
+            col("Transcript", "text", "Transcript", readonly=True, width=220, help="The start of what was said (speech to text: Settings → Audio)."),
             col("Engine", "text", "Engine", hidden=True, readonly=True),
             col("ContFile", "text", "ContFile", hidden=True, readonly=True),
             col("ContOffset", "float", "ContOffset", hidden=True, readonly=True),
@@ -257,7 +257,7 @@ def event_tabs() -> list[str]:
 
 
 def event_table() -> str | None:
-    """0.68: where an event with no table of its own goes (Other events): the first table that takes its type from a column."""
+    """0.68: where an event with no table of its own goes (Events): the first table that takes its type from a column."""
     return next((k for k in CUSTOM if TABS[k].get("event_column")), None)
 
 # The Effort values come from the effort list (Survey → Dropdowns → Effort, 0.39): each is on or off

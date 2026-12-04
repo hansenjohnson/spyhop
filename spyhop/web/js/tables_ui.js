@@ -33,7 +33,7 @@ function instrumentDetails(c, lock, sources, ch) {
     el('select', { 'aria-label': 'Unit', class: 'tbl-fill-unit', disabled: lock || src.units.length < 2, onchange: (e) => { c.unit = e.target.value; ch(false); } },
       src.units.map((u) => el('option', { value: u, selected: (c.unit || src.unit) === u }, u))));
 }
-const PRESETS = [['other_events', 'Other events'], ['imagery', 'Imagery'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
+const PRESETS = [['other_events', 'Events'], ['imagery', 'Imagery'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const BUILTINS = ['sightings', 'effort', 'events', 'recordings'];          // 0.70.3: Events and Recordings too
 const DERIVED = new Set(['events', 'recordings']);
@@ -98,7 +98,7 @@ export class TablesEditor {
       el('section', { class: 'settings-sec', id: 'tables-section' }, el('h3', {}, 'Tables'),
         lock ? el('p', { class: 'warnbox', id: 'tables-locked' }, this.S.viewer ? 'View only.'
           : 'A survey is under way, so the tables can’t change until it ends: they’re part of the template’s data part, and the survey records into them.') : null,
-        el('p', { class: 'hint help' }, 'Sightings and Effort are standard tables: relabel their columns, switch off the default columns your team doesn’t record, say which may be left blank, set Effort’s watch positions and add custom columns (click them in the list). The tables after them are your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Other events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
+        el('p', { class: 'hint help' }, 'Sightings and Effort are standard tables: relabel their columns, switch off the default columns your team doesn’t record, say which may be left blank, set Effort’s watch positions and add custom columns (click them in the list). The tables after them are your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
         (this.S.config.table_problems || []).length ? el('div', { class: 'warnbox' }, el('b', {}, 'tables.json has problems: '), this.S.config.table_problems.join(' ')) : null,
         el('div', { class: 'tbl-layout' }, list, this.selB ? this.builtinForm(this.selB, lock)
           : t ? this.tableForm(t, lock) : el('p', { class: 'hint' }, 'No custom tables yet: add one from a preset, or a blank one.')),
@@ -276,7 +276,7 @@ export class TablesEditor {
       evCols.length ? evCols.map((k) => el('option', { value: k }, `${k} (${this.eventColumns()[k].join(', ')})`)) : el('option', { value: '' }, 'no other columns in the event tables')) : null;
     return el('div', { class: 'tbl-form tbl-builtin-form', 'data-key': tab },
       DERIVED.has(tab) ? el('p', { class: 'hint' }, tab === 'events'
-        ? 'Events is made from the tables whose rows are events. Its columns can be relabelled; a column added here shows the column of that CSV name from each event table (e.g. a Station column of Casts and Other events), blank where a table has none, and is edited in the event’s own table. The all-events CSV includes it.'
+        ? 'Events is made from the tables whose rows are events. Its columns can be relabelled; a column added here shows the column of that CSV name from each event table (e.g. a Station column of Casts and Events), blank where a table has none, and is edited in the event’s own table. The all-events CSV includes it.'
         : 'Audio (the voice recordings) is made by Spyhop. Its columns can be relabelled, and custom columns added for your team (e.g. a quality or review column), kept in the audio CSV and edited in the table.') : el('p', { class: 'hint' }, 'Type: ', el('b', {}, 'Required'), ' columns are always recorded and can only be relabelled. ', el('b', {}, 'Default'),
         ' columns can be relabelled or switched off (left out of the table and the CSV); a group is switched on and off together. ',
         tab === 'effort' ? [el('b', {}, 'Watch positions'), ' record who is on watch where (from the Observers list) and can be added, relabelled or removed. '] : null,
@@ -295,7 +295,7 @@ export class TablesEditor {
         el('button', { id: 'tbl-builtin-reset', disabled: same(item, this.B[tab]?.default), onclick: () => { this.builtin[tab] = clone(this.B[tab].default); ch(); } }, 'Restore defaults')));
   }
 
-  // 0.68: whether its rows are events: no, all of one type (Drones: Drone flight), or the type in a column (Other events)
+  // 0.68: whether its rows are events: no, all of one type (Drones: Drone flight), or the type in a column (Events)
   eventField(t, lock, ets) {
     const mode = t.event?.column ? 'column' : t.event?.type ? 'type' : '';
     const choiceCols = (t.columns || []).filter((c) => c.type === 'choice' && c.list === 'event_types');

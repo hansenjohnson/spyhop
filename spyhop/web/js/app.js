@@ -214,11 +214,11 @@ class App {
     return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings', 'marks'];
   }
   // 0.64: the tables a row can be added to by hand or by a shortcut (not Recordings or Waypoints). 0.68:
-  // Events is made from the tables whose rows are events; a row "for Events" goes to Other events.
+  // Events is made from the tables whose rows are events; a row "for Events" goes to Events.
   rowTabs() { return ['sightings', 'effort', ...this.customTabs()]; }
   // 0.70: whether this window may add and edit rows of a table (a trusted device: its access; the laptop: always)
   canEdit(tab) { return canEdit(this, tab); }
-  // 0.68: the table a new event with no table of its own goes to (Other events), or null
+  // 0.68: the table a new event with no table of its own goes to (Events), or null
   eventTable() { return this.customTabs().find((k) => this.S.schema.tabs[k].event_column) || null; }
   // 0.68: an Events row → its own row (key: the Events column, which is called the same there or is the table's
   // event-type or number column)
@@ -238,6 +238,8 @@ class App {
     if (v !== 'auto') return v === 'show';
     return this.customTabs().filter((k) => this.S.schema.tabs[k].event_column || this.S.schema.tabs[k].event_type).length >= 2;
   }
+  // 0.80: audio recording (Settings → General → Audio): off hides Settings → Audio, the Audio table and Entry → Voice
+  audioOn() { return this.S?.config?.settings?.audio !== false; }
   topTabs() { return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings']; }     // custom (0.65), then Events and Recordings (made from the others: 0.68), after dividers
   tabGroups() {
     // 0.72: Survey, Settings, Tools, Entry. Survey holds the survey (Current: the pane called 'survey'; Saved) and
@@ -246,11 +248,11 @@ class App {
     return [
       ['srv', 'Survey', [['survey', 'Current'], ...(this.S?.viewer ? [] : [['saved', 'Saved']]),
         ['datacollection', 'Data collection'], ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['templates', 'Templates']]],
-      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ['voicesettings', 'Voice'], ['shortcuts', 'Shortcuts'],
+      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ...(this.audioOn() ? [['voicesettings', 'Audio']] : []), ['shortcuts', 'Shortcuts'],
         ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['guide', 'Guide'], ['about', 'About']]],
       ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['rules', 'Rules'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports'],
         ...(this.narwcShown() ? [['narwc', 'NARWC']] : [])]],
-      ['entry', 'Entry', [['voice', 'Voice']]]];          // 0.64: ways of entering data (Focal follow, Scan later)
+      ...(this.audioOn() ? [['entry', 'Entry', [['voice', 'Voice']]]] : [])];          // 0.64: ways of entering data (Focal follow, Scan later)
   }
   // 0.76: Tools → NARWC, once switched on (Settings → General → Export tools) or with a template made for it
   narwcShown() { const st = this.S?.config?.settings || {}; return !this.S?.viewer && ((st.export_tools || []).includes('narwc') || !!st.narwc_export); }
@@ -352,9 +354,9 @@ class App {
     // the data pane: Sightings, Effort, Events
     const logShown = this.eventLogShown();        // 0.78: Settings → General → Tables → Event log
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
-      role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), hidden: t === 'events' && !logShown,
+      role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), hidden: (t === 'events' && !logShown) || (t === 'recordings' && !this.audioOn()),
       title: t === 'events' ? this.eventsDesc() + (combo(t) ? ` (${combo(t)})` : '') : combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
-      class: [(t === 'events' && logShown) || (t === 'recordings' && !logShown) || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
+      class: [(t === 'events' && logShown) || (t === 'recordings' && !logShown && this.audioOn()) || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
         // 0.67: a color for each group: the built-in tables, the template's tables, what's made from them (0.68: Events and Recordings)
         t === 'recordings' || t === 'events' ? 'tab-g-rec' : this.S.schema.tabs[t].custom ? 'tab-g-custom' : 'tab-g-core'].filter(Boolean).join(' ') },
       this.S.schema.tabs[t].title, el('span', { class: 'count', id: `count-${t}` }))));
@@ -403,7 +405,7 @@ class App {
         this.links ? el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !this.customTabs().some((k) => this.S.schema.tabs[k].columns.some(isLink)),
           title: 'Show or hide the Links panel: what the selected row links to, and what links to it', onclick: () => this.links.togglePanel() }, 'Links') : null,
         el('button', { id: `backup-${tab}`, hidden: true, onclick: () => this.voice?.playAroundSelected(tab),
-          title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Voice)' }, '▶ Backup'));
+          title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Audio)' }, '▶ Backup'));
       // 0.72: no written description here (it took space): the tab's tooltip says where the events come from
     }
     const bar = el('div', { class: 'toolbar' },
@@ -436,9 +438,9 @@ class App {
     }
     if (this.rowTabs().includes(tab)) {         // 0.64: the whole-survey backup around the selected row's time
       bar.append(el('button', { id: `backup-${tab}`, hidden: true, onclick: () => this.voice?.playAroundSelected(tab),
-        title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Voice)' }, '▶ Backup'));
+        title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Audio)' }, '▶ Backup'));
     }
-    if (this.rowTabs().includes(tab) && this.voice && !this.S.viewer) {     // 0.67.1: record a new row of this table (0.68: the template's tables too)
+    if (this.rowTabs().includes(tab) && this.voice && !this.S.viewer && this.audioOn()) {     // 0.67.1: record a new row of this table (0.68: the template's tables too)
       bar.insertBefore(this.voice.recButton(tab), bar.children[1]);
     }
     if (tab === 'sightings') {
@@ -908,7 +910,7 @@ class App {
   shown(tab) { return tab === this.dataTab || tab === this.utilTab; }
 
   showTab(tab, { reveal = true } = {}) {
-    if (!this.allTabs().includes(tab)) tab = 'sightings';
+    if (!this.allTabs().includes(tab) || (tab === 'recordings' && !this.audioOn())) tab = 'sightings';
     const inData = this.topTabs().includes(tab);
     if (!inData && this.utilTab === 'route' && tab !== 'route') this.planner.hide();
     this.tab = tab;
@@ -1289,13 +1291,13 @@ class App {
   }
 
   async saveSettings(updates, quiet = false) {
-    const netWas = this.netMode(), narwcWas = this.narwcShown(), logWas = this.eventLogShown();
+    const netWas = this.netMode(), narwcWas = this.narwcShown(), logWas = this.eventLogShown(), audioWas = this.audioOn();
     Object.assign(this.S.config.settings, updates);
     if (this.netMode() !== netWas) this.applyNet();          // 0.74 (the broadcast then finds it unchanged)
     this.refreshFormats();
     this.updateStatus();
     try { await api('/api/settings', { updates }); } catch { if (!quiet) this.reload(); return; }
-    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Event log
+    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Event log
   }
 
   // column order and widths: saved one after another, and while a save is on its way a settings
@@ -1316,9 +1318,9 @@ class App {
   // ---------------------------------------------------------------- data actions
   // focus (0.51): the column to select in the new row (a shortcut's Focus), if it's shown; else the first empty one
   async addRow(tab, prefill = {}, latlng = null, focus = '') {
-    if (tab === 'events') {        // 0.68: a new event with no table of its own goes to Other events
+    if (tab === 'events') {        // 0.68: a new event with no table of its own goes to Events
       const k = this.eventTable();
-      if (!k) { toast('Events are made from the template’s tables: add the Other events table (Survey → Tables) for events with no table of their own.', 'warn', 6000); return; }
+      if (!k) { toast('Events are made from the template’s tables: add the Events table (Survey → Tables) for events with no table of their own.', 'warn', 6000); return; }
       tab = k;
     }
     if (!this.grids[tab]) return;
@@ -1742,9 +1744,9 @@ class App {
     const sv = this.S.survey;
     if (!sv) { toast('Open a survey to export it.', 'warn'); return; }
     const FORMATS = [
-      ['csv', 'Separate CSV files', 'Sightings, effort, the template’s tables (Other events, Drones…), track, instrument readings, survey details and waypoints — one file each, as Spyhop records them.'],
+      ['csv', 'Separate CSV files', 'Sightings, effort, the template’s tables (Events, Drones…), track, instrument readings, survey details and waypoints — one file each, as Spyhop records them.'],
       ['merged', 'Merged CSV file', 'Sightings, effort, events and track points in one file in time order, with the survey details and the effort and conditions at the time on every row.'],
-      ['events', 'All events in one CSV file', 'The Event log: every event of the tables whose rows are events (Other events, Drones…), in time order, with the table each came from.'],
+      ['events', 'All events in one CSV file', 'The Event log: every event of the tables whose rows are events (Events, Drones…), in time order, with the table each came from.'],
       ['gpx', 'GPX file', 'Track and waypoints for GPS units, plotters and mapping apps.'],
       ['geojson', 'GeoJSON file', 'Track (split by effort) and points with all their columns, for QGIS or ArcGIS.'],
       ['html', 'Summary report', 'Tools → Summary, with an interactive map (in the HTML file).'],
@@ -2346,8 +2348,8 @@ class App {
     switch (verb) {
       case 'add': this.addRow(arg, prefill, null, focus); break;
       // the data table in view (Sightings, Effort or Events), whichever pane has the focus; never waypoints
-      case 'add-current': this.addRow(this.rowTabs().includes(this.dataTab) || (this.dataTab === 'events' && this.eventTable()) ? this.dataTab : 'sightings', prefill, null, focus); break;      // 0.68: in Events, an Other events row
-      case 'record': this.voice?.press(arg); break;                       // 0.64
+      case 'add-current': this.addRow(this.rowTabs().includes(this.dataTab) || (this.dataTab === 'events' && this.eventTable()) ? this.dataTab : 'sightings', prefill, null, focus); break;      // 0.68: in Events, an Events row
+      case 'record': if (this.audioOn()) this.voice?.press(arg); break;   // 0.64; 0.80: not with audio off
       case 'add-resight': this.addResight(focus); break;
       case 'toggle-effort': this.toggleEffort(); break;
       case 'undo': this.undo(); break;
@@ -2927,7 +2929,7 @@ class App {
         el('label', { class: 'row' }, 'Effort segment column', sel('segment_column', [['show', 'Shown'], ['hide', 'Hidden']])),
         el('label', { class: 'row' }, 'Event log tab', sel('event_log', [['auto', 'Automatic'], ['show', 'Shown'], ['hide', 'Hidden']]))),
       el('p', { class: 'hint help' }, 'Group resights gives each sighting that has resights, and its resights, a color of their own. The effort segment (Seg) is numbered by Spyhop: a new number each time the effort status changes. ',
-        'The Event log lists the events of all the template’s event tables together, in time order (it’s made from them: add and change events in their own tables). Automatic shows it when the template has two or more event tables. ',
+        'The Event log lists the events of all the template’s event tables together, in time order (it’s made from them: add and change events in their own tables). Automatic shows it when the template has two or more event tables; the setting travels with the template. ',
         'Drag a column header to move it, or the edge of a header to change its width; the order and widths are kept on this computer only. Double-click the bar between two panes to put it back where it started.'),
       el('div', { class: 'btnrow' },
         Object.keys(lay).length ? el('button', { id: 'cols-reset-all', onclick: async () => { await this.saveColumnLayout({}); for (const g of Object.values(this.grids)) g.refreshColumns?.(); this.renderSettings(); } }, 'Reset all column orders and widths') : null,
@@ -3092,6 +3094,12 @@ class App {
         el('div', { class: 'grid2' }, dnum('fade_min', 'Fade after (minutes)', 1, 1440, 1)),
         el('div', { class: 'grid2 checks' }, dchk('fade_enabled', 'Fade the trackline, sightings and events older than this (waypoints never fade)'))),
       this.tablesSection(sec, sel),
+      this.S.viewer ? null : sec('Audio',             // 0.80: audio recording on or off (travels with the template)
+        el('div', { class: 'grid2 checks' },
+          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'settings-audio', checked: this.audioOn(),
+            onchange: (e) => this.saveSettings({ audio: e.target.checked }) }),
+          el('span', {}, 'Audio recording: record by voice, and keep a whole-survey backup if you like'))),
+        el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and Entry → Voice. Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. The setting travels with the template.')),
       this.resightSection(sec, dnum, dchk),
       this.S.viewer ? null : sec('Export tools',            // 0.76: tools for one database's format, hidden until switched on here
         el('p', { class: 'hint help' }, 'Show extra export tools in Tools, for databases that take data in their own format. Each has its own help. Kept on this computer only; a template made for one of them shows its tool anyway.'),
@@ -3291,7 +3299,7 @@ class App {
       const canPrefill = verb === 'add' || r.action === 'add-current';
       const canFocus = canPrefill || r.action === 'add-resight';
       // 0.51: Focus: the column selected in the new row (blank: the first empty one, as without a shortcut)
-      const addTo = (k) => (k === 'events' ? this.eventTable() || k : k);     // 0.68: add:events adds to Other events
+      const addTo = (k) => (k === 'events' ? this.eventTable() || k : k);     // 0.68: add:events adds to Events
       const focusTabs = verb === 'add' ? [addTo(r.action.split(':')[1])] : r.action === 'add-resight' ? ['sightings'] : [...this.rowTabs()];
       const focusCols = [...new Map(focusTabs.flatMap((tb) => (this.S.schema.tabs[tb]?.columns || [])
         .filter((c) => !c.hidden && !c.readonly && !c.auto && c.type !== 'seq' && !['RowID', 'Map'].includes(c.key))
@@ -3762,7 +3770,7 @@ class App {
       body: el('div', {},
         el('p', {}, el('b', {}, p.name || 'A device'), ` (${p.browser}, ${p.address}) asks to add and edit data in this survey.`),
         el('label', { class: 'row' }, 'Name ', name), el('label', { class: 'row' }, 'Access ', acc),
-        el('p', { class: 'hint' }, 'Events: rows of the template’s tables (Other events, Drones, Casts, samples…). Full: every data table and waypoints, and starting and ending the survey. Settings, templates, inputs and voice stay on this laptop. Only approve a device you know.')),
+        el('p', { class: 'hint' }, 'Events: rows of the template’s tables (Events, Drones, Casts, samples…). Full: every data table and waypoints, and starting and ending the survey. Settings, templates, inputs and voice stay on this laptop. Only approve a device you know.')),
       buttons: [{ label: 'Deny', value: 'deny' }, { label: 'Later', value: null }, { label: 'Approve', primary: true, value: 'approve' }] });
     if (!v) return;
     if (await this.deviceAction(v, p.id, acc.value, name.value) && v === 'approve') toast(`${name.value || p.name || 'The device'} can now enter data (${acc.selectedOptions[0].textContent}).`, 'info');
@@ -3813,7 +3821,7 @@ class App {
     const pend = sh.pending || [], devs = sh.devices || [];
     return el('div', { id: 'sharing-devices' },
       el('h4', {}, 'Devices that enter data'),
-      el('p', { class: 'hint' }, 'A device asks from its own screen (tap “View only” at the bottom of Spyhop there); you approve it here with its access. Events: rows of the template’s tables (Other events, Drones, Casts, samples…), e.g. a tablet on the back deck. Full: every data table and waypoints, and running the survey, e.g. a second laptop on the flying bridge. Settings, templates, inputs and voice recording stay on this laptop. A trusted device doesn’t need the PIN; remove it to take its access away.'),
+      el('p', { class: 'hint' }, 'A device asks from its own screen (tap “View only” at the bottom of Spyhop there); you approve it here with its access. Events: rows of the template’s tables (Events, Drones, Casts, samples…), e.g. a tablet on the back deck. Full: every data table and waypoints, and running the survey, e.g. a second laptop on the flying bridge. Settings, templates, inputs and voice recording stay on this laptop. A trusted device doesn’t need the PIN; remove it to take its access away.'),
       pend.length ? el('table', { class: 'summary', id: 'sharing-pending' },
         el('thead', {}, el('tr', {}, ['Asking', 'Device', 'Since', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, pend.map((p) => el('tr', { 'data-id': p.id }, el('td', {}, p.name || '—'), el('td', {}, `${p.browser} · ${p.address}`), el('td', {}, p.since),
@@ -4157,10 +4165,34 @@ class App {
   }
 
   // Settings → Inputs: the GPS / NMEA inputs
+  // 0.80: the template's instrument columns: filled from the inputs, or typed in on this computer (fill_manual),
+  // for a reading this vessel's network doesn't have (an SST probe on its own display, a hand-held anemometer…)
+  instColumnsSection() {
+    const src = this.S.config.fill_sources || {};
+    const used = {};
+    for (const [t, spec] of Object.entries(this.S.schema.tabs)) {
+      for (const c of spec.columns || []) if (c.fill?.instrument) (used[c.fill.instrument] ||= []).push(`${spec.title}: ${c.label}${c.unit && !c.label.includes(c.unit) ? ` (${c.unit})` : ''}`);
+    }
+    const keys = Object.keys(src).filter((k) => used[k]);
+    const manual = new Set(this.S.config.settings.fill_manual || []);
+    const set = (k, typed) => { const m = new Set(this.S.config.settings.fill_manual || []); if (typed) m.add(k); else m.delete(k); this.saveSettings({ fill_manual: [...m] }); };
+    return el('section', { class: 'settings-sec', id: 'inst-columns' }, el('h3', {}, 'Instrument columns'),
+      keys.length ? el('table', { class: 'summary', id: 'inst-columns-table' },
+        el('thead', {}, el('tr', {}, ['Reading', 'Columns', 'Filled'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, keys.map((k) => el('tr', { 'data-fill': k },
+          el('td', {}, src[k].label),
+          el('td', {}, used[k].join(', ')),
+          el('td', {}, el('select', { class: 'inst-col-how', 'aria-label': `${src[k].label}: filled`, onchange: (e) => set(k, e.target.value === 'typed') },
+            el('option', { value: 'nmea', selected: !manual.has(k) }, 'From the NMEA inputs'),
+            el('option', { value: 'typed', selected: manual.has(k) }, 'Typed in')))))))
+        : el('p', { class: 'hint', id: 'inst-columns-none' }, 'The template has no instrument columns.'),
+      el('p', { class: 'hint help' }, 'Columns of the type Instrument reading (Survey → Tables) are filled when a row is added, from the NMEA inputs. If this vessel has the reading on a display of its own but not on the network, choose Typed in: the column is left for you to type, with no “no reading” mark. Kept on this computer only; it can be changed at any time, even during a survey.'));
+  }
+
   renderInputs() {
     const pane = $('#pane-inputs');
     if (!pane) return;
-    pane.replaceChildren(this.nmeaSection(), this.mappingSection(), this.aisSection(), el('p', { class: 'hint' }, 'Live readings from these inputs and the raw NMEA log are in ',
+    pane.replaceChildren(this.nmeaSection(), this.mappingSection(), this.aisSection(), this.instColumnsSection(), el('p', { class: 'hint' }, 'Live readings from these inputs and the raw NMEA log are in ',
       el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.showTab('nmea'); } }, 'Tools → Instruments'), '. The online overlays (AIS, weather radar, map feeds) are in ',
       el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.showTab('overlays'); } }, 'Tools → Overlays'), '.'));
     this.updateNmeaStatus();

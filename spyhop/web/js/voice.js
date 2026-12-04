@@ -1,9 +1,9 @@
-// Voice recording (0.64): the record keys and buttons, the floating recorder, Entry → Voice, Settings → Voice,
+// Voice recording (0.64): the record keys and buttons, the floating recorder, Entry → Voice, Settings → Audio,
 // the Recordings table's panel (playback) and the whole-survey backup player. The audio itself
 // is recorded by Spyhop's Python side (voice.py, voice_service.py), never by the browser.
 import { $, $$, el, api, toast, modal, fmtPos, fmtDuration, timeParts, rowHandle } from './util.js';
 
-// what a recording can be for: Sightings, Effort, the template's tables (0.68: Other events stands in for Events), a note
+// what a recording can be for: Sightings, Effort, the template's tables (0.68: Events stands in for Events), a note
 const FIXED_LABEL = { sightings: 'Sighting', effort: 'Effort', events: 'Event', note: 'Note' };
 const FORMAT_OPTS = [['wav16', 'WAV, 16 kHz mono (about 115 MB an hour)'], ['flac16', 'FLAC, 16 kHz mono (about 30–60 MB an hour)'], ['wav48', 'WAV, 48 kHz mono (about 350 MB an hour)']];
 const BACKUP_OPTS = [['flac16', 'FLAC, 16 kHz mono (about 30–60 MB an hour)'], ['wav16', 'WAV, 16 kHz mono (about 115 MB an hour)']];
@@ -75,7 +75,7 @@ export class VoiceUI {
   forLabel(tab) { return FIXED_LABEL[tab] || this.S.schema.tabs[tab]?.title || tab; }
 
   keyOf(target) {
-    const ev = target === this.app.eventTable?.();        // 0.68: record:events records for Other events
+    const ev = target === this.app.eventTable?.();        // 0.68: record:events records for Events
     const s = this.S.config.shortcuts.find((x) => x.action === `record:${target}`) || (ev && this.S.config.shortcuts.find((x) => x.action === 'record:events'));
     return s ? s.combo.replace('Mod', navigator.platform.includes('Mac') ? '⌘' : 'Ctrl') : '';
   }
@@ -175,7 +175,7 @@ export class VoiceUI {
     if (this.st?.current) try { await api('/api/voice/observer', { observer: obs }); } catch {}
   }
 
-  // a short rising tone at the start, a falling one at the stop (Settings → Voice → Beeps)
+  // a short rising tone at the start, a falling one at the stop (Settings → Audio → Beeps)
   beep(up, error = false) {
     if (this.set.voice_beeps === false && !error) return;
     try {
@@ -229,7 +229,7 @@ export class VoiceUI {
       bk.hidden = !on && !st?.backup?.error;
       bk.classList.toggle('alert', !!st?.backup?.error);
       bk.textContent = st?.backup?.error ? '● Backup stopped' : '● Backup';
-      bk.title = st?.backup?.error || `Recording the whole survey as a backup${st?.backup?.bytes ? ` (${mb(st.backup.bytes)} so far)` : ''} — Settings → Voice`;
+      bk.title = st?.backup?.error || `Recording the whole survey as a backup${st?.backup?.bytes ? ` (${mb(st.backup.bytes)} so far)` : ''} — Settings → Audio`;
     }
   }
 
@@ -381,7 +381,7 @@ export class VoiceUI {
         this.viewer ? el('p', { class: 'warnbox' }, 'Recording is done on the laptop running Spyhop (not on viewers).') : null,
         why && !this.viewer ? el('p', { class: 'warnbox', id: 'voice-why' }, why) : null,
         el('div', { class: 'rec-bigs' }, big),
-        el('p', { class: 'hint help' }, `Press a record key or button, speak, and press it again to stop (${this.set.voice_mode === 'hold' ? 'now set to hold to talk: let go to stop' : 'or hold to talk: Settings → Voice'}). A row is added to the table at the press, with the time, position and heading of that moment, and the audio is kept with it in the Audio table (the data pane’s last tab), so you can fill in the row while you listen to it later. A new press while one is recording saves it and starts the next. Note only records without making a row (make one later from the Audio table). With speech to text on (Settings → Voice), each recording is then transcribed and its values filled into the row, tinted until someone checks them.`)),
+        el('p', { class: 'hint help' }, `Press a record key or button, speak, and press it again to stop (${this.set.voice_mode === 'hold' ? 'now set to hold to talk: let go to stop' : 'or hold to talk: Settings → Audio'}). A row is added to the table at the press, with the time, position and heading of that moment, and the audio is kept with it in the Audio table (the data pane’s last tab), so you can fill in the row while you listen to it later. A new press while one is recording saves it and starts the next. Note only records without making a row (make one later from the Audio table). With speech to text on (Settings → Audio), each recording is then transcribed and its values filled into the row, tinted until someone checks them.`)),
       el('section', { class: 'settings-sec', id: 'voice-status' }, el('h3', {}, 'Microphone'),
         el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'voice-on', checked: !!this.set.voice_on, disabled: this.viewer,
           onchange: (e) => this.app.saveSettings({ voice_on: e.target.checked }) }),
@@ -392,7 +392,7 @@ export class VoiceUI {
           el('tr', {}, el('th', {}, 'Speech to text'), el('td', { id: 'voice-stt-line' }, this.sttLine())),
           el('tr', {}, el('th', {}, 'Whole-survey backup'), el('td', { id: 'voice-backup-line' }, this.backupLine())),
           el('tr', {}, el('th', {}, 'Voice recordings'), el('td', {}, `${(this.S.tables.recordings?.rows || []).length} in this survey${bk.clip_bytes ? ` (${mb(bk.clip_bytes)})` : ''}`))),
-        el('p', {}, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.app.showTab('voicesettings'); } }, 'Settings → Voice'), ': the microphone, keys, scripts and the backup.')));
+        el('p', {}, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.app.showTab('voicesettings'); } }, 'Settings → Audio'), ': the microphone, keys, scripts and the backup.')));
   }
 
   statusLines() {
@@ -408,7 +408,7 @@ export class VoiceUI {
 
   backupLine() {
     const st = this.st, b = st?.backup || {};
-    if (!b.wanted) return 'Off (Settings → Voice)';
+    if (!b.wanted) return 'Off (Settings → Audio)';
     if (b.error) return b.error;
     const parts = [b.on ? 'Recording' : 'On, waiting for an active survey'];
     if (b.bytes) parts.push(`${mb(b.bytes)} so far`);
@@ -417,7 +417,7 @@ export class VoiceUI {
     return parts.join(' · ');
   }
 
-  // ---------------------------------------------------------------- Settings → Voice
+  // ---------------------------------------------------------------- Settings → Audio
   async renderSettings() {
     const pane = $('#pane-voicesettings');
     if (!pane) return;
@@ -478,7 +478,7 @@ export class VoiceUI {
     this.wantLevel();
   }
 
-  // ---------------------------------------------------------------- 0.66: speech to text (Settings → Voice)
+  // ---------------------------------------------------------------- 0.66: speech to text (Settings → Audio)
   sttSection() {
     const s = this.set, view = this.viewer;
     const save = (k, v) => this.app.saveSettings({ [k]: v });
@@ -561,7 +561,7 @@ export class VoiceUI {
 
   sttLine() {
     const t = this.st?.stt;
-    if (!t || !this.set.voice_stt) return 'Off — record only (Settings → Voice)';
+    if (!t || !this.set.voice_stt) return 'Off — record only (Settings → Audio)';
     const m = (t.models || []).find((x) => x.key === this.set.voice_model);
     if (!t.ready) return t.why;
     return `On (${m?.label || this.set.voice_model} model)${t.now ? ` · transcribing recording ${t.now.recno}` : ''}${t.waiting ? ` · ${t.waiting} waiting` : ''}`;
@@ -700,7 +700,7 @@ export class VoiceUI {
       recording: '' }[r.Status];
     if (!r.Transcript) {
       const off = !this.set.voice_stt;
-      box.append(el('p', { class: 'hint rec-transcript' }, msg ?? (off ? 'Not transcribed: speech to text is off (Settings → Voice).' : 'Not transcribed yet.')));
+      box.append(el('p', { class: 'hint rec-transcript' }, msg ?? (off ? 'Not transcribed: speech to text is off (Settings → Audio).' : 'Not transcribed yet.')));
       if (r.Status === 'failed' && r.Notes) box.append(el('p', { class: 'warnbox' }, r.Notes));
       return box;
     }

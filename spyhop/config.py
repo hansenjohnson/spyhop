@@ -291,7 +291,7 @@ DEFAULT_SHORTCUTS = ["combo", "action", "prefill", "focus"], [
     ["Shift+F9", "record:events", "", ""],
     ["Shift+F10", "record:note", "", ""],
 ]
-RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<target> (0.68: events → Other events; also any custom table)
+RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<target> (0.68: events → Events; also any custom table)
 
 # what each list's columns are called in Survey → Dropdowns, and which must be unique
 LIST_COLUMNS = {
@@ -476,7 +476,7 @@ DEFAULT_SETTINGS = {
     # sync: due on the clock (:00, :15, :30…) rather than counted from the last one; when: survey | effort | always
     "reminders": [{"id": "weather", "name": "Weather", "every": 30, "sync": False, "when": "survey", "on": True, "bar": False}],
     "reminder_sound": True,         # a chime when a reminder falls due
-    # 0.64: voice recording (Settings → Voice; voice.py, voice_service.py). Shared: they travel in templates.
+    # 0.64: voice recording (Settings → Audio; voice.py, voice_service.py). Shared: they travel in templates.
     "voice_mode": "press",          # press: press to start, press again to stop · hold: hold the key to talk
     "voice_quiet_s": 4,             # also stop after this many seconds of quiet (0: never)
     "voice_preroll_s": 1.5,         # audio kept from just before the press (0, 1.5 or 3 s)
@@ -501,6 +501,8 @@ DEFAULT_SETTINGS = {
     "altitude_column": "auto",      # Sightings' Alt column: auto (shown for aerial surveys) | show | hide
     "observer_altitude": "",     # 0.54: the default observer altitude, filled in as new sightings' Alt (was the survey details' Platform altitude); 0.78: in altitude_unit (was _ft)
     "segment_column": "show",       # Effort's Seg (effort segment) column: show | hide
+    "event_log": "auto",            # 0.78: the Event log tab (Events before): auto (two or more event tables), show, hide; 0.80: shared
+    "audio": True,                  # 0.80: audio recording (Settings → Audio, the Audio table, Entry → Voice); off: none of them
     "tracker_stale_min": 30,        # 0.55: a satellite tracker's marker is greyed out when its last fix is older (min)
     "qc_auto_minutes": 0,           # 0.52: run the Error check every N minutes (1–30) during a survey; 0: off
     # 0.57: navigation to a waypoint or along a route (nav.py; Settings → General → Navigation)
@@ -525,7 +527,7 @@ DEFAULT_SETTINGS = {
     "reminder_done": {},
     "voice_on": False,              # 0.64: the microphone is on (this computer)
     "voice_device": "",             # 0.64: the microphone (its name and host API; "" = the system default)
-    "voice_stt": False,             # 0.66: transcribe recordings on this computer (needs the engine and a model: Settings → Voice)
+    "voice_stt": False,             # 0.66: transcribe recordings on this computer (needs the engine and a model: Settings → Audio)
     "voice_model": "small.en",      # 0.66: the Whisper model used here (voice_stt.MODELS); 0.67.1: Small by default
     "voice_stt_power": "any",       # 0.66: any | plugged (only when plugged in) | battery (… or above voice_stt_min_pct)
     "voice_stt_min_pct": 30,            # 0.63: when each reminder (by id) was last marked done here: {id: ISO time}
@@ -535,7 +537,7 @@ DEFAULT_SETTINGS = {
     "viewer_port": 8766,            # … on this port (0.0.0.0); Spyhop itself stays on 127.0.0.1:8765
     "viewer_pin": "",               # … with this PIN (blank: anyone on the network)
     "trusted_devices": [],          # 0.70: devices approved for data entry: [{id, name, access, hash, browser, added, seen}]
-    "event_log": "auto",            # 0.78: the Event log tab (Events before): auto (two or more event tables), show, hide
+    "fill_manual": [],              # 0.80: instrument readings typed in on this computer, not filled from the NMEA inputs (fill.SOURCES keys)
     "export_tools": [],             # 0.76: export tools shown in Tools on this computer (Settings → General → Export tools): ["narwc"]
     "internet_use": "full",         # 0.74: full | low | none (net.py; Settings → General → Internet use). 0.74 also
                                     # dropped the update check at start-up: updates are checked from Settings → About
@@ -596,6 +598,8 @@ SHARED_SETTINGS = {
     "altitude_column": "Altitude column",
     "observer_altitude": "Default observer altitude",
     "segment_column": "Effort segment column",
+    "event_log": "Event log tab",
+    "audio": "Audio recording",
     "qc_auto_minutes": "Error check automatically (min)",
     "tracker_stale_min": "Trackers greyed out after (min)",
     "nav_arrival_nm": "Navigation: arrival distance (nm)",
@@ -833,7 +837,7 @@ DEFAULT_VOICE_SCRIPTS = {
         {"label": "Observers", "columns": ["Port", "Recorder", "Starboard"], "example": "port J S, recorder A B, starboard C D"},
         {"label": "Anything else", "columns": ["Notes"], "example": ""},
     ],
-    "other_events": [                                  # 0.68: the Other events table
+    "other_events": [                                  # 0.68: the Events table
         {"label": "Event", "columns": ["EventType"], "example": "CTD cast"},
         {"label": "ID", "columns": ["ID"], "example": "C seven"},
         {"label": "Anything else", "columns": ["Notes"], "example": ""},
@@ -1078,7 +1082,7 @@ class Config:
         if not self.rules_path.exists():
             from .rules import DEFAULT_RULES
             _write_csv(self.rules_path, *DEFAULT_RULES)
-        if not self.tables_path.exists():                 # 0.68: the default template has the Other events table
+        if not self.tables_path.exists():                 # 0.68: the default template has the Events table
             from . import tables as T
             self.tables_path.parent.mkdir(parents=True, exist_ok=True)
             self.tables_path.write_text(T.dump(T.clean([T.preset("other_events")])[0]), encoding="utf-8")
@@ -1262,7 +1266,7 @@ class Config:
             if verb == "add" and tabs is not None and arg not in tabs:
                 problems.append(f"Row {i}: there's no {arg} table to add a row to.")
             if verb == "record" and arg not in RECORD_TARGETS and not (tabs and arg in tabs and arg not in ("marks", "recordings")):
-                problems.append(f"Row {i}: record:{arg} — record:sightings, record:effort, record:events (Other events), "
+                problems.append(f"Row {i}: record:{arg} — record:sightings, record:effort, record:events (Events), "
                                 f"record:<one of the template's tables> or record:note.")
             if prefill:
                 for part in prefill.split(";"):
@@ -1447,6 +1451,10 @@ class Config:
         if updates and "narwc_export" in updates and updates["narwc_export"] is not None:
             from .narwc.fields import clean_settings as _narwc_clean
             updates = {**updates, "narwc_export": _narwc_clean(updates["narwc_export"])}
+        if updates and "fill_manual" in updates:
+            from . import fill as _fill
+            v = updates["fill_manual"]
+            updates = {**updates, "fill_manual": [k for k in _fill.SOURCES if isinstance(v, (list, tuple)) and k in v]}
         if updates and "export_tools" in updates:
             v = updates["export_tools"]
             updates = {**updates, "export_tools": [x for x in EXPORT_TOOLS if isinstance(v, (list, tuple)) and x in v]}
@@ -1458,6 +1466,8 @@ class Config:
             updates = {**updates, "keep_awake": "survey"}
         if updates and "altitude_unit" in updates and updates["altitude_unit"] not in ("ft", "m"):
             raise ValueError("The altitude unit is ft or m.")
+        if updates and "audio" in updates:
+            updates = {**updates, "audio": bool(updates["audio"])}
         if updates and "all_species" in updates:
             updates = {**updates, "all_species": bool(updates["all_species"])}
         if updates and "observer_altitude" in updates:

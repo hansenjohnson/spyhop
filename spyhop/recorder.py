@@ -71,8 +71,8 @@ def _pdf_bytes(page: str, wait_ms: int = 3000) -> bytes:
 
 class DerivedEvents:
     """0.68: the Events tab: every row of the tables whose rows are events (schema.event_tabs()), read-only,
-    in time order. RowID "<table>:<RowID>"; EventNo the row's number with its table's prefix (O3, D1);
-    EventType the table's own type, or the row's (Other events). Looks like a store.Table to readers."""
+    in time order. RowID "<table>:<RowID>"; EventNo the row's number with its table's prefix (E3, D1);
+    EventType the table's own type, or the row's (Events). Looks like a store.Table to readers."""
 
     path = None
     notice = None
@@ -1830,7 +1830,7 @@ class Recorder:
         """A new row with the time and position now (prefill may give others). _index: insert it there,
         copying forward from the row before it and not using the live GPS (insert_row). _extra (0.64, voice):
         values set as they are, read-only columns included (the press time, the Voice link).
-        0.68: a row "for Events" goes to the Other events table (Events itself is made from the tables)."""
+        0.68: a row "for Events" goes to the Events table (Events itself is made from the tables)."""
         if tab == "events":
             tab = self._events_target()
         self._require_survey(tab)
@@ -1914,11 +1914,12 @@ class Recorder:
 
     # -- 0.79: columns filled from instruments (spyhop/fill.py) ---------------------------------------------------
     def _fill_instruments(self, tab: str, row: dict, typed: set):
-        """Fill the row's instrument columns that weren't typed: from the latest reading (at most fill.MAX_AGE_S
+        """Fill the row's instrument columns that weren't typed (nor set to be typed in: fill_manual): from the latest reading (at most fill.MAX_AGE_S
         old), or, for a row added for a past time, from the survey's instrument record near its time. Marks the
         cells in the Voice column: i (filled) or n (no reading). An inserted row's note says what came from the
         record."""
-        cols = [c for c in schema.TABS[tab]["columns"] if c.get("fill") and c["key"] not in typed]
+        manual = set(self.cfg.settings.get("fill_manual") or [])      # 0.80: typed in on this computer (Settings → Inputs)
+        cols = [c for c in schema.TABS[tab]["columns"] if c.get("fill") and c["key"] not in typed and c["fill"]["instrument"] not in manual]
         if not cols:
             return
         when = parse_time(row.get("DateTime", "")) if row.get("DateTime") else None
@@ -2235,7 +2236,7 @@ class Recorder:
     def _events_target(self) -> str:
         k = schema.event_table()
         if k is None:
-            raise ValueErrorMsg("Events are kept in the template's tables: add the Other events table "
+            raise ValueErrorMsg("Events are kept in the template's tables: add the Events table "
                                 "(Survey → Tables → add a preset) for events with no table of their own.")
         return k
 

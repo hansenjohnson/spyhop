@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from . import fields as F
+from .codes import NON_ANIMAL
 from .source import Survey, parse_time
 
 SKIP_COLS = {"RowID", "DateTime", "Lat", "Lon", "Notes", "Voice", "Map"}
@@ -435,7 +436,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
                                 f"{r.get('AnHeadRef') or ''}) can't be turned into a true heading (no vessel heading or "
                                 "variation), so ANHEAD is blank.", "sightings", r.get("RowID", ""), r.get("DateTime", "")))
     stats = {"track_points": n_track, "fixes": 0, "effort": 0, "sightings": 0, "resights": len(sightings) - len(firsts),
-             "half_sea_states": 0, "heading_360": 0, "glare_unknown": 0, "behav_over": 0}
+             "half_sea_states": 0, "heading_360": 0, "glare_unknown": 0, "behav_over": 0, "idrel_9": 0}
     out = []
     last_sec, eventno = None, 0
     first_of_event = None
@@ -560,6 +561,10 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
                 s = F.source(st, fld)
                 if s:
                     rec[fld] = coder.code(fld, "sightings", s[1], vals.get(fld, ""), rec["TIME"])
+            if rec.get("SPECCODE") in NON_ANIMAL and rec.get("IDREL") != "9":     # 0.80: the guide's 9 for non-animal sightings
+                if rec.get("IDREL"):
+                    stats["idrel_9"] += 1
+                rec["IDREL"] = "9"
             rec["ANHEAD"] = vals.get("ANHEAD", "")          # already a compass point's code (0.78)
             for fld in ("ANGLEL", "ANGLER", "STRIP"):          # 0.78: from columns when mapped
                 s = F.source(st, fld)

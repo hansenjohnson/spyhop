@@ -158,7 +158,7 @@ def test_validation(rec):
 
 
 def test_time_edit_keeps_date(rec):
-    row = rec.new_row("events", {"EventType": "ctd cast"})["row"]          # 0.68: goes to Other events
+    row = rec.new_row("events", {"EventType": "ctd cast"})["row"]          # 0.68: goes to Events
     assert row["EventType"] == "CTD cast" and row["EventNo"] == "1"
     r = rec.edit("other_events", row["RowID"], {"DateTime": "07:05"})["row"]
     assert r["DateTime"][:10] == row["DateTime"][:10]
@@ -833,7 +833,7 @@ def test_past_survey_as_overlay(rec):
     assert "LineString" in kinds and kinds.count("Point") == 2
     sight = next(f for f in gj["features"] if f["properties"]["name"].startswith("S1"))
     assert sight["properties"]["number"] == "3 + 1 calves" and sight["properties"]["FieldID"] == "Eg-1"
-    ev = next(f for f in gj["features"] if f["properties"]["name"].startswith("O1"))      # 0.68: Other events O1
+    ev = next(f for f in gj["features"] if f["properties"]["name"].startswith("E1"))      # 0.68: Events E1
     assert ev["properties"]["ID"] == "X1"
     on = [f for f in gj["features"] if f["geometry"]["type"] == "LineString" and f["properties"]["Effort"] == "ON"]
     assert on and on[0]["properties"]["dash"] is None
@@ -3648,6 +3648,22 @@ def _voice_service(rec, monkeypatch, tmp_path, **settings):
     return svc
 
 
+def test_audio_off_records_nothing(rec, monkeypatch, tmp_path):
+    """0.80: with audio recording off (Settings → General → Audio, travels with the template), a press is refused,
+    the microphone and the backup stay closed."""
+    svc = _voice_service(rec, monkeypatch, tmp_path, voice_on=True, voice_backup=True, audio=False)
+    try:
+        svc.sync()
+        assert not svc.engine.running and not svc.backup_wanted()
+        with pytest.raises(ValueErrorMsg, match="Audio recording is off"):
+            svc.start("sightings", "JS")
+        assert not rec.tables["recordings"].rows
+        from spyhop.config import SHARED_SETTINGS
+        assert "audio" in SHARED_SETTINGS and "event_log" in SHARED_SETTINGS
+    finally:
+        svc.engine.close()
+
+
 def test_voice_press_makes_a_draft_row_and_a_recording(rec, monkeypatch, tmp_path):
     """0.64: a press adds the row at once (time, position, number, Voice link) and records into the survey's audio folder."""
     import soundfile as sf
@@ -3691,7 +3707,7 @@ def test_voice_press_makes_a_draft_row_and_a_recording(rec, monkeypatch, tmp_pat
         assert note["Status"] == "note" and not note["LinkedTab"]
         made = svc.make_row(note["RowID"], "events")
         assert made["row"]["DateTime"] == note["DateTime"] and made["row"]["Voice"] == "rec=3"
-        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "Other events O1"
+        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "Events E1"
         # discard: the clip, its recording and (by default) its draft row go
         n_s = len(rec.tables["sightings"].rows)
         svc.start("sightings")
@@ -3766,7 +3782,7 @@ def test_voice_backup_chunks_and_play_around(rec, monkeypatch, tmp_path):
 def test_voice_settings_and_libraries(tmp_path, monkeypatch):
     from spyhop import voice
     from spyhop.config import Config, voice_scripts, DEFAULT_VOICE_SCRIPTS
-    cfg = Recorder(tmp_path).cfg                       # 0.68: with the template's tables (Other events) in the schema
+    cfg = Recorder(tmp_path).cfg                       # 0.68: with the template's tables (Events) in the schema
     assert voice_scripts(cfg.settings) == DEFAULT_VOICE_SCRIPTS
     cfg.save_settings({"voice_mode": "hold", "voice_preroll_s": 3, "voice_scripts": {"other_events": [{"label": "What", "columns": ["EventType", "Nope"]}]},
                        "voice_device": "USB mic (Core Audio)", "voice_on": True})
@@ -3872,18 +3888,18 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
 
 
 def test_events_are_made_from_the_event_tables(tmp_path):
-    """0.68: Events is read-only, made from every table whose rows are events (Other events: its Event column;
+    """0.68: Events is read-only, made from every table whose rows are events (Events: its Event column;
     Drones: Drone flight), in time order; edits, deletes and new rows go to the rows' own tables; nothing is paired."""
     r = _custom_rec(tmp_path, ("other_events", "drones", "blow"))
     assert schema.event_tabs() == ["other_events", "drones"] and schema.event_table() == "other_events"
     f = r.new_row("drones", {"Aircraft": "Other"})["row"]
-    o = r.new_row("events", {"EventType": "CTD cast", "ID": "C7"})["row"]        # "for Events" → Other events
+    o = r.new_row("events", {"EventType": "CTD cast", "ID": "C7"})["row"]        # "for Events" → Events
     assert r.tables["other_events"].get(o["RowID"])["ID"] == "C7"
     r.edit("drones", f["RowID"], {"DateTime": "11:00:00"})
     r.edit("other_events", o["RowID"], {"DateTime": "11:05:00"})
     f = r.tables["drones"].get(f["RowID"])
     ev = r.tables["events"].rows
-    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("D1", "Drone flight", "Drones", ""), ("O1", "CTD cast", "Other events", "C7")]
+    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("D1", "Drone flight", "Drones", ""), ("E1", "CTD cast", "Events", "C7")]
     assert ev[0]["RowID"] == f"drones:{f['RowID']}" and ev[0]["DateTime"] == f["DateTime"]
     # an edit to Events goes to the row (e.g. its marker moved); a fixed type can't change
     r.edit("events", ev[1]["RowID"], {"EventType": "Tag deployed", "Lat": "42.1"})
@@ -3898,14 +3914,14 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     r.edit("other_events", o["RowID"], {"Lat": "42.35", "Lon": "-71.06"})       # Boston: on land
     from spyhop import qc
     land = [i for i in qc.run_qc(r)["issues"] if i["row_id"] == o["RowID"]]
-    assert land and all(i["tab"] == "other_events" for i in land) and "O1" in land[0]["label"]
+    assert land and all(i["tab"] == "other_events" for i in land) and "E1" in land[0]["label"]
     r.undo("other_events")
     # deleting an Events row deletes its own row (only that: nothing is paired any more)
     r.delete("events", ev[0]["RowID"])
     assert not r.tables["drones"].rows and len(r.tables["events"].rows) == 1
     # links point at any table: Blow's Flight at a Drones row
     f2 = r.new_row("drones")["row"]
-    r.edit("drones", f2["RowID"], {"DateTime": "11:10:00"})            # after O1 (11:05), whatever the time now
+    r.edit("drones", f2["RowID"], {"DateTime": "11:10:00"})            # after E1 (11:05), whatever the time now
     b = r.new_row("blow", {"Flight": f2["Flight"]})["row"]
     assert r.tables["blow"].get(b["RowID"])["Flight"] == f2["Flight"]
     assert any("no Drones row 9" in w for w in r.edit("blow", b["RowID"], {"Flight": "9"})["warnings"])
@@ -3917,13 +3933,13 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     names = zipfile.ZipFile(z).namelist()
     assert any(n.endswith("Test_other_events.csv") for n in names) and any(n.endswith("/Test_events.csv") for n in names)
     rows = zcsv(z, "Test_events.csv".join(["/", ""]))
-    assert [x["EventNo"] for x in rows] == ["O1", "D5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Other events"
+    assert [x["EventNo"] for x in rows] == ["E1", "D5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Events"
     m = [x for x in zcsv(z, "_merged.csv") if x["Record"] == "Event"]
-    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("O1", "Other events"), ("D5", "Drones")]
+    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("E1", "Events"), ("D5", "Drones")]
     assert not any(n.endswith("/Test_events.csv") for n in zipfile.ZipFile(r.export(["csv"])).namelist())
-    # with no Other events table, an event with no table of its own has nowhere to go
+    # with no Events table, an event with no table of its own has nowhere to go
     r2 = _custom_rec(tmp_path / "b", ("drones",))
-    with pytest.raises(ValueErrorMsg, match="Other events"):
+    with pytest.raises(ValueErrorMsg, match="Events"):
         r2.new_row("events", {"EventType": "Other"})
 
 
@@ -3961,7 +3977,7 @@ def test_custom_tables_in_templates_and_locked(tmp_path):
     assert "tables.json" in t["csv"] and templates.part_of("tables.json") == "data"
     b = App(tmp_path / "b")
     plan = {x["file"]: x for x in templates.compare(b.rec.cfg, t)}
-    assert plan["tables.json"]["status"] == "changed" and "Casts" in plan["tables.json"]["detail"]   # 0.68: b has Other events
+    assert plan["tables.json"]["status"] == "changed" and "Casts" in plan["tables.json"]["detail"]   # 0.68: b has Events
     templates.apply_all(b.rec.cfg, t)
     assert [x["key"] for x in b.rec.cfg.tables] == ["casts"]
     # locked during a survey; a hand edit is put back on reload
@@ -3985,7 +4001,7 @@ def _parse_ctx(tab):
         lists.setdefault(k, [{"name": x} for x in v])
     if tab in schema.TABS:
         cols = schema.TABS[tab]["columns"]
-    else:                                          # 0.68: Other events, a template table
+    else:                                          # 0.68: Events, a template table
         from spyhop import tables as T
         cols = T.schema_tab(T.clean([T.preset(tab)])[0][0])[0]["columns"]
     return V.Ctx(cols, lists, DEFAULT_VOICE_SCRIPTS[tab], [e["name"] for e in lists["reticles"]])
@@ -4392,7 +4408,7 @@ def test_trusted_devices_enter_data(tmp_path):
             assert m == {"type": "access", "access": "events", "denied": False}
             dev = a.rec.cfg.settings["trusted_devices"][0]
             assert dev["access"] == "events" and len(dev["hash"]) == 64 and sharing.DEVICE_COOKIE not in json.dumps(dev)
-            # events: the template's tables (and Events → Other events), not Sightings, Effort or the survey
+            # events: the template's tables (and Events → Events), not Sightings, Effort or the survey
             boot = await (await tab.get("/api/bootstrap")).json()
             assert boot["access"] == "events" and boot["device"]["name"] == "Back deck tablet"
             assert "POST /api/tab/drones/add" in boot["viewer_allowed"] and "POST /api/tab/sightings/add" not in boot["viewer_allowed"]
@@ -4505,7 +4521,7 @@ def test_events_and_recordings_columns_from_the_template(tmp_path):
     c = r.new_row("casts", {"Station": "S4"})["row"]
     r.new_row("other_events", {"EventType": "Other"})
     ev = {e["Table"]: e for e in r.tables["events"].rows}
-    assert ev["Casts"]["Station"] == "S4" and ev["Other events"]["Station"] == ""
+    assert ev["Casts"]["Station"] == "S4" and ev["Events"]["Station"] == ""
     rows = read_csv(r.export(["events"]))           # one format: the CSV itself
     assert "Station" in rows[0] and "SrcTab" not in rows[0] and "ID" not in rows[0]
     # an edit on Events goes to the event's own row, Station too
@@ -4578,7 +4594,7 @@ def test_audio_csv_events_id_and_image_codes(tmp_path):
     assert schema.column("events", "Table")["hidden"]
     r.new_row("other_events", {"EventType": "Other"})
     rows = read_csv(r.export(["events"]))
-    assert rows[0]["Table"] == "Other events" and rows[0]["EventNo"] == "O1"
+    assert rows[0]["Table"] == "Events" and rows[0]["EventNo"] == "E1"
     s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
     im = r.new_row("imagery", {"SigNo": s["SightNo"], "Camera": "Camera 1", "ImageCode": "Left head; Left body"})["row"]
     assert im["ImageCode"] == "Left head; Left body"
@@ -4903,3 +4919,11 @@ def test_instrument_columns(tmp_path):
     assert ins["SST"] == "53.6" and "SST from the survey's instrument record" in ins["Notes"]
     assert V.flags(ins["Voice"])["i"] == ["SST"] and V.flags(ins["Voice"])["n"] == ["Wind"]
     assert fill.text(1013.25, "pressure", "inHg") == "29.92" and fill.text(370, "wind_true_dir", "°") == "10"
+    # 0.80: a reading typed in on this computer (fill_manual): not filled, no mark, whatever the readings
+    rec.now = lambda: datetime.now(timezone.utc).astimezone()
+    feed("IIMTW,15.0,C")
+    feed("IIMWV,045,T,20.0,N,A")
+    rec.cfg.save_settings({"fill_manual": ["water_temp", "nonsense"]})
+    assert rec.cfg.settings["fill_manual"] == ["water_temp"]
+    r4 = rec.new_row("effort", {"Effort": "ON"})["row"]
+    assert r4["SST"] == "" and r4["Wind"] == "10.3" and V.flags(r4["Voice"])["i"] == ["Wind"] and V.flags(r4["Voice"])["n"] == []

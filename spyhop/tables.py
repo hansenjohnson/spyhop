@@ -5,7 +5,7 @@ standard columns (time, position, heading, notes) and its own columns. Link colu
 of Sightings (SightNo) or of another of these tables (0.68).
 
 0.68: a table's rows can be **events**: "event": {"type": "Drone flight"} (every row is that type) or
-{"column": "EventType"} (each row's type is in that column, from the Event types list: Other events). The
+{"column": "EventType"} (each row's type is in that column, from the Event types list: Events). The
 Events tab is then made from all of them (read-only; recorder.DerivedEvents), instead of being a table of
 its own with rows paired to these tables (0.65–0.67).
 
@@ -49,7 +49,7 @@ STORAGE = ["−80 °C", "LN2", "Dry ice", "Ethanol", "Other"]
 
 PRESETS = {
     "other_events": {                           # 0.68: events with no table of their own (in the default template)
-        "key": "other_events", "label": "Other events", "file": "other_events", "number": {"column": "EventNo", "prefix": "O"},
+        "key": "other_events", "label": "Events", "file": "other_events", "number": {"column": "EventNo", "prefix": "E"},
         "event": {"column": "EventType"},
         "standard": {"time": True, "position": True, "heading": True, "notes": True},
         "columns": [

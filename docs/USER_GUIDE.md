@@ -2,7 +2,7 @@
 
 Spyhop records a vessel-based (or aerial, or shore-based) marine mammal survey: sightings, effort and conditions, events, the trackline and instrument readings, all against a live chart. This guide starts with a **Quick start** that walks through a whole survey, then covers every part of Spyhop in detail. It's also in Spyhop itself, under **Settings → Guide**. For installing Spyhop and Python, see the [README](../README.md).
 
-A word used throughout: a **template** is a team's whole setup in one file: the drop-down lists (species, observers, effort codes… and lists of your own), the data tables (Sightings and Effort as your team keeps them, and tables of your own such as Other events, Drones or Imagery), the reticles, the keyboard shortcuts, rules, saved reports, the map display and shared settings, and the GPS / NMEA inputs. Every computer always has a *current template*, which is what you change when you edit a list in Survey → Dropdowns or a table in Survey → Tables. See [Templates](#templates).
+A word used throughout: a **template** is a team's whole setup in one file: the drop-down lists (species, observers, effort codes… and lists of your own), the data tables (Sightings and Effort as your team keeps them, and tables of your own such as Events, Drones or Imagery), the reticles, the keyboard shortcuts, rules, saved reports, the map display and shared settings, and the GPS / NMEA inputs. Every computer always has a *current template*, which is what you change when you edit a list in Survey → Dropdowns or a table in Survey → Tables. See [Templates](#templates).
 
 ## Quick start
 
@@ -19,7 +19,7 @@ The window has **three panes** under the status bar:
   - **Tools** holds Waypoints, Overlays, Routes, Reminders, Instruments, Resights, Rules, Error check, Summary and Reports.
   - **Settings** holds General, Basemap, Inputs, Voice, Shortcuts, Sharing, Guide (this guide) and About.
   - The **?** beside a heading explains that section: hover to read it, click to keep it open.
-- **Data tables** (along the bottom): **Sightings**, **Effort**, the template's own tables (**Other events** in the default template), and **Events** and **Audio** (the voice recordings), made from the others.
+- **Data tables** (along the bottom): **Sightings**, **Effort**, the template's own tables (**Events** in the default template), and the **Event log** (when shown) and **Audio** (the voice recordings, when audio recording is on), made from the others.
 - **Status bar** (top): time, position, speed and course, the reminders (Weather, the conditions check, and your own), the survey name, tracking and the effort in force.
   - If the GPS fix is lost, it says **NO GPS** or **GPS LOST**. If the computer's clock is more than 2 seconds off the GPS time, it says so.
   - Click the version number for Settings → About.
@@ -64,7 +64,7 @@ The lists, shortcuts and settings Spyhop records with are the **current template
 To change the template yourself:
 
 - **Survey → Dropdowns:** the Species, Events, Behaviors, Cues and Observers lists; count precision, ID reliability and photos; the Effort, Visibility, Sea state, Cloud, Weather and Glare lists; Reticles; and lists of your own (**+ New list**). The coded lists carry standard codes behind readable labels. Edit, add, reorder, hide or remove entries, then press **Save**.
-- **Survey → Tables:** the data tables. Relabel or switch off Sightings and Effort columns and set Effort's watch positions; add your own tables from presets: **Other events** (in the default template, for any event), **Drones**, **Casts** (CTD), **Acoustics** (drifters), **Imagery** (photo passes of a sighting), **Follows**, **Blow**, **Poop**, **Biopsy**, or a blank one. Tables whose rows are events (a drone flight, a CTD cast…) make the **Events** tab and the event markers. See [Custom tables](#custom-tables).
+- **Survey → Tables:** the data tables. Relabel or switch off Sightings and Effort columns and set Effort's watch positions; add your own tables from presets: **Events** (in the default template, for any event), **Drones**, **Casts** (CTD), **Acoustics** (drifters), **Imagery** (photo passes of a sighting), **Follows**, **Blow**, **Poop**, **Biopsy**, or a blank one. Tables whose rows are events (a drone flight, a CTD cast…) make the **Events** tab and the event markers. See [Custom tables](#custom-tables).
 - **Settings → Shortcuts:** the keyboard shortcuts, including ones that start a sighting of a given species.
 - **Tools → Rules:** your team's own checks, such as "every CTD cast has an ID" (see [Rules](#rules)).
 - **Settings → General** and **Tools → Reports:** shared settings, the map display and saved reports, which travel with the template too (and can change during a survey).
@@ -101,7 +101,7 @@ If Spyhop is closed or crashes during a survey, it reopens the survey the next t
   - type the species, number, bearing and distance; Spyhop works out the animals' position (SigLat/SigLon) and draws it
   - or right-click the map where the animals are
   - another look at the same animals is a **resight**: select the first sighting and press **Add resight** (Ctrl/⌘+Shift+L), so they're counted once
-- **Events** (CTD casts, drone flights, tags, moorings…): add a row in the event's own table, such as **Drones** or **Casts**, after Effort in the data pane; anything without a table of its own goes in **Other events** (Ctrl/⌘+Shift+V, or right-click the map → **Add event here**). A time column with a **Now** button (a drone's landing, a drifter's recovery) is filled in with a click, or Enter, when it happens. The **Events** tab lists every event of every table in time order; it's read only: click an event's **ID** to go to its row.
+- **Events** (CTD casts, drone flights, tags, moorings…): add a row in the event's own table, such as **Drones** or **Casts**, after Effort in the data pane; anything without a table of its own goes in **Events** (Ctrl/⌘+Shift+V, or right-click the map → **Add event here**). A time column with a **Now** button (a drone's landing, a drifter's recovery) is filled in with a click, or Enter, when it happens. The **Events** tab lists every event of every table in time order; it's read only: click an event's **ID** to go to its row.
 - **Samples and photos** linked to a sighting (Imagery, Blow, Biopsy…): select the sighting, open the table and press **Add row**: the new row is linked to it.
 - **Editing:**
   - Enter or double-click edits a cell, and Tab moves on. Drop-downs filter as you type.
@@ -113,7 +113,7 @@ If Spyhop is closed or crashes during a survey, it reopens the survey the next t
 
 When there's no time to type, press **F9** (a sighting), **F10** (effort), **Shift+F9** (an event) or **Shift+F10** (a note), or **● Record** in a table's toolbar, and speak; press again (or pause) to stop. The row is added at the press, with that moment's time and position, and the recording is kept with it in the **Audio** table: listen with the **▶** in the row.
 
-With **speech to text** set up (once per computer, with internet: Settings → Voice → Speech to text → install the engine, download a model, tick *Transcribe recordings on this computer*), what you said is read into the row on the laptop itself, with no internet: "humpback, three, one calf, bearing two seven zero, two miles, travelling". Cells filled from speech are tinted orange until you check them: **Enter** keeps a value, or type over it. See [Voice recording](#voice-recording).
+With **speech to text** set up (once per computer, with internet: Settings → Audio → Speech to text → install the engine, download a model, tick *Transcribe recordings on this computer*), what you said is read into the row on the laptop itself, with no internet: "humpback, three, one calf, bearing two seven zero, two miles, travelling". Cells filled from speech are tinted orange until you check them: **Enter** keeps a value, or type over it. See [Voice recording](#voice-recording).
 
 ### h. Enter data from other devices (optional)
 
@@ -189,7 +189,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 
 ### Tabs
 
-- **Sightings** and **Effort** in the data pane, then (after a divider) the template's own tables (**Other events** in the default template; see [Custom tables](#custom-tables)), then (after another divider) **Events**, every event of those tables in time order, and **Audio**, the voice recordings (see [Voice recording](#voice-recording)). Sightings, Effort and the template's tables each have **Add row**, **Insert row…**, **Delete row**, **Undo**, **Redo** and **Columns…**; Events is read only: its **ID** goes to the event's own row (its table is in the tab's tooltip). With no survey open, Spyhop opens on **Survey → Current**.
+- **Sightings** and **Effort** in the data pane, then (after a divider) the template's own tables (**Events** in the default template; see [Custom tables](#custom-tables)), then (after another divider) the **Event log**, every event of those tables in time order (when shown: Settings → General → Tables), and **Audio**, the voice recordings (when audio recording is on; see [Voice recording](#voice-recording)). Sightings, Effort and the template's tables each have **Add row**, **Insert row…**, **Delete row**, **Undo**, **Redo** and **Columns…**; the Event log is read only: its **ID** goes to the event's own row (its table is in the tab's tooltip). With no survey open, Spyhop opens on **Survey → Current**.
 - **Survey:** everything about the survey and how its data are recorded:
   - **Current:** start, end, close and delete the survey; export data; save a survey package; the survey details and notes; the survey's template. With no survey open, the **Survey** tab opens here.
   - **Saved:** the surveys in the data folder, with **Open Data Folder**, **Open Survey Package…** and **Refresh**.
@@ -277,9 +277,9 @@ A resight is another sighting of animals already recorded: closing in for photos
 
 ### Events and waypoints
 
-- **Events** are recorded in the template's tables (see [Custom tables](#custom-tables)). The default template has an **Other events** table (O1, O2…): time, position, **Event** (the type), **ID** and Notes, for anything without a table of its own. The default Event types list has CTD casts, drifters, acoustic drifters, drone flights, tags, biopsies, moorings, plankton tows and **Other**. Vessels, marine debris and fishing gear are recorded as Sightings (they're at the end of the default species list). **ID** is free text for an instrument or sample ID (CTD cast number, tag ID…). Each event type has a short code (e.g. `CTD`); type the code to pick the event, and the map label shows code + ID.
-- **The Event log** (after the template's tables, next to Audio; Events before 0.78) is made from every table whose rows are events: Other events, Drones (each row a Drone flight), Casts… in time order. Its **ID** is the event's number in its own table, with the table's prefix (O3, D1, C2). It can't be typed in: **Go to its row** (or a click on its **ID**, or starting to type in a cell) goes to the event's own row, where you change or delete it. Adding an event (**Add event here** on the map, the add-event shortcut, a recording for an event) adds an Other events row. Event markers on the map can still be dragged.
-- **Showing it:** Settings → General → Tables → **Event log tab**: Automatic (shown when the template has two or more event tables), Shown or Hidden. Hiding it changes nothing else: the events stay in their own tables, on the map and in the exports.
+- **Events** are recorded in the template's tables (see [Custom tables](#custom-tables)). The default template has an **Events** table (E1, E2…): time, position, **Event** (the type), **ID** and Notes, for anything without a table of its own. The default Event types list has CTD casts, drifters, acoustic drifters, drone flights, tags, biopsies, moorings, plankton tows and **Other**. Vessels, marine debris and fishing gear are recorded as Sightings (they're at the end of the default species list). **ID** is free text for an instrument or sample ID (CTD cast number, tag ID…). Each event type has a short code (e.g. `CTD`); type the code to pick the event, and the map label shows code + ID.
+- **The Event log** (after the template's tables, next to Audio) is made from every table whose rows are events: Events, Drones (each row a Drone flight), Casts… in time order. Its **ID** is the event's number in its own table, with the table's prefix (E3, D1, C2). It can't be typed in: **Go to its row** (or a click on its **ID**, or starting to type in a cell) goes to the event's own row, where you change or delete it. Adding an event (**Add event here** on the map, the add-event shortcut, a recording for an event) adds an Events row. Event markers on the map can still be dragged.
+- **Showing it:** Settings → General → Tables → **Event log tab**: Automatic (shown when the template has two or more event tables), Shown or Hidden. Hiding it changes nothing else: the events stay in their own tables, on the map and in the exports. The setting travels with the template.
 - **Export Data → All events in one CSV file** (off by default) writes the Event log as `<survey>_events.csv`, with the table each event came from; the separate CSVs have each table as its own file, and the merged CSV has each event with its table (EventTable).
 - **Waypoints** (Tools → Waypoints): each has its own **Shape** (Circle, Diamond, Square, Triangle, Star) and **Color** (pick from the list or type a `#hex` code). Waypoints belong to no survey and are kept across surveys.
 
@@ -296,7 +296,7 @@ A resight is another sighting of animals already recorded: closing in for photos
 | Keys (⌘ on a Mac) | Action |
 |---|---|
 | Ctrl+Enter | Add a row to the data table in view (Sightings, Effort or one of the template's tables), even from Survey, Tools or Settings (also while typing in a cell; that edit is saved first) |
-| Ctrl+Shift+S / E / V / K | Add a sighting / conditions row / event (an Other events row) / waypoint |
+| Ctrl+Shift+S / E / V / K | Add a sighting / conditions row / event (an Events row) / waypoint |
 | Ctrl+Shift+F | Add an effort row that switches effort ON↔OFF |
 | Ctrl+Shift+R, Ctrl+Shift+H | Add a sighting pre-filled with North Atlantic right whale / Humpback whale |
 | Ctrl+Shift+L | Add a resight of the selected sighting |
@@ -449,14 +449,16 @@ An observer presses a key (or a foot pedal, or a button) and speaks. Spyhop adds
 
 With **speech to text** on (see below), each recording is then transcribed on the laptop, without the internet, and what was said is read into its row: the species, numbers, bearing, distance, behaviors and so on. The cells filled this way are tinted until someone checks them.
 
+**Switching it on and off:** Settings → General → **Audio** → *Audio recording*. On (in the default template), you have Settings → Audio, the Audio table and Entry → Voice. Off, nothing is recorded and all three are hidden; recordings already made stay in their surveys. The setting travels with the template.
+
 ### Recording
 
-- **Keys:** **F9** records a sighting, **F10** effort and conditions, **Shift+F9** an event (an Other events row), **Shift+F10** a note only (no row). Change them in Settings → Shortcuts (actions `record:sightings`, `record:effort`, `record:events`, `record:note`, and `record:<table key>` for one of the template's tables, e.g. `record:drones`). A USB foot pedal or a presenter clicker that sends one of these keys works as a record button. On a Mac, F9 and F10 may need the fn key (or System Settings → Keyboard → *Use F1, F2, etc. keys as standard function keys*).
+- **Keys:** **F9** records a sighting, **F10** effort and conditions, **Shift+F9** an event (an Events row), **Shift+F10** a note only (no row). Change them in Settings → Shortcuts (actions `record:sightings`, `record:effort`, `record:events`, `record:note`, and `record:<table key>` for one of the template's tables, e.g. `record:drones`). A USB foot pedal or a presenter clicker that sends one of these keys works as a record button. On a Mac, F9 and F10 may need the fn key (or System Settings → Keyboard → *Use F1, F2, etc. keys as standard function keys*).
 - **Buttons:** **● Record** next to **Add row** in Sightings, Effort and each of the template's tables records a new row of that table (it turns into **■ Stop** while it records), and **Entry → Voice** has a big button for each.
-- **Stopping:** press the same key again (or Esc, or **Stop and save**). It also stops by itself after a few seconds of quiet and at the longest recording (Settings → Voice). With **Hold the key to talk**, it records while the key (or button) is held down.
+- **Stopping:** press the same key again (or Esc, or **Stop and save**). It also stops by itself after a few seconds of quiet and at the longest recording (Settings → Audio). With **Hold the key to talk**, it records while the key (or button) is held down.
 - **A new press while recording** saves that recording and starts the next: useful when sightings come quickly.
 - **The recorder** (a small window at the bottom right, which you can drag; it never stops you typing in the tables) shows what it's for (change it, and the row moves to that table, keeping the time and position), the time, position, heading and effort taken at the press, the observer (for sightings), the microphone level, and the table's **script**: the numbered prompts of what to say, with examples (tap one to tick it off). **↺ Start over** drops what was said so far and records again for the same row (a slip); **Discard** deletes the recording and, if you like, the row it made.
-- A short rising beep starts a recording and a falling one ends it, so your eyes can stay outside (Settings → Voice → Beeps).
+- A short rising beep starts a recording and a falling one ends it, so your eyes can stay outside (Settings → Audio → Beeps).
 - **Record again:** a saved recording with a mistake in it: open it in **Audio** and press **↺ Record again**. It's deleted and a new recording starts for the same row; what it filled in that nobody checked is emptied for the new one to fill, and values you checked or typed stay.
 - While speech to text works on a recording, a spinning **Transcribing…** shows in the status bar (and on the recording's Status); click it for the Audio table.
 - Recording needs an active survey. Viewers (other devices) can't record.
@@ -469,7 +471,7 @@ Select a recording for its panel beside the table: play it, read its transcript 
 
 The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav` (or `.flac`), with a `.json` file of its details (and, once transcribed, the transcript with each word's timing and the values read) and a `.txt` file of the transcript, so they can be used without Spyhop.
 
-### Settings → Voice
+### Settings → Audio
 
 - **Microphone:** which one (the computer's default unless chosen), **Test: record 5 s and play back**, start and stop (press / hold), stop after quiet, the **pre-roll** (the 1.5 or 3 s before the press are kept, so the first word isn't cut: this needs the microphone on, so tick *Keep the microphone on* in Entry → Voice), the longest recording, the file format (WAV 16 kHz, about 115 MB an hour of speech; FLAC 16 kHz, about 30–60 MB; WAV 48 kHz) and beeps.
 - If the chosen microphone is unplugged, Spyhop records with the default and says so; it goes back when it returns.
@@ -489,7 +491,7 @@ The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav
 
 ### Speech to text
 
-Spyhop can turn each recording into text and fill in its row, on the laptop itself, with no internet: it uses OpenAI's **Whisper** speech recognition (through the faster-whisper engine). It isn't installed with Spyhop, because it's large and not every team needs it. Set it up once per computer, while it has internet (at the dock), in **Settings → Voice → Speech to text**:
+Spyhop can turn each recording into text and fill in its row, on the laptop itself, with no internet: it uses OpenAI's **Whisper** speech recognition (through the faster-whisper engine). It isn't installed with Spyhop, because it's large and not every team needs it. Set it up once per computer, while it has internet (at the dock), in **Settings → Audio → Speech to text**:
 
 1. **Install the engine** (about 100 MB to download). It's added to Spyhop's own Python and can be removed again (**Remove the engine**).
 2. **Download a model.** There are five, from **Tiny** (75 MB, fastest, least accurate) to **Medium** (1.5 GB, most accurate, slow). **Small** (485 MB) is recommended when there's room: it's much more accurate than Base, also in wind and engine noise, and takes a few seconds for a 30-second clip on a recent laptop. **Base** (145 MB) is for slower computers; **Distil small** is in between. **Test speed** shows how long a 10-second clip takes on this computer. Choose the one to use with the button in its row; delete the others to save space.
@@ -508,7 +510,7 @@ After each recording stops, it waits its turn and is transcribed in the backgrou
 
 **Checking.** Cells filled from speech are tinted in the tables until someone checks them: pale orange for a value from speech, darker orange with **?** for a guess, and pale red reading **not heard** for a value the script asks for that wasn't said (only for required columns). A **•** beside the table's count shows it has values to check. To check a value, **press Enter** on it to keep it as it is, or edit it. Undo brings the mark back. Hover a tinted cell for what it is. When nothing is left to check in a row, its recording says **checked**.
 
-- **Unsure values** (Settings → Voice): *Fill in the best guess* (marked ?) or *Leave the cell empty* (marked not heard; the guess is shown in the recording's panel).
+- **Unsure values** (Settings → Audio): *Fill in the best guess* (marked ?) or *Leave the cell empty* (marked not heard; the guess is shown in the recording's panel).
 - **Speech never overwrites a value someone typed**: if a cell was changed after the press, it's kept (the panel says so). Transcribe again only changes cells that are empty, still as the press left them, or not checked yet.
 - **Words that weren't used** (e.g. "heading north, near the buoy") are shown in the recording's panel; **Add to Notes** puts them in the row's Notes.
 - **Extra words:** names Whisper should expect (places, vessels, IDs) besides the lists; the scripts' examples help too.
@@ -518,7 +520,7 @@ Tips: speak in the script's order, with the keywords ("humpback, three, one calf
 
 ### Recording the whole survey (backup)
 
-With **Record the whole survey as a backup** (Settings → Voice, off by default), the microphone is recorded from the survey's start to its end, into 10-minute files in `audio/continuous/` (listed in `continuous.csv` with their start and end times). It's the safety net for things said without a press: select any row of Sightings, Effort or Events and click **▶ Backup** to play the backup from 30 s before its time (or use the button in a recording's panel). **● Backup** shows in the status bar while it records.
+With **Record the whole survey as a backup** (Settings → Audio, off by default), the microphone is recorded from the survey's start to its end, into 10-minute files in `audio/continuous/` (listed in `continuous.csv` with their start and end times). It's the safety net for things said without a press: select any row of Sightings, Effort or Events and click **▶ Backup** to play the backup from 30 s before its time (or use the button in a recording's panel). **● Backup** shows in the status bar while it records.
 
 FLAC 16 kHz mono takes about 30–60 MB an hour, WAV about 115 MB. Spyhop warns when under 2 GB are left on the disk, and stops the backup (not the recordings of presses) under 500 MB. A crash loses at most the last few seconds: the files are written as they go.
 
@@ -530,7 +532,7 @@ Besides Sightings and Effort, a template has **its own tables**: other events, d
 
 **Survey → Tables**, before the survey starts (the tables are part of the template's data part, so they can't change during a survey; the copy of the template each survey keeps includes them, so it always opens with the tables it was recorded with).
 
-- **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Other events** (in the default template), **Imagery** (photo and video passes of a sighting: see below), **Follows** (focal follow records), **Drones** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). Blow, Poop and Biopsy link to Drones: adding one asks whether to add Drones too or leave that column out.
+- **Add a preset** and change it to suit, or start from **+ Blank table**. The presets are **Events** (in the default template), **Imagery** (photo and video passes of a sighting: see below), **Follows** (focal follow records), **Drones** (drone flights), **Acoustics** (acoustic drifter deployments), **Casts** (CTD casts), **Blow**, **Poop** (fecal samples) and **Biopsy** (attempts, misses included). Blow, Poop and Biopsy link to Drones: adding one asks whether to add Drones too or leave that column out.
 - Each table has a **label** (the tab's name), a **key** (letters, digits and `_`, used in the file name), a **number column** (counting 1, 2, 3… like SightNo) with an optional **prefix** shown in the table (D1, D2…; the file keeps the plain number). Hovering its tab says what its rows are and what they link to.
 - Every table has a RowID, the time and position of the row (with the vessel's heading, kept hidden; switch off what you don't need) and Notes. **Columns** have a key, a label and a type, grouped in the Type menu: *Text and numbers* (text, whole number, decimal number with a unit), *Choices* (one choice or several, from options typed in or one of the Dropdowns lists; yes / no), *Time and place* (a time of day, with an optional **Now** button in the cell: click it, or press **Enter** or **Space** on the empty cell, for the time now; Enter again edits it, and an erased time shows the Now button again; latitude; longitude), *Links* (to a sighting or a row of another table, or to several: see below) *Calculated* (the duration between two time columns, or the time since the previous row of the same follow and animal) and *From instruments* (an **Instrument reading**: see [Columns filled from instruments](#columns-filled-from-instruments)). A column can refuse blanks (untick **Allow blanks**), be skipped by a new row's cursor, or be copied forward; a choice column's options are typed in or come from a Dropdowns list (yours too: see [Drop-down lists](#drop-down-lists)). **Rows per parent** (e.g. *Many per sighting*) is picked from the table's links; the table's tab says it when you hover over it. A time column with a **Now** button that's still blank is a warning in the Error check (a drone not yet recovered, a drifter not yet picked up).
 - Drag a table or a column by its **⠿** handle to put it in order (or focus the handle and press ↑ / ↓); **✕** removes one; **Save** keeps them. Spyhop lists every problem at once and saves nothing until they're fixed.
@@ -549,6 +551,7 @@ A column of the type **Instrument reading** (in the Type menu under *From instru
 
 - **When a row is added,** the cell takes the latest reading if it's at most 60 seconds old (from the primary input, or another of the platform's inputs). A cell filled this way is tinted, with a small mark; hover over it to see where it came from.
 - **No recent reading** (no sensor, or it went quiet): the cell is left blank and says *no reading*.
+- **Typed in instead:** if this vessel has a reading on a display of its own but not on the network (an SST probe, a hand-held anemometer), choose **Typed in** for it in Settings → Inputs → **Instrument columns**. Its columns are then left for you to type, with no *no reading* mark. That's kept on this computer only and can be changed at any time, even during a survey.
 - **A value you type is never overwritten:** a value typed in when the row is added is kept, and typing over a filled value keeps yours (its mark goes).
 - **Rows added for a past time** (Insert row… → at a time, or copied from the rows either side) take the reading nearest that time, within 60 s, from the survey's own record of the instrument readings (`<survey>_nmea.csv`, a value every 5 s while the survey is active). The row's *Inserted:* note says which values came from it. With no reading near that time the cell stays blank.
 - The column is otherwise an ordinary number column: Rules, the Error check, reports and exports use it as typed or filled. The default template has none; a template that has one takes it to every computer that uses it, and a computer without that sensor simply leaves the cells blank.
@@ -570,7 +573,7 @@ A **label** is only what the table shows: the CSV keeps the column's **CSV name*
 
 The **Event log** and **Audio** are in the list too (after the template's tables, as in the data pane). Their columns can be relabelled (the CSV keeps their names), and columns added:
 
-- **Events:** **+ Column from the event tables** shows the column of that CSV name from each table whose rows are events (e.g. *Station* from Casts and Other events, or *ID*), blank where a table has none. It's edited in the event's own table, like the rest of Events, and the all-events CSV includes it.
+- **Events:** **+ Column from the event tables** shows the column of that CSV name from each table whose rows are events (e.g. *Station* from Casts and Events, or *ID*), blank where a table has none. It's edited in the event's own table, like the rest of Events, and the all-events CSV includes it.
 - **Audio:** **+ Custom column** adds a column of your team's own (e.g. a quality or review column), kept in the audio CSV and typed in the Audio table.
 
 Their own columns are always there (Spyhop fills them in), so they can't be switched off, and Allow blanks doesn't apply.
@@ -592,7 +595,7 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 **Its rows are events** (in the table's settings) makes a table's rows show in the Event log and on the map:
 
 - **Yes, all of one type:** every row is that event type (Drones → Drone flight, Acoustics → Acoustic drifter, Casts → CTD cast).
-- **Yes, the type is chosen in each row:** a *One choice* column from the Event types list holds it (Other events' **Event** column).
+- **Yes, the type is chosen in each row:** a *One choice* column from the Event types list holds it (Events' **Event** column).
 
 Only one table can be the second kind (new events with no table of their own go there), and an event type can belong to one table only. If a preset's event type isn't in Survey → Dropdowns → Event types, Spyhop offers to add it. The Error check's event checks (on land, out of order…) point at the row in its own table.
 
@@ -655,7 +658,7 @@ To set one up:
 Access levels:
 
 - **View only:** watches, as any viewer.
-- **Events:** adds and edits rows of the template's own tables (Other events, Drones, Casts, Acoustics, and sample tables such as Blow, Poop and Biopsy). *Add event* and the map's **Add event here** add an Other events row. It can't change Sightings or Effort.
+- **Events:** adds and edits rows of the template's own tables (Events, Drones, Casts, Acoustics, and sample tables such as Blow, Poop and Biopsy). *Add event* and the map's **Add event here** add an Events row. It can't change Sightings or Effort.
 - **Full:** every data table (Sightings, Effort, the template's tables) and waypoints, and running the survey: Start and End survey, the survey details, the effort toggle and the Error check's fixes.
 
 Neither changes settings, templates, inputs, voice recording, sharing, or opens, closes or deletes surveys: those stay on the laptop. A trusted device doesn't need the PIN. In Settings → Sharing the laptop renames a device, changes its access, or **Removes** it (it becomes a viewer again); the device follows at once. Each device is remembered by a random key in its browser and a fingerprint of that key on the laptop: clearing the browser's data, using another browser, or the laptop's address changing means asking again.
@@ -963,7 +966,7 @@ The survey data folder is always `data/` inside Spyhop's folder, so every comput
 
 **Export Data…** (Survey → Current) asks which formats you want (it remembers your choice):
 
-- **Separate CSV files:** sightings, effort, each of the template's tables (Other events, Drones, Imagery…), the Audio table, track, instrument readings, other inputs' tracks, survey details and waypoints, one file each, as Spyhop records them (without RowID). The track's Effort values are recalculated from the final Effort table.
+- **Separate CSV files:** sightings, effort, each of the template's tables (Events, Drones, Imagery…), the Audio table, track, instrument readings, other inputs' tracks, survey details and waypoints, one file each, as Spyhop records them (without RowID). The track's Effort values are recalculated from the final Effort table.
 - **Merged CSV file** (`<survey>_merged.csv`): sightings, effort, events and the track points in one table, in time order, one row per record. `Record` says which it is (Sighting, Effort, Event or Track; an event's table is in `EventTable`). Every row also has the Spyhop version, the survey details, and the effort and conditions in force at that time (Effort, Segment, Visibility, SeaState, Cloud, Weather, Glare, GlareStart, GlareEnd, GlareRef and the watch positions, Port, Recorder and Starboard by default; columns the template switches off are left out, and its own Effort and Sightings columns are in), so each sighting can be analyzed with its conditions without a join. `Lat`/`Lon` is the vessel position; sightings keep SigLat/SigLon too.
 - **GPX file:** the track and waypoints, for GPS units and mapping apps.
 - **GeoJSON file:** the track split by effort, and points with all their columns, for QGIS or ArcGIS.
@@ -982,6 +985,7 @@ Teams submitting to the North Atlantic Right Whale Consortium (NARWC) Sightings 
 - **Run a practice survey before the season:** the simulator, a few Effort rows and sightings (one with a resight), then Tools → NARWC → **Error check** and **Export**. It tests the template from end to end, as you've adapted it.
 - **During the survey,** Error check has a **NARWC** group with the export's checks.
 - **Resights** become one record with their sighting; where their values differ, **Tools → Resights → Combined values** shows the value the export uses and lets you choose another.
+- **What the template sets up:** the Event log hidden and audio recording off (switch either on in Settings → General), and Rules that Error check applies: calves fewer than the count; Number unknown with no count; sea state, visibility and cloud on watch; an unidentified species takes ID reliability Definite; calves and Mother and calf go together (a lone calf: Num blank, Calves 1, with a note); travelling animals should have a heading. Record any ID reliability for vessels, gear and debris: the export writes NARWC's code 9 for them.
 - **Export** from Tools → NARWC (the open survey): it asks where to save a zip with the NARWC CSV file and a report, and keeps a copy in the survey's exports folder. For an aircraft, set the altitude unit and whether all species were watched for in Survey → Data collection. Fill in the Consortium's cover sheet yourselves, with your summary of the day and the codes the database has given your team, and send it with the CSV file. The database currently accepts shipboard POP files: ask its data manager before sending another format.
 
 ## Quitting, updates and diagnostics

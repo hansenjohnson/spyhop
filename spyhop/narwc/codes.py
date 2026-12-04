@@ -14,3 +14,7 @@ VALID = {
     'GLARE': frozenset(['0', '1', '2', '3']),
     'ANHEAD': frozenset(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '20', '21', '22']),
 }
+
+# 0.80: the vessel, gear, debris and human-activity codes (the guide: IDREL 9 for all non-animal sightings). The export
+# writes 9 for these whatever ID reliability was recorded, so teams may record a real one in Spyhop.
+NON_ANIMAL = frozenset(['CABL', 'CG-B', 'CG-C', 'CG-S', 'CG-U', 'CREW', 'CRSH', 'CV-C', 'CV-O', 'CV-P', 'CV-R', 'DE-B', 'DE-F', 'DE-G', 'DE-J', 'DE-O', 'DE-P', 'DE-R', 'DE-S', 'DE-U', 'DE-W', 'DR-D', 'DR-T', 'DR-U', 'DR-W', 'ECOT', 'EXPL', 'FE-H', 'FE-S', 'FE-U', 'FG-A', 'FG-C', 'FG-D', 'FG-G', 'FG-I', 'FG-L', 'FG-O', 'FG-U', 'FRNT', 'FV-C', 'FV-D', 'FV-F', 'FV-G', 'FV-H', 'FV-L', 'FV-P', 'FV-S', 'FV-T', 'FV-U', 'FV-W', 'FV-Z', 'HELO', 'JETS', 'KAYK', 'LE-V', 'METT', 'MV-B', 'MV-C', 'MV-L', 'MV-O', 'MV-S', 'MV-T', 'MV-U', 'MY-L', 'MY-S', 'NV-L', 'NV-S', 'NV-U', 'OI-D', 'OI-L', 'OI-P', 'OI-S', 'OW-B', 'PIBO', 'RECV', 'RV-G', 'RV-L', 'RV-S', 'RV-U', 'RV-W', 'SONO', 'SPFV', 'SV-L', 'SV-S', 'SV-U', 'UNVE', 'WHAL'])

@@ -576,7 +576,7 @@ class _Parser:
         elif t == "effort":
             self.effort()
         else:
-            self.generic()                  # 0.68: Other events and the template's own tables
+            self.generic()                  # 0.68: Events and the template's own tables
         self.order_fallback()
         # the column names said on their own ("species, …", "cue") aren't left over for Notes
         for i in range(len(self.ws)):
@@ -960,7 +960,7 @@ class _Parser:
                 self.put("Visibility", best[0], j, end - j, best[1])
             return
 
-    # -- Other events and the template's own tables (0.68): column-name keywords, then list values anywhere
+    # -- Events and the template's own tables (0.68): column-name keywords, then list values anywhere
     def generic(self):
         self._distance()
         self.keyword_values(self.kw)

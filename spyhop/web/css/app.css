@@ -466,7 +466,7 @@ table.tpl-list td { vertical-align: top; }
 table.tpl-list tr.tpl-inuse td { background: #eef6ee; }
 table.tpl-list .pill { margin-left: 0.5em; background: #1e7e34; color: #fff; font-size: 0.8em; padding: 0 0.5em; border-radius: 8px; }
 #tpl-identity .pill.warn { margin-left: 0.6em; background: #b9770e; color: #fff; font-size: 0.8em; }   /* 0.75: modified */
-table.tpl-list td:nth-child(2) { white-space: nowrap; }
+table.tpl-list td.tpl-desc { white-space: normal; min-width: 14em; max-width: 30em; overflow-wrap: anywhere; }   /* 0.80: wraps (was nowrap) */
 table.tpl-list .tpl-note { white-space: normal; color: var(--muted); max-width: 22em; }
 td.tpl-actions { display: flex; flex-direction: column; gap: 0.25em; align-items: stretch; }
 td.tpl-actions button, td.tpl-actions a.button { font-size: 0.9em; text-align: center; white-space: nowrap; }

@@ -24,7 +24,7 @@ export class Links {
     return t ? `${t.title} row ${t.prefix || ''}${no}`.trim() : `${tab} ${no}`.trim();
   }
   byNo(tab, no) { const k = this.key(tab); return k ? this.rows(tab).find((r) => String(r[k]) === String(no)) : undefined; }
-  // 0.68: an Events row stands for its own row (a Drones row, an Other events row)
+  // 0.68: an Events row stands for its own row (a Drones row, an Events row)
   source(row) {
     if (!row || !row.SrcTab) return null;
     const r = this.rows(row.SrcTab).find((x) => x.RowID === row.SrcRowID);

@@ -6,6 +6,19 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.80.0 — 2026-12-04
+
+- **Audio recording on or off:** Settings → General → **Audio**. Off, nothing is recorded, and Settings → Audio, the Audio table, Entry → Voice and the Record buttons are hidden. It travels with the template. Settings → Voice is now called **Settings → Audio**, like the table.
+- **Event log tab:** the setting now travels with the template.
+- **Events:** the default template's *Other events* table is now called **Events**, numbered E1, E2…
+- **Instrument columns, typed in:** Settings → Inputs → **Instrument columns** lists the template's instrument readings. For each one, choose *From the NMEA inputs* or *Typed in* (for a reading the vessel has on its own display but not on the network). This computer only; it can be changed during a survey.
+- **Templates:** the Description column wraps instead of making the list very wide.
+- **NARWC export:** IDREL is 9 for vessels, gear, debris and human activities, whatever ID reliability was recorded, and the report says how many were changed.
+- **NARWC templates** (spyhop-templates, for Spyhop 0.80):
+  - the Event log hidden and audio recording off;
+  - the Photos list without Cine, and Stills renamed **Photos** (with **Photos and video**);
+  - Rules: an unidentified species needs ID reliability Definite; calves need the behavior Mother and calf, and Mother and calf needs calves (a lone calf, with Num blank, is left alone); travelling animals should have an animal heading (a warning). The rule asking for ID reliability Not recorded on vessels, gear and debris is gone, since the export now handles it.
+
 ## 0.79.0 — 2026-12-04
 
 **Columns filled from instruments.**

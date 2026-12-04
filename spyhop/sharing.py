@@ -13,7 +13,7 @@ down (per address).
 
 0.70: trusted devices. A device asks for data entry (POST /viewer/request, with a name); the laptop approves it
 (Settings → Sharing, or the prompt that appears) with an access level: view (view only), events (rows of the
-template's own tables: Other events, Drones, Casts, samples…) or full (every data table, waypoints, and running
+template's own tables: Events, Drones, Casts, samples…) or full (every data table, waypoints, and running
 the survey: start, end, details, effort, Error check fixes). The device keeps a random token in a cookie; the
 laptop keeps only its SHA-256 (setting trusted_devices, never sent to devices). Settings, templates, inputs,
 voice, sharing, survey files and folders stay the laptop's. Approving, changing or removing a device tells its
@@ -77,7 +77,7 @@ def tabs_for(access: str) -> list[str]:
     if access == "full":
         return [*schema.row_tabs(), "events", "marks"]
     if access == "events":
-        return [*schema.CUSTOM, "events"]         # "events": new events go to Other events; edits to their own rows
+        return [*schema.CUSTOM, "events"]         # "events": new events go to Events; edits to their own rows
     return []
 
 
@@ -432,7 +432,7 @@ class Sharing:
                 log.info("viewer request refused: %s %s (%s)", request.method, key[1] or request.path, access)
                 msg = ("View only: this can only be done on the laptop running Spyhop." if access == "view" else
                        f"{device.get('name') or 'This device'} has Events access: it adds and edits rows of the template's tables "
-                       "(Other events, Drones…) only. Its access is changed in Settings → Sharing on the laptop." if access == "events" else
+                       "(Events, Drones…) only. Its access is changed in Settings → Sharing on the laptop." if access == "events" else
                        f"{device.get('name') or 'This device'} has Full access, which covers the data and the survey: settings, templates, "
                        "inputs, voice and survey files are changed on the laptop running Spyhop.")
                 return web.json_response({"ok": False, "error": msg, "viewer": True}, status=403)

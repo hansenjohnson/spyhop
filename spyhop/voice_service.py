@@ -98,7 +98,11 @@ class VoiceService:
         return voice.FORMATS.get(self.st.get("voice_format"), voice.FORMATS["wav16"])[1]
 
     def backup_wanted(self) -> bool:
-        return bool(self.st.get("voice_backup")) and self.rec.survey_active() and not self.backup_error
+        return self.audio_on() and bool(self.st.get("voice_backup")) and self.rec.survey_active() and not self.backup_error
+
+    def audio_on(self) -> bool:
+        """0.80: audio recording switched on (Settings → General); off, nothing is recorded."""
+        return self.st.get("audio", True) is not False
 
     # -- keeping the stream and the backup as the settings and the survey want ---------------------
     def sync(self):
@@ -116,7 +120,7 @@ class VoiceService:
             self.message = msg
             self.broadcast_if_changed()
             return
-        want = bool(self.st.get("voice_on")) or self.current is not None or self.backup_wanted() or self._testing
+        want = (self.audio_on() and bool(self.st.get("voice_on"))) or self.current is not None or self.backup_wanted() or self._testing
         if want:
             try:
                 wanted = self.st.get("voice_device") or ""
@@ -284,7 +288,7 @@ class VoiceService:
         cd = self.cont_dir()
         rows = self._cont_rows(cd) if cd else []
         if not rows:
-            raise ValueErrorMsg("There's no whole-survey backup for this survey (Settings → Voice → Record the whole survey).")
+            raise ValueErrorMsg("There's no whole-survey backup for this survey (Settings → Audio → Record the whole survey).")
         try:
             t = datetime.fromisoformat(when)
         except (TypeError, ValueError):
@@ -305,6 +309,8 @@ class VoiceService:
 
     # -- recordings ----------------------------------------------------------------------
     def _check_can_record(self):
+        if not self.audio_on():
+            raise ValueErrorMsg("Audio recording is off (Settings → General → Audio).")
         if self.rec.survey is None or not self.rec.survey_active():
             raise ValueErrorMsg("Start a survey to record (recordings belong to an active survey)."
                                 if self.rec.survey is None or not self.rec.survey_ended() else
@@ -317,7 +323,7 @@ class VoiceService:
         """A new recording. row_id (0.70.2, Record again): for that row instead of a new one; its values in clear
         (those the last recording filled in and nobody checked) are emptied for this one to fill."""
         if table == "events":
-            table = self.rec._events_target()          # 0.68: an event with no table of its own → Other events
+            table = self.rec._events_target()          # 0.68: an event with no table of its own → Events
         if table not in (*schema.voice_tabs(), "note"):
             raise ValueErrorMsg("Record for Sightings, Effort, Events or a note.")
         self._check_can_record()
@@ -483,7 +489,7 @@ class VoiceService:
         if table == c["tab"]:
             return self.status()
         if table == "events":
-            table = self.rec._events_target()          # 0.68: an event with no table of its own → Other events
+            table = self.rec._events_target()          # 0.68: an event with no table of its own → Events
         if table not in (*schema.voice_tabs(), "note"):
             raise ValueErrorMsg("Record for Sightings, Effort, Events or a note.")
         if c["tab"] in schema.voice_tabs() and c["row_id"]:
@@ -575,7 +581,7 @@ class VoiceService:
         return plain_file(folder, name) or (plain_file(folder, str(Path(name).with_suffix(".wav"))) if name.endswith(".flac") else None)
 
     async def test(self, seconds: float = 5) -> dict:
-        """Record a few seconds into Spyhop's logs folder, to play back in Settings → Voice."""
+        """Record a few seconds into Spyhop's logs folder, to play back in Settings → Audio."""
         if self.current:
             raise ValueErrorMsg("A recording is in progress.")
         ok, msg = voice.libraries()
@@ -630,11 +636,11 @@ class VoiceService:
         if not st.get("voice_stt"):
             return False, "Speech to text is off on this computer."
         if not self.stt.installed():
-            return False, "The speech-to-text engine isn't installed yet (Settings → Voice)."
+            return False, "The speech-to-text engine isn't installed yet (Settings → Audio)."
         m = st.get("voice_model") or "small.en"
         if not self.stt.has_model(m):
             info = voice_stt.model_info(m) or {"label": m}
-            return False, f"The {info['label']} model isn't downloaded yet (Settings → Voice)."
+            return False, f"The {info['label']} model isn't downloaded yet (Settings → Audio)."
         b = getattr(self.app, "battery", None)
         power = st.get("voice_stt_power", "any")
         if b and not b.get("plugged") and power != "any":
@@ -798,7 +804,7 @@ class VoiceService:
 
     def _fill(self, tab: str, row_id: str, sc: dict):
         """Read the transcript into the row: only cells that are empty, still as the press left them, or still
-        flagged; unsure ones as a guess (q) or left empty (m), as Settings → Voice says."""
+        flagged; unsure ones as a guess (q) or left empty (m), as Settings → Audio says."""
         ctx = self.parse_ctx(tab)
         p = voice_parse.parse(sc.get("transcript") or "", tab, ctx)
         row = self.rec.table(tab).get(row_id)

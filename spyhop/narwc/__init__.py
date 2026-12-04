@@ -68,6 +68,8 @@ def conversions(res: Result) -> list[str]:
            "Labels were swapped for the codes in the survey's template copy (Survey → Dropdowns, Code column)."]
     if s["heading_360"]:
         out.append(f"Headings of 360° written as 0 ({s['heading_360']} record(s)).")
+    if s.get("idrel_9"):
+        out.append(f"{s['idrel_9']} vessel, gear, debris or human-activity sighting(s) had an ID reliability recorded; IDREL is 9 for them, as the guide asks.")
     if s["half_sea_states"]:
         out.append(f"{s['half_sea_states']} record(s) had a half sea state; BEAUFORT is its entry's code (or the value rounded half up).")
     if res.format == "pop":
