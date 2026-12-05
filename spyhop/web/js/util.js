@@ -355,10 +355,12 @@ export function trackStates(points, effortRows) {
   const rows = (effortRows || []).map((r) => [new Date(r.DateTime).getTime(), r.Effort || ''])
     .filter(([t]) => Number.isFinite(t)).sort((x, y) => x[0] - y[0]);
   const times = new Set(rows.map(([t]) => t));
+  const errAt = new Set(rows.filter(([, e]) => e === 'ERROR').map(([t]) => t));
   let k = -1, state = '';
   return points.map((p) => {
     const t = new Date(p.DateTime).getTime();
     while (k + 1 < rows.length && rows[k + 1][0] <= t) { k++; state = rows[k][1]; }
+    if (errAt.has(t)) return 'ERROR';         // 0.83: an ERROR row in a point's second marks it (1 s points: Fix puts it there)
     if (times.has(t) && p.Effort) return p.Effort;
     return state || p.Effort || 'OFF';
   });
@@ -376,7 +378,9 @@ export function trackBreaks(points, effortRows) {
   return points.map((p) => {
     const t = new Date(p.DateTime).getTime();
     while (k + 1 < rows.length && rows[k + 1][0] <= t) { k++; state = rows[k][1]; }
-    const brk = prevT !== null && (prevState === 'ERROR' || errs.some((e) => e > prevT && e < t));
+    // 0.83: an ERROR row in the same second as point i breaks the step to it too (Fix puts the row one second after
+    // the last good point, which with 1 s points is the first bad one)
+    const brk = prevT !== null && (prevState === 'ERROR' || errs.some((e) => e > prevT && e <= t));
     prevT = t; prevState = state;
     return brk;
   });

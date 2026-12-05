@@ -2472,12 +2472,17 @@ class Recorder:
         """Track points with Effort (Start / ON / OFF / End) recomputed from the final Effort table."""
         pts = []
         row_times = {t0 for t0, _, _ in self.effort_intervals()}
+        err_times = {t for t in (parse_time(r.get("DateTime", "")) for r in self.tables["effort"].rows
+                                 if r.get("Effort") == "ERROR") if t is not None}
         for p in self.track.points:
             q = dict(p)
             try:
                 when = datetime.fromisoformat(p["DateTime"])
-                # a point in the same second as an effort row keeps the state recorded at the time
-                if not (when in row_times and q.get("Effort") in ("Start", "End", *schema.ON_EFFORT, *schema.OFF_EFFORT)):
+                # a point in the same second as an effort row keeps the state recorded at the time, except an
+                # ERROR row's (0.83: Error check → Fix puts it one second after the last good point: the first bad one)
+                if when in err_times:
+                    q["Effort"] = "ERROR"
+                elif not (when in row_times and q.get("Effort") in ("Start", "End", *schema.ON_EFFORT, *schema.OFF_EFFORT)):
                     q["Effort"] = self._track_state(when)
             except ValueError:
                 pass

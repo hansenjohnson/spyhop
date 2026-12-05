@@ -931,6 +931,24 @@ def test_track_glitch_away_and_back_is_one_break(rec):
     assert not [x for x in _qc(rec)["issues"] if x["check"] == "Trackline plausible"]
 
 
+def test_track_glitch_of_one_second_points(rec):
+    """0.83: with 1 s track points, Fix's ERROR row (one second after the last good point) falls in the same second
+    as the bad point; the export marks that point ERROR (it kept its recorded ON before)."""
+    from datetime import datetime, timedelta
+    e = rec.new_row("effort", {**GOOD_EFFORT})["row"]
+    t0 = datetime.fromisoformat(e["DateTime"])
+    for sec, lat in [(10, 41.9), (11, 41.90005), (12, 42.3), (13, 41.90015), (14, 41.9002)]:
+        rec.track.append({"DateTime": (t0 + timedelta(seconds=sec)).isoformat(), "Lat": f"{lat:.6f}", "Lon": "-70.333333",
+                          "SOG": "10", "COG": "0", "Effort": "ON"})
+    tr = [x for x in _qc(rec)["issues"] if x["check"] == "Trackline plausible"]
+    assert len(tr) == 1
+    rec.insert_track_break(tr[0]["fix"]["t0"], tr[0]["fix"]["t1"])
+    err = next(r for r in rec.tables["effort"].rows if r["Effort"] == "ERROR")
+    assert datetime.fromisoformat(err["DateTime"]) == t0 + timedelta(seconds=12)
+    states = [p["Effort"] for p in rec._export_track()][-5:]
+    assert states == ["ON", "ON", "ERROR", "ON", "ON"], states
+
+
 # ---------------------------------------------------------------- 0.9.0
 def test_na_observer_in_several_positions(rec):
     _complete_meta(rec)

@@ -6,6 +6,11 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.83.0 — 2026-12-05
+
+- **Fixed: Error check → Fix didn't hide a GPS glitch with 1 s track points.** The ERROR row it adds goes one second after the last good point, which with 1 s points is the bad point's own second. That point kept its recorded ON, so the trackline was still drawn out to the glitch, and the exported track gave it ON too. An ERROR row now marks a point in its own second.
+- **Browser walkthroughs in the repository:** `tests/ui/` (Playwright), with `run_all.sh`, `restart.sh` and a README. Each script's `// Server:` line says how its Spyhop is started. Scripts for parts of Spyhop as they are now (`ui_survey`, `ui_grid`, `ui_templates`, `ui_routes`, `ui_trackline`, `ui_about`) replace the older per-version ones whose screens have since been redesigned.
+
 ## 0.82.0 — 2026-12-04
 
 - **Altitude settings back in Settings → General → Altitude and reticles.** The default observer altitude can be changed during a survey again. The **altitude unit** is there now too (from Survey → Data collection). Exports take ALT's unit from it. It's still fixed during a survey, because the Alt values already recorded are in that unit.

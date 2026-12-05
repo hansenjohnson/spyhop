@@ -1,0 +1,8 @@
+{
+  "name": "spyhop-ui-walkthroughs",
+  "private": true,
+  "description": "Browser walkthroughs for Spyhop (Playwright). See README.md.",
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
