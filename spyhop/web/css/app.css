@@ -250,6 +250,11 @@ label.row select { max-width: 13em; }
 label.check { display: flex; align-items: flex-start; gap: 0.45em; cursor: pointer; }
 label.check > input { margin: 0.2em 0 0; flex: none; }
 label.row input[type=number] { width: 5.5em; }
+/* 0.84: Settings and Data collection: one setting a line, labels in one column and their boxes lined up beside them */
+.settings-sec .grid2 { grid-template-columns: minmax(0, 1fr); gap: 0.45em; }
+.settings-sec label.row { display: grid; grid-template-columns: 17em auto minmax(0, 1fr); justify-items: start; gap: 0.3em 0.8em; }
+.settings-sec label.row > .lbl { max-width: none; }
+.settings-sec label.row select { max-width: 24em; }
 .btnrow { display: flex; flex-wrap: wrap; gap: 0.5em; align-items: center; margin: 0.4em 0; }
 .links { display: flex; flex-wrap: wrap; gap: 0.4em 1.2em; margin: 0.4em 0 0.7em; }
 .nmea-src { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; padding: 0.3em 0; border-bottom: 1px dashed var(--line); }

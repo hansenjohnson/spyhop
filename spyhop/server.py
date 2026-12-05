@@ -1027,8 +1027,6 @@ class App:
             if locked and self.rec.survey_active():
                 raise ValueErrorMsg(f"A survey is under way, so {', '.join(locked)} can't be changed until it ends "
                                     "(it changes how the data are recorded or worked out).")
-            if updates.get("altitude_column") not in (None, "auto", "show", "hide"):
-                raise ValueError("The Altitude column is auto, show or hide.")
             if updates.get("map_distance_unit") not in (None, "nm", "km", "m", "mi", "yd"):
                 raise ValueError("The map distance unit is nm, km, m, mi or yd.")
             if updates.get("bearing_reference") not in (None, *schema.FIXED_LISTS["brgref"]):

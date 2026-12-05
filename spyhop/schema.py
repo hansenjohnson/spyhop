@@ -109,8 +109,8 @@ TABS = {
                 help="Distance from the platform to the animals, in Unit. With a reticles-… Unit: the reading (reticles below the horizon, a calibrated mark, or degrees below the horizontal, as that entry of Survey → Dropdowns → Reticles says)."),
             col("DistUnit", "choice", "Unit", list="distunit", width=60,
                 help="Unit of Dist: m, km, nm, mi, yd, or reticles-<name> (a reading taken the way that entry of Survey → Dropdowns → Reticles says, turned into a distance with the platform altitude)."),
-            col("Altitude", "float", "Alt", width=60, optional="altitude",
-                help="Platform altitude for this sighting, in feet or meters (Survey → Data collection → Altitude unit): eye height, or the aircraft’s altitude. Filled in from the survey details; used to turn reticle readings into distances. Show or hide it in Settings → General."),
+            col("Altitude", "float", "Alt", width=60,
+                help="Observer altitude for this sighting, in the altitude unit (Settings → General → Altitude and reticles): the observers’ eye height above the water, or the aircraft’s altitude. Filled in from the default observer altitude (or the GPS altitude); used to turn reticle readings into distances. Hide it with Columns… if you don’t use it."),
             col("SigLat", "lat", "SigLat",
                 help="Animal latitude, calculated from Bearing and Dist (the vessel position if those are blank). You can also type it."),
             col("SigLon", "lon", "SigLon",
@@ -139,6 +139,9 @@ TABS = {
                 help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Survey → Dropdowns → Effort."),
             col("Segment", "int", "Seg", width=45, copy=False, skip=True, readonly=True, optional="segment",
                 help="Effort segment: numbered by Spyhop, a new number each time the effort status changes from the row before (e.g. ON → OFF). Rows with the same status in a row share it."),
+            # 0.84: the observers' altitude on this stretch of effort (it sets how far they can see)
+            col("Altitude", "float", "Alt", width=55, copy=False,
+                help="Observer altitude for this stretch of effort, in the altitude unit (Settings → General → Altitude and reticles): the observers’ eye height above the water, or the aircraft’s altitude. It sets how far out the observers can search. Filled in from the default observer altitude (or the GPS altitude) for each new row."),
             col("Transect", "int", "Transect", width=65, off=True,
                 help="The survey line (transect) number. Switched on in Survey → Tables."),
             col("Area", "text", "Area", width=60, off=True,             # 0.78: survey design (0.81: Area, was Block)

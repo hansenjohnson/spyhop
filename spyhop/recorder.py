@@ -1451,7 +1451,7 @@ class Recorder:
             return None
         if d < float(s.get("unit_guess_below", 5)):
             return s.get("unit_guess_small") or "nm"
-        if d > float(s.get("unit_guess_above", 10)):
+        if d > float(s.get("unit_guess_above", 5)):
             return s.get("unit_guess_large") or "m"
         unit = s.get("distance_unit", "nm")
         return None if schema.reticle_name(unit) else unit
@@ -1914,15 +1914,15 @@ class Recorder:
 
     # -- 0.79: columns filled from instruments (spyhop/fill.py) ---------------------------------------------------
     def _fill_instruments(self, tab: str, row: dict, typed: set):
-        """Fill the row's instrument columns that weren't typed (nor set to be typed in: fill_manual): from the latest reading (at most fill.MAX_AGE_S
+        """Fill the row's instrument columns that weren't typed: from the latest reading (at most fill.MAX_AGE_S
         old), or, for a row added for a past time, from the survey's instrument record near its time. Marks the
         cells in the Voice column: i (filled) or n (no reading). An inserted row's note says what came from the
         record."""
-        manual = set(self.cfg.settings.get("fill_manual") or [])      # 0.80: typed in on this computer (Settings → Inputs)
-        cols = [c for c in schema.TABS[tab]["columns"] if c.get("fill") and c["key"] not in typed and c["fill"]["instrument"] not in manual]
+        # (0.80–0.83: a reading could be set to be typed in on a computer; 0.84: a team that types a reading in gives
+        # the template an ordinary number column for it)
+        cols = [c for c in schema.TABS[tab]["columns"] if c.get("fill") and c["key"] not in typed]
         # 0.82: Settings → General → New sightings' Alt: the GPS altitude, else the default observer altitude
-        if (self.cfg.settings.get("altitude_source") == "gps" and "Altitude" in row and "Altitude" not in typed
-                and "gps_alt" not in manual):
+        if self.cfg.settings.get("altitude_source") == "gps" and "Altitude" in row and "Altitude" not in typed:
             cols.append({"key": "Altitude", "label": "Alt", "fill": {"instrument": "gps_alt"},
                          "unit": "m" if self.cfg.settings.get("altitude_unit") == "m" else "ft", "default": self.platform()[1]})
         if not cols:
@@ -2007,6 +2007,48 @@ class Recorder:
                 return a0 + (a1 - a0) * f, b0 + (b1 - b0) * f
         return pts[-1][1], pts[-1][2]
 
+    def heading_at(self, when: datetime) -> float | None:
+        """0.84: the platform's heading at a time, for an inserted row (so relative bearings can be turned into true
+        ones): the gyro / compass heading from the instrument record, else the course over ground (instrument record,
+        else the trackline), within 60 s."""
+        target = when.timestamp()
+        for key in ("heading_true", "cog"):
+            pts = (getattr(self, "inst_hist", {}).get(key) or {}).get("points") or []
+            if pts:
+                i = bisect.bisect_left(pts, (target, float("-inf")))
+                near = [pts[j] for j in (i - 1, i) if 0 <= j < len(pts) and abs(pts[j][0] - target) <= 60]
+                if near:
+                    return min(near, key=lambda p: abs(p[0] - target))[1] % 360
+        best = None
+        for p in self.track.points if self.track else []:
+            pt = parse_time(p.get("DateTime", ""))
+            try:
+                c = float(p.get("COG") or "")
+            except ValueError:
+                continue
+            if pt is not None and abs(pt.timestamp() - target) <= 60 and (best is None or abs(pt.timestamp() - target) < best[0]):
+                best = (abs(pt.timestamp() - target), c % 360)
+        return best[1] if best else None
+
+    def _heading_prefill(self, tab: str, prefill: dict, when: datetime, src: list | None = None):
+        """0.84: an inserted row's VesHdg: from the rows it's made from (their mean), else the heading at its time."""
+        if schema.column(tab, "VesHdg") is None:
+            return
+        hs = []
+        for r in src or []:
+            try:
+                hs.append(float(r.get("VesHdg") or ""))
+            except ValueError:
+                pass
+        if src and len(hs) == len(src):
+            x = sum(math.cos(math.radians(h)) for h in hs)
+            y = sum(math.sin(math.radians(h)) for h in hs)
+            h = math.degrees(math.atan2(y, x)) % 360
+        else:
+            h = self.heading_at(when)
+        if h is not None:
+            prefill["VesHdg"] = f"{h:.0f}"
+
     def _insert_at_time(self, tab: str, t, row_id: str, text: str) -> dict:
         """Insert a row at a time typed in, in time order, at the platform's position then (trackline)."""
         ref = t.get(row_id)
@@ -2037,6 +2079,7 @@ class Recorder:
         else:
             prefill["Notes"] = f"Inserted: time typed in ({hms}); no trackline, so no position."
             warn = "There's no trackline to take the position from, so the position is blank."
+        self._heading_prefill(tab, prefill, when)
         res = self.new_row(tab, prefill, _index=at)
         if warn:
             res["warnings"] = [warn, *res.get("warnings", [])]
@@ -2083,6 +2126,7 @@ class Recorder:
         hms = lambda x: x.astimezone(tz).strftime("%H:%M:%S")
         note = f"Inserted: time and position {self.INSERT_METHODS[method]} ({' and '.join(hms(x) for x in times)})."
         prefill["Notes"] = note
+        self._heading_prefill(tab, prefill, when, src)
         res = self.new_row(tab, prefill, _index=at)
         if warn:
             res["warnings"] = [warn, *res.get("warnings", [])]

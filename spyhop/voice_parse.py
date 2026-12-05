@@ -365,7 +365,7 @@ class Lists:
         return best[1], best[2], best[3], best[4]
 
     def prefix(self, ws, kind, j, used=None):
-        """A word that starts a list entry ("body" → Body at surface): (value, j, 1) of the first such entry, or None."""
+        """A word that starts a list entry ("body" → Body): (value, j, 1) of the first such entry, or None."""
         if j >= len(ws) or (used and j in used) or ws[j] == BREAK or len(ws[j]) < 3:
             return None
         for form, val, _sure in self.forms_of(kind):
@@ -698,7 +698,7 @@ class _Parser:
                                 self.values.setdefault(col, {"value": "", "sure": True, "heard": ws[j], "empty": True})
                             break
                         m = self.ctx.lists.prefix(ws, kind, j, self.used)
-                        if m:                                    # "cue, body" → Body at surface (unsure)
+                        if m:                                    # "cue, body" → Body (unsure)
                             self.used.update(range(i, i + n))
                             self.put(col, m[0], m[1], m[2], False)
                             break

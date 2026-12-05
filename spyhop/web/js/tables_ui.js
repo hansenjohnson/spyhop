@@ -267,6 +267,15 @@ export class TablesEditor {
           el('input', { type: 'checkbox', class: 'b-on', checked: !c.off, disabled: lock, onchange: (e) => setOn(e.target.checked) }), el('span', {}, 'On')) : null),
         el('td', {}, DERIVED.has(tab) ? el('span', { class: 'hint' }, '—') : el('label', { class: 'check', title: BLANKS_TITLE },
           el('input', { type: 'checkbox', class: 'b-blank', checked: !c.required, disabled: lock || c.off, onchange: (e) => { c.required = !e.target.checked; this.mark(); } }), el('span', {}, 'Yes'))),
+        tab === 'effort' ? el('td', {}, (() => {      // 0.84: copied to the next row
+          const can = own ? c.type !== 'derived' : kind === 'position' || inf?.copyable;
+          if (!can) return el('span', { class: 'hint', title: 'Filled in by Spyhop for each row' }, '—');
+          const on = own ? !!c.copy_forward : c.copy ?? (inf ? inf.copy : true);
+          return el('label', { class: 'check', title: 'Ticked: a new row starts with this column’s value from the row before (e.g. Area, Vis, the observers)' },
+            el('input', { type: 'checkbox', class: 'b-copy', checked: on, disabled: lock || c.off,
+              onchange: (e) => { if (own) c.copy_forward = e.target.checked; else if (inf && e.target.checked === inf.copy) delete c.copy; else c.copy = e.target.checked; this.mark(); } }),
+            el('span', {}, 'Yes'));
+        })()) : null,
         el('td', {}, details),
         el('td', {}, lock || !(own || kind === 'position') ? null : el('button', { class: 'danger', title: kind === 'position' ? 'Remove this watch position' : 'Remove the column', onclick: () => { cols.splice(i, 1); ch(); } }, '✕')));
     });
@@ -280,9 +289,9 @@ export class TablesEditor {
         : 'Audio (the voice recordings) is made by Spyhop. Its columns can be relabelled, and custom columns added for your team (e.g. a quality or review column), kept in the audio CSV and edited in the table.') : el('p', { class: 'hint' }, 'Type: ', el('b', {}, 'Required'), ' columns are always recorded and can only be relabelled. ', el('b', {}, 'Default'),
         ' columns can be relabelled or switched off (left out of the table and the CSV); a group is switched on and off together. ',
         tab === 'effort' ? [el('b', {}, 'Watch positions'), ' record who is on watch where (from the Observers list) and can be added, relabelled or removed. '] : null,
-        el('b', {}, 'Custom'), ' columns are your team’s own. ', el('b', {}, 'Status'), ': unticked is off. ', el('b', {}, 'Allow blanks'), ': unticked, the column must be filled in. A label is only what the table shows: the CSV keeps the CSV name, so scripts reading the files are unaffected. Drag the rows to set the column order in the CSV.'),
+        el('b', {}, 'Custom'), ' columns are your team’s own. ', el('b', {}, 'Status'), ': unticked is off. ', el('b', {}, 'Allow blanks'), ': unticked, the column must be filled in. ', tab === 'effort' ? [el('b', {}, 'Copy forward'), ': ticked, a new row starts with the value of the row before. '] : null, 'A label is only what the table shows: the CSV keeps the CSV name, so scripts reading the files are unaffected. Drag the rows to set the column order in the CSV.'),
       el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'tbl-builtin' },
-        el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Type', 'Status', 'Allow blanks', 'Data type', ''].map((h) => el('th', {}, h)))),
+        el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Type', 'Status', 'Allow blanks', tab === 'effort' ? 'Copy forward' : null, 'Data type', ''].filter((h) => h !== null).map((h) => el('th', {}, h)))),
         el('tbody', {}, rows))),
       lock ? null : el('div', { class: 'btnrow' },
         tab === 'events' ? [pick, el('button', { id: 'tbl-add-pulled', disabled: !evCols.length, onclick: () => { const k = pick.value; if (k) { cols.push({ key: k, label: k, pulled: true }); ch(); } } }, '+ Column from the event tables')]

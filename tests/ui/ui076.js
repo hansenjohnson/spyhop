@@ -41,12 +41,14 @@ const { chromium } = require('playwright');
   await step('Check: problems listed, Show goes to the row', async () => {
     await api('/api/tab/effort/add', { prefill: { Effort: 'ON', SeaState: '3', Visibility: '5 nm', Cloud: 'Clear', Weather: 'Clear' } });
     await p.waitForTimeout(1100);
-    await api('/api/tab/sightings/add', { prefill: { Species: 'North Atlantic right whale', Count: '2', NumConf: 'Exact', Images: 'Photos' } });   // no IDrel
+    // 0.84: the NARWC check is about the format (a blank IDrel is the rules' and Blank cells'): every behavior, over NARWC's 15
+    const beh = (await boot()).config.lists.behaviors.map((x) => x.name).join('; ');
+    await api('/api/tab/sightings/add', { prefill: { Species: 'North Atlantic right whale', Count: '2', NumConf: 'Exact', Images: 'Photos', Behaviors: beh } });
     await p.waitForTimeout(600);
     await p.click('#narwc-check'); await p.waitForTimeout(1500);
     if (!/records/.test(await p.locator('#narwc-summary').innerText())) throw new Error('no summary');
-    const row = p.locator('.narwc-issues tr', { hasText: 'IDREL' }).first();
-    if (!(await row.count())) throw new Error('missing IDREL not reported: ' + await p.locator('#pane-narwc').innerText());
+    const row = p.locator('.narwc-issues tr', { hasText: 'More than 15 behaviors' }).first();
+    if (!(await row.count())) throw new Error('more than 15 behaviors not reported: ' + await p.locator('#pane-narwc').innerText());
     await row.locator('button', { hasText: 'Show' }).click(); await p.waitForTimeout(600);
     if (!(await p.locator('#tabs button[data-tab=sightings].active').count())) throw new Error('not shown');
   });

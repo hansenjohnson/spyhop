@@ -233,7 +233,7 @@ GROUP_LABELS = {"bearing": "Bearing, Ref, Dist and Unit", "glare": "Glare, Gstar
 # the built-in columns that may be blank (all the others are required by default; the Error check's old rule)
 NOT_REQUIRED = {"sightings": {"Behaviors", "Cue", "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "ResightOf", "FieldID", "Notes",
                               "AnHead", "AnHeadRef"},
-                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef", "Transect", "Area", "Stratum"}}
+                "effort": {"Notes", "GlareStart", "GlareEnd", "GlareRef", "Transect", "Area", "Stratum", "Altitude"}}
 OWN_TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon")
 
 
@@ -253,6 +253,11 @@ def kind(tab: str, key: str) -> str:
     if tab == "effort" and key in POSITIONS:
         return "position"
     return "feature"
+
+
+def copyable(c: dict) -> bool:
+    """0.84: an Effort column whose Copy forward can be set: not one Spyhop fills (Time, position, Seg, the status)."""
+    return not (c.get("auto") or c.get("readonly") or c["key"] in ("Effort",) or c["type"] in ("seq", "hidden", "id"))
 
 
 def builtin_default(tab: str) -> dict:
@@ -279,7 +284,9 @@ def builtin_info(tab: str) -> dict:
         k = kind(tab, c["key"])
         if k != "fixed":
             out[c["key"]] = {"kind": k, "label": c["label"], "help": c.get("help", ""), "type": c["type"],
-                             "group": GROUPS.get(tab, {}).get(c["key"], ""), "readonly": bool(c.get("readonly"))}
+                             "group": GROUPS.get(tab, {}).get(c["key"], ""), "readonly": bool(c.get("readonly")),
+                             # 0.84: Effort: copied to the next row (Survey → Tables → Effort: Copy forward)
+                             "copy": bool(c.get("copy")), "copyable": tab == "effort" and copyable(c)}
     return out
 
 
@@ -311,6 +318,9 @@ def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
                 d["off"] = True
             if b.get("position"):
                 d["position"] = True
+            sb = next(x for x in base_columns(tab) if x["key"] == k)
+            if tab == "effort" and "copy" in c and copyable(sb) and bool(c["copy"]) != bool(sb.get("copy")):
+                d["copy"] = bool(c["copy"])         # 0.84: Copy forward changed from its default
         elif k in FIXED_COLS:
             problems.append(f"{where}: “{k}” is one of Spyhop's own columns and can't be changed.")
             continue
@@ -328,6 +338,8 @@ def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
                 problems.append(f"{where}: the watch position “{label or k}” needs a CSV name of its own (letters, digits and _, starting with a letter).")
                 continue
             d = {"key": k, "label": label or k, "required": bool(c.get("required", True)), "position": True}
+            if "copy" in c and not c["copy"]:
+                d["copy"] = False
         else:
             d = _clean_col(c, ci, where, problems, lists, {}, set(used), types=OWN_TYPES)
             if d is None:
@@ -386,6 +398,8 @@ def builtin_schema(tab: str, item: dict) -> tuple[list[dict], list[str], dict]:
         c["required"] = bool(d.get("required"))
         if d.get("position"):
             c["position"] = True
+        if "copy" in d and not c.get("own"):          # 0.84: Effort's Copy forward
+            c["copy"] = bool(d["copy"])
         cols.append(c)
         if k == "Lon" and "VesHdg" in base:
             cols.append(copy.deepcopy(base["VesHdg"]))

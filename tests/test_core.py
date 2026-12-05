@@ -2780,11 +2780,10 @@ def test_template_parts_colors_and_other(tmp_path):
     # templates can't be used during a survey (0.57)
     with pytest.raises(ValueErrorMsg, match="survey is under way"):
         asyncio.run(app.templates_use(_Req({"token": _run(app.templates_check(_Req({"template": "Team.spyhop-template.zip"})))["token"]})))
-    # Other is a placeholder the Error check lists
+    # Other is a placeholder (0.84: no longer listed by a check of its own)
     rec.new_row("effort", {"Effort": "ON", "Port": "Other", "Starboard": "Other"})
     rec.new_row("sightings", {"Species": "Other", "Count": "1", "Cue": "Other", "Bearing": "10", "BrgRef": "T", "Distance": "3", "DistUnit": "reticles-Other"})
-    issues = [i for i in qc.run_qc(rec)["issues"] if i["check"] == "Other placeholders"]
-    assert {i["column"] for i in issues} >= {"Cue", "Port", "Starboard", "Species", "DistUnit"}
+    assert not any("placeholder" in i["message"] for i in qc.run_qc(rec)["issues"])
     assert not any(i["check"] == "Observers in one position at a time" and "Other" in i["message"] for i in qc.run_qc(rec)["issues"])
 
 
@@ -3481,7 +3480,7 @@ def test_sighting_cue_column_and_list(tmp_path):
     from spyhop.server import App
     a = App(tmp_path / "a")
     cfg = a.rec.cfg
-    assert [r["name"] for r in cfg.lists["cues"]] == ["Blow", "Body at surface", "Body subsurface", "Water disturbance", "Breach", "Other"]
+    assert [r["name"] for r in cfg.lists["cues"]] == ["Blow", "Body", "Sub", "Splash", "Breach", "Other"]
     assert (cfg.current_dir / "cues.csv").exists() and templates.part_of("cues.csv") == "data"
     keys = [c["key"] for c in schema.TABS["sightings"]["columns"]]
     assert keys.index("Cue") == keys.index("Behaviors") + 1 and not schema.column("sightings", "Cue")["required"]
@@ -3492,7 +3491,6 @@ def test_sighting_cue_column_and_list(tmp_path):
     a.rec.new_row("sightings", prefill={"Species": "Humpback whale", "Count": "1", "Cue": "Other"})
     issues = qc.run_qc(a.rec)["issues"]
     assert any(i["column"] == "Cue" and "Fluke" in i["message"] for i in issues)
-    assert any(i["check"] == "Other placeholders" and i["column"] == "Cue" for i in issues)
     assert "Cue" in a.rec.merged_rows()[0]
     # locked during the survey like the other lists
     with pytest.raises(ValueErrorMsg):
@@ -3547,16 +3545,20 @@ def test_short_time_zone_names_on_every_system():
 
 
 def test_guess_the_distance_unit(rec):
-    """0.62: with Settings → General's guess on, a Dist typed without a Unit gets one from the number (below 5 nm,
-    above 10 m, in between the default); a Unit picked on purpose (km, a reticle) is kept; the limits are checked."""
+    """0.62: with Settings → General's guess on (0.84: on by default; below 5 nm, above 5 m), a Dist typed without a
+    Unit gets one from the number (in between, here exactly 5, the default); a Unit picked on purpose (km, a reticle)
+    is kept; the limits are checked."""
     s = rec.new_row("sightings", {"Species": "Humpback whale", "Count": "1", "Bearing": "10", "Distance": "800"})["row"]
-    assert s["DistUnit"] == "nm"                                         # off: the default, as before
+    assert s["DistUnit"] == "m"
+    rec.cfg.save_settings({"unit_guess": False})
+    s = rec.new_row("sightings", {"Species": "Humpback whale", "Count": "1", "Bearing": "10", "Distance": "800"})["row"]
+    assert s["DistUnit"] == "nm"                                         # off: the default
     rec.cfg.save_settings({"unit_guess": True, "distance_unit": "km"})
     s = rec.new_row("sightings", {"Species": "Humpback whale", "Count": "1", "Bearing": "10", "Distance": "800"})["row"]
     assert s["DistUnit"] == "m"
     rid = s["RowID"]
     assert rec.edit("sightings", rid, {"Distance": "1.5"})["row"]["DistUnit"] == "nm"
-    assert rec.edit("sightings", rid, {"Distance": "7"})["row"]["DistUnit"] == "km"          # in between: the default
+    assert rec.edit("sightings", rid, {"Distance": "5"})["row"]["DistUnit"] == "km"          # in between: the default
     assert rec.edit("sightings", rid, {"Distance": "3", "DistUnit": "mi"})["row"]["DistUnit"] == "mi"   # typed together
     assert rec.edit("sightings", rid, {"Distance": "300"})["row"]["DistUnit"] == "mi"       # picked on purpose: kept
     rec.edit("sightings", rid, {"DistUnit": "reticles-binos"})
@@ -4291,11 +4293,11 @@ def test_real_whisper_transcribes_a_clip():
 @pytest.mark.parametrize("text,want", [
     ("Bearing, Ten, Relative, Distance, 500 meters, Species, Mola Mola, Cue, Body, Number one, calves, zero, numconf exact, "
      "idrel definite, observer, HDJ, images, none, behaviors, none.",
-     {"Bearing": "10", "BrgRef": "R", "Distance": "500", "DistUnit": "m", "Species": "Mola mola", "Cue": "Body at surface", "Count": "1",
+     {"Bearing": "10", "BrgRef": "R", "Distance": "500", "DistUnit": "m", "Species": "Mola mola", "Cue": "Body", "Count": "1",
       "Calves": "0", "NumConf": "Exact", "IDrel": "Definite", "Observer": "HDJ", "Images": "None"}),
     ("1 o'clock, 500 meters, 1 Harbor seal, Cue body, number 1, calves, zero, numconf, exact, ID rail, definite, observer, HDJ, "
      "images, none, behaviors, none.",
-     {"Bearing": "1", "BrgRef": "C", "Distance": "500", "DistUnit": "m", "Species": "Harbor seal", "Cue": "Body at surface", "Count": "1",
+     {"Bearing": "1", "BrgRef": "C", "Distance": "500", "DistUnit": "m", "Species": "Harbor seal", "Cue": "Body", "Count": "1",
       "Calves": "0", "NumConf": "Exact", "IDrel": "Definite", "Observer": "HDJ", "Images": "None"}),
     ("Humpback, ID definite, three, exactly, field ID HW seven, bearing two seven zero",
      {"Species": "Humpback whale", "IDrel": "Definite", "Count": "3", "NumConf": "Exact", "FieldID": "HW7", "Bearing": "270"}),
@@ -4312,7 +4314,7 @@ def test_voice_parse_column_names_and_confidence(text, want):
     ctx.lists.forms = {}
     r = V.parse(text, "sightings", ctx)
     assert {k: v["value"] for k, v in r["values"].items()} == want
-    assert r["values"].get("Cue", {"sure": False})["sure"] is False or "Cue" not in want
+    assert r["values"].get("Cue", {"sure": True})["sure"] is True       # 0.84: "body" is the cue Body itself
 
 
 def test_deleted_recording_unlinks_its_row(rec):
@@ -4961,11 +4963,56 @@ def test_instrument_columns(tmp_path):
     assert ins["SST"] == "53.6" and "SST from the survey's instrument record" in ins["Notes"]
     assert V.flags(ins["Voice"])["i"] == ["SST"] and V.flags(ins["Voice"])["n"] == ["Wind"]
     assert fill.text(1013.25, "pressure", "inHg") == "29.92" and fill.text(370, "wind_true_dir", "°") == "10"
-    # 0.80: a reading typed in on this computer (fill_manual): not filled, no mark, whatever the readings
-    rec.now = lambda: datetime.now(timezone.utc).astimezone()
-    feed("IIMTW,15.0,C")
-    feed("IIMWV,045,T,20.0,N,A")
-    rec.cfg.save_settings({"fill_manual": ["water_temp", "nonsense"]})
-    assert rec.cfg.settings["fill_manual"] == ["water_temp"]
-    r4 = rec.new_row("effort", {"Effort": "ON"})["row"]
-    assert r4["SST"] == "" and r4["Wind"] == "10.3" and V.flags(r4["Voice"])["i"] == ["Wind"] and V.flags(r4["Voice"])["n"] == []
+
+
+def test_effort_alt_copy_forward_rules_effort_and_inserted_heading(tmp_path):
+    """0.84: Effort has Alt (filled from the default observer altitude, not copied); Survey → Tables → Effort: Copy
+    forward per column; a rule on Sightings can test @effort, the effort in force; an inserted row gets a heading;
+    the Alt column has no Settings choice any more; Other isn't flagged by a check of its own."""
+    from spyhop import qc, rules as R, tables as T
+    from spyhop.recorder import parse_time
+    rec = Recorder(tmp_path)
+    d = rec.decoder
+    d.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    d.feed(with_checksum("HEHDT,045.0,T"))
+    assert "altitude_column" not in rec.cfg.settings and rec.cfg.settings["unit_guess"] is True
+    eff = T_builtin("effort", Area=True)
+    for c in eff["columns"]:
+        if c["key"] == "Area":
+            c["copy"] = False
+        if c["key"] == "Visibility":
+            c["copy"] = True              # its default: not stored
+    rec.cfg.save_tables([eff])
+    saved = {c["key"]: c for c in rec.cfg.tables[0]["columns"]}
+    assert saved["Area"]["copy"] is False and "copy" not in saved["Visibility"]
+    assert T.builtin_info("effort")["Area"]["copyable"] and not T.builtin_info("effort")["Effort"]["copyable"]
+    rec.cfg.save_settings({"observer_altitude": "12"})
+    rec.start_survey("T")
+    r1 = rec.new_row("effort", {"Effort": "ON", "Area": "A1", "Visibility": "5 nm", "Altitude": "15"})["row"]
+    assert r1["Altitude"] == "15"
+    r2 = rec.new_row("effort", {"Effort": "OFF"})["row"]
+    assert r2["Area"] == "" and r2["Visibility"] == "5 nm" and r2["Altitude"] == "12"     # Alt: the default, not copied
+    # @effort: the effort in force at the sighting
+    assert any(c["key"] == "@effort" for c in R.columns("sightings"))
+    probs = []
+    rule = R.clean_rule({"table": "sightings", "level": "warning", "if": "@effort is ON", "then": "Bearing is not blank"}, 1, probs)
+    assert rule and not probs
+    t_on = parse_time(r1["DateTime"])
+    at = lambda s: (t_on + timedelta(seconds=s)).isoformat()      # noqa: E731
+    eff_rows = [{"DateTime": at(0), "Effort": "ON"}, {"DateTime": at(60), "Effort": "OFF"}]
+    rows = [{"DateTime": at(30), "Bearing": ""}, {"DateTime": at(90), "Bearing": ""}, {"DateTime": at(-30), "Bearing": ""}]
+    counter = R.LinkCounter({"sightings": rows, "effort": eff_rows})
+    assert [r for r, _ in R.broken(rule, rows, None, counter)] == [rows[0]]
+    # an inserted sighting's heading: the rows it's made from, or the heading at its time
+    s1 = rec.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
+    s2 = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1"})["row"]
+    assert s1["VesHdg"] == "45"
+    rec.table("sightings").rows[1]["VesHdg"] = "355"
+    rec.table("sightings").rows[0]["VesHdg"] = "15"
+    ins = rec.insert_row("sightings", s1["RowID"], "average")["row"]
+    assert ins["VesHdg"] == "5"                                     # the mean of 15 and 355
+    rec.inst_hist = {"heading_true": {"label": "H", "unit": "°", "points": [(t_on.timestamp(), 123.0)]}}
+    assert rec.heading_at(t_on + timedelta(seconds=30)) == 123.0 and rec.heading_at(t_on + timedelta(seconds=300)) is None
+    # Other: no check of its own
+    rec.new_row("sightings", {"Species": "Other", "Count": "1"})
+    assert not any("placeholder" in i["message"] for i in qc.run_qc(rec)["issues"])

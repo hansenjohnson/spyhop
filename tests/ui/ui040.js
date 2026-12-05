@@ -56,13 +56,13 @@ const { chromium } = require('playwright');
     if (await note.count() && /species/.test(await note.innerText())) throw new Error(await note.innerText());
   });
 
-  await step('Other is offered and the Error check lists the rows that use it', async () => {
+  await step('Other is offered, and the Error check no longer lists the rows that use it (0.84)', async () => {
     await api('/api/tab/sightings/add', { prefill: { Species: 'Other', Count: '1', Notes: 'a beaked whale?' } });
     await api('/api/tab/effort/add', { prefill: { Effort: 'ON', Weather: 'Other' } });
     await p.evaluate(() => wsr.showTab('qc')); await p.waitForTimeout(500);
     await p.click('#pane-qc button:has-text("Run")'); await p.waitForTimeout(2000);
     const t = await p.locator('#pane-qc').innerText();
-    if (!/Species is Other, a placeholder/.test(t) || !/Weather is Other, a placeholder/.test(t)) throw new Error(t.slice(0, 600));
+    if (/a placeholder/.test(t)) throw new Error(t.slice(0, 600));
   });
 
   await step('after the survey, the whole template can be used', async () => {

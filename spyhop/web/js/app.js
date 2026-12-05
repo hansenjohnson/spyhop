@@ -189,14 +189,10 @@ class App {
   unit() { const u = this.S.config.settings.map_distance_unit || 'nm'; return u === 'reticle' ? 'nm' : u; }
   // the platform of the open survey (else of the last survey details): Shipboard, Aerial, Stationary, Other or ''
   platformType() { return this.S.survey?.meta?.platform_type || this.S.config.settings.last_meta?.platform_type || ''; }
-  // an optional column (schema optional=…) is shown or not: Settings → General → Altitude column
+  // an optional column (schema optional=…) is shown or not: Settings → General → Tables (Effort's Seg)
   columnShown(c) {
     if (!c.optional) return true;
     if (c.optional === 'segment') return (this.S.config.settings.segment_column || 'show') !== 'hide';
-    if (c.optional === 'altitude') {
-      const m = this.S.config.settings.altitude_column || 'auto';
-      return m === 'show' || (m === 'auto' && this.platformType() === 'Aerial');
-    }
     return true;
   }
   // the survey clock for timeParts(): 'local', 'UTC', a fixed 'UTC±hh:mm', or (from the platform's
@@ -2934,14 +2930,14 @@ class App {
       el('div', { class: 'grid2' },
         el('label', { class: 'row' }, 'Altitude unit', el('select', { id: 'altitude-unit', disabled: lockedNow, title: lockedNow ? 'Fixed during a survey: the Alt values recorded so far are in this unit' : '',
           onchange: (e) => this.saveSettings({ altitude_unit: e.target.value }) },
-          [['ft', 'feet'], ['m', 'meters']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_unit || 'ft') === v }, l)))),
+          [['ft', 'feet'], ['m', 'meters']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_unit || 'ft') === v }, l))),
+          lockedNow ? el('span', { class: 'hint', id: 'altitude-unit-locked' }, 'Fixed until the survey ends: the Alt values recorded so far are in it') : null),
         el('label', { class: 'row' }, `Default observer altitude (${u})`, el('input', { type: 'number', id: 'observer-altitude', min: 0, max: 60000, step: 'any',
           value: st.observer_altitude ?? '', placeholder: 'none',
           onchange: (e) => this.saveSettings({ observer_altitude: e.target.value.trim() }) })),
-        el('label', { class: 'row' }, 'New sightings’ Alt from', el('select', { id: 'altitude-source', onchange: (e) => this.saveSettings({ altitude_source: e.target.value }) },
-          [['setting', 'The default'], ['gps', 'GPS altitude (NMEA)']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_source || 'setting') === v }, l)))),
-        el('label', { class: 'row' }, 'Altitude column in Sightings', sel('altitude_column', [['auto', 'Automatic'], ['show', 'Always shown'], ['hide', 'Hidden']]))),
-      el('p', { class: 'hint help' }, 'The altitude unit is the unit of Alt and of the default observer altitude, and exports that need altitudes say it (NARWC’s ALT, for example); it’s fixed during a survey, since the Alt values recorded so far are in it. The default observer altitude is the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft); it can change during a survey (a new height from now on). It fills in each new sighting’s Alt, which turns reticle readings into distances; change a row’s Alt if the height was different. With “GPS altitude (NMEA)”, a new sighting’s Alt is the GPS’s altitude above mean sea level (from its GGA sentences, at most 60 s old; marked ⚙), or the default when there is none: right for an aircraft whose GPS is on the NMEA inputs, not for a ship (a GPS antenna’s height isn’t the observers’). Automatic shows the Alt column for aerial surveys and hides it for shipboard and stationary ones (Survey tab → Platform type). It is always kept in the file. How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Survey → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
+        el('label', { class: 'row' }, 'New rows’ Alt from', el('select', { id: 'altitude-source', onchange: (e) => this.saveSettings({ altitude_source: e.target.value }) },
+          [['setting', 'The default'], ['gps', 'GPS altitude (NMEA)']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_source || 'setting') === v }, l))))),
+      el('p', { class: 'hint help' }, 'The altitude unit is the unit of Alt and of the default observer altitude, and exports that need altitudes say it (NARWC’s ALT, for example); it’s fixed during a survey, since the Alt values recorded so far are in it. The default observer altitude is the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft); it can change during a survey (a new height from now on). It fills in the Alt of each new sighting (where it turns reticle readings into distances) and each new Effort row (where it says how far out the observers could search); change a row’s Alt if the height was different. With “GPS altitude (NMEA)”, a new row’s Alt is the GPS’s altitude above mean sea level (from its GGA sentences, at most 60 s old; marked ⚙), or the default when there is none: right for an aircraft whose GPS is on the NMEA inputs, not for a ship (a GPS antenna’s height isn’t the observers’). Alt is a column of Sightings and Effort like any other: hide it with the table’s Columns… button if your team doesn’t use it (it is still kept in the file). How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Survey → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
       el('p', {}, 'Reticles: ', el('a', { href: '#', id: 'link-reticles', onclick: (e) => { e.preventDefault(); this.ddTab = 'reticles'; this.showTab('dropdowns'); } }, 'Survey → Dropdowns → Reticles')));
   }
 
@@ -3041,14 +3037,16 @@ class App {
           el('label', { class: 'row' }, 'Lat/lon format', sel('latlon_format', [['DDM', 'Deg + decimal min'], ['DD', 'Decimal degrees'], ['DMS', 'Deg min sec']])),
           el('label', { class: 'row' }, 'Clock', sel('timezone', this.clockOptions()), this.clockHint())),
         // 0.62: guess a sighting's Unit from the distance typed
-        el('div', { class: 'grid2 checks' }, Object.assign(chk('unit_guess', 'Guess the distance unit from the distance typed'), { id: 'unit-guess-row' })),
+        el('div', { class: 'grid2 checks' }, Object.assign(el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'unit-guess-on', checked: !!st.unit_guess,
+          onchange: (e) => { $('#unit-guess')?.classList.toggle('off', !e.target.checked); this.saveSettings({ unit_guess: e.target.checked }); } }),
+        el('span', {}, 'Guess the distance unit from the distance typed')), { id: 'unit-guess-row' })),
         el('div', { class: `unit-guess${st.unit_guess ? '' : ' off'}`, id: 'unit-guess' },
           'Below ', Object.assign(num('unit_guess_below', 0, 100000, 'any'), { id: 'unit-guess-below', style: 'width:5em' }), ' → ',
           Object.assign(sel('unit_guess_small', UNIT_OPTS), { id: 'unit-guess-small' }),
           ' · above ', Object.assign(num('unit_guess_above', 0, 100000, 'any'), { id: 'unit-guess-above', style: 'width:5em' }), ' → ',
           Object.assign(sel('unit_guess_large', UNIT_OPTS), { id: 'unit-guess-large' }),
           el('span', { class: 'hint' }, ' · in between: the default distance unit')),
-        el('p', { class: 'hint help' }, 'Guess the distance unit: when you type a sighting’s Dist and haven’t picked its Unit, Spyhop picks it from the number, e.g. below 5 → nautical miles, above 10 → meters, in between the default distance unit. The Unit cell shows the guess: change it if it’s wrong (a Unit you picked yourself, such as a reticle reading or km, is left alone). It travels with the template.'),
+        el('p', { class: 'hint help' }, 'Guess the distance unit: when you type a sighting’s Dist and haven’t picked its Unit, Spyhop picks it from the number, by default below 5 → nautical miles and above 5 → meters (set a gap between the two numbers to use the default distance unit in between). The Unit cell shows the guess: change it if it’s wrong (a Unit you picked yourself, such as a reticle reading or km, is left alone). It travels with the template.'),
         el('p', { class: 'hint help' }, 'The map distance unit is used for the measuring tool, popups, routes and the Summary’s distances; the Sightings default is the Unit of new sightings. A clock bearing (Ref C) is picked from 1 to 12 o’clock, each hour 30° from the bow (3 = starboard beam). Each sighting row stores its own bearing reference and distance unit, so changing these defaults never changes old rows. The clock setting changes how all times are shown; the files always store the UTC offset with each time.')),
       this.altitudeSection(sec, sel),
       // 0.57: navigation to a waypoint or along a route (nav.py, nav.js)
@@ -3098,10 +3096,8 @@ class App {
           el('label', { class: 'check', title: 'Stretches marked with an ERROR row in the Effort table (GPS jumps and gaps; Tools → Error check → Fix). Hidden, the trackline is simply broken there.' },
             el('input', { type: 'checkbox', id: 'show-track-errors', checked: d.show_track_errors === '1', onchange: (e) => this.saveDisplay({ show_track_errors: e.target.checked ? '1' : '0' }) }),
             ' Show segments flagged with GPS errors (in the ERROR color)'),
-          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'label-survey-start', checked: d.label_survey_start !== '0', onchange: (e) => this.saveDisplay({ label_survey_start: e.target.checked ? '1' : '0' }) }),
-            ' Label the survey start'),
-          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'label-survey-end', checked: d.label_survey_end !== '0', onchange: (e) => this.saveDisplay({ label_survey_end: e.target.checked ? '1' : '0' }) }),
-            ' Label the survey end')),
+          el('label', { class: 'check', title: 'Also in the map’s layers menu: Survey start and end' }, el('input', { type: 'checkbox', id: 'show-survey-ends', checked: d.show_survey_ends !== '0', onchange: (e) => this.saveDisplay({ show_survey_ends: e.target.checked ? '1' : '0' }) }),
+            ' Show where the survey started and ended (Start and End, with their times; also in the map’s layers menu)')),
         el('h4', {}, 'Lines and vectors'),
         // the lines' show / width / line style; their color is the sighting's
         el('table', { class: 'track-style', id: 'line-styles' },
@@ -3598,7 +3594,7 @@ class App {
           el('button', { id: 'btn-dd-delete-list', class: 'small danger-outline', onclick: () => this.deleteOwnList(cur) }, 'Delete list')) : null),
       own ? el('p', { class: 'hint' }, usedBy.length ? `Used by ${usedBy.join(', ')}.` : 'Not used by a table yet: choose it in a choice column’s From menu in Survey → Tables.') : null,
       locked ? el('p', { class: 'warnbox', id: 'dd-locked' }, el('b', {}, canDisplay ? `A survey is under way, so only ${DISPLAY.filter((c) => cols.includes(c)).map((c) => ({ color: 'the colors', group: 'the groups', shown: 'the Shown ticks' })[c]).join(', ').replace(/, ([^,]*)$/, ' and $1')} can be changed. ` : 'A survey is under way, so this list can’t be changed. '),
-        'Use Other for anything missing from a list, and fill in the right entry after the survey (the Error check lists the rows). End the survey (in Survey) to edit the lists.') : null,
+        'Use Other for anything missing from a list, and fill in the right entry after the survey. End the survey (in Survey) to edit the lists.') : null,
       el('p', { class: 'hint help' }, what || (own ? what0._own : '')),
       // 0.75: long lists: find entries; show or hide the ones found
       rows.length > 15 || cols.includes('shown') ? el('div', { class: 'dd-tools' },
@@ -3622,7 +3618,7 @@ class App {
       el('div', { class: 'btnrow' },
         el('button', { id: 'btn-dd-save', class: `primary${dirty ? ' dirty' : ''}`, disabled: locked && !canDisplay, onclick: () => this.saveDropdown(cur) }, dirty ? 'Save — unsaved changes' : 'Save'),
         el('button', { id: 'btn-dd-revert', disabled: !this.ddDrafts[cur] || (locked && !canDisplay), onclick: () => { delete this.ddDrafts[cur]; this.renderDropdowns(); } }, 'Revert')),
-      el('p', { class: 'hint help' }, 'The order here is the order in the drop-down (entries with a Group are gathered under its heading). The label is what observers see and what the tables store; exports can use the code in its place. Renaming or removing an entry doesn’t change rows already recorded; the Error check flags values that are no longer in the list. Most lists have Other, a placeholder for anything missing from them (the coded lists of conditions and confidence are closed and have none): lists can’t change during a survey (only their colors, groups and Shown ticks can), so record it as Other and fill in the right entry afterwards — the Error check lists the rows that use Other.'),
+      el('p', { class: 'hint help' }, 'The order here is the order in the drop-down (entries with a Group are gathered under its heading). The label is what observers see and what the tables store; exports can use the code in its place. Renaming or removing an entry doesn’t change rows already recorded; the Error check flags values that are no longer in the list. Most lists have Other, a placeholder for anything missing from them (the coded lists of conditions and confidence are closed and have none): lists can’t change during a survey (only their colors, groups and Shown ticks can), so record it as Other and fill in the right entry afterwards (to have the Error check list them, add a rule such as Species is not Other in Tools → Rules).'),
       own ? null : this.fileBox(`${cur}.csv`, `config:${cur}`, () => { delete this.ddDrafts[cur]; }, locked)));
   }
 
@@ -4185,34 +4181,10 @@ class App {
   }
 
   // Settings → Inputs: the GPS / NMEA inputs
-  // 0.80: the template's instrument columns: filled from the inputs, or typed in on this computer (fill_manual),
-  // for a reading this vessel's network doesn't have (an SST probe on its own display, a hand-held anemometer…)
-  instColumnsSection() {
-    const src = this.S.config.fill_sources || {};
-    const used = {};
-    for (const [t, spec] of Object.entries(this.S.schema.tabs)) {
-      for (const c of spec.columns || []) if (c.fill?.instrument) (used[c.fill.instrument] ||= []).push(`${spec.title}: ${c.label}${c.unit && !c.label.includes(c.unit) ? ` (${c.unit})` : ''}`);
-    }
-    const keys = Object.keys(src).filter((k) => used[k]);
-    const manual = new Set(this.S.config.settings.fill_manual || []);
-    const set = (k, typed) => { const m = new Set(this.S.config.settings.fill_manual || []); if (typed) m.add(k); else m.delete(k); this.saveSettings({ fill_manual: [...m] }); };
-    return el('section', { class: 'settings-sec', id: 'inst-columns' }, el('h3', {}, 'Instrument columns'),
-      keys.length ? el('table', { class: 'summary', id: 'inst-columns-table' },
-        el('thead', {}, el('tr', {}, ['Reading', 'Columns', 'Filled'].map((h) => el('th', {}, h)))),
-        el('tbody', {}, keys.map((k) => el('tr', { 'data-fill': k },
-          el('td', {}, src[k].label),
-          el('td', {}, used[k].join(', ')),
-          el('td', {}, el('select', { class: 'inst-col-how', 'aria-label': `${src[k].label}: filled`, onchange: (e) => set(k, e.target.value === 'typed') },
-            el('option', { value: 'nmea', selected: !manual.has(k) }, 'From the NMEA inputs'),
-            el('option', { value: 'typed', selected: manual.has(k) }, 'Typed in')))))))
-        : el('p', { class: 'hint', id: 'inst-columns-none' }, 'The template has no instrument columns.'),
-      el('p', { class: 'hint help' }, 'Columns of the type Instrument reading (Survey → Tables) are filled when a row is added, from the NMEA inputs. If this vessel has the reading on a display of its own but not on the network, choose Typed in: the column is left for you to type, with no “no reading” mark. Kept on this computer only; it can be changed at any time, even during a survey.'));
-  }
-
   renderInputs() {
     const pane = $('#pane-inputs');
     if (!pane) return;
-    pane.replaceChildren(this.nmeaSection(), this.mappingSection(), this.aisSection(), this.instColumnsSection(), el('p', { class: 'hint' }, 'Live readings from these inputs and the raw NMEA log are in ',
+    pane.replaceChildren(this.nmeaSection(), this.mappingSection(), this.aisSection(), el('p', { class: 'hint' }, 'Live readings from these inputs and the raw NMEA log are in ',
       el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.showTab('nmea'); } }, 'Tools → Instruments'), '. The online overlays (AIS, weather radar, map feeds) are in ',
       el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.showTab('overlays'); } }, 'Tools → Overlays'), '.'));
     this.updateNmeaStatus();

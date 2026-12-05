@@ -6,6 +6,23 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.84.0 — 2026-12-05
+
+- **Settings, one setting a line.** Settings → General (and the other settings panes) now put each setting on a line of its own, its label in one column and its box beside it, instead of a grid that wrapped differently as the pane got wider.
+- **Guess the distance unit** is on by default, below 5 → nautical miles and above 5 → meters (exactly 5: the default unit). Its row no longer stays grey after you tick it.
+- **Alt in Effort,** filled in from the default observer altitude (or the GPS altitude) for each new row, as in Sightings: the height the observers searched from. The NARWC export takes an aircraft's ALT for Effort and track records from it. Settings → General's *New sightings' Alt from* is now *New rows' Alt from*.
+- **The Alt column is an ordinary column** in Sightings and Effort (hide it with Columns…). Settings → General → Altitude column (Automatic shown it only for aerial surveys, so the NARWC templates' Alt seemed to be missing) is gone. During a survey the altitude unit now says why it can't be changed.
+- **Survey start and end** is in the map's layers menu, in step with Settings → General → Map display → Trackline (one setting where there were two labels).
+- **Survey → Tables → Effort: Copy forward,** per column: whether a new Effort row starts with the row before's value (Area, Vis, the observers… by default; Alt and Notes not).
+- **Inserted rows get the vessel heading** (from the rows they're made from, else the heading or course at their time), so relative bearings can be turned into true ones.
+- **Effort colors are color names** (green, royalblue…), so the color box's list of names works for them as for Species and Events.
+- **Cues:** Blow, Body, Sub, Splash, Breach and Other (the definitions are unchanged).
+- **Rules: Effort in force** (`@effort`): a Sightings rule can test the effort at the sighting's time, e.g. *Effort in force is TRANSECT → Bearing isn't blank*.
+- **The NARWC data checks are rules.** Tools → NARWC → Error check (and the Error check's NARWC group) now has only the checks of turning the data into the format: labels with no code, leg codes, the aircraft altitude, headings, sightings at a watch change, more than 15 behaviors, resights that differ. The data checks are the NARWC templates' rules. The export's own speed check is gone (the Error check's trackline check finds GPS jumps), and so is its angles warning: a sighting with a bearing and distance has a position, from which the angles can be worked out; narwc-line-transect has a rule for that instead.
+- **The NARWC group only shows with Tools → NARWC shown** (Settings → General → Export tools), where Tools → Resights → Combined values is.
+- **Removed:** the Error check's *Other placeholders* check (a rule can do it, e.g. *Species is not Other*), and Settings → Inputs → Instrument columns (a reading your team types in is best an ordinary number column in Survey → Tables).
+- NARWC templates 1.1 (spyhop-templates): species marker colors (repeating through the long list), the short cue names, the unit guess on, Alt in Effort, color names for Effort, and the line-transect rule.
+
 ## 0.83.0 — 2026-12-05
 
 - **Fixed: Error check → Fix didn't hide a GPS glitch with 1 s track points.** The ERROR row it adds goes one second after the last good point, which with 1 s points is the bad point's own second. That point kept its recorded ON, so the trackline was still drawn out to the glitch, and the exported track gave it ON too. An ERROR row now marks a point in its own second.

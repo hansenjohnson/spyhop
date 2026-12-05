@@ -112,16 +112,16 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
     # 0.78: code, how an export codes the entry (0.81: written in, like the other lists' codes; the default ones are
     # leg types: 0 off watch, 1 transit, 2 survey line, 4 circling).
     "effort": (["name", "status", "code", "definition", "color"], [
-        ["Start", "off", "0", "Survey began (the first row only).", "#7a7a7a"],
-        ["ON", "on", "1", "Observers are on watch.", "#00a000"],
-        ["TRANSECT", "on", "2", "Conducting a systematic line-transect survey.", "#1f6fd1"],
-        ["DIRECTED", "on", "1", "Conducting a directed survey or activity.", "#d97a00"],
-        ["PHOTO-ID", "on", "4", "Conducting a photo-ID survey.", "#9b30d9"],
-        ["FOLLOW", "on", "4", "Conducting a focal follow.", "#c0306a"],
-        ["OFF", "off", "0", "Observers are off watch.", "#7a7a7a"],
-        ["Other", "off", "0", "An effort value not in this list: fill in the right one after the survey.", "#a0a0a0"],
-        ["End", "off", "0", "Survey ended (the last row only; use End survey in the Survey tab).", "#7a7a7a"],
-        ["ERROR", "off", "0", "A trackline break (GPS jump or loss), added by Error check → Fix; not drawn or counted.", "#d00000"],
+        ["Start", "off", "0", "Survey began (the first row only).", "gray"],
+        ["ON", "on", "1", "Observers are on watch.", "green"],
+        ["TRANSECT", "on", "2", "Conducting a systematic line-transect survey.", "royalblue"],
+        ["DIRECTED", "on", "1", "Conducting a directed survey or activity.", "darkorange"],
+        ["PHOTO-ID", "on", "4", "Conducting a photo-ID survey.", "darkorchid"],
+        ["FOLLOW", "on", "4", "Conducting a focal follow.", "mediumvioletred"],
+        ["OFF", "off", "0", "Observers are off watch.", "gray"],
+        ["Other", "off", "0", "An effort value not in this list: fill in the right one after the survey.", "darkgray"],
+        ["End", "off", "0", "Survey ended (the last row only; use End survey in the Survey tab).", "gray"],
+        ["ERROR", "off", "0", "A trackline break (GPS jump or loss), added by Error check → Fix; not drawn or counted.", "red"],
     ]),
     # value: the visibility in nautical miles (to 0.1 nm; 2 nm is a usual survey threshold)
     "visibility": (["name", "value", "definition"], [
@@ -220,9 +220,9 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
     # 0.59: the cue that first drew the observer's eye to the animals (the Cue column in Sightings)
     "cues": (["name", "definition"], [
         ["Blow", "The blow (spout) was seen first."],
-        ["Body at surface", "Part of the body (back, head, fin, flukes) seen at the surface."],
-        ["Body subsurface", "The body seen under the water."],
-        ["Water disturbance", "Splashes, white water or a slick, before any animal was seen."],
+        ["Body", "Part of the body (back, head, fin, flukes) seen at the surface."],
+        ["Sub", "The body seen under the water."],
+        ["Splash", "Splashes, white water or a slick, before any animal was seen."],
         ["Breach", "The animal leaping clear of the water, or most of the way."],
         ["Other", "A cue not in this list: fill in the right one after the survey."],
     ]),
@@ -330,7 +330,7 @@ UNIQUE_COLUMNS = {"name"}           # 0.75: codes may repeat (several labels can
 # are closed: they have no Other
 OTHER_LISTS = ("species", "event_types", "observers", "effort", "cues", "reticles", "behaviors")
 # every drop-down list has "Other" (0.40): a placeholder for an entry that's missing from the list, which
-# can't be added during a survey; the Error check lists the rows that use it, to fill in afterwards
+# can't be added during a survey, to fill in afterwards (0.84: the Error check no longer lists them; a rule can)
 OTHER = "Other"
 # the only columns of a locked list that may change during a survey: they change how entries look, not what they
 # mean (0.75: and the drop-down's groups and Shown ticks)
@@ -444,8 +444,7 @@ DEFAULT_DISPLAY = {
     "show_track_on": "1",
     "show_track_off": "1",
     "show_track_errors": "0",       # 0.47: draw the ERROR stretches (GPS jumps / gaps marked by Error check) in ERROR's color
-    "label_survey_start": "1",      # 0.47: a "Start" label where the survey started
-    "label_survey_end": "1",        # … and an "End" label where it ended
+    "show_survey_ends": "1",        # 0.47: "Start" and "End" labels where the survey started and ended (0.84: one choice, also in the layers menu)
     "fade_enabled": "0",            # fade the track, sightings and events older than fade_min (not waypoints)
     "fade_min": "30",
     "overlay_colors": "{}",         # colors chosen in Tools → Overlays: JSON {file: "#rrggbb"}
@@ -459,9 +458,9 @@ DEFAULT_SETTINGS = {
     "distance_unit": "nm",
     # 0.62: guess a sighting's Unit from the distance typed: below unit_guess_below → unit_guess_small, above
     # unit_guess_above → unit_guess_large, in between the default unit (Settings → General)
-    "unit_guess": False,
+    "unit_guess": True,             # 0.84: on by default (was off), below 5 → nm, above 5 → m
     "unit_guess_below": 5, "unit_guess_small": "nm",
-    "unit_guess_above": 10, "unit_guess_large": "m",
+    "unit_guess_above": 5, "unit_guess_large": "m",
     "map_distance_unit": "nm",      # distances on the map, in popups, routes and the Summary (no reticles)
     "mag_variation": "auto",
     "tracking_interval": 1,         # 0.47: a track point every second (was 10)
@@ -495,7 +494,6 @@ DEFAULT_SETTINGS = {
     "keep_screen_on": False,        # … and keep the screen on too
     "nmea_log_enabled": False,      # write every received NMEA sentence to <data folder>/nmea_logs
     "nmea_log_timestamps": True,
-    "altitude_column": "auto",      # Sightings' Alt column: auto (shown for aerial surveys) | show | hide
     "altitude_source": "setting",   # 0.82: new sightings' Alt: setting (the default observer altitude) | gps (GGA altitude, else the default)
     "observer_altitude": "",     # 0.54: the default observer altitude, filled in as new sightings' Alt (was the survey details' Platform altitude); 0.78: in altitude_unit (was _ft)
     "segment_column": "show",       # Effort's Seg (effort segment) column: show | hide
@@ -535,7 +533,6 @@ DEFAULT_SETTINGS = {
     "viewer_port": 8766,            # … on this port (0.0.0.0); Spyhop itself stays on 127.0.0.1:8765
     "viewer_pin": "",               # … with this PIN (blank: anyone on the network)
     "trusted_devices": [],          # 0.70: devices approved for data entry: [{id, name, access, hash, browser, added, seen}]
-    "fill_manual": [],              # 0.80: instrument readings typed in on this computer, not filled from the NMEA inputs (fill.SOURCES keys)
     "export_tools": [],             # 0.76: export tools shown in Tools on this computer (Settings → General → Export tools): ["narwc"]
     "internet_use": "full",         # 0.74: full | low | none (net.py; Settings → General → Internet use). 0.74 also
                                     # dropped the update check at start-up: updates are checked from Settings → About
@@ -593,9 +590,8 @@ SHARED_SETTINGS = {
     "keep_screen_on": "Keep the screen on",
     "nmea_log_enabled": "Raw NMEA log",
     "nmea_log_timestamps": "Raw NMEA log time stamps",
-    "altitude_column": "Altitude column",
     "observer_altitude": "Default observer altitude",
-    "altitude_source": "New sightings' Alt",
+    "altitude_source": "New rows' Alt",
     "segment_column": "Effort segment column",
     "event_log": "Event log tab",
     "audio": "Audio recording",
@@ -1441,10 +1437,6 @@ class Config:
         if updates and "narwc_export" in updates and updates["narwc_export"] is not None:
             from .narwc.fields import clean_settings as _narwc_clean
             updates = {**updates, "narwc_export": _narwc_clean(updates["narwc_export"])}
-        if updates and "fill_manual" in updates:
-            from . import fill as _fill
-            v = updates["fill_manual"]
-            updates = {**updates, "fill_manual": [k for k in _fill.SOURCES if isinstance(v, (list, tuple)) and k in v]}
         if updates and "export_tools" in updates:
             v = updates["export_tools"]
             updates = {**updates, "export_tools": [x for x in EXPORT_TOOLS if isinstance(v, (list, tuple)) and x in v]}
@@ -1507,7 +1499,7 @@ class Config:
         if updates and "unit_guess" in updates and not isinstance(updates["unit_guess"], bool):
             raise ValueError("Guessing the distance unit is on or off.")
         lo = (updates or {}).get("unit_guess_below", self.settings.get("unit_guess_below", 5))
-        hi = (updates or {}).get("unit_guess_above", self.settings.get("unit_guess_above", 10))
+        hi = (updates or {}).get("unit_guess_above", self.settings.get("unit_guess_above", 5))
         if updates and ({"unit_guess_below", "unit_guess_above"} & set(updates)) and float(lo) > float(hi):
             raise ValueError("The “below” limit of the distance-unit guess must not be more than the “above” limit.")
         if updates and "nav_eta_mode" in updates and updates["nav_eta_mode"] not in ("measured", "fixed"):

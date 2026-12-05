@@ -54,8 +54,6 @@ OPTIONAL = {"events": {"ID", "Notes"}}
 # survey details that may be blank
 META_OPTIONAL = {"survey_notes", "platform_lat", "platform_lon"}   # station: Stationary only, optional
 # Start and End rows need only their time and position
-OTHER_LISTS = {"species": "Species", "event_types": "Events", "behaviors": "Behaviors", "cues": "Cues", "observers": "Observers",
-               "effort": "Effort", "visibility": "Visibility", "weather": "Weather", "distunit": "Reticles"}
 EFFORT_START_END_REQUIRED = {"DateTime", "Lat", "Lon", "Effort"}
 NOT_DATA = {"RowID", "Map", "VesHdg", "Voice", "Table", "SrcTab", "SrcRowID", "EventNo"}  # internal / display columns (Voice: 0.64; Table, SrcTab, SrcRowID: the derived Events, 0.68)
 
@@ -325,12 +323,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                             add("error" if fixed else "warning", "Values from the lists",
                                 f"{c['label']} “{x}” isn't in the {'allowed values' if fixed else c['list'] + '.csv list'}.",
                                 tab, r, c["key"], name)
-                        # 0.40: Other stands in for an entry missing from a list (lists can't change during a survey)
-                        if x == "Other" or (c["list"] == "distunit" and x == schema.RETICLE_UNIT + "Other"):
-                            where = OTHER_LISTS.get(c["list"], c["list"])
-                            add("warning", "Other placeholders",
-                                f"{c['label']} is {x}, a placeholder: add the missing entry in Survey → Dropdowns → {where} "
-                                f"(after the survey) and put it here.", tab, r, c["key"], name)
+                        # 0.84: Other is no longer flagged by a check of its own (0.40–0.83): a team that wants it
+                        # flagged writes a rule (e.g. Species is not Other)
                 elif c["type"] in ("lat", "lon"):
                     n = _num(v)
                     lim = 90 if c["type"] == "lat" else 180
@@ -776,8 +770,10 @@ def run_narwc(rec, add, lab, S, E) -> bool:
     """0.77: with a NARWC template (one with NARWC export settings), the NARWC export's data checks (Tools → NARWC →
     Check) as the NARWC group (checks named "NARWC: …"), and resight groups whose values differ. Reads the survey
     folder's files, as the export does (the tables are saved after every change)."""
-    st = (getattr(rec.cfg, "settings", {}) or {}).get("narwc_export")
-    if not st or rec.survey is None:
+    sets = getattr(rec.cfg, "settings", {}) or {}
+    st = sets.get("narwc_export")
+    # 0.84: only with Tools → NARWC shown (Settings → General → Export tools), where Combined values can be chosen
+    if not st or rec.survey is None or "narwc" not in (sets.get("export_tools") or []):
         return False
     from .narwc import convert, source
     prefix = rec.survey["prefix"]
@@ -812,10 +808,11 @@ def run_narwc(rec, add, lab, S, E) -> bool:
 
 
 NARWC_CHECKS = [
-    ("NARWC", "With a NARWC template: the NARWC export's checks (Tools → NARWC → Check): required values on watch and on "
-     "sightings, labels with no code, Effort entries with no leg code, speeds, sightings in the same second as a watch change, "
-     "more than 15 behaviors, calves and counts, missing angles (line-transect), and sightings whose resights differ "
-     "(Tools → Resights → Combined values)."),
+    ("NARWC", "With a NARWC template and Tools → NARWC shown: the checks of turning the data into the NARWC format (Tools → "
+     "NARWC → Error check): labels with no code, Effort entries with no leg code, the aircraft altitude, headings, sightings in "
+     "the same second as a watch change, more than 15 behaviors, and sightings whose resights differ (Tools → Resights → "
+     "Combined values). The NARWC data checks (counts and calves, conditions on watch, ID reliability…) are the template's "
+     "rules (Tools → Rules)."),
 ]
 
 
@@ -826,7 +823,6 @@ CHECKS = [
      "Effort's Start and End rows: time and position only). Events: the time, position and type."),
     ("Now times filled", "A time column with a Now button (a drone's recovery, a drifter's pick-up…) still blank: it may not have been pressed yet."),
     ("Values from the lists", "Choices are in their lists (species, observers, behaviors, event types, sea state…)."),
-    ("Other placeholders", "Rows that use Other, the placeholder for an entry missing from a list (or the reticle reticles-Other): fill in the right entry after the survey."),
     ("Valid numbers, positions and times", "Numbers are numbers, positions are on the globe, times can be read."),
     ("Effort starts with Start / Survey ended", "The first Effort row is Start; the survey has an End row."),
     ("Times within the survey", "Nothing is timed before Start, after End, or in the future; rows are in time order."),

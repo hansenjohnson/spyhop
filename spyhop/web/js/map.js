@@ -208,6 +208,9 @@ export class MapView {
     this.layers.effortOff = L.layerGroup();
     overlays['Effort (on-effort track)'] = this.layers.effortOn;
     overlays['Track (off effort)'] = this.layers.effortOff;
+    // 0.84: the survey's start and end (Settings → General → Map display → Trackline)
+    this.layers.surveyLabels = L.layerGroup();
+    overlays['Survey start and end'] = this.layers.surveyLabels;
     overlays['Sightings'] = this.markerLayers.sightings;
     overlays['Resights'] = this.layers.resights;
     overlays['Events'] = this.markerLayers.events;
@@ -233,7 +236,7 @@ export class MapView {
     try { seen = JSON.parse(localStorage.getItem('wsr.overlays.seen') || 'null'); } catch {}
     const disp = this.app.S.config.display;
     for (const [name, layer] of Object.entries(overlays)) {
-      if (layer === this.layers.effortOn || layer === this.layers.effortOff) continue;
+      if (layer === this.layers.effortOn || layer === this.layers.effortOff || layer === this.layers.surveyLabels) continue;
       // a name new to this computer's saved list starts as its default
       const on = ov && (!seen || seen.includes(name)) && (seen || name !== 'Platform icon') ? ov.includes(name) : defaultsOn.includes(name);
       if (on) layer.addTo(this.map);
@@ -241,6 +244,7 @@ export class MapView {
     this._trackSync = true;
     if (disp.show_track_on !== '0') this.layers.effortOn.addTo(this.map);
     if (disp.show_track_off !== '0') this.layers.effortOff.addTo(this.map);
+    if (disp.show_survey_ends !== '0') this.layers.surveyLabels.addTo(this.map);
     this._trackSync = false;
     // 0.43: map tiles are chosen in Settings → Basemap; the menu has the layers only
     this.layerControl = new GroupedLayers({}, overlays, { position: 'topright', collapsed: true }).addTo(this.map);
@@ -295,7 +299,8 @@ export class MapView {
   // the Effort / Track entries switch the on- and off-effort track (Settings → General → Map display)
   trackToggle(e) {
     if (this._trackSync || !e?.layer) return;
-    const key = e.layer === this.layers.effortOn ? 'show_track_on' : e.layer === this.layers.effortOff ? 'show_track_off' : null;
+    const key = e.layer === this.layers.effortOn ? 'show_track_on' : e.layer === this.layers.effortOff ? 'show_track_off'
+      : e.layer === this.layers.surveyLabels ? 'show_survey_ends' : null;
     if (!key) return;
     const v = e.type === 'overlayadd' ? '1' : '0';
     if ((this.app.S.config.display[key] !== '0' ? '1' : '0') !== v) this.app.saveDisplay({ [key]: v });
@@ -305,7 +310,7 @@ export class MapView {
   syncTrackToggles() {
     const disp = this.app.S.config.display;
     this._trackSync = true;
-    for (const [layer, key] of [[this.layers.effortOn, 'show_track_on'], [this.layers.effortOff, 'show_track_off']]) {
+    for (const [layer, key] of [[this.layers.effortOn, 'show_track_on'], [this.layers.effortOff, 'show_track_off'], [this.layers.surveyLabels, 'show_survey_ends']]) {
       const want = disp[key] !== '0';
       if (want && !this.map.hasLayer(layer)) layer.addTo(this.map);
       if (!want && this.map.hasLayer(layer)) this.map.removeLayer(layer);
@@ -959,11 +964,10 @@ export class MapView {
     this.drawSurveyLabels();
   }
 
-  // 0.47: "Start" and "End" labels where the survey started and ended (Settings → General → Map display
-  // → Trackline: label_survey_start / label_survey_end, on by default)
+  // 0.47: "Start" and "End" labels where the survey started and ended (0.84: one layer, Survey start and end, in the
+  // layers menu and Settings → General → Map display → Trackline: show_survey_ends, on by default)
   drawSurveyLabels() {
-    const S = this.app.S, disp = S.config.display;
-    this.layers.surveyLabels ??= L.layerGroup().addTo(this.map);
+    const S = this.app.S;
     this.layers.surveyLabels.clearLayers();
     const rows = S.tables.effort?.rows || [];
     const at = (r, pt) => (r && r.Lat !== '' && !isNaN(+r.Lat) && r.Lon !== '' ? [+r.Lat, +r.Lon] : pt ? [+pt.Lat, +pt.Lon] : null);
@@ -975,8 +979,8 @@ export class MapView {
         .addTo(this.layers.surveyLabels);
     };
     const start = rows.find((r) => r.Effort === 'Start'), end = rows.at(-1)?.Effort === 'End' ? rows.at(-1) : null;
-    if (disp.label_survey_start !== '0' && (start || S.track[0])) label(at(start, S.track[0]), 'Start', start?.DateTime || S.track[0]?.DateTime, 'survey-start');
-    if (disp.label_survey_end !== '0' && end) label(at(end, S.track.at(-1)), 'End', end.DateTime, 'survey-end');
+    if (start || S.track[0]) label(at(start, S.track[0]), 'Start', start?.DateTime || S.track[0]?.DateTime, 'survey-start');
+    if (end) label(at(end, S.track.at(-1)), 'End', end.DateTime, 'survey-end');
   }
 
   // Add a point to the drawn trackline. The line is broken (not joined to the previous point) only at

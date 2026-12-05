@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
     await p.evaluate((id) => wsr.grids.sightings.select(id, 'Cue'), id);
     await p.keyboard.press('Enter'); await p.waitForTimeout(400);
     const items = await p.locator('.dd-item').evaluateAll((els) => els.map((e) => e.dataset.name));
-    if (items.join('|') !== 'Blow|Body at surface|Body subsurface|Water disturbance|Breach|Other') throw new Error(items.join('|'));
+    if (items.join('|') !== 'Blow|Body|Sub|Splash|Breach|Other') throw new Error(items.join('|'));
     if (!/blow \(spout\)/.test(await p.locator('.dd-item[data-name="Blow"]').textContent())) throw new Error('no definition');
     await p.keyboard.type('brea'); await p.keyboard.press('Enter'); await p.waitForTimeout(800);
     const row = (await api('/api/bootstrap')).tables.sightings.rows.find((r) => r.RowID === id);
@@ -38,7 +38,7 @@ const { chromium } = require('playwright');
     const n = await p.locator('#dd-tabs button[data-list=cues] .count').textContent();
     if (n !== '6') throw new Error('count ' + n);
     const t = await p.evaluate(() => { const pn = document.getElementById('pane-dropdowns'); return pn.innerText + ' ' + [...pn.querySelectorAll('input, textarea')].map((x) => x.value).join(' '); });
-    if (!/Water disturbance/.test(t) || !/Splashes, white water/.test(t)) throw new Error(t.slice(0, 300));
+    if (!/Splash/.test(t) || !/Splashes, white water/.test(t)) throw new Error(t.slice(0, 300));
     if (!(await p.locator('#pane-dropdowns tbody input').first().isDisabled())) throw new Error('not locked');
   });
 

@@ -294,8 +294,7 @@ def test_survey_line_formats(tmp_path, fmt):
     assert s1["BLOCK"] == "B1" and s1["STRATUM"] == "S" and s1["ANGLEL"] == "" and s3["ANGLEL"] == "12.5"
     fix = next(r for r in res.rows if r["TIME"] > "121600" and r["_kind"] == "Track")
     assert fix["LEGTYPE"] == "4" and fix["LEGSTAGE"] == ""             # circling, after a break-off
-    if fmt == "line-transect":
-        assert any(i.check == "Angles" for i in res.issues)
+    assert not any(i.check in ("Angles", "Speed", "Missing required values") for i in res.issues)   # 0.84: rules
 
 
 def test_behav_over_15_and_unmapped(tmp_path):
@@ -540,7 +539,7 @@ def _narwc_rec(tmp_path, fmt="pop"):
     rec = Recorder(tmp_path)
     rec.decoder.feed(__import__("spyhop.nmea", fromlist=["with_checksum"]).with_checksum(
         "GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
-    rec.cfg.save_settings({"narwc_export": {"format": fmt}})
+    rec.cfg.save_settings({"narwc_export": {"format": fmt}, "export_tools": ["narwc"]})
     rec.start_survey("N", meta={"platform_type": "Shipboard", "platform_name": "P", "organization": "O",
                                 "chief_scientist": "C", "chief_scientist_email": "c@example.org"})
     return rec
@@ -554,12 +553,18 @@ def test_error_check_narwc_group_and_overrides(tmp_path):
                            "Glare": "None", "Port": "OBS1", "Recorder": "OBS2", "Starboard": "OBS3"})
     s1 = rec.new_row("sightings", {"Species": "Fin whale", "Count": "2", "NumConf": "Exact", "Images": "None", "Observer": "OBS1"})["row"]
     rep = qc.run_qc(rec)
-    group = [i for i in rep["issues"] if i["check"].startswith("NARWC: ")]
-    miss = [i for i in group if i["check"] == "NARWC: Missing required values"]
-    assert miss and miss[0]["row_id"] == s1["RowID"] and "IDREL" in miss[0]["message"] and miss[0]["label"] == "Sighting 1"
+    # 0.84: a blank IDrel is the Blank cells check's (and the template's rules'), not the NARWC group's
+    assert not [i for i in rep["issues"] if i["check"].startswith("NARWC: ") and "IDREL" in i["message"]]
+    assert any(i["check"] == "Blank cells" and i["column"] == "IDrel" and i["row_id"] == s1["RowID"] for i in rep["issues"])
     assert any(c[0] == "NARWC" for c in rep["checks"])
     rec.edit("sightings", s1["RowID"], {"IDrel": "Definite"})
-    assert not [i for i in qc.run_qc(rec)["issues"] if i["check"] == "NARWC: Missing required values"]
+    # 0.84: with Tools → NARWC hidden (Settings → General → Export tools), no NARWC group
+    rec.cfg.settings["export_tools"] = []
+    rec.new_row("sightings", {"Species": "Sei whale", "Count": "3", "NumConf": "±1", "IDrel": "Definite", "Images": "Photos",
+                              "ResightOf": "1", "Observer": "OBS1"})
+    assert not [i for i in qc.run_qc(rec)["issues"] if i["check"].startswith("NARWC")]
+    rec.undo("sightings")
+    rec.cfg.settings["export_tools"] = ["narwc"]
     # a resight that differs: an info issue until a value is chosen
     r1 = rec.new_row("sightings", {"Species": "Sei whale", "Count": "3", "NumConf": "±1", "IDrel": "Definite", "Images": "Photos",
                                    "ResightOf": "1", "Observer": "OBS1"})["row"]

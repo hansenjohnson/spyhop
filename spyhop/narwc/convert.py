@@ -405,14 +405,16 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
     alt_gps = sv.gps_alt if sv.settings.get("altitude_source") == "gps" else []
     alt_gps_t = [p[0] for p in alt_gps]
 
-    def alt_at(t):
+    def alt_at(t, fallback=None):
+        """0.84: fallback, the effort row in force's Alt (the default observer altitude when it has none)"""
+        dflt = alt_default if fallback is None else fallback
         if not alt_gps or t is None:
-            return alt_default
+            return dflt
         import bisect
         i = bisect.bisect_left(alt_gps_t, t.timestamp())
         near = [alt_gps[j] for j in (i - 1, i) if 0 <= j < len(alt_gps) and abs(alt_gps[j][0] - t.timestamp()) <= 60]
         if not near:
-            return alt_default
+            return dflt
         m = min(near, key=lambda p: abs(p[0] - t.timestamp()))[1]
         return m if sv.settings.get("altitude_unit") == "m" else m / 0.3048
     # 0.79: the columns filled from the water temperature, by record kind
@@ -552,7 +554,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
             if s and fld in header:
                 rec[fld] = (r.get(s[1]) or "").strip()
         if aerial:
-            a = alt_at(t)
+            a = alt_at(t, _num(r.get("Altitude")))      # 0.84: Effort has an Alt column
             if kind == "Sighting":
                 sa = F.source(st, "ALT")
                 v = _num(src.get(sa[1])) if sa else None
@@ -632,9 +634,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
 
 
 def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
-    """The data checks of Tools → NARWC → Check (and the export report)."""
-    fmt = res.format
-    req = F.REQUIRED[fmt]
+    """The checks of Tools → NARWC → Error check (and the export report): turning the data into the format."""
 
     def add(level, check, msg, rec=None):
         src = (rec or {}).get("_src") or {}
@@ -645,40 +645,14 @@ def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
     def t(rec):
         return f"{rec['TIME'][:2]}:{rec['TIME'][2:4]}:{rec['TIME'][4:]}"
 
-    # missing required values: conditions on watch (once per Effort row in force), sightings, aircraft altitude
-    cond_seen = set()
-    eff_in_force = None
+    # 0.84: the data checks (conditions on watch, counts and calves, sightings' required values) are the NARWC
+    # templates' rules (Tools → Rules), run by the Error check; these are the checks of turning the data into the format
+    alt_seen = False
     for rec in res.rows:
-        if rec["_kind"] == "Effort":
-            eff_in_force = rec
-        on = rec["LEGSTAGE"] not in ("", "0") or (fmt != "pop" and rec["LEGTYPE"] not in ("", "0"))
-        if on:
-            miss = [f for f in ("BEAUFORT", "VISIBLTY", "CLOUD") if f in req and not rec[f]]
-            key = (id(eff_in_force), tuple(miss))
-            if miss and key not in cond_seen:
-                cond_seen.add(key)
-                where = f"the Effort row at {t(eff_in_force)}" if eff_in_force else "the start of the survey (no Effort row yet)"
-                add("error", "Missing required values", f"On watch with no {', '.join(miss)} from {where}.", eff_in_force or rec)
-        if rec["_kind"] == "Sighting":
-            miss = [f for f in ("SPECCODE", "IDREL", "CONFIDNC", "PHOTOS") if not rec[f]]
-            if miss:
-                add("error", "Missing required values", f"Sighting {rec['SIGHTNO']} at {t(rec)}: no {', '.join(miss)}.", rec)
-            if not rec["NUMBER"] and rec["CONFIDNC"] != "11":
-                add("warning", "Count blank", f"Sighting {rec['SIGHTNO']} at {t(rec)}: no count, and its precision isn't "
-                    "“number unknown” (11).", rec)
-            n, c = _num(rec["NUMBER"]), _num(rec["NUMCALF"])
-            if n is not None and c is not None and c == n:       # 0.81: only calves (a calf on its own): a note
-                add("info", "Only calves", f"Sighting {rec['SIGHTNO']} at {t(rec)}: the count is all calves ({int(c)}), so only "
-                    "calves were seen. The guide records a lone calf with NUMBER blank and NUMCALF 1; say so in the notes.", rec)
-            elif n is not None and c is not None and c > n:
-                add("warning", "Calves", f"Sighting {rec['SIGHTNO']} at {t(rec)}: {int(c)} calves with a count of {int(n)} "
-                    "(NARWC wants calves fewer than the count).", rec)
-        if aerial and not rec["ALT"]:
-            key = ("alt",)
-            if key not in cond_seen:
-                cond_seen.add(key)
-                add("error", "Missing required values", "Aircraft altitude (ALT) is blank: set the default observer altitude "
-                    "(Settings → General) or fill Alt on the sightings.", rec)
+        if aerial and not rec["ALT"] and not alt_seen:
+            alt_seen = True
+            add("error", "Aircraft altitude", "Aircraft altitude (ALT) is blank: set the default observer altitude "
+                "(Settings → General) or fill Alt on the sightings and Effort rows.", rec)
         if not rec["HEADING"] and rec["_kind"] != "Track":
             add("info", "Heading", f"{'Sighting ' + rec['SIGHTNO'] if rec['_kind'] == 'Sighting' else 'Effort row'} at {t(rec)}: "
                 "no heading (no GPS course within a minute).", rec)
@@ -698,38 +672,11 @@ def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
         if rec["_kind"] == "Sighting" and k in stage_secs:
             add("warning", "Sighting at a watch change", f"Sighting {rec['SIGHTNO']} at {t(rec)} is in the same second as a "
                 f"{names[stage_secs[k]]} record: they're separate events, but check which came first.", rec)
-    # speed between successive events
-    prev = None
-    hi = 250.0 if aerial else 35.0
-    for rec in res.rows:
-        la, lo = _num(rec["LAT_DD"]), _num(rec["LONG_DD"])
-        if la is None or lo is None:
-            continue
-        tt = parse_time(rec["_src"].get("DateTime", ""))
-        if prev is not None and tt is not None:
-            dt = (tt - prev[2]).total_seconds()
-            if dt > 0:
-                from ..geo import haversine_m
-                kn = haversine_m(prev[0], prev[1], la, lo) / 1852 / (dt / 3600)
-                if kn > hi:
-                    add("warning", "Speed", f"{kn:.0f} kn between {prev[3]} and {t(rec)} (more than {hi:.0f} kn).", rec)
-                elif aerial and kn < 40 and rec["LEGSTAGE"] not in ("", "0") and dt >= 60:
-                    add("warning", "Speed", f"{kn:.0f} kn on watch between {prev[3]} and {t(rec)} (an aircraft below 40 kn).", rec)
-        if tt is not None:
-            prev = (la, lo, tt, t(rec))
     # resight groups whose values differ
     for g in res.groups:
         res.issues.append(Issue("info", "Resights combined", f"Sighting {g['sightno']} combines {len(g['rows']) - 1} resight(s) "
                                 f"({', '.join(g['rows'][1:])}): " + "; ".join(f"{k}: {v[0] or 'blank'} ({'chosen' if v[1] == 'chosen' else 'from ' + str(v[1])})" for k, v in g["chosen"].items()),
                                 "sightings"))
-    # line-transect: on-effort sightings need right-angle distances (Spyhop leaves the angles blank)
-    if fmt == "line-transect":
-        n = sum(1 for rec in res.rows if rec["_kind"] == "Sighting" and rec["LEGTYPE"] == "2" and rec["LEGSTAGE"] == "2"
-                and not rec["ANGLEL"] and not rec["ANGLER"] and not rec["STRIP"])
-        if n:
-            res.issues.append(Issue("warning", "Angles", f"{n} on-effort sighting(s) have no declination angle or strip (ANGLEL, "
-                                    "ANGLER, STRIP): map them to the columns your team records them in (Tools → NARWC → Field "
-                                    "mapping), add them before sending, or use the intermediate format."))
     if res.stats.get("glare_unknown"):
         res.issues.append(Issue("info", "Glare side", f"{res.stats['glare_unknown']} record(s) have glare with no bearings (or no heading "
                                 "for true or magnetic ones), so GLAREL/GLARER are blank on them."))

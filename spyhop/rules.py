@@ -17,6 +17,9 @@ A value in [brackets] is another column of the same row, e.g.  Count >= [Calves]
 For Sightings a link to a resight counts for its first sighting, and (links to resights off) a resight counts the
 links to its first sighting.
 
+0.84: Sightings also have "@effort", the Effort value in force at the sighting's time (the last Effort row at or
+before it), e.g. if @effort is TRANSECT then Bearing is not blank.
+
 A condition on a blank cell is false, except "is blank" (so a rule doesn't apply to a row whose "if"
 cell is blank, and a "then" test fails on a blank cell). Number tests are false unless both sides are
 numbers (so NA doesn't count as a number).
@@ -64,6 +67,9 @@ DEFAULT_RULES = (COLUMNS, [
 ])
 
 
+EFFORT_AT = "@effort"           # 0.84: a sighting's effort in force
+
+
 def kind(col: dict | None) -> str | None:
     """The kind of value a column holds, for rules (None: not usable in a rule, e.g. times and positions)."""
     if not col or (col.get("hidden") and not col.get("rules")) or col["key"] in ("RowID", "Map"):
@@ -89,6 +95,8 @@ def columns(table: str) -> list[dict]:
             out.append({"key": c["key"], "label": c["label"], "kind": k, "list": c.get("list")})
     for k in linking(table):
         out.append({"key": f"@{k}", "label": f"{schema.TABS[k]['title']} rows linked to it", "kind": "count", "list": None})
+    if table == "sightings" and "effort" in schema.TABS:          # 0.84: the effort in force
+        out.append({"key": EFFORT_AT, "label": "Effort in force", "kind": "choice", "list": "effort"})
     return out
 
 
@@ -295,6 +303,25 @@ class LinkCounter:
             if o:
                 self.resights.setdefault(o, []).append(n)
         self.link_resights = link_resights
+        # 0.84: the Effort rows in time order, for a sighting's effort in force
+        from .recorder import parse_time
+        eff = []
+        for r in tables.get("effort") or []:
+            t = parse_time(r.get("DateTime") or "") if r.get("DateTime") else None
+            if t is not None:
+                eff.append((t.timestamp(), str(r.get("Effort") or "")))
+        eff.sort(key=lambda x: x[0])
+        self.eff_t, self.eff_v = [x[0] for x in eff], [x[1] for x in eff]
+        self._parse = parse_time
+
+    def effort_at(self, row: dict) -> str:
+        """The Effort value of the last Effort row at or before the row's time ('' before the first, or no time)."""
+        import bisect
+        t = self._parse(row.get("DateTime") or "") if row.get("DateTime") else None
+        if t is None:
+            return ""
+        i = bisect.bisect_right(self.eff_t, t.timestamp()) - 1
+        return self.eff_v[i] if i >= 0 else ""
 
     def count(self, table: str, row: dict, frm: str) -> int:
         key = "SightNo" if table == "sightings" else schema.TABS[table].get("seq")
@@ -315,7 +342,10 @@ def with_counts(rule: dict, row: dict, counter: LinkCounter | None) -> dict:
     need = {c["column"][1:] for c in rule["if"] + rule["then"] if c["column"].startswith("@")}
     if not need:
         return row
-    return {**row, **{f"@{k}": str(counter.count(rule["table"], row, k) if counter else 0) for k in need}}
+    out = {**row, **{f"@{k}": str(counter.count(rule["table"], row, k) if counter else 0) for k in need if f"@{k}" != EFFORT_AT}}
+    if EFFORT_AT[1:] in need and rule["table"] == "sightings":
+        out[EFFORT_AT] = counter.effort_at(row) if counter else ""
+    return out
 
 
 def broken(rule: dict, rows: list[dict], is_resight=None, counter: LinkCounter | None = None) -> list[tuple[dict, str]]:

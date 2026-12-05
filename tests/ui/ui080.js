@@ -1,7 +1,7 @@
 // 0.80.0: minor edits. The Templates list's Description wraps; Settings → General → Audio switches audio recording
 // off and on (Settings → Audio, the Audio table, Entry → Voice and the Record buttons go and come back); the default
-// template's own events table is called Events; Settings → Inputs → Instrument columns: an instrument reading typed
-// in on this computer is left blank with no mark; the NARWC POP template: Event log hidden, audio off, Photos list.
+// template's own events table is called Events; (0.84: Settings → Inputs → Instrument columns is gone);
+// the NARWC POP template: Event log hidden, audio off, Photos list.
 // Server: bash tests/ui/restart.sh fresh   (a survey is open, the simulator on)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -42,35 +42,6 @@ const path = require('path');
     await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(500);
     await p.locator('#settings-audio').check(); await p.waitForTimeout(3000);
     if (!(await p.locator('#tabs button[data-tab=recordings]').isVisible()) || !(await p.locator('#subtabs button[data-tab=voicesettings]').count())) throw new Error('not back');
-  });
-
-  await step('Settings → Inputs → Instrument columns: Typed in leaves SST blank and unmarked', async () => {
-    // an SST column on Effort (needs no survey: end and close it first)
-    await api('/api/survey/end', {}); await api('/api/survey/close', {});
-    const c = (await boot()).config;
-    const eff = JSON.parse(JSON.stringify(c.table_builtins?.effort || { key: 'effort', builtin: true, columns: [] }));
-    await p.evaluate(() => wsr.showTab('tablesconfig')); await p.waitForTimeout(400);
-    await p.click('#pane-tablesconfig .tbl-item.builtin-tab[data-key=effort] .tbl-name'); await p.waitForTimeout(300);
-    await p.click('#tbl-add-own'); await p.waitForTimeout(200);
-    const last = p.locator('#tbl-builtin tbody tr').last();
-    await last.locator('.b-key').fill('SST'); await last.locator('.b-label').fill('SST');
-    await last.locator('select.tbl-type').selectOption('instrument'); await p.waitForTimeout(300);
-    await p.locator('#tbl-builtin tbody tr').last().locator('select.tbl-fill').selectOption('water_temp'); await p.waitForTimeout(300);
-    await p.click('#tables-save'); await p.waitForTimeout(1500);
-    await p.reload(); await p.waitForTimeout(2500);
-    await p.evaluate(() => wsr.showTab('inputs')); await p.waitForTimeout(600);
-    const tr = p.locator('#inst-columns-table tr[data-fill=water_temp]');
-    if (!/Effort: SST \(°C\)/.test(await tr.innerText())) throw new Error(await tr.innerText());
-    await tr.locator('select.inst-col-how').selectOption('typed'); await p.waitForTimeout(800);
-    if (JSON.stringify((await boot()).config.settings.fill_manual) !== '["water_temp"]') throw new Error('not saved');
-    await p.screenshot({ path: '/tmp/ui080_inputs.png' });
-    await api('/api/survey/start', { name: 'M1', meta: { platform_type: 'Shipboard' } }); await p.waitForTimeout(3500);
-    const r = (await api('/api/tab/effort/add', { prefill: { Effort: 'ON' } })).row;
-    if (r.SST !== '' || /[in]=SST/.test(r.Voice || '')) throw new Error(JSON.stringify([r.SST, r.Voice]));
-    await p.evaluate(() => wsr.showTab('inputs')); await p.waitForTimeout(600);
-    await p.locator('#inst-columns-table tr[data-fill=water_temp] select.inst-col-how').selectOption('nmea'); await p.waitForTimeout(800);
-    const r2 = (await api('/api/tab/effort/add', { prefill: { Effort: 'ON' } })).row;
-    if (!/^\d/.test(r2.SST) || !/i=SST/.test(r2.Voice)) throw new Error(JSON.stringify([r2.SST, r2.Voice]));
   });
 
   await step('The NARWC POP template: Event log hidden, audio off, Photos without Cine; the Description wraps', async () => {

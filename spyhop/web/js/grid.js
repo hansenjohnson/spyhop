@@ -399,7 +399,7 @@ export class Grid {
           if (ins === 'n' && !v) td.append(el('span', { class: 'if-none' }, 'no reading'));
           td.title = ins === 'i' ? `From the instrument: ${src}, when the row was added. Type a value to replace it.`
             : altGps ? `No recent GPS altitude when the row was added (none in the 60 s before, or near the row’s time)${v ? ': this is the default observer altitude' : ''}. Type the value if you have it.`
-            : `No recent reading of ${src} when the row was added (none in the 60 s before, or near the row’s time). Type the value if you have it. If this vessel’s network never has it, choose Typed in (Settings → Inputs → Instrument columns).`;
+            : `No recent reading of ${src} when the row was added (none in the 60 s before, or near the row’s time). Type the value if you have it. If this vessel’s network never has it, make it an ordinary number column (Survey → Tables).`;
         }
         const hit = qc?.get(`${r.RowID}|${c.key}`);
         if (hit) mark(td, hit);
