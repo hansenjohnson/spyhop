@@ -221,6 +221,46 @@ def resolve(address: str) -> tuple[str, str]:
     return "url", a
 
 
+# 0.85: the official templates: the spyhop-templates repository's index.json (written by its build script). The
+# environment variable SPYHOP_OFFICIAL_TEMPLATES gives another index's address (for testing).
+OFFICIAL_REPO = "hansenjohnson/spyhop-templates"
+OFFICIAL_BRANCH = "main"
+
+
+def official_index_url() -> str:
+    return os.environ.get("SPYHOP_OFFICIAL_TEMPLATES") or \
+        f"https://raw.githubusercontent.com/{OFFICIAL_REPO}/{OFFICIAL_BRANCH}/index.json"
+
+
+def official_templates() -> dict:
+    """The official templates: {repo, page, templates: [{name, version, description, min_spyhop, url, newer_spyhop}]}.
+    Each url is the template's zip (raw), which Survey → Templates checks like any web address."""
+    index = official_index_url()
+    req = urllib.request.Request(index, headers={"User-Agent": f"Spyhop/{__version__}", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+            data = json.loads(r.read(1_000_000).decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise TemplateError(f"The list of official templates couldn't be read (error {e.code}).")
+    except (urllib.error.URLError, OSError) as e:
+        raise TemplateError(f"Couldn't reach the official templates. Are you online? ({getattr(e, 'reason', e)})")
+    except ValueError:
+        raise TemplateError("The list of official templates couldn't be read (it isn't valid JSON).")
+    base = index.rsplit("/", 1)[0] + "/"
+    mine = version_tuple(__version__) or ()
+    out = []
+    for t in (data.get("templates") if isinstance(data, dict) else None) or []:
+        if not isinstance(t, dict) or not t.get("name") or not t.get("file"):
+            continue
+        f = str(t["file"]).lstrip("/")
+        url = f if re.match(r"^https?://", f) else urllib.parse.urljoin(base, f)
+        need = str(t.get("min_spyhop") or "")
+        out.append({"name": str(t["name"]), "version": str(t.get("version") or ""), "description": str(t.get("description") or ""),
+                    "min_spyhop": need, "url": url,
+                    "newer_spyhop": bool(need and version_tuple(need) and version_tuple(need) > mine)})
+    return {"repo": OFFICIAL_REPO, "page": f"https://github.com/{OFFICIAL_REPO}", "index": index, "templates": out}
+
+
 def fetch(address: str) -> tuple[dict[str, bytes], str]:
     """The template's files as {path inside it: bytes}, and a short description of the source."""
     files, source, _name = fetch_named(address)
@@ -728,6 +768,7 @@ def template_to_zip(t: dict) -> bytes:
     doc = {"spyhop_template": FORMAT, "min_spyhop": (t.get("info") or {}).get("min_spyhop") or FORMAT_MIN,
            "made_with": (t.get("info") or {}).get("made_with") or __version__,
            "includes": [k for k in OPTIONAL if t.get(k) is not None],
+           "identity": (t.get("info") or {}).get("identity") or {},      # 0.85: kept (0.75–0.84: a copy lost it)
            "history": list(reversed(t["history"]))}
     s = t.get("settings")
     if s:

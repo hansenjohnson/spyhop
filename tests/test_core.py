@@ -5016,3 +5016,30 @@ def test_effort_alt_copy_forward_rules_effort_and_inserted_heading(tmp_path):
     # Other: no check of its own
     rec.new_row("sightings", {"Species": "Other", "Count": "1"})
     assert not any("placeholder" in i["message"] for i in qc.run_qc(rec)["issues"])
+
+
+def test_web_copy_of_a_template_keeps_everything():
+    """0.85: a template pulled from the web is kept as a copy (template_to_zip): its identity is kept too (0.75–0.84
+    lost it), as are its lists, tables, rules and settings."""
+    from spyhop import templates
+    raw = (Path(__file__).parent / "data" / "narwc" / "narwc-pop.spyhop-template.zip").read_bytes()
+    a = templates.read_template(templates.unzip(raw))
+    b = templates.read_template(templates.unzip(templates.template_to_zip(a)))
+    assert a["info"]["identity"]["name"] == "narwc-pop" and b["info"]["identity"] == a["info"]["identity"]
+    assert b["csv"] == a["csv"] and b["settings"]["settings"] == a["settings"]["settings"]
+    assert b["info"]["min_spyhop"] == a["info"]["min_spyhop"]
+
+
+def test_official_templates_index(tmp_path, monkeypatch):
+    """0.85: Survey → Templates → Official templates reads the spyhop-templates repository's index.json."""
+    from spyhop import templates
+    assert templates.official_index_url() == "https://raw.githubusercontent.com/hansenjohnson/spyhop-templates/main/index.json"
+    (tmp_path / "index.json").write_text(json.dumps({"format": 1, "templates": [
+        {"name": "narwc-pop", "version": "1.1", "description": "POP", "min_spyhop": "0.84.0", "file": "zips/narwc-pop.spyhop-template.zip"},
+        {"name": "later", "version": "1.0", "min_spyhop": "99.0", "file": "zips/later.spyhop-template.zip"},
+        {"name": "broken"}]}), encoding="utf-8")
+    monkeypatch.setenv("SPYHOP_OFFICIAL_TEMPLATES", (tmp_path / "index.json").as_uri())
+    d = templates.official_templates()
+    assert [t["name"] for t in d["templates"]] == ["narwc-pop", "later"]
+    assert d["templates"][0]["url"].endswith("/zips/narwc-pop.spyhop-template.zip") and not d["templates"][0]["newer_spyhop"]
+    assert d["templates"][1]["newer_spyhop"] and d["page"] == "https://github.com/hansenjohnson/spyhop-templates"

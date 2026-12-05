@@ -1,4 +1,4 @@
-// 0.82.0: the altitude settings back in Settings → General → Altitude and reticles (unit fixed during a survey; the
+// 0.82.0: the altitude settings back in Settings → General → Altitude and reticles (0.85: the unit in Survey → Data collection, fixed during a survey; the
 // default observer altitude changeable); New sightings' Alt from the GPS altitude (the simulator's GGA: 5 m), marked.
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh   (no survey, the simulator on)
 const { chromium } = require('playwright');
@@ -17,11 +17,11 @@ const { chromium } = require('playwright');
 
   await step('Settings → General → Altitude and reticles has the unit, the default and New sightings’ Alt; Data collection has neither', async () => {
     await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(400);
-    if (await p.locator('#pane-datacollection #altitude-unit, #pane-datacollection #observer-altitude').count()) throw new Error('still in Data collection');
+    if (await p.locator('#pane-datacollection #observer-altitude').count()) throw new Error('still in Data collection');
+    await p.locator('#pane-datacollection #altitude-unit').selectOption('m'); await p.waitForTimeout(1200);      // 0.85: the unit is here
     await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(500);
     const sec = p.locator('section.settings-sec:has(h3:has-text("Altitude and reticles"))');
-    for (const id of ['#altitude-unit', '#observer-altitude', '#altitude-source']) if (!(await sec.locator(id).count())) throw new Error('no ' + id);
-    await sec.locator('#altitude-unit').selectOption('m'); await p.waitForTimeout(1200);
+    for (const id of ['#observer-altitude', '#altitude-source']) if (!(await sec.locator(id).count())) throw new Error('no ' + id);
     await p.locator('#observer-altitude').fill('300'); await p.locator('#observer-altitude').dispatchEvent('change'); await p.waitForTimeout(800);
     const st = (await boot()).config.settings;
     if (st.altitude_unit !== 'm' || st.observer_altitude !== '300') throw new Error(JSON.stringify([st.altitude_unit, st.observer_altitude]));
@@ -33,8 +33,9 @@ const { chromium } = require('playwright');
     const r0 = await api('/api/survey/start', { name: 'Air', meta: { platform_type: 'Aerial' } }); await p.waitForTimeout(3000);
     if (r0.ok === false) throw new Error(JSON.stringify(r0));
     await p.reload(); await p.waitForTimeout(3000);
-    await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(500);
+    await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(500);
     if (!(await p.locator('#altitude-unit').isDisabled())) throw new Error('unit not fixed');
+    await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(500);
     if (await p.locator('#observer-altitude').isDisabled()) throw new Error('default fixed');
     await p.locator('#observer-altitude').fill('250'); await p.locator('#observer-altitude').dispatchEvent('change'); await p.waitForTimeout(800);
     if ((await boot()).config.settings.observer_altitude !== '250') throw new Error('not changed during the survey');

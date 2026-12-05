@@ -1984,6 +1984,15 @@ class App:
                        current=cfg.settings.get("template_current") or None,
                        status=templates.current_status(cfg))
 
+    async def templates_official(self, request):
+        """0.85: Survey → Templates → Official templates (the spyhop-templates repository's index.json)."""
+        self.net_check("template")
+        try:
+            d = await asyncio.get_running_loop().run_in_executor(None, templates.official_templates)
+        except templates.TemplateError as e:
+            raise ValueErrorMsg(str(e))
+        return json_ok(**d)
+
     async def templates_status(self, request):
         """Is the current template saved as a template? (templates.current_status; asked before a survey starts)"""
         st = await asyncio.get_running_loop().run_in_executor(None, templates.current_status, self.rec.cfg)
@@ -2220,6 +2229,7 @@ class App:
         r.add_post("/api/rules/test", self.test_rule)
         r.add_get("/api/templates", self.templates_list)
         r.add_get("/api/templates/status", self.templates_status)
+        r.add_get("/api/templates/official", self.templates_official)
         r.add_post("/api/templates/check", self.templates_check)
         r.add_post("/api/templates/use", self.templates_use)
         r.add_post("/api/templates/backup", self.templates_backup)

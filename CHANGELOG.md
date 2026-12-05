@@ -6,6 +6,13 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.85.0 — 2026-12-05
+
+- **The altitude unit is in Survey → Data collection,** with the other settings that are locked while a survey is under way (it was in Settings → General, 0.82–0.84). Settings → General shows it, with a link.
+- **Survey → Templates in three parts:** 1. templates on this computer; 2. **official templates**, listed from the [spyhop-templates](https://github.com/hansenjohnson/spyhop-templates) repository on GitHub (its `index.json`), each with what this computer has of it and *update available* when there's a newer version, and **Check** to see what it would change; 3. a template from the web (your team's own, by address).
+- **Saving a changed template offers the next version** (1.0 → 1.1, 2 → 3), which you can change.
+- **Fixed: a template got from the web lost its name and version** in the copy kept in the templates folder (since 0.75).
+
 ## 0.84.0 — 2026-12-05
 
 - **Settings, one setting a line.** Settings → General (and the other settings panes) now put each setting on a line of its own, its label in one column and its box beside it, instead of a grid that wrapped differently as the pane got wider.

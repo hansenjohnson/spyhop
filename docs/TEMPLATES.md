@@ -58,7 +58,7 @@ Spyhop names the templates it saves **`<name>.spyhop-template.zip`**. They are o
 
 **Starting a survey:** if the current template isn't saved as a template (or has changed since it was saved), Start New Survey offers to save it first (**Save as a new template…**, or **Update…** the template it came from), or to start without saving. Each survey's details record, behind the scenes, the Spyhop version and the saved template the current template came from, and whether it still matched that template when the survey started.
 
-A team usually keeps its template on the web too, so each computer can get the latest when it has internet (**Get a template from the web**). Nothing is downloaded until someone presses **Check**. A template is small (usually well under 100 KB), so checking at sea costs very little. Spyhop keeps a copy of each template it gets from the web in the templates folder, so it can be used again offline.
+A team usually keeps its template on the web too, so each computer can get the latest when it has internet (Survey → Templates → **A template from the web**). The templates published with Spyhop (the NARWC templates) are listed under **Official templates**, from the [spyhop-templates](https://github.com/hansenjohnson/spyhop-templates) repository's `index.json`. Nothing is downloaded until someone presses **Check**. A template is small (usually well under 100 KB), so checking at sea costs very little. Spyhop keeps a copy of each template it gets from the web in the templates folder, so it can be used again offline.
 
 ## What's in a template
 
@@ -136,7 +136,7 @@ You can also type the **path of a zip or folder on this computer**, such as a te
 
 ## Using a template
 
-1. Press **Select** on a template in the list. For the team's template on the web, paste its address once under **Get a template from the web** (Spyhop remembers it) and press **Check**.
+1. Press **Select** on a template in the list. For the team's template on the web, paste its address once under **A template from the web** (Spyhop remembers it) and press **Check**; for an official template, press **Check** beside it under **Official templates**.
 2. Spyhop lists what would happen to each part of the template: new, changed, same, removed, or *already here — this computer's is kept*, with row counts and the settings that would change (e.g. *Clock: local → UTC*). It also shows the minimum Spyhop version, which online overlays it switches on, the template's recent changes and any problems.
 3. Leave **Save a backup of the current template first** ticked. Backups go in `templates/backups`.
 4. Press **Use it** (or **Pull it** for a template from the web). The template's files replace the ones in `templates/current`, and the new lists, shortcuts, settings and inputs are used straight away, with no need to restart. A template from the web is also saved in `templates/saved`, replacing an older copy with the same name.

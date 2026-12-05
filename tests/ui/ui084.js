@@ -92,8 +92,8 @@ const { chromium } = require('playwright');
     if (!(await keys('effort')).includes('Altitude')) throw new Error('no Alt in Effort');
     const e = (await api('/api/tab/effort/add', { prefill: { Effort: 'ON' } })).row;
     if (e.Altitude !== '10') throw new Error(JSON.stringify(e.Altitude));
-    await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(500);
-    if (!(await p.locator('#altitude-unit').isDisabled()) || !(await p.locator('#altitude-unit-locked').isVisible())) throw new Error('no note');
+    await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(500);      // 0.85: the unit is in Data collection
+    if (!(await p.locator('#altitude-unit').isDisabled())) throw new Error('not locked');
     const s1 = (await api('/api/tab/sightings/add', { prefill: { Species: 'Other', Count: '1', Distance: '800' } })).row;
     if (s1.DistUnit !== 'm') throw new Error('unit not guessed: ' + s1.DistUnit);
     await p.waitForTimeout(1200);

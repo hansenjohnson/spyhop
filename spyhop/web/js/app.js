@@ -2601,9 +2601,11 @@ class App {
     const btn = (label, attrs, fn) => el('button', { ...attrs, onclick: fn }, label);
 
     // ---- the current template and the saved templates
+    // 0.85: three parts: on this computer, the official templates (spyhop-templates on GitHub), any other from the web
     const kids = [
       el('p', {}, 'A template is your team’s Spyhop settings in one small file, so every computer records the same way: the species, event types, observers and behaviors lists, keyboard shortcuts, map display, saved reports, shared settings (clock, units, tracking, keep awake, raw NMEA log), the named GPS / NMEA inputs (serial, UDP, TCP, gpsd: each computer chooses which it uses and its primary), the map feeds and which online overlays are on, and, if you choose, waypoints, routes and overlays. Update the template and use it again whenever the team changes something. The current template is the one in use, kept unzipped in templates/current of Spyhop’s folder; saved templates are zip files in templates/saved. Share one by uploading it (or copying it to a USB stick). Offline charts, survey data, file replays, the simulator and the data folder are never in a template.'),
     ];
+    kids.push(el('h4', { id: 'tpl-local-head' }, '1. Templates on this computer'));
     if (!L) kids.push(el('p', { class: 'hint' }, tp.loading ? 'Reading the templates folder…' : ''));
     else {
       let curText;
@@ -2622,7 +2624,7 @@ class App {
           L.status.modified ? el('span', { class: 'pill warn', id: 'tpl-modified', title: `Changed since it was saved: ${(L.status.changed || []).join(', ') || 'see Update'}` }, 'modified') : null));
       }
       kids.push(el('p', { class: 'hint' }, 'Templates in ', el('span', { class: 'mono' }, L.folder)));
-      if (!L.templates.length) kids.push(el('p', { class: 'hint', id: 'tpl-none' }, 'No saved templates yet. Save the current template, or get one from a web address below.'));
+      if (!L.templates.length) kids.push(el('p', { class: 'hint', id: 'tpl-none' }, 'No saved templates yet. Save the current template, or get an official one or one from a web address below.'));
       else {
         kids.push(el('table', { class: 'summary tpl-list', id: 'tpl-list' },
           // 0.78: a description instead of "Compared with here" (the comparison is shown when one is selected)
@@ -2667,12 +2669,15 @@ class App {
     }
     if (tp.result) kids.push(this.templateResult(tp.result));
 
+    // ---- 0.85: the official templates
+    kids.push(...this.officialTemplates(L, btn));
+
     // ---- from the web
     const urlBox = el('input', { type: 'text', id: 'tpl-url', placeholder: 'https://drive.google.com/file/d/…', value: tp.url ?? st.template_url ?? '',
       style: { flex: '1', minWidth: '22em' }, oninput: (e) => { tp.url = e.target.value; },
       onkeydown: (e) => { if (e.key === 'Enter') this.checkTemplate(); } });
     const last = st.template_last || {};
-    kids.push(el('h4', {}, 'Get a template from the web'),
+    kids.push(el('h4', { id: 'tpl-web-head' }, '3. A template from the web'),
       el('p', {}, 'Paste the link to the team’s template (Google Drive, Dropbox, GitHub or a website, shared so anyone with the link can open it). Nothing is downloaded until you press Check; a copy is then kept in the templates folder, so it can be used again without internet.'),
       el('div', { class: 'btnrow' }, el('label', { class: 'inline', style: { flex: '1' } }, 'Web address of the template:', urlBox),
         el('button', { id: 'btn-tpl-check', onclick: () => this.checkTemplate() }, tp.busy === 'check' ? 'Checking…' : 'Check')),
@@ -2705,6 +2710,56 @@ class App {
       return s;
     }
     return sec('Templates', ...kids);
+  }
+
+  // 0.85: Survey → Templates → Official templates: the spyhop-templates repository's list, each with what this computer
+  // has of it (a saved template of the same name), and Check (like a web address)
+  officialTemplates(L, btn) {
+    const tp = this.tpl, O = tp.official, allowed = this.netPolicy('template');
+    if (allowed && !O && !tp.officialLoading && !tp.officialError) this.loadOfficial();
+    const vt = (v) => String(v || '').split('.').map((x) => parseInt(x, 10)).map((x) => (Number.isFinite(x) ? x : 0));
+    const cmp = (a, b) => { const x = vt(a), y = vt(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+    const here = (name) => (L?.templates || []).filter((p) => p.info?.identity?.name === name);
+    const inUse = L?.status?.identity?.name;
+    const out = [el('h4', { id: 'tpl-official-head' }, '2. Official templates'),
+      el('p', {}, 'Templates published with Spyhop, in the ', el('a', { href: O?.page || 'https://github.com/hansenjohnson/spyhop-templates', target: '_blank', rel: 'noopener' }, 'spyhop-templates'),
+        ' repository on GitHub. Check one to see what it would change before using it; a copy is then kept on this computer.')];
+    if (!allowed) out.push(this.netNote('template', 'The list of official templates comes from the internet.'));
+    else if (tp.officialLoading) out.push(el('p', { class: 'hint', id: 'tpl-official-loading' }, 'Reading the list of official templates…'));
+    else if (tp.officialError) out.push(el('p', { class: 'hint', id: 'tpl-official-error' }, tp.officialError, ' ', btn('Try again', { class: 'tpl-free' }, () => { tp.officialError = null; this.loadOfficial(); })));
+    else if (O && !O.templates.length) out.push(el('p', { class: 'hint' }, 'The repository lists no templates yet.'));
+    else if (O) {
+      out.push(el('table', { class: 'summary tpl-list', id: 'tpl-official' },
+        el('thead', {}, el('tr', {}, ['Template', 'Description', 'On this computer', ''].map((h) => el('th', {}, h)))),
+        el('tbody', {}, O.templates.map((t) => {
+          const mine = here(t.name), best = mine.map((p) => p.info.identity.version).sort(cmp).at(-1);
+          const state = !mine.length ? el('span', { class: 'hint' }, '—')
+            : el('span', {}, `${t.name} ${best || ''}`.trim(), inUse === t.name ? el('span', { class: 'pill' }, 'in use') : null,
+              best != null && cmp(t.version, best) > 0 ? el('span', { class: 'pill warn', title: `${t.version} is newer than the copy on this computer` }, 'update available') : null);
+          return el('tr', { 'data-official': t.name },
+            el('td', {}, el('b', {}, t.name), ' ', t.version, t.min_spyhop ? el('div', { class: 'tpl-note' }, `Needs Spyhop ${t.min_spyhop}`) : null),
+            el('td', { class: 'tpl-desc' }, t.description || el('span', { class: 'hint' }, '—')),
+            el('td', {}, state),
+            el('td', { class: 'tpl-actions' }, t.newer_spyhop
+              ? el('span', { class: 'hint' }, 'Update Spyhop first (Settings → About)')
+              : btn('Check', { class: 'tpl-official-check', title: 'See what it would change, then decide' }, () => this.checkTemplate({ url: t.url }))));
+        }))),
+      el('div', { class: 'btnrow' }, btn('Refresh the list', { class: 'tpl-free', id: 'tpl-official-refresh' }, () => this.loadOfficial())));
+    }
+    return out;
+  }
+
+  async loadOfficial() {
+    const tp = (this.tpl ||= {});
+    tp.officialLoading = true; tp.officialError = null;
+    if (this.shown('templates')) this.renderTemplates();
+    try {                     // no toast when offline: the section says what happened
+      const d = await (await fetch('/api/templates/official')).json();
+      if (!d.ok) throw new Error(d.error);
+      tp.official = d;
+    } catch (e) { tp.official = null; tp.officialError = String(e?.message || 'The list of official templates couldn’t be read.'); }
+    tp.officialLoading = false;
+    if (this.shown('templates')) this.renderTemplates();
   }
 
   templateResult(r) {
@@ -2793,7 +2848,11 @@ class App {
     const fname = el('input', { type: 'text', id: 'tpl-name', style: { width: '100%' }, placeholder: 'e.g. 2026-NEA-CCB' });
     // 0.75: the name and version the template carries (shown as e.g. “Aerial survey 1.0”, with “modified” once changed)
     const idName = el('input', { type: 'text', id: 'tpl-id-name', value: info.identity?.name || '', style: { width: '18em' }, placeholder: 'e.g. Aerial survey' });
-    const idVersion = el('input', { type: 'text', id: 'tpl-id-version', value: info.identity?.version || '', style: { width: '6em' }, placeholder: 'e.g. 1.0' });
+    // 0.85: the version goes up by one in its last number when the template has changed (1.0 → 1.1, 2 → 3); it can be edited
+    const oldV = info.identity?.version || '';
+    const changedNow = info.files == null || info.files.length > 0;
+    const bumped = changedNow && /^(.*?)(\d+)$/.test(oldV) ? oldV.replace(/(\d+)$/, (d) => String(+d + 1)) : oldV;
+    const idVersion = el('input', { type: 'text', id: 'tpl-id-version', value: bumped, style: { width: '6em' }, placeholder: 'e.g. 1.0' });
     const idDesc = el('textarea', { id: 'tpl-id-description', rows: 3, maxlength: 600, placeholder: 'e.g. Shipboard surveys of right whales in southern New England: the lists, columns and rules the team uses.' }, info.identity?.description || '');
     // the optional parts: the updated template's choice, else the last one made here
     let inc = info.includes;
@@ -2816,7 +2875,8 @@ class App {
         : el('p', {}, 'This saves the current template as a new saved template (templates/saved). Its record of changes starts fresh, with this entry first (the old template’s record stays with the old template).'),
       name ? null : el('label', { class: 'stack' }, 'Template name', fname, el('span', { class: 'hint' }, 'Saved as <name>.spyhop-template.zip')),
       el('div', { class: 'stack tpl-identity-fields' }, el('span', {}, el('label', { class: 'inline' }, 'Name ', idName), ' ', el('label', { class: 'inline' }, 'version ', idVersion)),
-        el('span', { class: 'hint' }, 'What the template says it is, shown in Survey → Templates and recorded with each survey. Any change after it’s saved shows as “modified”. Optional.')),
+        el('span', { class: 'hint', id: 'tpl-version-hint' }, bumped !== oldV ? `The version went up from ${oldV}, since the template has changed: change it if you like (e.g. ${oldV.replace(/^(\d+).*$/, (m, a) => `${+a + 1}.0`)} for a big change). ` : '',
+          'What the template says it is, shown in Survey → Templates and recorded with each survey. Any change after it’s saved shows as “modified”. Optional.')),
       el('label', { class: 'stack' }, 'Description', idDesc, el('span', { class: 'hint' }, 'What the template is for and who uses it, shown in the list of templates. Optional. (What you changed this time goes below.)')),
       el('label', { class: 'stack' }, 'Your name', by),
       el('label', { class: 'stack' }, 'What you changed', notes),
@@ -2876,7 +2936,7 @@ class App {
     if (!req) {
       const url = ($('#tpl-url')?.value ?? tp.url ?? '').trim(); tp.url = url; req = { url };
       if (/^https?:/i.test(url) && !await this.netAsk('template', 'Checking a template from a web address downloads it.')) return;      // 0.74
-    }
+    } else if (req.url && !await this.netAsk('template', 'Checking an official template downloads it.')) return;      // 0.85
     tp.result = null; tp.done = null; tp.busy = from ? null : 'check';
     this.renderTemplates();
     try { tp.result = await api('/api/templates/check', req); } catch { /* the error is shown as a toast */ }
@@ -2925,19 +2985,18 @@ class App {
   // 0.82: the altitude unit (locked during a survey: the Alt values are in it), the default observer altitude and
   // where new sightings' Alt comes from (the default, or the GPS altitude) are here again (Data collection in 0.81)
   altitudeSection(sec, sel) {
-    const st = this.S.config.settings, lockedNow = !!this.S.survey?.active, u = st.altitude_unit === 'm' ? 'm' : 'ft';
+    const st = this.S.config.settings, u = st.altitude_unit === 'm' ? 'm' : 'ft';
     return sec('Altitude and reticles',
       el('div', { class: 'grid2' },
-        el('label', { class: 'row' }, 'Altitude unit', el('select', { id: 'altitude-unit', disabled: lockedNow, title: lockedNow ? 'Fixed during a survey: the Alt values recorded so far are in this unit' : '',
-          onchange: (e) => this.saveSettings({ altitude_unit: e.target.value }) },
-          [['ft', 'feet'], ['m', 'meters']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_unit || 'ft') === v }, l))),
-          lockedNow ? el('span', { class: 'hint', id: 'altitude-unit-locked' }, 'Fixed until the survey ends: the Alt values recorded so far are in it') : null),
+        // 0.85: the unit is set in Survey → Data collection (locked during a survey with the other data settings)
+        el('div', { class: 'row', id: 'altitude-unit-note' }, 'Altitude unit: ', el('b', {}, u === 'm' ? 'meters' : 'feet'), ' (',
+          el('a', { href: '#', id: 'link-altitude-unit', onclick: (e) => { e.preventDefault(); this.showTab('datacollection'); } }, 'Survey → Data collection'), ')'),
         el('label', { class: 'row' }, `Default observer altitude (${u})`, el('input', { type: 'number', id: 'observer-altitude', min: 0, max: 60000, step: 'any',
           value: st.observer_altitude ?? '', placeholder: 'none',
           onchange: (e) => this.saveSettings({ observer_altitude: e.target.value.trim() }) })),
         el('label', { class: 'row' }, 'New rows’ Alt from', el('select', { id: 'altitude-source', onchange: (e) => this.saveSettings({ altitude_source: e.target.value }) },
           [['setting', 'The default'], ['gps', 'GPS altitude (NMEA)']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_source || 'setting') === v }, l))))),
-      el('p', { class: 'hint help' }, 'The altitude unit is the unit of Alt and of the default observer altitude, and exports that need altitudes say it (NARWC’s ALT, for example); it’s fixed during a survey, since the Alt values recorded so far are in it. The default observer altitude is the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft); it can change during a survey (a new height from now on). It fills in the Alt of each new sighting (where it turns reticle readings into distances) and each new Effort row (where it says how far out the observers could search); change a row’s Alt if the height was different. With “GPS altitude (NMEA)”, a new row’s Alt is the GPS’s altitude above mean sea level (from its GGA sentences, at most 60 s old; marked ⚙), or the default when there is none: right for an aircraft whose GPS is on the NMEA inputs, not for a ship (a GPS antenna’s height isn’t the observers’). Alt is a column of Sightings and Effort like any other: hide it with the table’s Columns… button if your team doesn’t use it (it is still kept in the file). How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Survey → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
+      el('p', { class: 'hint help' }, 'The altitude unit (set in Survey → Data collection, fixed during a survey) is the unit of Alt and of the default observer altitude. The default observer altitude is the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft); it can change during a survey (a new height from now on). It fills in the Alt of each new sighting (where it turns reticle readings into distances) and each new Effort row (where it says how far out the observers could search); change a row’s Alt if the height was different. With “GPS altitude (NMEA)”, a new row’s Alt is the GPS’s altitude above mean sea level (from its GGA sentences, at most 60 s old; marked ⚙), or the default when there is none: right for an aircraft whose GPS is on the NMEA inputs, not for a ship (a GPS antenna’s height isn’t the observers’). Alt is a column of Sightings and Effort like any other: hide it with the table’s Columns… button if your team doesn’t use it (it is still kept in the file). How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Survey → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
       el('p', {}, 'Reticles: ', el('a', { href: '#', id: 'link-reticles', onclick: (e) => { e.preventDefault(); this.ddTab = 'reticles'; this.showTab('dropdowns'); } }, 'Survey → Dropdowns → Reticles')));
   }
 
@@ -3166,6 +3225,11 @@ class App {
           el('label', { class: 'row' }, 'Track point every (s)', lockNum('tracking_interval', 1, 300)),
           el('label', { class: 'row' }, 'Magnetic variation (° E+/W−, or auto)', variation,
             el('span', { class: 'hint' }, ` now ${this.variation() === null ? '—' : this.variation().toFixed(1) + '°'}`)),
+          // 0.85: from Settings → General (0.82–0.84): the unit Alt is recorded in, so fixed during a survey
+          el('label', { class: 'row' }, 'Altitude unit', el('select', { id: 'altitude-unit', disabled: lockedNow, title: lockedNow ? 'Locked while a survey is active: the Alt values recorded so far are in this unit' : '',
+            onchange: (e) => this.saveSettings({ altitude_unit: e.target.value }) },
+            [['ft', 'feet'], ['m', 'meters']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_unit || 'ft') === v }, l))),
+            el('span', { class: 'hint' }, 'of Alt (Sightings and Effort) and the default observer altitude')),
           ),
         // 0.78: which species the team watched for (an aerial NARWC file's LEGTYPE: 7 all, 9 restricted)
         el('div', { class: 'grid2 checks' },
@@ -3173,7 +3237,7 @@ class App {
             onchange: (e) => this.saveSettings({ all_species: e.target.checked }) }), el('span', {}, 'Survey monitored for all species listed in the species dropdown'),
             (() => { const hb = helpButton('About monitoring all species'); hb._help.append(el('p', {}, 'Tick this when observers watched for, and recorded, every species in Survey → Dropdowns → Species (the hidden ones too), so a species that wasn’t recorded wasn’t seen. Leave it unticked when the survey looked only for some (only right whales, say, or only large whales), so the absence of the others means nothing.'), el('p', {}, 'Exports that need to know use it: an aerial NARWC file codes an unticked survey as restricted (LEGTYPE 9 instead of 7).')); return hb; })())),
 
-        el('p', { class: 'hint help' }, 'These change what is recorded or how it is worked out, so they are part of the template and can’t change while a survey is active, like the drop-down lists (Survey → Dropdowns) and the tables (Survey → Tables). The trackline is recorded whenever a survey is active, a point every this many seconds, and stops at its End. It is broken on the map, and left out of the Summary’s distances, only where the Effort table has an ERROR row (Tools → Error check finds GPS jumps and gaps and its Fix adds one). “auto” variation uses the World Magnetic Model if installed, otherwise the GPS; it turns magnetic bearings into true ones.')));
+        el('p', { class: 'hint help' }, 'These change what is recorded or how it is worked out, so they are part of the template and can’t change while a survey is active, like the drop-down lists (Survey → Dropdowns) and the tables (Survey → Tables). The altitude unit is the unit of every Alt and of the default observer altitude (Settings → General → Altitude and reticles), and exports that need altitudes say it (an aircraft’s NARWC ALT, for example). The trackline is recorded whenever a survey is active, a point every this many seconds, and stops at its End. It is broken on the map, and left out of the Summary’s distances, only where the Effort table has an ERROR row (Tools → Error check finds GPS jumps and gaps and its Fix adds one). “auto” variation uses the World Magnetic Model if installed, otherwise the GPS; it turns magnetic bearings into true ones.')));
   }
 
   settingsContents(pane) {
