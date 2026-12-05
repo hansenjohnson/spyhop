@@ -46,8 +46,8 @@ const { chromium } = require('playwright');
 
   await step('Tables: a choice column uses the list (Dropdowns: Camera bodies); deleting a list in use is refused', async () => {
     await p.evaluate(() => wsr.showTab('tablesconfig')); await p.waitForTimeout(300);
-    for (const k of ['imagery', 'drones']) { await p.selectOption('#tables-preset', k); await p.click('#tables-add-preset'); await p.waitForTimeout(400); }
-    await p.click('#pane-tablesconfig .tbl-item:has-text("Imagery")'); await p.waitForTimeout(300);
+    for (const k of ['photos', 'drones']) { await p.selectOption('#tables-preset', k); await p.click('#tables-add-preset'); await p.waitForTimeout(400); }
+    await p.click('#pane-tablesconfig .tbl-item:has-text("Photos")'); await p.waitForTimeout(300);
     const row = p.locator('#tbl-columns tbody tr', { has: p.locator('input[value=Camera]') });
     const from = row.locator('select').nth(1);
     const opts = await from.locator('option').allTextContents();
@@ -55,10 +55,10 @@ const { chromium } = require('playwright');
     await from.selectOption('cameras'); await p.waitForTimeout(200);
     await p.click('#tables-save'); await p.waitForTimeout(1500);
     if (await p.locator('.modal').count()) await p.click('.modal-buttons button:has-text("No thanks")');
-    const cam = (await boot()).config.tables.find((t) => t.key === 'imagery').columns.find((c) => c.key === 'Camera');
+    const cam = (await boot()).config.tables.find((t) => t.key === 'photos').columns.find((c) => c.key === 'Camera');
     if (cam.list !== 'cameras') throw new Error(JSON.stringify(cam));
     await p.evaluate(() => { wsr.ddTab = 'cameras'; wsr.showTab('dropdowns'); }); await p.waitForTimeout(400);
-    if (!/Imagery → Camera/.test(await p.locator('#pane-dropdowns').innerText())) throw new Error('used by');
+    if (!/Photos → Camera/.test(await p.locator('#pane-dropdowns').innerText())) throw new Error('used by');
     await p.click('#btn-dd-delete-list'); await p.click('.modal-buttons button:has-text("Delete")'); await p.waitForTimeout(1200);
     if (!(await boot()).config.custom_lists.length) throw new Error('deleted although in use');
   });
@@ -68,9 +68,9 @@ const { chromium } = require('playwright');
     const s = (await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale', Count: '1' } })).row;
     await p.reload(); await p.waitForTimeout(2500);
     await p.evaluate((id) => wsr.selectRow('sightings', id), s.RowID); await p.waitForTimeout(300);
-    await p.evaluate(() => wsr.showTab('imagery')); await p.waitForTimeout(300);
-    await p.click('#pane-imagery .toolbar button.primary'); await p.waitForTimeout(800);
-    await p.click('#pane-imagery tbody tr:first-child td[data-key=Camera]'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+    await p.evaluate(() => wsr.showTab('photos')); await p.waitForTimeout(300);
+    await p.click('#pane-photos .toolbar button.primary'); await p.waitForTimeout(800);
+    await p.click('#pane-photos tbody tr:first-child td[data-key=Camera]'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
     const items = await p.locator('.dd-list .dd-item, .dropdown .dd-item, .cell-dropdown li, .dd-list li').allInnerTexts().catch(() => []);
     await p.keyboard.press('Escape');
     if (!items.some((t) => /Canon R5/.test(t))) throw new Error(items.join('|'));

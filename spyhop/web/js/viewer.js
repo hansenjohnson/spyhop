@@ -13,7 +13,7 @@ const LOCKED_PANES = ['survey', 'inputs', 'shortcuts', 'dropdowns', 'templates',
 const PARTLY = {
   settings: '#clock-check button',                                // General: the clock sync (the rest is this browser's view)
   basemap: 'section:not(#basemap-choice)',                        // the map tiles can be chosen; downloads can't
-  rules: '.rule-card :is(input, select, textarea), .rule-head button, .rule-cond button, .rule-side > button, #pane-rules > section > .btnrow button, .filebox button',
+  rules: '.rule-card :is(input, select, textarea), .rule-props button, .rule-cond button, .rule-side > button, #pane-rules > section > .btnrow button, .filebox button',
 };
 // in a locked pane, these still work (they change nothing)
 const KEEP = '.report-tab, details summary, a, .help-btn, .guide-toc button';

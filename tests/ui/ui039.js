@@ -28,10 +28,10 @@ const { chromium } = require('playwright');
     if (await row.locator('select[data-col=status]').inputValue() !== 'on') throw new Error('new entry not on');
     await row.locator('input[data-col=name]').fill('SURVEY-AIR');
     await row.locator('input[data-col=definition]').fill('Aerial survey leg.');
-    await row.locator('.color-cell input[type=text]').fill('#123456');
+    await row.locator('.color-cell .color-select').click(); await p.fill('.color-pop .cs-find', 'teal'); await p.keyboard.press('Enter');   // 0.86: the chooser
     await p.click('#btn-dd-save'); await p.waitForTimeout(900);
     const e = await p.evaluate(() => wsr.S.config.lists.effort.find((r) => r.name === 'SURVEY-AIR'));
-    if (!e || e.status !== 'on' || e.color !== '#123456') throw new Error(JSON.stringify(e));
+    if (!e || e.status !== 'on' || e.color !== 'teal') throw new Error(JSON.stringify(e));
   });
 
   await step('the effort list must keep Start, End and ERROR and one on-effort entry', async () => {
@@ -52,9 +52,9 @@ const { chromium } = require('playwright');
     if (!await p.evaluate(() => fetch('/api/tab/effort/add', { method: 'POST', body: JSON.stringify({ prefill: { Effort: 'LINE' } }) }).then((x) => x.json()).then((j) => /choose one of/.test(JSON.stringify(j))))) throw new Error('LINE accepted');
     await p.waitForTimeout(4500);       // a few track points on SURVEY-AIR
     const colors = await p.evaluate(() => wsr.map.layers.track.getLayers().map((l) => l.options.color));
-    if (!colors.includes('#123456')) throw new Error(colors.join(','));
+    if (!colors.includes('teal')) throw new Error(colors.join(','));
     const pill = await p.locator('#sf-effort .pill').evaluate((x) => getComputedStyle(x).backgroundColor);
-    if (pill !== 'rgb(18, 52, 86)') throw new Error(pill);
+    if (pill !== 'rgb(0, 128, 128)') throw new Error(pill);
     await p.evaluate(() => wsr.showTab('summary')); await p.waitForTimeout(1500);
     const sum = await p.locator('#pane-summary').innerText();
     if (!/Observers on watch|Time on effort/.test(sum)) throw new Error('summary');

@@ -123,7 +123,7 @@ export class Grid {
   // in this computer's order (dragged headers or Columns…), a column not in that order after the
   // column it follows in the schema
   // 0.51: hidden with Columns… (still in the data). 0.71: until then, the columns the table hides by default
-  // (e.g. Imagery's vessel position)
+  // (e.g. Photos's vessel position)
   hiddenKeys() {
     const l = this.layout();
     return Array.isArray(l.hidden) ? l.hidden : this.spec.columns.filter((c) => c.hidden_by_default).map((c) => c.key);
@@ -414,7 +414,7 @@ export class Grid {
       const none = !this.app.S.survey && this.tab !== 'marks';
       this.wrap.append(el('div', { class: 'empty' }, none
         ? 'No survey open — start a new survey or open one in the Survey tab.'
-        : this.tab === 'recordings' ? 'No recordings yet. Press a record key, or use Entry → Voice.'
+        : this.tab === 'recordings' ? 'No recordings yet. Press a record key, or use Entry → Audio.'
         : `No ${this.spec.title.toLowerCase()} yet.${this.app.canEdit(this.tab) ? " Use “Add row” or a keyboard shortcut." : ""}`));
     }
     [this.wrap.scrollLeft, this.wrap.scrollTop] = scroll;

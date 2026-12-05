@@ -1,4 +1,4 @@
-// 0.64.0 (rebuilt 0.83): voice recording, capture. Settings → Audio (device, Test); Entry → Voice's big buttons;
+// 0.64.0 (rebuilt 0.83): voice recording, capture. Settings → Audio (device, Test); Entry → Audio's big buttons;
 // ● Record in Sightings: a draft row at the press time with its recording, the recorder open, REC in the status
 // bar; the fake microphone (a tone, then quiet) stops it after the quiet; the Audio table's row and its panel
 // (audio, Go to its row); ▶ on the row; deleting the recording unlinks the row.
@@ -15,8 +15,9 @@ const { chromium } = require('playwright');
   const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
   const boot = () => api('/api/bootstrap');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
+  await p.evaluate(() => fetch('/api/settings', { method: 'POST', body: JSON.stringify({ updates: { entry_tab: true } }) })); await p.reload(); await p.waitForTimeout(2500);   // 0.86: the Entry tab is off by default
 
-  await step('Settings → Audio: the microphone (the fake one) and Test; Entry → Voice: a big button per table and Note', async () => {
+  await step('Settings → Audio: the microphone (the fake one) and Test; Entry → Audio: a big button per table and Note', async () => {
     await p.evaluate(() => wsr.showTab('voicesettings')); await p.waitForTimeout(800);
     if (!(await p.locator('#voice-device').count()) || !(await p.locator('#voice-test').count())) throw new Error('no device or Test');
     await p.evaluate(() => wsr.showTab('voice')); await p.waitForTimeout(500);

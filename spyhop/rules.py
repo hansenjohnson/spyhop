@@ -13,7 +13,7 @@ A value in [brackets] is another column of the same row, e.g.  Count >= [Calves]
 "is one of" takes values separated by " | ".
 
 0.71: a rule can also count the rows of another table that link to the row: the column "@<table>" (e.g.
-@imagery) is the number of that table's rows linking to it, e.g. if Images is not None then @imagery >= 1.
+@photos) is the number of that table's rows linking to it, e.g. if Images is not None then @photos >= 1.
 For Sightings a link to a resight counts for its first sighting, and (links to resights off) a resight counts the
 links to its first sighting.
 

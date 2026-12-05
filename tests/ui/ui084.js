@@ -79,8 +79,7 @@ const { chromium } = require('playwright');
     const cues = c.lists.cues.map((r) => r.name).join('|');
     if (cues !== 'Blow|Body|Sub|Splash|Breach|Other') throw new Error(cues);
     await p.evaluate(() => { wsr.ddTab = 'effort'; wsr.showTab('dropdowns'); }); await p.waitForTimeout(500);
-    const inp = p.locator('#pane-dropdowns .color-cell input[type=text]').first();
-    if (await inp.getAttribute('list') !== 'css-color-names') throw new Error('no list');
+    if (!/green/.test(await p.locator('#pane-dropdowns .color-cell .color-select').nth(1).innerText())) throw new Error('not shown by name');   // 0.86: the chooser
   });
 
   await step('A survey: Alt in Sightings and Effort, the unit fixed with a note; Other not flagged; an inserted sighting has a heading', async () => {

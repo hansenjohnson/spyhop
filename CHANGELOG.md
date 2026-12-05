@@ -6,6 +6,20 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.86.0 — 2026-12-05
+
+- **Settings → Backups:**
+  - **To a drive:** while a survey is active, a copy of it (a survey package) is saved every 5 minutes to 2 hours to a folder you choose, e.g. on an external drive, keeping the latest few, and once more when the survey ends. **Back up now** saves one at once; a missing drive is reported.
+  - **Pulled by other devices:** a trusted device (Settings → Sharing) that you allow can copy the open survey over the network.
+  - **Pull backups from another Spyhop:** a second computer running Spyhop connects to the main one (which approves it) and pulls backups at an interval you choose, or only when asked, into a folder of its own.
+  - **In a browser** on a trusted device: **Download a backup now**, or (Chrome and Edge) save one to a folder at an interval while the page is open.
+- **The Entry tab is off by default**; Settings → Audio → *Show the Entry tab* adds it. Its tab is now called **Audio** (was Voice).
+- **Color chooser:** one swatch (on the left); a click lists the color names, each with its swatch, in order of hue, with a box to find one by typing. The color picker and the *Color names…* chart are gone.
+- **Group** (Species, Behaviors) is typed in, with no list of suggestions.
+- **A template has one name, its file's name.** Saving asks for the name once (and the version); a template got from the web is kept under its own name.
+- **The Imagery table is now Photos** (Survey → Tables → Add a table from a preset).
+- **Rules are a numbered list:** each line has the rule's on/off switch, level, table and, in italics, what it checks; click it to open the details.
+
 ## 0.85.0 — 2026-12-05
 
 - **The altitude unit is in Survey → Data collection,** with the other settings that are locked while a survey is under way (it was in Settings → General, 0.82–0.84). Settings → General shows it, with a link.

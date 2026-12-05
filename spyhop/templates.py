@@ -1173,8 +1173,10 @@ def save_template(cfg, name: str, by: str, changed: str, notes: str, overwrite: 
                              for q in (p.parent.iterdir() if p.parent.is_dir() else []) if is_template_name(q.name)):
             raise TemplateError(f"There's already a template called {template_stem(fn)}. Choose another name, or use Update on that template.")
         save_local_history(cfg, [])               # 0.48: a new template's record starts here
-    if ident is not None:                         # 0.75: the name and version the template is saved with
-        cfg.save_settings({"template_identity": clean_identity(ident)})
+    if ident is not None or identity(cfg).get("name") != template_stem(p.name):
+        # 0.75: the name and version the template is saved with (0.86: its name is always its file's name)
+        ident = clean_identity({**(identity(cfg) if ident is None else ident), "name": template_stem(p.name)})
+        cfg.save_settings({"template_identity": ident})
     log_change(cfg, by, changed or "all", notes)
     _write_bytes(p, make_zip(cfg, include=include, min_spyhop=min_spyhop, online=online))
     return p
@@ -1219,8 +1221,10 @@ def _status(cfg, name: str, saved: bool, changed: list, modified: bool) -> dict:
 
 
 def keep_copy(cfg, t: dict, filename: str) -> Path:
-    """Save a template pulled from elsewhere in the templates folder, replacing an older copy with the same name."""
-    p = templates_dir(cfg) / (safe_template_name(filename) or "template" + TEMPLATE_SUFFIX)
+    """Save a template pulled from elsewhere in the templates folder, replacing an older copy with the same name.
+    0.86: named after the template's own name when it has one (a template's name and its file's name are the same)."""
+    own = ((t.get("info") or {}).get("identity") or {}).get("name") or ""
+    p = templates_dir(cfg) / (safe_template_name(own) or safe_template_name(filename) or "template" + TEMPLATE_SUFFIX)
     _write_bytes(p, template_to_zip(t))
     return p
 

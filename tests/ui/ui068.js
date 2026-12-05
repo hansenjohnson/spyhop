@@ -18,6 +18,7 @@ const { chromium } = require('playwright');
   const rows = async (t) => (await boot()).tables[t].rows;
   const modalClick = async (label) => { await p.click(`.modal-buttons button:has-text("${label}")`); await p.waitForTimeout(600); };
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
+  await p.evaluate(() => fetch('/api/settings', { method: 'POST', body: JSON.stringify({ updates: { entry_tab: true } }) })); await p.reload(); await p.waitForTimeout(2500);   // 0.86: the Entry tab is off by default
   await api('/api/survey/end', {}); await api('/api/survey/close', {}); await p.reload(); await p.waitForTimeout(2000);
 
   await step('the default template has Other events; adding Blow offers to add Drones too', async () => {

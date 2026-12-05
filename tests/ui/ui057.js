@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
     await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(1200);
     if (!(await p.locator('#tpl-locked').isVisible())) throw new Error('no banner');
     for (const id of ['#tpl-save-new', '#btn-tpl-check', '#tpl-url', '#btn-tpl-backup']) if (!(await p.locator(id).isDisabled())) throw new Error(id + ' enabled');
-    if (await p.locator('#templates button:has-text("Refresh")').isDisabled()) throw new Error('Refresh disabled');
+    if (await p.locator('#templates button:text-is("Refresh")').isDisabled()) throw new Error('Refresh disabled');
     const r = await api('/api/templates/save', { by: 'H', notes: 'x', name: 'During' });
     if (r.ok !== false && !r.error) throw new Error(JSON.stringify(r));
     if (!/survey is under way/.test(r.error)) throw new Error(r.error);

@@ -498,7 +498,8 @@ DEFAULT_SETTINGS = {
     "observer_altitude": "",     # 0.54: the default observer altitude, filled in as new sightings' Alt (was the survey details' Platform altitude); 0.78: in altitude_unit (was _ft)
     "segment_column": "show",       # Effort's Seg (effort segment) column: show | hide
     "event_log": "auto",            # 0.78: the Event log tab (Events before): auto (two or more event tables), show, hide; 0.80: shared
-    "audio": True,                  # 0.80: audio recording (Settings → Audio, the Audio table, Entry → Voice); off: none of them
+    "entry_tab": False,             # 0.86: the Entry tab (Entry → Audio), off by default (Settings → Audio)
+    "audio": True,                  # 0.80: audio recording (Settings → Audio, the Audio table, Entry → Audio); off: none of them
     "tracker_stale_min": 30,        # 0.55: a satellite tracker's marker is greyed out when its last fix is older (min)
     "qc_auto_minutes": 0,           # 0.52: run the Error check every N minutes (1–30) during a survey; 0: off
     # 0.57: navigation to a waypoint or along a route (nav.py; Settings → General → Navigation)
@@ -529,6 +530,9 @@ DEFAULT_SETTINGS = {
     "voice_stt_min_pct": 30,            # 0.63: when each reminder (by id) was last marked done here: {id: ISO time}
     "tracking_enabled": False,
     "clock_zone_last": "",          # the zone last found from the position (used until there's a fix)
+    # 0.86: Settings → Backups (this computer's own; spyhop/backups.py)
+    "backup_drive": {"on": False, "folder": "", "every_min": 15, "keep": 20, "audio": True},
+    "backup_pull": {"address": "", "token": "", "name": "", "folder": "", "every_min": 30, "keep": 20, "audio": True},
     "sharing_enabled": False,       # 0.53: Settings → Sharing: other devices on the network can watch (view only)
     "viewer_port": 8766,            # … on this port (0.0.0.0); Spyhop itself stays on 127.0.0.1:8765
     "viewer_pin": "",               # … with this PIN (blank: anyone on the network)
@@ -595,6 +599,7 @@ SHARED_SETTINGS = {
     "segment_column": "Effort segment column",
     "event_log": "Event log tab",
     "audio": "Audio recording",
+    "entry_tab": "Entry tab",
     "qc_auto_minutes": "Error check automatically (min)",
     "tracker_stale_min": "Trackers greyed out after (min)",
     "nav_arrival_nm": "Navigation: arrival distance (nm)",
@@ -1452,6 +1457,14 @@ class Config:
             raise ValueError("The altitude unit is ft or m.")
         if updates and "audio" in updates:
             updates = {**updates, "audio": bool(updates["audio"])}
+        if updates and "backup_drive" in updates:
+            from .backups import clean_drive
+            updates = {**updates, "backup_drive": clean_drive(updates["backup_drive"])}
+        if updates and "backup_pull" in updates:
+            from .backups import clean_pull
+            updates = {**updates, "backup_pull": clean_pull(updates["backup_pull"])}
+        if updates and "entry_tab" in updates:
+            updates = {**updates, "entry_tab": bool(updates["entry_tab"])}
         if updates and "all_species" in updates:
             updates = {**updates, "all_species": bool(updates["all_species"])}
         if updates and "observer_altitude" in updates:

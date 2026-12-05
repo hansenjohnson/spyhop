@@ -1,5 +1,5 @@
 // Main controller: layout, status bar, tabs, shortcuts, settings, summary, live updates.
-import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle, helpButton } from './util.js';
+import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle, helpButton, colorSelect } from './util.js';
 import { Grid } from './grid.js';
 import { Resights, groupCounts } from './resights.js';
 import { ResightTool } from './resight_tool.js';
@@ -16,6 +16,7 @@ import { Links, isLink } from './links.js';
 import { TablesEditor } from './tables_ui.js';
 import { ReportsTool } from './reports.js';
 import { NarwcTool } from './narwc_tool.js';
+import { BackupsUI } from './backups_ui.js';
 import { OnlineOverlays } from './online.js';
 import { setupViewer, applyViewerPrefs, viewerRefuses, connectionBanner, paintAccessPill, canEdit } from './viewer.js';
 import { qrcode } from '../vendor/qrcode/qrcode.js';
@@ -45,6 +46,7 @@ class App {
     this.planner = new Planner(this);
     this.reportsTool = new ReportsTool(this);
     this.resightTool = new ResightTool(this);
+    this.backupsUI = new BackupsUI(this);          // 0.86: Settings → Backups
     this.narwcTool = new NarwcTool(this);
     this.online = new OnlineOverlays(this);
     this.nav = new Navigation(this);                // 0.57
@@ -236,8 +238,10 @@ class App {
     if (v !== 'auto') return v === 'show';
     return this.customTabs().filter((k) => this.S.schema.tabs[k].event_column || this.S.schema.tabs[k].event_type).length >= 2;
   }
-  // 0.80: audio recording (Settings → General → Audio): off hides Settings → Audio, the Audio table and Entry → Voice
+  // 0.80: audio recording (Settings → General → Audio): off hides Settings → Audio, the Audio table and Entry → Audio
   audioOn() { return this.S?.config?.settings?.audio !== false; }
+  // 0.86: the Entry tab (Entry → Audio: big record buttons) only when Settings → Audio says so (off by default)
+  entryOn() { return this.audioOn() && !!this.S?.config?.settings?.entry_tab; }
   topTabs() { return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings']; }     // custom (0.65), then Events and Recordings (made from the others: 0.68), after dividers
   tabGroups() {
     // 0.72: Survey, Settings, Tools, Entry. Survey holds the survey (Current: the pane called 'survey'; Saved) and
@@ -247,10 +251,10 @@ class App {
       ['srv', 'Survey', [['survey', 'Current'], ...(this.S?.viewer ? [] : [['saved', 'Saved']]),
         ['datacollection', 'Data collection'], ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['templates', 'Templates']]],
       ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ...(this.audioOn() ? [['voicesettings', 'Audio']] : []), ['shortcuts', 'Shortcuts'],
-        ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['guide', 'Guide'], ['about', 'About']]],
+        ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['backups', 'Backups'], ['guide', 'Guide'], ['about', 'About']]],
       ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['rules', 'Rules'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports'],
         ...(this.narwcShown() ? [['narwc', 'NARWC']] : [])]],
-      ...(this.audioOn() ? [['entry', 'Entry', [['voice', 'Voice']]]] : [])];          // 0.64: ways of entering data (Focal follow, Scan later)
+      ...(this.entryOn() ? [['entry', 'Entry', [['voice', 'Audio']]]] : [])];          // 0.64: ways of entering data (Focal follow, Scan later)
   }
   // 0.76: Tools → NARWC, once switched on (Settings → General → Export tools) or with a template made for it
   // 0.81: only the switch (a template made for it switches it on when used), so unticking it hides the tool
@@ -317,7 +321,7 @@ class App {
       f('sf-clockcheck', 'The computer’s clock against the GPS — click to check or sync it'),
       f('sf-pos', 'Vessel position from GPS', el('span', { id: 'pos-text' }), el('span', { id: 'pos-flag' })),
       f('sf-nav', 'Speed / course / heading'),
-      f('sf-rec', 'Voice recording (Entry → Voice)'),
+      f('sf-rec', 'Voice recording (Entry → Audio)'),
       f('sf-backup', 'Recording the whole survey as a backup'),
       f('sf-stt', 'Speech to text at work'),                       // 0.70.2: a spinner while a recording is transcribed
       f('sf-remind', 'Reminders (Tools → Reminders): the time until each is due'),
@@ -354,7 +358,7 @@ class App {
     const logShown = this.eventLogShown();        // 0.78: Settings → General → Tables → Event log
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
       role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), hidden: (t === 'events' && !logShown) || (t === 'recordings' && !this.audioOn()),
-      title: t === 'events' ? this.eventsDesc() + (combo(t) ? ` (${combo(t)})` : '') : combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Voice)' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
+      title: t === 'events' ? this.eventsDesc() + (combo(t) ? ` (${combo(t)})` : '') : combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Audio)' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
       class: [(t === 'events' && logShown) || (t === 'recordings' && !logShown && this.audioOn()) || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
         // 0.67: a color for each group: the built-in tables, the template's tables, what's made from them (0.68: Events and Recordings)
         t === 'recordings' || t === 'events' ? 'tab-g-rec' : this.S.schema.tabs[t].custom ? 'tab-g-custom' : 'tab-g-core'].filter(Boolean).join(' ') },
@@ -808,7 +812,7 @@ class App {
       qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), narwc: () => this.narwcTool.render(), guide: this.renderGuide, about: this.renderAbout,
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
       voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(),
-      tablesconfig: () => this.tablesEditor?.render() }[tab];
+      tablesconfig: () => this.tablesEditor?.render(), backups: () => this.backupsUI.render() }[tab];
     if (f) this.keepScroll($(`#pane-${tab}`), () => f.call(this));
   }
 
@@ -1117,8 +1121,9 @@ class App {
       case 'reload': this.reload(); break;
       // 0.55: a tracker brought new fixes (or a new device): the trails again
       case 'externals': this.refreshExternals(); break;
-      case 'sharing': this.S.sharing = m.sharing; this.updateSharingStatus(); if (this.shown('survey') && !document.activeElement?.closest('#pane-survey input[type=text], #pane-survey textarea')) this.renderSurvey(); if (this.shown('sharing') && !document.activeElement?.closest('#pane-sharing input[type=text], #pane-sharing input[type=number]')) this.renderSharing(); break;
+      case 'sharing': this.S.sharing = m.sharing; this.updateSharingStatus(); if (this.shown('survey') && !document.activeElement?.closest('#pane-survey input[type=text], #pane-survey textarea')) this.renderSurvey(); if (this.shown('sharing') && !document.activeElement?.closest('#pane-sharing input[type=text], #pane-sharing input[type=number]')) this.renderSharing(); if (this.shown('backups')) this.backupsUI.render(); break;
       case 'closing': this.showClosing(m.message); break;
+      case 'backups': this.backupsUI.onMessage(m.backups); break;          // 0.86
       case 'reports': this.reportsTool.onDefsChanged(); break;
       case 'routes': this.planner.loadSaved(); break;
       case 'feeds': this.online.loadFeeds(); break;
@@ -1309,13 +1314,13 @@ class App {
   }
 
   async saveSettings(updates, quiet = false) {
-    const netWas = this.netMode(), narwcWas = this.narwcShown(), logWas = this.eventLogShown(), audioWas = this.audioOn();
+    const netWas = this.netMode(), narwcWas = this.narwcShown(), logWas = this.eventLogShown(), audioWas = this.audioOn(), entryWas = this.entryOn();
     Object.assign(this.S.config.settings, updates);
     if (this.netMode() !== netWas) this.applyNet();          // 0.74 (the broadcast then finds it unchanged)
     this.refreshFormats();
     this.updateStatus();
     try { await api('/api/settings', { updates }); } catch { if (!quiet) this.reload(); return; }
-    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Event log
+    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn() || entryWas !== this.entryOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Event log
   }
 
   // column order and widths: saved one after another, and while a save is on its way a settings
@@ -1685,7 +1690,10 @@ class App {
   surveyTemplateLine(sv) {
     const t = sv.template || {};
     if (!t.saved) return el('span', { class: 'hint' }, 'No copy kept (the survey was started before Spyhop 0.36)', t.name ? `; it was started with “${t.name}”` : '', '.');
-    return el('span', {}, t.name ? `“${t.name}”` : 'unnamed (not saved as a template)', t.identity ? ` (${t.identity})` : '', el('span', { class: 'hint' }, ' — a copy is kept with the survey. '),
+    // 0.86: a template's name is its file's: “NARWC POP 1.0”, with the file name only when they differ (older templates)
+    const stem = String(t.name || '').replace(/\.spyhop-template\.zip$|\.zip$/i, '');
+    return el('span', {}, t.identity && (!t.name || String(t.identity).startsWith(stem)) ? `“${t.identity}”` : t.name ? `“${t.name}”` : 'unnamed (not saved as a template)',
+      t.identity && t.name && !String(t.identity).startsWith(stem) ? ` (${t.identity})` : '', el('span', { class: 'hint' }, ' — a copy is kept with the survey. '),
       t.differs?.length ? el('span', { class: 'warn-text' }, 'Differs from the current template.') : el('span', { class: 'ok' }, 'Same as the current template.'));
   }
 
@@ -2636,8 +2644,8 @@ class App {
             const latest = p.latest ? el('span', {}, [p.latest.date, p.latest.by].filter(Boolean).join(' · '),
               p.latest.notes ? el('div', { class: 'tpl-note' }, p.latest.notes) : null) : el('span', { class: 'hint' }, 'no record of changes');
             return el('tr', { class: inUse ? 'tpl-inuse' : '', 'data-template': p.name },
-              el('td', {}, el('b', {}, stem(p.name)), el('span', { class: 'hint' }, ext(p.name)), inUse ? el('span', { class: 'pill' }, 'in use') : null,
-                p.info?.identity?.name ? el('div', { class: 'tpl-note' }, `${p.info.identity.name} ${p.info.identity.version || ''}`.trim()) : null, problem),
+              el('td', {}, el('b', {}, stem(p.name)), p.info?.identity?.version ? el('span', { class: 'tpl-version' }, ` ${p.info.identity.version}`) : null,
+                el('span', { class: 'hint' }, ` ${ext(p.name)}`), inUse ? el('span', { class: 'pill' }, 'in use') : null, problem),
               el('td', { class: 'tpl-desc' }, p.info?.identity?.description || el('span', { class: 'hint' }, '—')),
               el('td', {}, latest),
               el('td', { class: 'tpl-actions' },
@@ -2845,9 +2853,8 @@ class App {
     const by = el('input', { type: 'text', id: 'tpl-by', value: info.by || '', style: { width: '100%' }, placeholder: 'e.g. H. Johnson' });
     const notes = el('textarea', { id: 'tpl-notes', rows: 3, style: { width: '100%' }, placeholder: 'e.g. Added Dead bird; new observer JM' });
     const changed = el('input', { type: 'text', id: 'tpl-changed', value: info.files == null ? 'all' : info.files.join('; '), style: { width: '100%' } });
-    const fname = el('input', { type: 'text', id: 'tpl-name', style: { width: '100%' }, placeholder: 'e.g. 2026-NEA-CCB' });
-    // 0.75: the name and version the template carries (shown as e.g. “Aerial survey 1.0”, with “modified” once changed)
-    const idName = el('input', { type: 'text', id: 'tpl-id-name', value: info.identity?.name || '', style: { width: '18em' }, placeholder: 'e.g. Aerial survey' });
+    // 0.86: one name: the template's name is its file's name (0.75–0.85: a name of its own as well)
+    const fname = el('input', { type: 'text', id: 'tpl-name', style: { width: '100%' }, placeholder: 'e.g. ccb-aerial' });
     // 0.85: the version goes up by one in its last number when the template has changed (1.0 → 1.1, 2 → 3); it can be edited
     const oldV = info.identity?.version || '';
     const changedNow = info.files == null || info.files.length > 0;
@@ -2873,10 +2880,11 @@ class App {
     const body = el('div', { class: 'stack-form' },
       name ? el('p', { class: 'warnbox' }, el('b', {}, `This replaces ${name} `), 'with the current template. If this is the team’s template, check with whoever looks after it first; the change is added to the template’s record of changes.')
         : el('p', {}, 'This saves the current template as a new saved template (templates/saved). Its record of changes starts fresh, with this entry first (the old template’s record stays with the old template).'),
-      name ? null : el('label', { class: 'stack' }, 'Template name', fname, el('span', { class: 'hint' }, 'Saved as <name>.spyhop-template.zip')),
-      el('div', { class: 'stack tpl-identity-fields' }, el('span', {}, el('label', { class: 'inline' }, 'Name ', idName), ' ', el('label', { class: 'inline' }, 'version ', idVersion)),
+      name ? el('p', {}, el('b', {}, 'Template: '), name.replace(/\.spyhop-template\.zip$|\.zip$/i, ''))
+        : el('label', { class: 'stack' }, 'Template name', fname, el('span', { class: 'hint' }, 'Its name in Survey → Templates and in each survey’s details; saved as <name>.spyhop-template.zip.')),
+      el('div', { class: 'stack tpl-identity-fields' }, el('label', { class: 'inline' }, 'Version ', idVersion),
         el('span', { class: 'hint', id: 'tpl-version-hint' }, bumped !== oldV ? `The version went up from ${oldV}, since the template has changed: change it if you like (e.g. ${oldV.replace(/^(\d+).*$/, (m, a) => `${+a + 1}.0`)} for a big change). ` : '',
-          'What the template says it is, shown in Survey → Templates and recorded with each survey. Any change after it’s saved shows as “modified”. Optional.')),
+          'Shown with the name in Survey → Templates and recorded with each survey. Any change after it’s saved shows as “modified”. Optional.')),
       el('label', { class: 'stack' }, 'Description', idDesc, el('span', { class: 'hint' }, 'What the template is for and who uses it, shown in the list of templates. Optional. (What you changed this time goes below.)')),
       el('label', { class: 'stack' }, 'Your name', by),
       el('label', { class: 'stack' }, 'What you changed', notes),
@@ -2901,7 +2909,7 @@ class App {
       try { localStorage.setItem('wsr.templateInclude', JSON.stringify(include)); } catch {}
       const r = await api('/api/templates/save', { name: name || fname.value, overwrite: !!name, by: by.value, notes: notes.value, changed: changed.value,
         include, min_spyhop: minV.value.trim(), online: withOnline.checked ? online : null,
-        identity: { name: idName.value, version: idVersion.value, description: idDesc.value } });
+        identity: { version: idVersion.value, description: idDesc.value } });
       toast(`${name ? 'Template updated' : 'Template saved'}: ${r.name}`, 'info', 6000);
     } catch { return false; }
     await this.loadTemplates();
@@ -3187,7 +3195,7 @@ class App {
           el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'settings-audio', checked: this.audioOn(),
             onchange: (e) => this.saveSettings({ audio: e.target.checked }) }),
           el('span', {}, 'Audio recording: record by voice, and keep a whole-survey backup if you like'))),
-        el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and Entry → Voice. Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. The setting travels with the template.')),
+        el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and the ● Record buttons (and the Entry tab, if Settings → Audio shows it). Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. The setting travels with the template.')),
       this.resightSection(sec, dnum, dchk),
       this.S.viewer ? null : sec('Export tools',            // 0.76: tools for one database's format, hidden until switched on here
         el('p', { class: 'hint help' }, 'Show extra export tools in Tools, for databases that take data in their own format. Each has its own help. Kept on this computer only. Using a template made for one of them ticks its tool here; untick it to hide the tool.'),
@@ -3467,31 +3475,6 @@ class App {
     toast('Shortcuts saved');
   }
 
-  // 0.62: Survey → Dropdowns → Color names…: every color name a color box understands (the CSS names), as
-  // swatches sorted by hue; a click fills the row whose color box was last clicked (or copies the name)
-  colorGuide() {
-    const hsl = (name) => {
-      const c = document.createElement('canvas').getContext('2d'); c.fillStyle = name;
-      const h = c.fillStyle, r = parseInt(h.slice(1, 3), 16) / 255, g = parseInt(h.slice(3, 5), 16) / 255, b = parseInt(h.slice(5, 7), 16) / 255;
-      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
-      if (!d) return [-1, 0, l];                                        // grays, white and black first, by lightness
-      const sat = d / (1 - Math.abs(2 * l - 1));
-      const hue = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-      return [sat < 0.12 ? -1 : hue * 60, sat, l];
-    };
-    const names = [...CSS_COLOR_NAMES].map((n) => [n, hsl(n)]).sort((a, b) => a[1][0] - b[1][0] || a[1][2] - b[1][2]).map(([n]) => n);
-    const tgt = this._ddColorTarget;
-    const body = el('div', {},
-      el('p', { class: 'hint' }, 'A color box takes any of these names (upper or lower case; grey works as well as gray), or a code like #1f6fd1 (the color picker beside each box gives one). ',
-        tgt ? `Click a color to use it for “${tgt.name}”.` : 'Click a color to copy its name; click a row’s color box first to fill it in instead.'),
-      el('div', { class: 'color-guide', id: 'color-guide' }, names.map((n) => el('button', { class: 'cg-item', 'data-color': n, title: n,
-        onclick: () => {
-          if (this._ddColorTarget) { this._ddColorTarget.set(n); toast(`${n} → ${this._ddColorTarget.name}`); }
-          else navigator.clipboard?.writeText(n).then(() => toast(`Copied “${n}”`)).catch(() => {});
-        } }, el('span', { class: 'cg-sw', style: { background: n } }), el('span', { class: 'cg-name' }, n)))));
-    modal({ title: 'Color names', body, width: '46em', closeOnOutside: true, buttons: [{ label: 'Close', value: null, primary: true }] });
-  }
-
   // ---------------------------------------------------------------- Survey → Dropdowns: the drop-down lists
   // 0.75: the coded lists of conditions and confidence are drop-down lists too (fixed in the code before)
   dropdownLists() { return [['species', 'Species'], ['event_types', 'Events'], ['behaviors', 'Behaviors'], ['cues', 'Cues'], ['observers', 'Observers'],
@@ -3551,14 +3534,11 @@ class App {
     const uniq = cols.filter((c) => c === 'name');          // 0.75: codes may repeat (several labels, one code)
     const DISPLAY = ['color', 'group', 'shown'];              // these may change during a survey
     const canDisplay = cols.some((c) => DISPLAY.includes(c));
-    const groups = [...new Set(rows.map((r) => (r.group || '').trim()).filter(Boolean))];
     this.ddQuery ||= {};
     const query = (this.ddQuery[cur] || '').trim().toLowerCase();
     const matches = (r) => !query || ['name', 'code', 'group', 'scientific_name', 'definition'].some((c) => String(r[c] || '').toLowerCase().includes(query));
     const counts = Object.fromEntries(uniq.map((c) => [c, {}]));
     rows.forEach((r) => uniq.forEach((c) => { const v = (r[c] || '').trim().toLowerCase(); if (v) counts[c][v] = (counts[c][v] || 0) + 1; }));
-    const okColor = (v) => !v || (typeof CSS !== 'undefined' && CSS.supports ? CSS.supports('color', v) : true);
-    const toHex = (v) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = '#000'; c.fillStyle = v || '#000'; return c.fillStyle.startsWith('#') ? c.fillStyle : '#000000'; };
     const R = S.schema.reticle || { methods: {}, presets: {} };
     const required = (r) => cur === 'effort' && EFFORT_REQUIRED.includes(r.name);   // Start, End, ERROR: always there
     const fixedName = (r) => required(r) || r.name === 'Other';     // Other: in every list (0.40), the placeholder
@@ -3600,17 +3580,9 @@ class App {
           title: r.method === 'marks' ? 'Degrees between one mark and the next' : r.method === 'binoculars' ? 'Degrees per reticle division' : 'Not used: the reading is the angle itself',
           oninput: (e) => { edit()[i][c] = e.target.value; markDirty(); } }));
       }
-      if (c === 'color') {
-        const sw = el('span', { class: 'swatch', style: { background: okColor(r.color) ? r.color || 'transparent' : 'transparent' } });
-        const txt = el('input', { type: 'text', value: r.color, class: okColor(r.color) ? null : 'invalid', size: 12, list: 'css-color-names',
-          title: 'A color name (see Color names…) or #rrggbb',
-          oninput: (e) => { edit()[i].color = e.target.value.trim(); const ok = okColor(e.target.value.trim()); e.target.classList.toggle('invalid', !ok); sw.style.background = ok ? e.target.value : 'transparent'; markDirty(); } });
-        const pick = el('input', { type: 'color', value: toHex(r.color), title: 'Pick a color',
-          oninput: (e) => { edit()[i].color = e.target.value; txt.value = e.target.value; txt.classList.remove('invalid'); sw.style.background = e.target.value; markDirty(); } });
-        // 0.62: the Color names guide fills the row whose color was last clicked
-        const set = (v) => { edit()[i].color = v; txt.value = v; txt.classList.remove('invalid'); sw.style.background = v; pick.value = toHex(v); markDirty(); };
-        for (const x of [txt, pick]) x.addEventListener('focus', () => { this._ddColorTarget = { set, name: r.name || `row ${i + 1}` }; });
-        return el('td', { class: 'color-cell' }, sw, txt, pick);
+      if (c === 'color') {          // 0.86: one chooser: the color names with their swatches (0.62–0.85: a text box and a picker)
+        return el('td', { class: 'color-cell' }, colorSelect(r.color, (v) => { edit()[i].color = v; markDirty(); },
+          { blank: true, label: `Color of ${r.name || `row ${i + 1}`}` }));
       }
       const v = r[c] ?? '';
       const dup = uniq.includes(c) && v.trim() && counts[c][v.trim().toLowerCase()] > 1;
@@ -3618,7 +3590,6 @@ class App {
       return el('td', {}, el('input', { type: 'text', value: v, disabled: locked && !DISPLAY.includes(c),
         class: dup || badNum || (c === 'name' && !v.trim() && Object.values(r).some((x) => x)) ? 'invalid' : null,
         size: c === 'definition' ? 60 : c === 'name' || c === 'full_name' || c === 'scientific_name' ? 26 : c === 'group' ? 18 : c === 'value' || c === 'code' ? 7 : 10, 'data-col': c,
-        list: c === 'group' ? 'dd-group-names' : null,
         title: dup ? 'Used more than once' : badNum ? 'A number, 0 or more' : '',
         oninput: (e) => { edit()[i][c] = e.target.value; markDirty(); if (c === 'value') e.target.classList.toggle('invalid', !!e.target.value.trim() && !(Number(e.target.value.replace(',', '.')) >= 0)); } }));
     };
@@ -3668,7 +3639,6 @@ class App {
         cols.includes('shown') ? el('button', { id: 'btn-dd-show-all', class: 'small', onclick: () => { edit().forEach((r) => { if (matches(r)) r.shown = 'yes'; }); this.renderDropdowns(); } }, query ? 'Show these' : 'Show all') : null,
         cols.includes('shown') ? el('button', { id: 'btn-dd-hide-all', class: 'small', onclick: () => { edit().forEach((r) => { if (matches(r) && !fixedName(r)) r.shown = 'no'; }); this.renderDropdowns(); } }, query ? 'Hide these' : 'Hide all') : null,
         cols.includes('shown') ? el('span', { class: 'hint' }, `${rows.filter((r) => r.shown !== 'no').length} shown in the drop-down`) : null) : null,
-      cols.includes('group') ? el('datalist', { id: 'dd-group-names' }, groups.map((g) => el('option', { value: g }))) : null,
       el('table', { class: 'summary edit-table dd-edit', 'data-list': cur },
         el('thead', {}, el('tr', {}, el('th', {}, ''), ...cols.map((c) => el('th', {}, labels[c] || c)), el('th', {}, ''))),
         el('tbody', {}, body)),
@@ -3676,8 +3646,7 @@ class App {
         el('button', { disabled: locked, onclick: () => { this.ddQuery[cur] = ''; edit().push({ ...Object.fromEntries(cols.map((c) => [c, ''])), ...(cols.includes('shown') ? { shown: 'yes' } : {}), ...(cur === 'reticles' ? { method: 'binoculars' } : cur === 'effort' ? { status: 'on' } : {}) }); this.renderDropdowns();
           const ins = $$('#pane-dropdowns tbody tr:last-child input[type=text]'); ins[0]?.focus(); } }, 'Add entry'),
         el('button', { disabled: locked, onclick: () => { edit().sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })); this.renderDropdowns(); } }, 'Sort A–Z'),
-        cols.includes('color') ? el('button', { id: 'btn-color-guide', title: 'The color names Spyhop understands, as swatches', onclick: () => this.colorGuide() }, 'Color names…') : null),
-      cols.includes('color') ? el('datalist', { id: 'css-color-names' }, CSS_COLOR_NAMES.map((n) => el('option', { value: n }))) : null,
+),
       el('div', { id: 'dd-errors' }),
       el('div', { class: 'btnrow' },
         el('button', { id: 'btn-dd-save', class: `primary${dirty ? ' dirty' : ''}`, disabled: locked && !canDisplay, onclick: () => this.saveDropdown(cur) }, dirty ? 'Save — unsaved changes' : 'Save'),
@@ -3722,7 +3691,8 @@ class App {
     const edit = () => { if (!this.rulesDraft) this.rulesDraft = JSON.parse(JSON.stringify(rules)); return this.rulesDraft; };
     const redraw = () => this.renderRules();
     const changed = (i) => { delete this.ruleTests[i]; const b = $('#btn-rules-save'); if (b) { b.classList.add('dirty'); b.textContent = 'Save — unsaved changes'; }
-      const p = $(`#pane-rules .rule-card[data-rule="${i}"] .rule-sentence`); if (p) p.textContent = this.ruleSentence(this.rulesDraft[i]); };
+      const p = $(`#pane-rules .rule-card[data-rule="${i}"] .rule-sentence`); if (p) p.textContent = this.ruleSentence(this.rulesDraft[i]);
+      const d = $(`#pane-rules .rule-card[data-rule="${i}"] .rule-desc`); if (d) d.textContent = this.rulesDraft[i].message || this.ruleSentence(this.rulesDraft[i]); };
     // 0.71: Sightings, Effort, Events and the template's own tables (rules_info.tables)
     const TABLES = I.tables || [['sightings', 'Sightings'], ['effort', 'Effort'], ['events', 'Event log']];
     if (this.rulesAddTable && !TABLES.some(([k]) => k === this.rulesAddTable)) this.rulesAddTable = null;
@@ -3768,49 +3738,66 @@ class App {
         t.count > 12 ? el('span', { class: 'hint' }, ` and ${t.count - 12} more (run the Error check for all of them)`) : null,
         ...(t.notes || []).map((n) => el('div', { class: 'hint' }, n)));
     };
-    const moveRule = (a, b) => { const d = edit(); d.splice(b, 0, d.splice(a, 1)[0]); this.ruleTests = {}; redraw(); };
-    const card = (r, i) => el('div', { class: `rule-card drag-row${r.on ? '' : ' rule-off'}`, 'data-rule': i },
-      el('div', { class: 'rule-head' },
-        locked ? null : rowHandle(i, rules.length, moveRule),
-        el('b', {}, `Rule ${i + 1}`),
-        el('label', { class: 'inline', title: 'Off: kept, but not checked' }, el('input', { type: 'checkbox', class: 'rule-on', checked: r.on, disabled: locked,
-          onchange: (e) => { edit()[i].on = e.target.checked; redraw(); } }), 'On'),
-        el('label', { class: 'inline' }, 'Table ', sel(TABLES, r.table, { class: 'rule-table' }, (e) => {
-          const d = edit()[i]; d.table = e.target.value; const keys = this.ruleCols(d.table).map((c) => c.key);
-          for (const side of ['if', 'then']) d[side] = d[side].map((c) => (keys.includes(c.column) ? c : { column: '', test: '', value: '' }));
-          delete this.ruleTests[i]; redraw(); })),
-        el('label', { class: 'inline' }, 'Level ', sel(LEVELS, r.level, { class: 'rule-level' }, (e) => { edit()[i].level = e.target.value; redraw(); })),
-        r.table === 'sightings' ? el('label', { class: 'inline', title: 'Resights: rows with a ResNo (later sightings of the same animals)' }, 'Resights ',
-          sel([['include', 'checked too'], ['skip', 'skipped']], r.resights, { class: 'rule-resights' }, (e) => { edit()[i].resights = e.target.value; delete this.ruleTests[i]; redraw(); })) : null,
-        el('span', { class: 'grow' }),
-        el('button', { title: 'Copy this rule', disabled: locked, onclick: () => { const d = edit(); d.splice(i + 1, 0, JSON.parse(JSON.stringify(d[i]))); this.ruleTests = {}; redraw(); } }, 'Copy'),
-        el('button', { class: 'danger-outline', title: 'Delete this rule', disabled: locked, onclick: () => { edit().splice(i, 1); this.ruleTests = {}; redraw(); } }, '✕')),
-      el('div', { class: 'rule-side' }, ...(r.if.length ? r.if.map((c, ci) => condRow(i, 'if', ci, c))
-        : [el('div', { class: 'rule-cond' }, el('span', { class: 'rule-and' }, 'If'), el('span', { class: 'hint' }, 'every row (no conditions)'))]),
-      el('button', { class: 'small', disabled: locked, onclick: () => { edit()[i].if.push({ column: '', test: '', value: '' }); redraw(); } }, r.if.length ? '+ and' : '+ condition')),
-      el('div', { class: 'rule-side' }, ...r.then.map((c, ci) => condRow(i, 'then', ci, c)),
-        el('button', { class: 'small', disabled: locked, onclick: () => { edit()[i].then.push({ column: '', test: '', value: '' }); redraw(); } }, '+ and')),
-      el('p', { class: 'rule-sentence hint' }, this.ruleSentence(r)),
-      el('label', { class: 'rule-msg' }, 'Message ', el('input', { type: 'text', class: 'rule-message', value: r.message || '', disabled: locked, size: 60,
-        placeholder: 'Shown in the Error check (blank: the rule itself)', oninput: (e) => { edit()[i].message = e.target.value; changed(i); } })),
-      el('div', { class: 'btnrow' },
-        el('button', { class: 'rule-test-btn', disabled: !S.survey, title: S.survey ? 'Which rows of the open survey break this rule (as it is here, saved or not)' : 'Open a survey to test a rule on it',
-          onclick: async () => {
-            const res = await fetch('/api/rules/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rule: rules[i], n: i + 1 }) }).then((x) => x.json()).catch(() => null);
-            this.ruleTests[i] = !res ? { error: 'Lost connection to Spyhop.' } : res.ok ? res : { error: res.error };
-            redraw();
-          } }, 'Test on this survey'),
-        testBox(i, r)));
+    const moveRule = (a, b) => { const d = edit(); d.splice(b, 0, d.splice(a, 1)[0]); this.ruleTests = {}; this.rulesOpen = new Set(); redraw(); };
+    // 0.86: each rule a numbered item: its head (on/off, level and what it checks, in words) opens it to show the details
+    this.rulesOpen ||= new Set();
+    const LEVEL_LABEL = Object.fromEntries(LEVELS);
+    const card = (r, i) => {
+      const body = el('div', { class: 'rule-body' },
+        el('div', { class: 'rule-props' },
+          el('label', { class: 'inline' }, 'Table ', sel(TABLES, r.table, { class: 'rule-table' }, (e) => {
+            const d = edit()[i]; d.table = e.target.value; const keys = this.ruleCols(d.table).map((c) => c.key);
+            for (const side of ['if', 'then']) d[side] = d[side].map((c) => (keys.includes(c.column) ? c : { column: '', test: '', value: '' }));
+            delete this.ruleTests[i]; redraw(); })),
+          el('label', { class: 'inline' }, 'Level ', sel(LEVELS, r.level, { class: 'rule-level' }, (e) => { edit()[i].level = e.target.value; redraw(); })),
+          r.table === 'sightings' ? el('label', { class: 'inline', title: 'Resights: rows with a ResNo (later sightings of the same animals)' }, 'Resights ',
+            sel([['include', 'checked too'], ['skip', 'skipped']], r.resights, { class: 'rule-resights' }, (e) => { edit()[i].resights = e.target.value; delete this.ruleTests[i]; redraw(); })) : null,
+          el('span', { class: 'grow' }),
+          el('button', { title: 'Copy this rule', disabled: locked, onclick: () => { const d = edit(); d.splice(i + 1, 0, JSON.parse(JSON.stringify(d[i]))); this.ruleTests = {}; this.rulesOpen = new Set([i + 1]); redraw(); } }, 'Copy'),
+          el('button', { class: 'danger-outline', title: 'Delete this rule', disabled: locked, onclick: () => { edit().splice(i, 1); this.ruleTests = {}; this.rulesOpen = new Set(); redraw(); } }, 'Delete')),
+        el('div', { class: 'rule-side' }, ...(r.if.length ? r.if.map((c, ci) => condRow(i, 'if', ci, c))
+          : [el('div', { class: 'rule-cond' }, el('span', { class: 'rule-and' }, 'If'), el('span', { class: 'hint' }, 'every row (no conditions)'))]),
+        el('button', { class: 'small', disabled: locked, onclick: () => { edit()[i].if.push({ column: '', test: '', value: '' }); redraw(); } }, r.if.length ? '+ and' : '+ condition')),
+        el('div', { class: 'rule-side' }, ...r.then.map((c, ci) => condRow(i, 'then', ci, c)),
+          el('button', { class: 'small', disabled: locked, onclick: () => { edit()[i].then.push({ column: '', test: '', value: '' }); redraw(); } }, '+ and')),
+        el('p', { class: 'rule-sentence hint' }, this.ruleSentence(r)),
+        el('label', { class: 'rule-msg' }, 'Message ', el('input', { type: 'text', class: 'rule-message', value: r.message || '', disabled: locked, size: 60,
+          placeholder: 'Shown in the Error check (blank: the rule itself)', oninput: (e) => { edit()[i].message = e.target.value; changed(i); } })),
+        el('div', { class: 'btnrow' },
+          el('button', { class: 'rule-test-btn', disabled: !S.survey, title: S.survey ? 'Which rows of the open survey break this rule (as it is here, saved or not)' : 'Open a survey to test a rule on it',
+            onclick: async () => {
+              const res = await fetch('/api/rules/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rule: rules[i], n: i + 1 }) }).then((x) => x.json()).catch(() => null);
+              this.ruleTests[i] = !res ? { error: 'Lost connection to Spyhop.' } : res.ok ? res : { error: res.error };
+              redraw();
+            } }, 'Test on this survey'),
+          testBox(i, r)));
+      const tableName = Object.fromEntries(TABLES)[r.table] || r.table;
+      const desc = r.message || this.ruleSentence(r);
+      const det = el('details', { class: `rule-card${r.on ? '' : ' rule-off'}`, 'data-rule': i, open: this.rulesOpen.has(i) },
+        el('summary', { class: 'rule-head' },
+          locked ? null : rowHandle(i, rules.length, moveRule),
+          el('b', { class: 'rule-num' }, `${i + 1}.`),
+          el('label', { class: 'switch', title: r.on ? 'On: checked by the Error check (untick to keep it without checking it)' : 'Off: kept, but not checked',
+            onclick: (e) => e.stopPropagation() },
+          el('input', { type: 'checkbox', class: 'rule-on', checked: r.on, disabled: locked, onchange: (e) => { edit()[i].on = e.target.checked; redraw(); } }),
+          el('span', { class: 'switch-track' })),
+          el('span', { class: `qc-pill ${r.level}` }, LEVEL_LABEL[r.level] || r.level),
+          el('span', { class: 'rule-table-name hint' }, tableName),
+          el('i', { class: 'rule-desc' }, desc)),
+        body);
+      det.addEventListener('toggle', () => { if (det.open) this.rulesOpen.add(i); else this.rulesOpen.delete(i); });
+      return det;
+    };
     const probs = S.config.rule_problems || [];
     pane.replaceChildren(el('section', { class: `settings-sec rules-sec${locked ? ' dd-locked' : ''}` },
       el('h3', {}, 'Rules'),
-      el('p', { class: 'hint help' }, 'Your team’s own checks of the values in a row of Sightings, Effort, Events or one of the template’s own tables (Imagery, Drones…): if every “if” condition is true, every “then” condition must be true too. A rule can also count the rows of another table that link to the row (“Imagery rows linked to it”, under Linked rows): e.g. if Images is not None, then Imagery rows linked to it ≥ 1. The Error check (Tools → Error check) lists each row that breaks a rule, at the rule’s level and with its message. For example: if Event is CTD cast, then ID isn’t blank; if Weather is Fog, then Glare is not Severe; if Behaviors includes Mom/calf, then Calves > 0. A value in [brackets] is another column of the same row (Num ≥ [Calves]). A condition on a blank cell is false, except “is blank”. The rules are part of the template, so every computer using it checks the same way. They only change what the Error check reports, never the data, so they can be changed during a survey too.'),
+      el('p', { class: 'hint help' }, 'Your team’s own checks of the values in a row of Sightings, Effort, Events or one of the template’s own tables (Photos, Drones…): if every “if” condition is true, every “then” condition must be true too. A rule can also count the rows of another table that link to the row (“Photos rows linked to it”, under Linked rows): e.g. if Images is not None, then Photos rows linked to it ≥ 1. The Error check (Tools → Error check) lists each row that breaks a rule, at the rule’s level and with its message. For example: if Event is CTD cast, then ID isn’t blank; if Weather is Fog, then Glare is not Severe; if Behaviors includes Mom/calf, then Calves > 0. A value in [brackets] is another column of the same row (Num ≥ [Calves]). A condition on a blank cell is false, except “is blank”. The rules are part of the template, so every computer using it checks the same way. They only change what the Error check reports, never the data, so they can be changed during a survey too.'),
       probs.length ? el('div', { class: 'errbox', id: 'rules-problems' }, el('b', {}, 'rules.csv has rules that can’t be used (they aren’t checked):'), el('ul', {}, probs.map((p) => el('li', {}, p)))) : null,
       el('div', { id: 'rules-list' }, rules.length ? rules.map(card) : el('p', { class: 'hint' }, 'No rules yet.')),
       // 0.71: one Add button, for the table chosen beside it (the template's tables too)
       el('div', { class: 'btnrow' },
         el('label', { class: 'inline' }, 'New rule for ', sel(TABLES, this.rulesAddTable || 'sightings', { id: 'rules-add-table' }, (e) => { this.rulesAddTable = e.target.value; })),
-        el('button', { disabled: locked, class: 'rules-add', id: 'btn-rules-add', onclick: () => { edit().push(this.newRule(this.rulesAddTable || 'sightings')); redraw();
+        el('button', { disabled: locked, class: 'rules-add', id: 'btn-rules-add', onclick: () => { edit().push(this.newRule(this.rulesAddTable || 'sightings')); this.rulesOpen.add(edit().length - 1); redraw();
           $$('#pane-rules .rule-card:last-child select.rule-col')[0]?.focus(); } }, 'Add a rule')),
       el('div', { id: 'rules-errors' }),
       el('div', { class: 'btnrow' },
@@ -3834,8 +3821,11 @@ class App {
     }
   }
 
-  async deviceAction(action, id, access = '', name = '') {
-    try { const r = await api('/api/sharing/device', { action, id, access, name }); this.S.sharing = r.sharing; if (this.shown('sharing')) this.renderSharing(); return true; } catch { return false; }
+  async deviceAction(action, id, access = '', name = '', backup = null) {
+    try {
+      const r = await api('/api/sharing/device', { action, id, access, name, ...(backup === null ? {} : { backup }) });
+      this.S.sharing = r.sharing; if (this.shown('sharing')) this.renderSharing(); if (this.shown('backups')) this.backupsUI.render(); return true;
+    } catch { return false; }
   }
 
   accessSelect(value, attrs = {}) {
@@ -3844,6 +3834,18 @@ class App {
   }
 
   async approveDevicePrompt(p) {
+    if (p.purpose === 'backup') {        // 0.86: another Spyhop asking to pull backups (Settings → Backups there)
+      const name = el('input', { type: 'text', id: 'device-name', value: p.name || '', maxlength: 40, style: { width: '16em' } });
+      const v = await modal({ title: 'A computer asks to pull backups', width: '34em',
+        body: el('div', {},
+          el('p', {}, el('b', {}, p.name || 'A computer'), ` (${p.address}) asks to pull backups of the open survey (Settings → Backups there).`),
+          el('label', { class: 'row' }, 'Name ', name),
+          el('p', { class: 'hint' }, 'It gets a copy of the survey’s files every so often, and can only watch otherwise. Only approve a computer you know. Change it in Settings → Backups or Settings → Sharing.')),
+        buttons: [{ label: 'Deny', value: 'deny' }, { label: 'Later', value: null }, { label: 'Approve', primary: true, value: 'approve' }] });
+      if (!v) return;
+      if (await this.deviceAction(v, p.id, 'view', name.value, v === 'approve' ? true : null) && v === 'approve') toast(`${name.value || p.name || 'The computer'} can now pull backups.`, 'info');
+      return;
+    }
     const name = el('input', { type: 'text', id: 'device-name', value: p.name || '', maxlength: 40, placeholder: 'e.g. Back deck tablet', style: { width: '16em' } });
     const acc = this.accessSelect('events', { id: 'device-access' });
     const v = await modal({ title: 'A device asks to enter data', width: '34em',
@@ -3908,11 +3910,13 @@ class App {
           el('td', {}, el('button', { class: 'primary', onclick: () => this.approveDevicePrompt(p) }, 'Approve…'), ' ',
             el('button', { onclick: () => this.deviceAction('deny', p.id) }, 'Deny')))))) : null,
       devs.length ? el('table', { class: 'summary', id: 'sharing-trusted' },
-        el('thead', {}, el('tr', {}, ['Name', 'Access', 'Device', 'Last connected', ''].map((h) => el('th', {}, h)))),
+        el('thead', {}, el('tr', {}, ['Name', 'Access', 'Backups', 'Device', 'Last connected', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, devs.map((d) => el('tr', { 'data-id': d.id },
           el('td', {}, el('span', { class: `dev-dot${d.online ? ' on' : ''}`, title: d.online ? 'Connected now' : 'Not connected' }), ' ',
             el('input', { type: 'text', class: 'dev-name', value: d.name, maxlength: 40, style: { width: '12em' }, onchange: (e) => this.deviceAction('set', d.id, d.access, e.target.value) })),
           el('td', {}, this.accessSelect(d.access, { class: 'dev-access', onchange: (e) => this.deviceAction('set', d.id, e.target.value, d.name) })),
+          el('td', {}, el('label', { class: 'check', title: 'May pull backups of the open survey (Settings → Backups)' },
+            el('input', { type: 'checkbox', class: 'dev-backup', checked: !!d.backup, onchange: (e) => this.deviceAction('set', d.id, d.access, d.name, e.target.checked) }), el('span', {}, 'May pull'))),
           el('td', {}, d.browser), el('td', {}, d.seen),
           el('td', {}, el('button', { class: 'danger', title: 'Take its access away (it becomes a viewer again, behind the PIN if there is one)',
             onclick: async () => { if (await confirmBox('Remove this device?', `${d.name} will only be able to watch (after the PIN, if there is one). It can ask again.`, 'Remove', true)) this.deviceAction('remove', d.id); } }, 'Remove'))))))
@@ -4542,21 +4546,7 @@ function card(label, value, live = false) {
     el('div', { class: 'card-l' }, live ? '● ' : '', label));
 }
 
-// the CSS color names (CSS Color Module 4): what a color box in Survey → Dropdowns understands, besides #rrggbb
-const CSS_COLOR_NAMES = ['aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black', 'blanchedalmond', 'blue',
-  'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse', 'chocolate', 'coral', 'cornflowerblue', 'cornsilk', 'crimson', 'cyan',
-  'darkblue', 'darkcyan', 'darkgoldenrod', 'darkgray', 'darkgreen', 'darkkhaki', 'darkmagenta', 'darkolivegreen', 'darkorange', 'darkorchid',
-  'darkred', 'darksalmon', 'darkseagreen', 'darkslateblue', 'darkslategray', 'darkturquoise', 'darkviolet', 'deeppink', 'deepskyblue',
-  'dimgray', 'dodgerblue', 'firebrick', 'floralwhite', 'forestgreen', 'fuchsia', 'gainsboro', 'ghostwhite', 'gold', 'goldenrod', 'gray',
-  'green', 'greenyellow', 'honeydew', 'hotpink', 'indianred', 'indigo', 'ivory', 'khaki', 'lavender', 'lavenderblush', 'lawngreen',
-  'lemonchiffon', 'lightblue', 'lightcoral', 'lightcyan', 'lightgoldenrodyellow', 'lightgray', 'lightgreen', 'lightpink', 'lightsalmon',
-  'lightseagreen', 'lightskyblue', 'lightslategray', 'lightsteelblue', 'lightyellow', 'lime', 'limegreen', 'linen', 'magenta', 'maroon',
-  'mediumaquamarine', 'mediumblue', 'mediumorchid', 'mediumpurple', 'mediumseagreen', 'mediumslateblue', 'mediumspringgreen',
-  'mediumturquoise', 'mediumvioletred', 'midnightblue', 'mintcream', 'mistyrose', 'moccasin', 'navajowhite', 'navy', 'oldlace', 'olive',
-  'olivedrab', 'orange', 'orangered', 'orchid', 'palegoldenrod', 'palegreen', 'paleturquoise', 'palevioletred', 'papayawhip', 'peachpuff',
-  'peru', 'pink', 'plum', 'powderblue', 'purple', 'rebeccapurple', 'red', 'rosybrown', 'royalblue', 'saddlebrown', 'salmon', 'sandybrown',
-  'seagreen', 'seashell', 'sienna', 'silver', 'skyblue', 'slateblue', 'slategray', 'snow', 'springgreen', 'steelblue', 'tan', 'teal',
-  'thistle', 'tomato', 'turquoise', 'violet', 'wheat', 'white', 'whitesmoke', 'yellow', 'yellowgreen'];
+
 
 const UNIT_OPTS = [['nm', 'nautical miles'], ['m', 'meters'], ['km', 'kilometers'], ['mi', 'statute miles'], ['yd', 'yards']];
 

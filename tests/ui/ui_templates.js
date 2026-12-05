@@ -21,13 +21,13 @@ const { chromium } = require('playwright');
   await step('Save as a new template: name, version, description and notes; it’s listed, in use', async () => {
     await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(800);
     await p.click('#tpl-save-new'); await p.waitForTimeout(500);
-    await p.fill('#tpl-name', 'Team'); await p.fill('#tpl-id-name', 'Team survey'); await p.fill('#tpl-id-version', '1.0');
+    await p.fill('#tpl-name', 'Team'); await p.fill('#tpl-id-version', '1.0');
     await p.fill('#tpl-id-description', 'Our ship surveys.');
     await p.fill('#tpl-by', 'HJ'); await p.fill('#tpl-notes', 'first');
     await p.click('.modal button:has-text("Save the template")'); await p.waitForTimeout(1500);
     const t = await teamRow().innerText();
     if (!/Our ship surveys/.test(t) || !/first/.test(t)) throw new Error(t);
-    if (!/Team survey 1\.0/.test(await p.locator('#tpl-identity').innerText()) || await p.locator('#tpl-modified').count()) throw new Error('identity');
+    if (!/Team 1\.0/.test(await p.locator('#tpl-identity').innerText()) || await p.locator('#tpl-modified').count()) throw new Error('identity');
   });
 
   await step('a list changed: the template in use is modified, and Update Team… is offered', async () => {

@@ -553,3 +553,84 @@ export function voiceFlags(v) {
   f.instOf = (key) => (f.i.includes(key) ? 'i' : f.n.includes(key) ? 'n' : '');
   return f;
 }
+
+
+// the CSS color names (CSS Color Module 4): what a color box in Survey → Dropdowns understands, besides #rrggbb
+export const CSS_COLOR_NAMES = ['aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black', 'blanchedalmond', 'blue',
+  'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse', 'chocolate', 'coral', 'cornflowerblue', 'cornsilk', 'crimson', 'cyan',
+  'darkblue', 'darkcyan', 'darkgoldenrod', 'darkgray', 'darkgreen', 'darkkhaki', 'darkmagenta', 'darkolivegreen', 'darkorange', 'darkorchid',
+  'darkred', 'darksalmon', 'darkseagreen', 'darkslateblue', 'darkslategray', 'darkturquoise', 'darkviolet', 'deeppink', 'deepskyblue',
+  'dimgray', 'dodgerblue', 'firebrick', 'floralwhite', 'forestgreen', 'fuchsia', 'gainsboro', 'ghostwhite', 'gold', 'goldenrod', 'gray',
+  'green', 'greenyellow', 'honeydew', 'hotpink', 'indianred', 'indigo', 'ivory', 'khaki', 'lavender', 'lavenderblush', 'lawngreen',
+  'lemonchiffon', 'lightblue', 'lightcoral', 'lightcyan', 'lightgoldenrodyellow', 'lightgray', 'lightgreen', 'lightpink', 'lightsalmon',
+  'lightseagreen', 'lightskyblue', 'lightslategray', 'lightsteelblue', 'lightyellow', 'lime', 'limegreen', 'linen', 'magenta', 'maroon',
+  'mediumaquamarine', 'mediumblue', 'mediumorchid', 'mediumpurple', 'mediumseagreen', 'mediumslateblue', 'mediumspringgreen',
+  'mediumturquoise', 'mediumvioletred', 'midnightblue', 'mintcream', 'mistyrose', 'moccasin', 'navajowhite', 'navy', 'oldlace', 'olive',
+  'olivedrab', 'orange', 'orangered', 'orchid', 'palegoldenrod', 'palegreen', 'paleturquoise', 'palevioletred', 'papayawhip', 'peachpuff',
+  'peru', 'pink', 'plum', 'powderblue', 'purple', 'rebeccapurple', 'red', 'rosybrown', 'royalblue', 'saddlebrown', 'salmon', 'sandybrown',
+  'seagreen', 'seashell', 'sienna', 'silver', 'skyblue', 'slateblue', 'slategray', 'snow', 'springgreen', 'steelblue', 'tan', 'teal',
+  'thistle', 'tomato', 'turquoise', 'violet', 'wheat', 'white', 'whitesmoke', 'yellow', 'yellowgreen'];
+
+// 0.86: a color chooser: a button with the color's swatch and name; it opens a list of the color names, each with its
+// swatch, in order of hue (greys first), with a box to find one by typing. value: a color name (or an old #rrggbb,
+// shown as it is); onChange(name). blank: a "none" entry first (the color then comes from elsewhere).
+let _colorOrder = null;
+function colorOrder() {
+  if (_colorOrder) return _colorOrder;
+  const ctx = document.createElement('canvas').getContext('2d');
+  const hsl = (name) => {
+    ctx.fillStyle = '#000'; ctx.fillStyle = name;
+    const h = ctx.fillStyle, r = parseInt(h.slice(1, 3), 16) / 255, g = parseInt(h.slice(3, 5), 16) / 255, b = parseInt(h.slice(5, 7), 16) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [-1, l];
+    const sat = d / (1 - Math.abs(2 * l - 1));
+    const hue = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [sat < 0.12 ? -1 : hue * 60, l];
+  };
+  _colorOrder = CSS_COLOR_NAMES.map((n) => [n, hsl(n)]).sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1]).map(([n]) => n);
+  return _colorOrder;
+}
+
+export function colorSelect(value, onChange, { blank = false, disabled = false, label = 'Color' } = {}) {
+  const sw = el('span', { class: 'swatch' });
+  const name = el('span', { class: 'cs-name' });
+  const show = (v) => { sw.style.background = v || 'transparent'; sw.classList.toggle('swatch-none', !v); name.textContent = v || (blank ? 'none' : '—'); };
+  const btn = el('button', { type: 'button', class: 'color-select', disabled, 'aria-haspopup': 'listbox', 'aria-label': label, title: label }, sw, name, el('span', { class: 'cs-caret' }, '▾'));
+  let cur = value || '';
+  show(cur);
+  btn.value = cur;
+  const close = () => { document.querySelector('.color-pop')?.remove(); document.removeEventListener('mousedown', outside, true); };
+  const outside = (e) => { if (!e.target.closest('.color-pop') && e.target !== btn && !btn.contains(e.target)) close(); };
+  const pick = (v) => { cur = v; btn.value = v; show(v); close(); btn.focus(); onChange(v); };
+  btn.addEventListener('click', () => {
+    if (document.querySelector('.color-pop')) { close(); return; }
+    const find = el('input', { type: 'search', class: 'cs-find', placeholder: 'Find a color', 'aria-label': 'Find a color' });
+    const list = el('div', { class: 'cs-list', role: 'listbox' });
+    const names = [...(blank ? [''] : []), ...(cur && !CSS_COLOR_NAMES.includes(cur.toLowerCase()) ? [cur] : []), ...colorOrder()];
+    let hi = -1, shown = [];
+    const draw = () => {
+      const q = find.value.trim().toLowerCase();
+      shown = names.filter((n) => !q || (n || 'none').includes(q));
+      list.replaceChildren(...shown.map((n, i) => el('div', { class: `cs-item${n === cur ? ' cs-cur' : ''}${i === hi ? ' cs-hi' : ''}`, role: 'option', 'data-color': n || 'none',
+        onmousedown: (e) => { e.preventDefault(); pick(n); } },
+      el('span', { class: `swatch${n ? '' : ' swatch-none'}`, style: { background: n || 'transparent' } }), el('span', {}, n || 'none'))));
+      list.querySelector('.cs-hi, .cs-cur')?.scrollIntoView({ block: 'nearest' });
+    };
+    find.addEventListener('input', () => { hi = 0; draw(); });
+    find.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, Math.min(shown.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (shown[Math.max(hi, 0)] !== undefined) pick(shown[Math.max(hi, 0)]); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); btn.focus(); }
+    });
+    const pop = el('div', { class: 'color-pop' }, find, list);
+    document.body.append(pop);
+    const r = btn.getBoundingClientRect(), h = Math.min(320, window.innerHeight - 20);
+    pop.style.left = `${Math.min(r.left, window.innerWidth - 230)}px`;
+    pop.style.top = `${r.bottom + h + 4 < window.innerHeight ? r.bottom + 2 : Math.max(4, r.top - h - 2)}px`;
+    pop.style.maxHeight = `${h}px`;
+    draw();
+    find.focus();
+    document.addEventListener('mousedown', outside, true);
+  });
+  return btn;
+}

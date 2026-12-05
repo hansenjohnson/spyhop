@@ -182,14 +182,14 @@ PRESETS = {
             _c("Shooter", "choice", **OBS),
             _c("Frames"),
         ]},
-    "imagery": {                                # 0.71: photo and video passes of a sighting (many per sighting)
-        "key": "imagery", "label": "Imagery", "file": "imagery", "number": {"column": "ImgNo", "prefix": "IM"},
+    "photos": {                                # 0.71: photo and video passes of a sighting (many per sighting)
+        "key": "photos", "label": "Photos", "file": "photos", "number": {"column": "PhotoNo", "prefix": "PH"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "position_hidden": True, "notes": True},
         "columns": [
             SIG,
             _c("Camera", "choice", "Camera", options=["Camera 1", "Camera 2", "Drone", "Phone", "Other"], copy_forward=True, required=True,
-               help="The camera or device (change the choices in Survey → Tables → Imagery)."),
+               help="The camera or device (change the choices in Survey → Tables → Photos)."),
             _c("FrameStart", "int", "First frame", help="The number of the pass's first frame (image or clip)."),
             _c("FrameEnd", "int", "Last frame", help="The number of its last frame."),
             _c("ImageCode", "multi", "Image code", options=["Left head", "Left body", "Right head", "Right body", "Dorsal flukes",
@@ -198,7 +198,7 @@ PRESETS = {
             _c("Photographer", "choice", copy_forward=True, **OBS),
         ]},
 }
-PRESET_ORDER = ["other_events", "follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy", "imagery"]
+PRESET_ORDER = ["other_events", "follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy", "photos"]
 # the event types of the presets' tables (in the default event types since 0.65; 0.68: they colour the map)
 PRESET_EVENT_TYPES = {"Drone flight": ("darkviolet", "UAS"), "Acoustic drifter": ("deepskyblue", "ACDR"), "CTD cast": ("blue", "CTD")}
 

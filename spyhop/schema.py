@@ -191,7 +191,7 @@ TABS = {
             col("SrcRowID", "hidden", "SrcRowID", hidden=True),
         ],
     },
-    # 0.64: one row per voice recording (Entry → Voice); its audio is in the survey's audio folder.
+    # 0.64: one row per voice recording (Entry → Audio); its audio is in the survey's audio folder.
     # 0.72: shown as "Audio" ("Recordings" could be taken for hydrophone recordings); <survey>_audio.csv
     "recordings": {
         "title": "Audio",

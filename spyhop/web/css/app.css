@@ -492,8 +492,17 @@ button.combo.capturing { border-color: var(--accent); background: #eef6fb; }
 .cell-err { color: #c0392b; font-size: 0.85em; }
 .cell-warn { color: #9a6a00; font-size: 0.85em; }
 td.color-cell { white-space: nowrap; }
-td.color-cell input[type=text] { width: 8em; min-width: 0; }
-td.color-cell input[type=color] { width: 2em; height: 1.7em; padding: 0; border: none; background: none; vertical-align: middle; }
+/* 0.86: the color chooser (util.colorSelect) */
+.color-select { display: inline-flex; align-items: center; gap: 0.3em; min-width: 10em; text-align: left; }
+.color-select .cs-name { flex: 1; }
+.color-select .cs-caret { opacity: 0.6; font-size: 0.8em; }
+.swatch.swatch-none { background: repeating-linear-gradient(45deg, #fff 0 3px, #ccc 3px 5px) !important; }
+.color-pop { position: fixed; z-index: 3000; width: 220px; display: flex; flex-direction: column; background: var(--bg, #fff); border: 1px solid var(--line, #bbb); border-radius: 6px; box-shadow: 0 6px 20px #0003; padding: 4px; }
+.color-pop .cs-find { margin-bottom: 4px; }
+.color-pop .cs-list { overflow: auto; flex: 1; }
+.cs-item { display: flex; align-items: center; gap: 6px; padding: 2px 6px; cursor: pointer; border-radius: 3px; font-size: 13px; }
+.cs-item:hover, .cs-item.cs-hi { background: var(--panel2, #eef3f8); }
+.cs-item.cs-cur { font-weight: 600; }
 .swatch { display: inline-block; width: 1em; height: 1em; border: 1px solid #0006; border-radius: 3px; vertical-align: middle; margin-right: 0.3em; }
 .report-tab .count { margin-left: 0.45em; font-size: 0.85em; opacity: 0.7; }
 .report-tab.has-draft::after { content: " •"; color: #b9770e; }
@@ -741,10 +750,26 @@ h2.route-group { font-size: 1.15em; margin: 0.2em 0 0.5em; }
 .hidden { display: none !important; }
 
 /* 0.52: Tools → Rules */
-.rule-card { border: 1px solid var(--line); border-radius: 6px; padding: 0.5em 0.7em; margin: 0.6em 0; background: var(--panel2); }
-.rule-card.rule-off { opacity: 0.6; }
-.rule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.9em; margin-bottom: 0.35em; }
-.rule-head .grow { flex: 1; }
+.rule-card { border: 1px solid var(--line); border-radius: 6px; padding: 0.35em 0.7em; margin: 0.4em 0; background: var(--panel2); }
+.rule-card.rule-off .rule-desc, .rule-card.rule-off .rule-num { opacity: 0.55; }
+/* 0.86: a rule's head (its summary): number, switch, level, table, what it checks; open for the details */
+.rule-head { display: flex; align-items: center; gap: 0.6em; cursor: pointer; list-style: none; }
+.rule-head::-webkit-details-marker { display: none; }
+.rule-head::after { content: '▸'; margin-left: auto; color: var(--muted); }
+.rule-card[open] > .rule-head::after { content: '▾'; }
+.rule-card[open] > .rule-head { margin-bottom: 0.4em; padding-bottom: 0.35em; border-bottom: 1px solid var(--line); }
+.rule-num { min-width: 1.8em; }
+.rule-desc { flex: 1; min-width: 0; }
+.rule-table-name { white-space: nowrap; }
+.rule-props { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.9em; margin-bottom: 0.35em; }
+.rule-props .grow { flex: 1; }
+.switch { position: relative; display: inline-block; width: 2.2em; height: 1.2em; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.switch-track { position: absolute; inset: 0; background: #bbb; border-radius: 1em; transition: background .15s; cursor: pointer; }
+.switch-track::before { content: ''; position: absolute; left: 0.15em; top: 0.15em; width: 0.9em; height: 0.9em; background: #fff; border-radius: 50%; transition: transform .15s; }
+.switch input:checked + .switch-track { background: var(--accent, #1565c0); }
+.switch input:checked + .switch-track::before { transform: translateX(1em); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--accent, #1565c0); outline-offset: 2px; }
 .rule-side { margin: 0.2em 0 0.3em; }
 .rule-cond { display: flex; align-items: center; gap: 0.35em; margin: 0.2em 0; }
 .rule-cond select { min-width: 0; max-width: 11em; flex: 0 1 auto; }
@@ -811,12 +836,6 @@ body.viewer .view-locked { cursor: not-allowed; }
 /* 0.62: the distance-unit guess */
 .unit-guess { margin: 0.2em 0 0.6em 1.8em; }
 .unit-guess.off { opacity: 0.5; }
-/* 0.62: Settings → Dropdowns → Color names… */
-.color-guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); gap: 3px; max-height: 60vh; overflow: auto; }
-.cg-item { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border: 1px solid transparent; background: none; text-align: left; cursor: pointer; font-size: 12px; }
-.cg-item:hover { border-color: var(--line, #ccc); background: var(--panel2, #f4f4f4); }
-.cg-sw { width: 22px; height: 16px; border: 1px solid rgba(0,0,0,.25); border-radius: 3px; flex: none; }
-.cg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 0.63.1: the layers menu's close button */
 .leaflet-control-layers-expanded .leaflet-control-layers-list { position: relative; }

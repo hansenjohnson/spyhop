@@ -20,22 +20,19 @@ const { chromium } = require('playwright');
     if (!(tb.y >= sb.y + sb.height && tb.y < sb.y + sb.height + 40)) throw new Error(`toast at ${tb.y}, status ends ${sb.y + sb.height}`);
   });
 
-  await step('Dropdowns → Species: Color names… shows every name as a swatch; a click fills the row clicked last', async () => {
+  await step('Dropdowns → Species: the color chooser lists every name with its swatch, by hue; a click sets the row (0.86)', async () => {
     await p.evaluate(() => wsr.showTab('dropdowns')); await p.waitForTimeout(500);
     await p.click('#dd-tabs button[data-list=species]'); await p.waitForTimeout(500);
-    if (!(await p.locator('#css-color-names option').count())) throw new Error('no suggestions');
-    // during a survey the colors can still change: click the first row's color box, then the guide
-    const box = p.locator('#pane-dropdowns tbody tr').first().locator('td.color-cell input[type=text]');
-    await box.click();
-    await p.click('#btn-color-guide'); await p.waitForTimeout(400);
-    const n = await p.locator('#color-guide .cg-item').count();
+    const cell = p.locator('#pane-dropdowns tbody tr').first().locator('td.color-cell');
+    if (await cell.locator('input').count() || await cell.locator('.swatch').count() !== 1) throw new Error('not one swatch');
+    await cell.locator('.color-select').click(); await p.waitForTimeout(300);
+    const n = await p.locator('.color-pop .cs-item').count();
     if (n < 140) throw new Error('swatches ' + n);
-    const first = await p.locator('#color-guide .cg-item').first().getAttribute('data-color');
-    await p.locator('#color-guide .cg-item[data-color=teal]').click(); await p.waitForTimeout(300);
-    if (await box.inputValue() !== 'teal') throw new Error('not filled: ' + await box.inputValue());
+    const first = await p.locator('.color-pop .cs-item').nth(1).getAttribute('data-color');
+    if (!['black', 'dimgray', 'gray', 'darkgray', 'silver', 'lightgray', 'gainsboro', 'whitesmoke', 'white', 'snow'].includes(first)) throw new Error('not greys first: ' + first);
+    await p.fill('.color-pop .cs-find', 'teal'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+    if (!/teal/.test(await cell.innerText())) throw new Error('not set: ' + await cell.innerText());
     if (!/Save — unsaved changes/.test(await p.locator('#btn-dd-save').textContent())) throw new Error('not marked unsaved');
-    if (!['black', 'white', 'dimgray', 'gray', 'darkgray', 'silver', 'lightgray', 'gainsboro', 'whitesmoke', 'snow'].includes(first) && first === 'red') throw new Error('not sorted by hue: ' + first);
-    await p.click('.modal button:has-text("Close")');
     await p.click('#pane-dropdowns button:has-text("Revert")');
   });
 

@@ -29,6 +29,7 @@ mimetypes.add_type("text/javascript", ".mjs")   # the MapLibre modules
 from . import tiles as tiles_mod
 from .tiles import TileService
 from . import sharing as sharing_mod
+from . import backups as backups_mod
 from . import trackers as trackers_mod
 from . import ais as ais_mod
 from . import nav as nav_mod
@@ -123,6 +124,35 @@ def choose_file_dialog(start: str, prompt: str = "Choose a file") -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         pass
     raise ValueErrorMsg("Couldn't show a file chooser on this computer — type or paste the file's path instead.")
+
+
+def choose_folder_dialog(start: str, prompt: str = "Choose a folder") -> str | None:
+    """0.86: native folder chooser via the operating system (like choose_file_dialog)."""
+    system = platform.system()
+    try:
+        if system == "Darwin":
+            script = (f'POSIX path of (choose folder with prompt "{_as_q(prompt)}" '
+                      f'default location (POSIX file "{_as_q(start)}"))')
+            r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+            return (r.stdout.strip().rstrip("/") or None) if r.returncode == 0 else None
+        if system == "Windows":
+            ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+                  "$f=New-Object System.Windows.Forms.FolderBrowserDialog;"
+                  f"$f.Description='{_ps_q(prompt)}';"
+                  f"$f.SelectedPath='{_ps_q(start)}';"
+                  "if($f.ShowDialog() -eq 'OK'){$f.SelectedPath}")
+            r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True, timeout=600)
+            return r.stdout.strip() or None
+        for cmd in (["zenity", "--file-selection", "--directory", f"--title={prompt}", f"--filename={start}/"],
+                    ["kdialog", "--getexistingdirectory", start]):
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            except FileNotFoundError:
+                continue
+            return (r.stdout.strip() or None) if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    raise ValueErrorMsg("Couldn't show a folder chooser on this computer — type or paste the folder's path instead.")
 
 
 def json_ok(data=None, **kw):
@@ -228,6 +258,7 @@ class App:
         self.battery = None                     # 0.63: {percent, plugged} or None (battery.py)
         self._nmea_lines0 = 0
         self.sharing = sharing_mod.Sharing(self)       # 0.53: view-only devices on the network
+        self.backups = backups_mod.Backups(self)       # 0.86: Settings → Backups
         from .voice_service import VoiceService
         self.voice = VoiceService(self)                 # 0.64: voice recording
         # 0.55: SPOT / inReach feeds, polled in the background; their devices are "other" sources
@@ -539,6 +570,7 @@ class App:
         self.spawn(self.battery_watch())       # 0.63: the low-battery warning
         self.voice.attach(loop)                 # 0.64: the microphone (when on) and the whole-survey backup
         self.spawn(self.voice.watch())
+        self.spawn(self.backups.watch())        # 0.86: backups to a drive, and pulled from another Spyhop
 
     async def battery_watch(self):
         """0.63: read this computer's battery every 30 s; the windows warn (Tools → Reminders → Battery)."""
@@ -703,7 +735,8 @@ class App:
         b = await request.json()
         try:
             st = await self.sharing.device_action(str(b.get("action") or ""), str(b.get("id") or ""),
-                                                  str(b.get("access") or ""), str(b.get("name") or ""))
+                                                  str(b.get("access") or ""), str(b.get("name") or ""),
+                                                  None if b.get("backup") is None else bool(b.get("backup")))
         except ValueError as e:
             raise ValueErrorMsg(str(e)) from None
         return json_ok(sharing=st)
@@ -711,7 +744,7 @@ class App:
     async def tab_add(self, request):
         tab = request.match_info["tab"]
         if tab == "recordings":
-            raise ValueErrorMsg("Audio rows are made with the record keys or Entry → Voice.")
+            raise ValueErrorMsg("Audio rows are made with the record keys or Entry → Audio.")
         body = await request.json() if request.can_read_body else {}
         return json_ok(self.rec.new_row(tab, body.get("prefill"), body.get("lat"), body.get("lon")))
 
@@ -877,6 +910,75 @@ class App:
         if res.get("opened"):
             self._broadcast_soon({"type": "reload"})
         return json_ok(**res)
+
+    # ---------------------------------------------------------------- 0.86: Settings → Backups (spyhop/backups.py)
+    async def backups_status(self, request):
+        return json_ok(backups=self.backups.status())
+
+    async def backups_settings(self, request):
+        b = await request.json()
+        up = {}
+        if isinstance(b.get("drive"), dict):
+            up["backup_drive"] = backups_mod.clean_drive({**self.backups.drive(), **b["drive"]})
+        if isinstance(b.get("pull"), dict):
+            keep = {k: v for k, v in b["pull"].items() if k != "token"}           # the token only comes from connecting
+            up["backup_pull"] = backups_mod.clean_pull({**self.backups.pull(), **keep})
+        if up:
+            self.rec.cfg.save_settings(up)
+            self.backups._drive_due = 0 if "backup_drive" in up else self.backups._drive_due
+        self.backups.emit()
+        return json_ok(backups=self.backups.status())
+
+    async def backups_drive_now(self, request):
+        try:
+            r = await self.backups.backup_to_drive("asked for")
+        except ValueError as e:
+            raise ValueErrorMsg(str(e)) from None
+        return json_ok(**r, backups=self.backups.status())
+
+    async def backups_pull_action(self, request):
+        b = await request.json() if request.can_read_body else {}
+        what = request.match_info["what"]
+        try:
+            if what == "connect":
+                st = await self.backups.connect(str(b.get("address") or ""), str(b.get("name") or ""), str(b.get("pin") or "").strip())
+                return json_ok(backups=st)
+            if what == "check":
+                return json_ok(backups=await self.backups.check_access())
+            if what == "now":
+                r = await self.backups.pull_now(force=bool(b.get("force", True)))
+                return json_ok(**r, backups=self.backups.status())
+            if what == "disconnect":
+                self.backups.disconnect()
+                return json_ok(backups=self.backups.status())
+        except ValueError as e:
+            raise ValueErrorMsg(str(e)) from None
+        raise ValueErrorMsg("Unknown action.")
+
+    async def backup_info(self, request):
+        """What a backup would hold now (the laptop's side; a device allowed to pull backups, or this computer)."""
+        return json_ok(**self.backups.info())
+
+    async def backup_pull(self, request):
+        """The open survey as a survey package, for a device allowed to pull backups (or this computer's browser)."""
+        if self.rec.survey is None:
+            raise ValueErrorMsg("No survey is open: there's nothing to back up.")
+        audio = request.query.get("audio", "1") != "0"
+        p = await asyncio.get_running_loop().run_in_executor(None, self.backups.package, audio)
+        data = p.read_bytes()
+        p.unlink(missing_ok=True)
+        if self.is_viewer(request):
+            self.backups.pulled(self.sharing.device_of(request))
+        return web.Response(body=data, content_type="application/zip",
+                            headers={"Content-Disposition": f'attachment; filename="{p.name}"', "X-Spyhop-Backup": p.name})
+
+    async def pick_folder(self, request):
+        """0.86: the computer's own folder chooser (Settings → Backups) — returns the path, or null."""
+        b = await request.json() if request.can_read_body else {}
+        cur = clean_path(str(b.get("current") or ""))
+        start = cur if cur and Path(cur).is_dir() else str(Path.home())
+        path = await asyncio.get_running_loop().run_in_executor(None, choose_folder_dialog, start, str(b.get("prompt") or "Choose a folder"))
+        return json_ok(path=path)
 
     async def pick_file(self, request):
         """Show the computer's own file chooser (for a FILE input's NMEA log) and return the path (or null)."""
@@ -2168,6 +2270,8 @@ class App:
         r.add_post("/api/sharing/device", self.sharing_device)
         r.add_get("/ws", self.ws_handler)
         r.add_get("/api/bootstrap", self.bootstrap)
+        r.add_get("/api/backup/info", self.backup_info)          # 0.86: pulled backups (sharing.BACKUP_ROUTES on the viewer port)
+        r.add_get("/api/backup/pull", self.backup_pull)
         r.add_post("/api/tab/{tab}/add", self.tab_add)
         r.add_post("/api/sightings/resight", self.add_resight)
         r.add_post("/api/tab/{tab}/insert", self.tab_insert)
@@ -2209,6 +2313,11 @@ class App:
         r.add_post("/api/survey/package/save", self.survey_package_save)
         r.add_post("/api/survey/package/open", self.survey_package_open)
         r.add_post("/api/pick-file", self.pick_file)
+        r.add_post("/api/pick-folder", self.pick_folder)
+        r.add_get("/api/backups", self.backups_status)
+        r.add_post("/api/backups/settings", self.backups_settings)
+        r.add_post("/api/backups/drive-now", self.backups_drive_now)
+        r.add_post("/api/backups/pull/{what}", self.backups_pull_action)
         r.add_post("/api/export", self.export)
         r.add_get("/api/download/{name}", self.download)
         r.add_get("/api/narwc/info", self.narwc_info)                # 0.76: Tools → NARWC (not for viewers: sharing.ALLOWED)

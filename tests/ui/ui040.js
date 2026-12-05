@@ -40,12 +40,12 @@ const { chromium } = require('playwright');
     if (!/A survey is under way/.test(await p.locator('#dd-locked').innerText())) throw new Error('banner');
     const first = p.locator('#pane-dropdowns table.dd-edit tbody tr').first();
     if (await first.locator('input[data-col=name]').isEnabled()) throw new Error('name editable');
-    const txt = first.locator('.color-cell input[type=text]');
-    if (!await txt.isEnabled()) throw new Error('color locked');
-    await txt.fill('#0a0b0c');
+    const cs = first.locator('.color-cell .color-select');          // 0.86: the color chooser
+    if (!await cs.isEnabled()) throw new Error('color locked');
+    await cs.click(); await p.fill('.color-pop .cs-find', 'olive'); await p.keyboard.press('Enter');
     await p.click('#btn-dd-save'); await p.waitForTimeout(900);
     const c = await p.evaluate(() => wsr.S.config.lists.species[0].color);
-    if (c !== '#0a0b0c') throw new Error(c);
+    if (c !== 'olive') throw new Error(c);
     const bad = await api('/api/config/list', { list: 'species', rows: [{ name: 'New whale' }, ...await p.evaluate(() => wsr.S.config.lists.species)] });
     if (!/only the colors/.test(JSON.stringify(bad))) throw new Error(JSON.stringify(bad));
   });

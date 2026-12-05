@@ -1,5 +1,5 @@
 // 0.72.0: Survey holds Current, Saved and the template's tabs (Templates group gone); Rules in Tools; lock marks;
-// Layers → "Cursor readout"; Dropdowns rows dragged; Status / Allow blanks; Imagery's Image code takes several;
+// Layers → "Cursor readout"; Dropdowns rows dragged; Status / Allow blanks; Photos's Image code takes several;
 // "Check" in the data pane head; Audio (not Recordings); Events: no Table column, the ID goes to the row.
 // Server: bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
 
   await step('Survey: Current, Saved, Data collection, Dropdowns, Tables, Templates; Rules in Tools', async () => {
     const top = await p.locator('#util-tabs button').allTextContents();
-    if (top.join('|') !== 'Survey|Settings|Tools|Entry') throw new Error(top.join('|'));
+    if (top.join('|') !== 'Survey|Settings|Tools') throw new Error(top.join('|'));
     const srv = await p.locator('#subtabs button[data-group=srv]').allTextContents();
     if (srv.join('|') !== 'Current|Saved|Data collection|Dropdowns|Tables|Templates') throw new Error(srv.join('|'));
     const tools = await p.locator('#subtabs button[data-group=tools]').allTextContents();
@@ -56,9 +56,9 @@ const { chromium } = require('playwright');
     if (await p.locator('#pane-shortcuts button[title="Move up"]').count()) throw new Error('shortcut arrows');
   });
 
-  await step('Tables: Status and Allow blanks; Imagery’s Image code takes several choices', async () => {
+  await step('Tables: Status and Allow blanks; Photos’s Image code takes several choices', async () => {
     await p.evaluate(() => wsr.showTab('tablesconfig')); await p.waitForTimeout(300);
-    await p.selectOption('#tables-preset', 'imagery'); await p.click('#tables-add-preset'); await p.waitForTimeout(400);
+    await p.selectOption('#tables-preset', 'photos'); await p.click('#tables-add-preset'); await p.waitForTimeout(400);
     const row = p.locator('#tbl-columns tbody tr', { has: p.locator('input[value=ImageCode]') });
     if (await row.locator('select').first().inputValue() !== 'multi') throw new Error('not several choices');
     const blanks = row.locator('.tbl-blanks input');
@@ -102,15 +102,15 @@ const { chromium } = require('playwright');
     if (!(await p.locator('#pane-other_events').isVisible())) throw new Error('not in Other events');
   });
 
-  await step('Imagery: two image codes in one row', async () => {
+  await step('Photos: two image codes in one row', async () => {
     const s = (await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale', Count: '1' } })).row;
     await p.evaluate((id) => wsr.selectRow('sightings', id), s.RowID); await p.waitForTimeout(300);
-    await p.evaluate(() => wsr.showTab('imagery')); await p.waitForTimeout(300);
-    await p.click('#pane-imagery .toolbar button.primary'); await p.waitForTimeout(800);
-    await p.dblclick('#pane-imagery tbody tr:first-child td[data-key=ImageCode]'); await p.waitForTimeout(400);
+    await p.evaluate(() => wsr.showTab('photos')); await p.waitForTimeout(300);
+    await p.click('#pane-photos .toolbar button.primary'); await p.waitForTimeout(800);
+    await p.dblclick('#pane-photos tbody tr:first-child td[data-key=ImageCode]'); await p.waitForTimeout(400);
     await p.click('.modal .ms-item:has-text("Left head")'); await p.click('.modal .ms-item:has-text("Left body")');
     await p.click('.modal-buttons button:has-text("Save")'); await p.waitForTimeout(800);
-    const v = (await boot()).tables.imagery.rows[0].ImageCode;
+    const v = (await boot()).tables.photos.rows[0].ImageCode;
     if (v !== 'Left head; Left body') throw new Error(v);
   });
 

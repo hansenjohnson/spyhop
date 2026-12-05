@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
     const m = await box('#map-pane'), u = await box('#util-pane'), d = await box('#data-pane'), main = await box('#main');
     if (!(m.x < u.x && Math.abs(m.y - u.y) < 2)) throw new Error('top row ' + JSON.stringify([m, u]));
     if (!(d.y > m.y + m.height - 1 && Math.abs(d.width - main.width) < 3)) throw new Error('data pane ' + JSON.stringify([d, main]));
-    if (await p.locator('#util-tabs button').allInnerTexts().then((t) => t.join('|')) !== 'Survey|Settings|Tools|Entry') throw new Error('util tabs');
+    if (await p.locator('#util-tabs button').allInnerTexts().then((t) => t.join('|')) !== 'Survey|Settings|Tools') throw new Error('util tabs');      // 0.86: Entry only when Settings → Audio shows it
     const dt = await p.locator('#tabs button[data-tab]').evaluateAll((bs) => bs.filter((x) => !x.hidden).map((x) => x.dataset.tab));
     if (dt.join('|') !== 'sightings|effort|other_events|recordings') throw new Error('data tabs ' + dt.join('|'));
   });

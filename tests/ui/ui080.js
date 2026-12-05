@@ -1,5 +1,5 @@
 // 0.80.0: minor edits. The Templates list's Description wraps; Settings → General → Audio switches audio recording
-// off and on (Settings → Audio, the Audio table, Entry → Voice and the Record buttons go and come back); the default
+// off and on (Settings → Audio, the Audio table, Entry → Audio and the Record buttons go and come back); the default
 // template's own events table is called Events; (0.84: Settings → Inputs → Instrument columns is gone);
 // the NARWC POP template: Event log hidden, audio off, Photos list.
 // Server: bash tests/ui/restart.sh fresh   (a survey is open, the simulator on)

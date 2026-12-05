@@ -33,7 +33,7 @@ function instrumentDetails(c, lock, sources, ch) {
     el('select', { 'aria-label': 'Unit', class: 'tbl-fill-unit', disabled: lock || src.units.length < 2, onchange: (e) => { c.unit = e.target.value; ch(false); } },
       src.units.map((u) => el('option', { value: u, selected: (c.unit || src.unit) === u }, u))));
 }
-const PRESETS = [['other_events', 'Events'], ['imagery', 'Imagery'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
+const PRESETS = [['other_events', 'Events'], ['photos', 'Photos'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const BUILTINS = ['sightings', 'effort', 'events', 'recordings'];          // 0.70.3: Events and Recordings too
 const DERIVED = new Set(['events', 'recordings']);
@@ -396,24 +396,24 @@ export class TablesEditor {
       box.replaceChildren();
       this.draft = null; this.dirty = false;
       toast(`Tables saved (${r.tables.filter((x) => !x.builtin).length} custom${r.tables.some((x) => x.builtin) ? '; ' + r.tables.filter((x) => x.builtin).map((x) => this.B[x.key]?.title || x.key).join(' and ') + ' modified' : ''}). They’re used from the next survey you start.`, 'info');
-      if (r.tables.some((x) => x.key === 'imagery')) setTimeout(() => this.offerImageryRule(), 600);
+      if (r.tables.some((x) => x.key === 'photos')) setTimeout(() => this.offerPhotosRule(), 600);
     } catch { toast('Saving the tables failed.', 'error'); }
   }
 
-  // 0.71: with an Imagery table, a rule that a sighting with images has an Imagery row linked to it (once)
-  async offerImageryRule() {
+  // 0.71: with an Photos table, a rule that a sighting with images has an Photos row linked to it (once)
+  async offerPhotosRule() {
     const rules = this.S.config.rules || [];
-    if (rules.some((x) => [...x.if, ...x.then].some((c) => c.column === '@imagery'))) return;
-    if (!(this.S.config.rules_info?.columns?.sightings || []).some((c) => c.key === '@imagery')) return;
+    if (rules.some((x) => [...x.if, ...x.then].some((c) => c.column === '@photos'))) return;
+    if (!(this.S.config.rules_info?.columns?.sightings || []).some((c) => c.key === '@photos')) return;
     if (!(this.S.schema.tabs.sightings?.columns || []).some((c) => c.key === 'Images')) return;
-    try { if (localStorage.getItem('wsr.imageryRuleAsked')) return; localStorage.setItem('wsr.imageryRuleAsked', '1'); } catch {}
-    const ok = await modal({ title: 'Add a rule for Imagery?', width: '32em',
-      body: el('div', {}, el('p', {}, 'Add a rule to Tools → Rules: when a sighting’s Images isn’t None, at least one Imagery row must link to it. The Error check then lists sightings with images but no Imagery rows.'),
+    try { if (localStorage.getItem('wsr.photosRuleAsked')) return; localStorage.setItem('wsr.photosRuleAsked', '1'); } catch {}
+    const ok = await modal({ title: 'Add a rule for Photos?', width: '32em',
+      body: el('div', {}, el('p', {}, 'Add a rule to Tools → Rules: when a sighting’s Images isn’t None, at least one Photos row must link to it. The Error check then lists sightings with images but no Photos rows.'),
         el('p', { class: 'hint' }, 'You can change it or switch it off in Tools → Rules.')),
       buttons: [{ label: 'No thanks', value: false }, { label: 'Add the rule', primary: true, value: true }] });
     if (!ok) return;
     const rule = { on: true, table: 'sightings', level: 'warning', if: [{ column: 'Images', test: 'is not', value: 'None' }],
-      then: [{ column: '@imagery', test: '>=', value: '1' }], message: 'Images were taken but no Imagery row links to this sighting.', resights: 'include' };
+      then: [{ column: '@photos', test: '>=', value: '1' }], message: 'Images were taken but no Photos row links to this sighting.', resights: 'include' };
     try { await api('/api/config/rules', { rules: [...rules, rule] }); toast('Rule added (Tools → Rules).', 'info'); } catch {}
   }
 }

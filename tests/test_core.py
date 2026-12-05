@@ -1775,14 +1775,14 @@ def test_templates_folder(tmp_path):
     assert [p["name"] for p in L["templates"]] == ["2026-NEA-CCB.spyhop-template.zip"] and L["templates"][0]["matches"]
     assert L["current"]["name"] == "2026-NEA-CCB.spyhop-template.zip" and L["current"]["how"] == "saved"
     assert L["backups_folder"] == str(tmp_path / "templates" / "backups")
-    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": True, "changed": [], "identity": {}, "modified": False, "label": ""}
+    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": True, "changed": [], "identity": {"name": "2026-NEA-CCB", "version": ""}, "modified": False, "label": "2026-NEA-CCB"}
     assert _run(app.templates_changes(_Req()))["files"] == []
 
     # change a list: the template now differs; updating it continues the template's own record
     cfg.save_list("observers", [{"name": "JM", "full_name": "J. M."}])
     L = _run(app.templates_list(_Req()))
     assert L["templates"][0]["differs"] == ["observers.csv"] and not L["templates"][0]["matches"]
-    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": False, "changed": ["observers.csv"], "identity": {}, "modified": True, "label": ""}
+    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": False, "changed": ["observers.csv"], "identity": {"name": "2026-NEA-CCB", "version": ""}, "modified": True, "label": "2026-NEA-CCB (modified)"}
     assert _run(app.templates_changes(_Req(query={"name": "2026-NEA-CCB.spyhop-template.zip"})))["files"] == ["observers.csv"]
     assert _run(app.templates_changes(_Req()))["files"] == ["observers.csv"]
     templates.save_local_history(cfg, [{"date": "2020-01-01", "by": "X", "changed": "all", "notes": "unrelated"}])
@@ -1824,8 +1824,9 @@ def test_templates_folder(tmp_path):
     chk = _run(app.templates_check(_Req({"url": str(outside)})))
     assert chk["kind"] == "file"
     res = _run(app.templates_use(_Req({"token": chk["token"], "backup": False})))
-    assert res["copy"] == "team pack.spyhop-template.zip" and (folder / "team pack.spyhop-template.zip").is_file()
-    assert _run(app.templates_list(_Req()))["current"]["name"] == "team pack.spyhop-template.zip"
+    # 0.86: kept under the template's own name (with-jm), not the download's
+    assert res["copy"] == "with-jm.spyhop-template.zip" and not (folder / "team pack.spyhop-template.zip").exists()
+    assert _run(app.templates_list(_Req()))["current"]["name"] == "with-jm.spyhop-template.zip"
 
     # download from the folder; names outside it refused
     resp = asyncio.run(app.templates_file(_Req(match={"name": "with-jm.spyhop-template.zip"})))
@@ -2181,7 +2182,7 @@ def test_survey_records_template_and_version(tmp_path):
     from spyhop.config import DEFAULT_LISTS
     rec.tables["marks"].add({"Name": "W", "Lat": "41", "Lon": "-70"})
     cfg.save_list("observers", [dict(zip(DEFAULT_LISTS["observers"][0], r)) for r in DEFAULT_LISTS["observers"][1]])
-    assert templates.current_status(cfg) == {"name": "Team.spyhop-template.zip", "saved": True, "changed": [], "identity": {}, "modified": False, "label": ""}
+    assert templates.current_status(cfg) == {"name": "Team.spyhop-template.zip", "saved": True, "changed": [], "identity": {"name": "Team", "version": ""}, "modified": False, "label": "Team"}
 
 
 def test_reticle_distances():
@@ -4576,30 +4577,30 @@ def test_events_and_recordings_columns_from_the_template(tmp_path):
     assert [t["key"] for t in r.cfg.tables] == ["other_events"]
 
 
-def test_imagery_preset_and_rules_on_template_tables(tmp_path):
-    """0.71: the Imagery preset (many rows per sighting; the position recorded but hidden by default); rules on the
-    template's tables; "@imagery", the number of Imagery rows linked to a row (a resight's links count for its first
+def test_photos_preset_and_rules_on_template_tables(tmp_path):
+    """0.71: the Photos preset (many rows per sighting; the position recorded but hidden by default); rules on the
+    template's tables; "@photos", the number of Photos rows linked to a row (a resight's links count for its first
     sighting, and the other way round)."""
     from spyhop import qc, rules as R, tables as T
     r = Recorder(tmp_path)
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
-    r.cfg.save_tables([T.preset("other_events"), T.preset("imagery")])
+    r.cfg.save_tables([T.preset("other_events"), T.preset("photos")])
     r.sync_tables()
-    tab = schema.TABS["imagery"]
+    tab = schema.TABS["photos"]
     assert [c["key"] for c in tab["columns"] if c.get("hidden_by_default")] == ["Lat", "Lon"]
     assert {"SigNo", "Camera", "FrameStart", "FrameEnd", "ImageCode", "Photographer", "Notes"} <= {c["key"] for c in tab["columns"]}
-    # the rules: on Imagery, and on Sightings counting Imagery rows
+    # the rules: on Photos, and on Sightings counting Photos rows
     cols = {c["key"]: c for c in R.columns("sightings")}
-    assert cols["@imagery"]["kind"] == "count" and cols["@imagery"]["label"] == "Imagery rows linked to it"
-    assert "imagery" in [t for t, _ in R.schema_info()["tables"]]
+    assert cols["@photos"]["kind"] == "count" and cols["@photos"]["label"] == "Photos rows linked to it"
+    assert "photos" in [t for t, _ in R.schema_info()["tables"]]
     with pytest.raises(ValueError, match="no table “drones”"):
         r.cfg.save_rules([{"table": "drones", "if": "", "then": "Flight >= 1"}])
     with pytest.raises(ValueError, match="doesn't work with"):
-        r.cfg.save_rules([{"table": "sightings", "if": "", "then": "@imagery is blank"}])
+        r.cfg.save_rules([{"table": "sightings", "if": "", "then": "@photos is blank"}])
     r.cfg.save_rules([
-        {"table": "sightings", "level": "warning", "if": "Images is not None", "then": "@imagery >= 1",
-         "message": "Images were taken but no Imagery row links to this sighting."},
-        {"table": "imagery", "level": "error", "if": "FrameStart >= 0", "then": "FrameEnd >= [FrameStart]", "message": "Frames backwards."}])
+        {"table": "sightings", "level": "warning", "if": "Images is not None", "then": "@photos >= 1",
+         "message": "Images were taken but no Photos row links to this sighting."},
+        {"table": "photos", "level": "error", "if": "FrameStart >= 0", "then": "FrameEnd >= [FrameStart]", "message": "Frames backwards."}])
     r.start_survey("IM")
     s1 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "Photos"})["row"]
     s2 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Images": "None"})["row"]
@@ -4608,30 +4609,30 @@ def test_imagery_preset_and_rules_on_template_tables(tmp_path):
     def broken():
         return sorted((i["tab"], i["label"]) for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
     assert broken() == [("sightings", "Sighting 1"), ("sightings", "Sighting 3")]
-    im = r.new_row("imagery", {"SigNo": s1["SightNo"], "Camera": "Camera 1", "FrameStart": "120", "FrameEnd": "100"})["row"]
+    im = r.new_row("photos", {"SigNo": s1["SightNo"], "Camera": "Camera 1", "FrameStart": "120", "FrameEnd": "100"})["row"]
     # the image for 1 covers its resight 3 too (links to resights are off); the backwards frames are an error
-    assert broken() == [("imagery", "Imagery IM1")]
+    assert broken() == [("photos", "Photos PH1")]
     issue = next(i for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
     assert issue["level"] == "error" and issue["column"] == "FrameEnd"
-    r.edit("imagery", im["RowID"], {"FrameEnd": "140"})
+    r.edit("photos", im["RowID"], {"FrameEnd": "140"})
     assert broken() == []
     r.edit("sightings", s2["RowID"], {"Images": "Video"})
     v = next(i for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
-    assert v["label"] == "Sighting 2" and v["column"] == "SightNo" and "no Imagery row" in v["message"]
+    assert v["label"] == "Sighting 2" and v["column"] == "SightNo" and "no Photos row" in v["message"]
     # the rule's test in Tools → Rules counts too
-    st = R.LinkCounter({"sightings": r.tables["sightings"].rows, "imagery": r.tables["imagery"].rows})
-    assert [st.count("sightings", x, "imagery") for x in r.tables["sightings"].rows] == [1, 0, 1]
+    st = R.LinkCounter({"sightings": r.tables["sightings"].rows, "photos": r.tables["photos"].rows})
+    assert [st.count("sightings", x, "photos") for x in r.tables["sightings"].rows] == [1, 0, 1]
 
 
 def test_audio_csv_events_id_and_image_codes(tmp_path):
     """0.72: the voice recordings are the Audio table, saved as <survey>_audio.csv, also with the template's own Audio columns; Events keeps Table out of view but
-    in its CSV; Imagery's Image code takes several choices."""
+    in its CSV; Photos's Image code takes several choices."""
     from spyhop import tables as T
     r = Recorder(tmp_path)
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
     assert schema.TABS["recordings"]["title"] == "Audio"
-    assert T.preset("imagery")["columns"][[c["key"] for c in T.preset("imagery")["columns"]].index("ImageCode")]["type"] == "multi"
-    r.cfg.save_tables([T.preset("other_events"), T.preset("imagery")])
+    assert T.preset("photos")["columns"][[c["key"] for c in T.preset("photos")["columns"]].index("ImageCode")]["type"] == "multi"
+    r.cfg.save_tables([T.preset("other_events"), T.preset("photos")])
     r.start_survey("A1")
     assert r.tables["recordings"].path.name == "A1_audio.csv"
     assert schema.column("events", "Table")["hidden"]
@@ -4639,7 +4640,7 @@ def test_audio_csv_events_id_and_image_codes(tmp_path):
     rows = read_csv(r.export(["events"]))
     assert rows[0]["Table"] == "Events" and rows[0]["EventNo"] == "E1"
     s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
-    im = r.new_row("imagery", {"SigNo": s["SightNo"], "Camera": "Camera 1", "ImageCode": "Left head; Left body"})["row"]
+    im = r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1", "ImageCode": "Left head; Left body"})["row"]
     assert im["ImageCode"] == "Left head; Left body"
     r.close_survey()
     # with Audio's own columns in the template too
@@ -4661,26 +4662,26 @@ def test_own_lists_metadata_and_link_resights_setting(tmp_path):
         r.cfg.save_custom_lists([{"label": "Species", "rows": [{"name": "x"}]}])
     with pytest.raises(ValueError, match="already in row"):
         r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}, {"name": "a"}]}])
-    im = T.preset("imagery")
+    im = T.preset("photos")
     cam = next(c for c in im["columns"] if c["key"] == "Camera")
     cam.pop("options", None); cam["list"] = "cameras"
     r.cfg.save_tables([T.preset("other_events"), im])
     assert r.cfg.custom_lists and r.cfg.lists["cameras"][0]["name"] == "Nikon D850"      # kept by a tables save
     with pytest.raises(ValueError, match="cameras"):
-        r.cfg.save_custom_lists([])                                                     # Imagery's Camera uses it
+        r.cfg.save_custom_lists([])                                                     # Photos's Camera uses it
     r.cfg.save_list("cameras", [{"name": "Nikon D850"}, {"name": "Sony A1"}])            # Survey → Dropdowns → Save
     assert [x["name"] for x in r.cfg.lists["cameras"]] == ["Nikon D850", "Sony A1", "Other"]
     t = TP.read_template(TP.unzip(TP.make_zip(r.cfg)))                                 # in the template
     assert "cameras" in t["csv"]["tables.json"] and not t["problems"]
     r.start_survey("L1", {"platform_type": "Shipboard", "platform_lat": "41.5", "platform_lon": "-70.1"})
     s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
-    row = r.new_row("imagery", {"SigNo": s["SightNo"], "Camera": "Sony A1"})["row"]
+    row = r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Sony A1"})["row"]
     assert row["Camera"] == "Sony A1"
     from spyhop import qc
     issues = qc.run_qc(r)["issues"]
-    assert not any(i["tab"] == "imagery" and i["column"] == "Camera" for i in issues)
-    r.edit("imagery", row["RowID"], {"Camera": "Leica"})
-    assert any(i["tab"] == "imagery" and i["column"] == "Camera" for i in qc.run_qc(r)["issues"])
+    assert not any(i["tab"] == "photos" and i["column"] == "Camera" for i in issues)
+    r.edit("photos", row["RowID"], {"Camera": "Leica"})
+    assert any(i["tab"] == "photos" and i["column"] == "Camera" for i in qc.run_qc(r)["issues"])
     assert "link_resights" not in C.LOCKED_SETTINGS
     r.cfg.save_settings({"link_resights": True})                                        # during the survey
     import zipfile
@@ -4873,8 +4874,9 @@ def test_new_survey_details_and_template_identity(tmp_path):
     from spyhop import templates, qc
     app = App(tmp_path)
     rec, cfg = app.rec, app.rec.cfg
-    _run(app.templates_save(_Req({"by": "HJ", "notes": "first", "name": "Pop", "identity": {"name": " Aerial  survey ", "version": "1.0"}})))
-    with _zf.ZipFile(cfg.saved_dir / "Pop.spyhop-template.zip") as z:
+    # 0.86: the name is the file's (a name given in identity is ignored)
+    _run(app.templates_save(_Req({"by": "HJ", "notes": "first", "name": "Aerial survey", "identity": {"name": "Other", "version": "1.0"}})))
+    with _zf.ZipFile(cfg.saved_dir / "Aerial survey.spyhop-template.zip") as z:
         assert json.loads(z.read("spyhop-config.json"))["identity"] == {"name": "Aerial survey", "version": "1.0"}
     st = templates.current_status(cfg)
     assert st["saved"] and not st["modified"] and st["label"] == "Aerial survey 1.0"
@@ -4888,7 +4890,7 @@ def test_new_survey_details_and_template_identity(tmp_path):
     assert rec.template_status()["identity"] == "Aerial survey 1.0 (modified)"
     rec.end_survey()
     # using a template takes its identity (none: none)
-    chk = _run(app.templates_check(_Req({"template": "Pop.spyhop-template.zip"})))
+    chk = _run(app.templates_check(_Req({"template": "Aerial survey.spyhop-template.zip"})))
     _run(app.templates_use(_Req({"token": chk["token"]})))
     assert templates.identity(cfg) == {"name": "Aerial survey", "version": "1.0"} and not templates.current_status(cfg)["modified"]
     assert templates.identity_label({}) == "" and templates.clean_identity({"name": "", "version": ""}) == {}
@@ -5043,3 +5045,69 @@ def test_official_templates_index(tmp_path, monkeypatch):
     assert [t["name"] for t in d["templates"]] == ["narwc-pop", "later"]
     assert d["templates"][0]["url"].endswith("/zips/narwc-pop.spyhop-template.zip") and not d["templates"][0]["newer_spyhop"]
     assert d["templates"][1]["newer_spyhop"] and d["page"] == "https://github.com/hansenjohnson/spyhop-templates"
+
+
+def test_backups_to_a_drive_and_pulled_by_a_device(tmp_path):
+    """0.86: Settings → Backups. A backup is the open survey as a survey package, saved to a folder (e.g. on an external
+    drive), keeping the latest few; without the audio if asked, never the whole-survey recording. A trusted device the
+    laptop allows gets /api/backup/info and /api/backup/pull from the viewer port; others get 403. A device that asked
+    for backups is approved with them; the settings are this computer's own, never sent to viewers."""
+    import asyncio
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop import backups, sharing
+    from spyhop.server import App
+    assert backups.clean_drive({"every_min": 7, "keep": 0, "on": 1}) == {"on": True, "folder": "", "every_min": 15, "keep": 1, "audio": True}
+    assert backups.clean_pull({"address": "192.168.1.5:8766/", "every_min": 0})["address"] == "http://192.168.1.5:8766"
+    assert backups.clean_pull({"every_min": 0})["every_min"] == 0
+    a = App(tmp_path / "a")
+    rec = a.rec
+    _sim_fix(rec)
+    rec.start_survey("B", meta={"platform_type": "Shipboard"})
+    rec.new_row("sightings", {"Species": "Fin whale", "Count": "2"})
+    sv = rec.cfg.survey_dir(rec.survey["prefix"])
+    (sv / "audio" / "continuous").mkdir(parents=True, exist_ok=True)
+    (sv / "audio" / "continuous" / "c1.flac").write_bytes(b"x" * 10)
+    (sv / "audio" / "rec1.flac").write_bytes(b"y" * 10)
+    drive = tmp_path / "usb"
+    drive.mkdir()
+    with pytest.raises(ValueError, match="no folder"):
+        rec.cfg.save_settings({"backup_drive": {"on": True, "folder": str(tmp_path / "gone")}})
+        asyncio.run(a.backups.backup_to_drive())
+    rec.cfg.save_settings({"backup_drive": {"on": True, "folder": str(drive), "keep": 2}})
+    for _ in range(3):
+        asyncio.run(a.backups.backup_to_drive())
+        time.sleep(1.05)
+    files = sorted(drive.iterdir())
+    assert len(files) == 2 and all(f.name.startswith("B_") and f.name.endswith(".spyhop-survey.zip") for f in files)
+    names = zipfile.ZipFile(files[-1]).namelist()
+    assert "B/audio/rec1.flac" in names and not any("continuous" in n for n in names) and "B/spyhop-survey.json" in names
+    rec.cfg.save_settings({"backup_drive": {"audio": False, "on": True, "folder": str(drive), "keep": 2}})
+    p = asyncio.run(a.backups.backup_to_drive())["path"]
+    assert not any("/audio/" in n for n in zipfile.ZipFile(p).namelist())
+    assert "backup_drive" in sharing.PRIVATE_SETTINGS and "backup_pull" in sharing.PRIVATE_SETTINGS
+    assert backups.prune(drive, "B", 1) and len(list(drive.iterdir())) == 1
+
+    va = a.build(viewer=True)
+
+    async def go():
+        async with TestClient(TestServer(va)) as dev:
+            assert (await dev.get("/api/backup/info")).status == 403
+            await dev.post("/viewer/request", json={"name": "Bridge", "purpose": "backup"})
+            st = a.sharing.status()
+            assert st["pending"][0]["purpose"] == "backup"
+            await a.sharing.device_action("approve", st["pending"][0]["id"], "view", "Bridge")
+            d = a.sharing.status()["devices"][0]
+            assert d["backup"] is True and d["access"] == "view"
+            info = await (await dev.get("/api/backup/info")).json()
+            assert info["survey"] == "B" and info["stamp"]
+            r = await dev.get("/api/backup/pull?audio=0")
+            assert r.status == 200 and (await r.read()).startswith(b"PK") and d["id"] in a.backups.pulls
+            assert (await (await dev.get("/viewer/access")).json())["backup"] is True
+            boot = await (await dev.get("/api/bootstrap")).json()
+            assert boot["device"]["backup"] is True and "backup_drive" not in boot["config"]["settings"]
+            await a.sharing.device_action("set", d["id"], backup=False)
+            assert (await dev.get("/api/backup/pull")).status == 403
+            assert (await dev.post("/api/backups/drive-now", json={})).status == 403        # the laptop's own
+        async with TestClient(TestServer(va)) as other:
+            assert (await other.get("/api/backup/pull")).status == 403
+    asyncio.run(go())

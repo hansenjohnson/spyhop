@@ -696,7 +696,7 @@ class Recorder:
     PACKAGE_FORMAT = 1
     PACKAGE_MIN = "0.36.0"            # the oldest Spyhop that can open a package of this format
 
-    def _package_files(self, prefix: str, logs: bool) -> list[Path]:
+    def _package_files(self, prefix: str, logs: bool, audio: bool = True, continuous: bool = True) -> list[Path]:
         """The files of a survey's folder that go in its package: its data, details, NMEA readings and
         template copy (and its raw NMEA logs if asked); not its exports, backups or temporary files."""
         folder = self.cfg.survey_dir(prefix)
@@ -707,12 +707,14 @@ class Recorder:
                 continue
             if rel.parts[0] == "nmea_logs" and not logs:
                 continue
+            if rel.parts[0] == "audio" and (not audio or (not continuous and len(rel.parts) > 1 and rel.parts[1] == "continuous")):
+                continue                    # 0.86: backups can leave out the audio, and always leave out the whole-survey recording
             if ".bak-" in p.name or p.name.endswith(".tmp") or p.name == self.PACKAGE_MANIFEST:
                 continue
             out.append(p)
         return out
 
-    def save_package(self, logs: bool = False) -> Path:
+    def save_package(self, logs: bool = False, audio: bool = True, name: str = "") -> Path:
         """Save the open survey as <survey>.spyhop-survey.zip in its exports folder: a top folder named after
         the survey holding its files as Spyhop keeps them (RowID included, so it opens for editing), the
         copy of its template, and spyhop-survey.json (what it is, and a checksum of every file)."""
@@ -724,7 +726,8 @@ class Recorder:
                 t.save()
         prefix = self.survey["prefix"]
         folder = self.cfg.survey_dir(prefix)
-        files = self._package_files(prefix, logs)
+        backup = bool(name)                 # 0.86: a backup (Settings → Backups): its own name; no whole-survey recording
+        files = self._package_files(prefix, logs, audio=audio, continuous=not backup)
         start = self.tables["effort"].rows[0]["DateTime"] if self.tables["effort"].rows else ""
         manifest = {
             "spyhop_survey": self.PACKAGE_FORMAT, "min_spyhop": self.PACKAGE_MIN, "made_with": __version__,
@@ -738,7 +741,7 @@ class Recorder:
             "files": {p.relative_to(folder).as_posix(): {"bytes": p.stat().st_size,
                                                         "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in files},
         }
-        dest = self.cfg.export_dir / f"{prefix}{self.PACKAGE_EXT}"
+        dest = self.cfg.export_dir / (name or f"{prefix}{self.PACKAGE_EXT}")
         tmp = dest.with_name(dest.name + ".tmp")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(f"{prefix}/{self.PACKAGE_MANIFEST}", json.dumps(manifest, indent=2, ensure_ascii=False))

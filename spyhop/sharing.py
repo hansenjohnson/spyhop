@@ -66,6 +66,8 @@ DEVICE_ROUTES = {("GET", "/viewer/access"), ("POST", "/viewer/request")}
 TAB_ROUTES = {("POST", "/api/tab/{tab}/add"), ("POST", "/api/tab/{tab}/insert"), ("POST", "/api/tab/{tab}/edit"),
               ("POST", "/api/tab/{tab}/delete"), ("POST", "/api/tab/{tab}/undo"), ("POST", "/api/tab/{tab}/redo"),
               ("POST", "/api/tab/{tab}/validate"), ("GET", "/api/tab/{tab}/partner")}
+# 0.86: backups pulled by a trusted device the laptop allows to (Settings → Backups), whatever its access
+BACKUP_ROUTES = {("GET", "/api/backup/info"), ("GET", "/api/backup/pull")}
 # running the survey (full only)
 FULL_ROUTES = {("POST", "/api/survey/start"), ("POST", "/api/survey/end"), ("POST", "/api/survey/meta"),
                ("POST", "/api/toggle-effort"), ("POST", "/api/qc/fix")}
@@ -106,7 +108,8 @@ def token_hash(token: str) -> str:
 PRIVATE_SETTINGS = {"last_meta", "nmea_sources", "template_url", "template_last", "template_author", "template_current",
                     "template_fingerprints", "template_added", "viewer_pin", "online_feeds", "clock_zone_last",
                     "last_version", "voice_device", "voice_on",
-                    "voice_stt", "voice_model", "voice_stt_power", "voice_stt_min_pct", "trusted_devices"}
+                    "voice_stt", "voice_model", "voice_stt_power", "voice_stt_min_pct", "trusted_devices",
+                    "backup_drive", "backup_pull"}
 PRIVATE_CONFIG = {"root", "data_dir", "default_data_dir", "current_dir", "rule_problems"}
 
 
@@ -140,7 +143,7 @@ def viewer_bootstrap(data: dict, access: str = "view", device: dict | None = Non
         out["survey"] = {k: v for k, v in sv.items() if k not in ("data_dir", "template")}
     out["viewer"] = True
     out["access"] = access
-    out["device"] = {"name": device.get("name", ""), "access": access} if device else None
+    out["device"] = {"name": device.get("name", ""), "access": access, "backup": bool(device.get("backup"))} if device else None
     out["viewer_allowed"] = allowed_list(access)
     return out
 
@@ -148,7 +151,7 @@ def viewer_bootstrap(data: dict, access: str = "view", device: dict | None = Non
 def viewer_message(msg: dict) -> dict | None:
     """A websocket message as a viewer gets it (None: not sent to viewers)."""
     t = msg.get("type")
-    if t in ("update", "prefetch", "sharing", "closing_laptop", "voice"):     # voice: 0.64, the laptop's recorder
+    if t in ("update", "prefetch", "sharing", "closing_laptop", "voice", "backups"):     # backups: 0.86, this computer's     # voice: 0.64, the laptop's recorder
         return None
     if t == "settings":
         return {**msg, "settings": viewer_settings(msg.get("settings"))}
@@ -234,9 +237,10 @@ class Sharing:
                 "viewers": [{"address": v["address"], "browser": v["browser"], "since": v["since"], "device": v.get("device", "")}
                             for v in self.viewers.values()],
                 # 0.70: trusted devices (never their token hashes) and devices asking
-                "devices": [{k: d.get(k, "") for k in ("id", "name", "access", "browser", "added", "seen")} | {"online": self.online(d["hash"])}
+                "devices": [{k: d.get(k, "") for k in ("id", "name", "access", "browser", "added", "seen")}
+                            | {"online": self.online(d["hash"]), "backup": bool(d.get("backup"))}     # 0.86: may pull backups
                             for d in self.devices()],
-                "pending": [{k: p[k] for k in ("id", "name", "browser", "address", "since")} for p in self.pending.values()]}
+                "pending": [{k: p.get(k, "") for k in ("id", "name", "browser", "address", "since", "purpose")} for p in self.pending.values()]}
 
     # -- the listener
     async def sync(self):
@@ -319,9 +323,11 @@ class Sharing:
                 except Exception:  # noqa: BLE001
                     pass
 
-    async def device_action(self, action: str, did: str, access: str = "", name: str = "") -> dict:
-        """The laptop: approve or deny a request; change a device's access or name; remove it."""
-        access = access if access in ACCESS else "view"
+    async def device_action(self, action: str, did: str, access: str = "", name: str = "", backup: bool | None = None) -> dict:
+        """The laptop: approve or deny a request; change a device's access or name; remove it. 0.86: backup, whether it
+        may pull backups (a request made for backups is approved with it)."""
+        given_access = access in ACCESS
+        access = access if given_access else "view"
         name = " ".join(str(name or "").split())[:40]
         devs = self.devices()
         if action in ("approve", "deny"):
@@ -331,7 +337,8 @@ class Sharing:
             if action == "approve":
                 devs = [d for d in devs if d["hash"] != p["hash"]]
                 devs.append({"id": p["id"], "name": name or p["name"] or p["browser"], "access": access, "hash": p["hash"],
-                             "browser": p["browser"], "added": time.strftime("%Y-%m-%d %H:%M"), "seen": time.strftime("%Y-%m-%d %H:%M")})
+                             "browser": p["browser"], "added": time.strftime("%Y-%m-%d %H:%M"), "seen": time.strftime("%Y-%m-%d %H:%M"),
+                             "backup": bool(backup) if backup is not None else p.get("purpose") == "backup"})
                 self._save_devices(devs)
                 log.info("device trusted: %s (%s), %s", name or p["name"], p["browser"], access)
             else:
@@ -349,6 +356,13 @@ class Sharing:
             elif action == "set":
                 if name:
                     d["name"] = name
+                if backup is not None:
+                    if bool(d.get("backup")) != bool(backup):
+                        await self.tell_device(d["hash"], {"type": "access", "access": d.get("access", "view")})    # its windows reload
+                    d["backup"] = bool(backup)
+                    log.info("device %s: backups %s", d["name"], "allowed" if backup else "not allowed")
+                    if not given_access:
+                        access = d.get("access", "view")
                 if access != d.get("access"):
                     d["access"] = access
                     await self.tell_device(d["hash"], {"type": "access", "access": access})
@@ -376,6 +390,7 @@ class Sharing:
                 return web.json_response({"ok": False, "error": "Too many devices are waiting: ask at the laptop."}, status=429)
             pid = secrets.token_hex(4)
             self.pending[pid] = {"id": pid, "hash": h, "name": name, "address": request.remote or "?",
+                                 "purpose": "backup" if body.get("purpose") == "backup" else "",
                                  "browser": browser_name(request.headers.get("User-Agent", "")), "since": time.strftime("%H:%M:%S")}
             log.info("device asks for data entry: %s (%s, %s)", name or "?", self.pending[pid]["browser"], request.remote)
             self.changed()
@@ -388,7 +403,7 @@ class Sharing:
         tok = request.cookies.get(DEVICE_COOKIE)
         waiting = bool(tok) and any(p["hash"] == token_hash(tok) for p in self.pending.values())
         return web.json_response({"ok": True, "access": d["access"] if d else "view", "name": d["name"] if d else "",
-                                  "trusted": d is not None, "pending": waiting})
+                                  "trusted": d is not None, "pending": waiting, "backup": bool(d and d.get("backup"))})
 
     # -- the websocket
     def add_viewer(self, ws, request):
@@ -426,6 +441,11 @@ class Sharing:
                     raise web.HTTPFound("/viewer/pin")
                 return web.json_response({"ok": False, "error": "View only: type the PIN first.", "pin": True}, status=401)
             if key in DEVICE_ROUTES:
+                return await handler(request)
+            if key in BACKUP_ROUTES:                    # 0.86: only a device allowed to pull backups
+                if not (device and device.get("backup")):
+                    return web.json_response({"ok": False, "error": "This device isn't allowed to pull backups: allow it on the laptop, "
+                                              "in Settings → Backups (or Settings → Sharing).", "viewer": True}, status=403)
                 return await handler(request)
             access = device.get("access") if device and device.get("access") in ACCESS else "view"
             if not allows(access, key, request.match_info.get("tab")):
@@ -475,6 +495,8 @@ class Sharing:
 
 def browser_name(ua: str) -> str:
     u = ua or ""
+    if u.startswith("Spyhop/"):                 # 0.86: another Spyhop pulling backups
+        return "Spyhop " + u.split("/", 1)[1].split()[0]
     dev = ("iPhone" if "iPhone" in u else "iPad" if "iPad" in u else "Android" if "Android" in u
            else "Mac" if "Macintosh" in u else "Windows" if "Windows" in u else "Linux" if "Linux" in u else "")
     br = ("Edge" if "Edg/" in u else "Chrome" if "Chrome/" in u or "CriOS" in u else "Firefox" if "Firefox/" in u

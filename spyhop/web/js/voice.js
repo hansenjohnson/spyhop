@@ -1,4 +1,4 @@
-// Voice recording (0.64): the record keys and buttons, the floating recorder, Entry → Voice, Settings → Audio,
+// Voice recording (0.64): the record keys and buttons, the floating recorder, Entry → Audio, Settings → Audio,
 // the Recordings table's panel (playback) and the whole-survey backup player. The audio itself
 // is recorded by Spyhop's Python side (voice.py, voice_service.py), never by the browser.
 import { $, $$, el, api, toast, modal, fmtPos, fmtDuration, timeParts, rowHandle } from './util.js';
@@ -198,7 +198,7 @@ export class VoiceUI {
     this.updateRecButtons();
     if (c) {
       box.className = 'sf rec-on';
-      box.title = 'Recording — click to stop and save (Entry → Voice)';
+      box.title = 'Recording — click to stop and save (Entry → Audio)';
       const t = fmtDuration(Date.now() / 1000 - c.t0);
       const key = `${c.recno}|${c.tab}|${c.observer}`;
       if (box.dataset.k !== key) {
@@ -209,7 +209,7 @@ export class VoiceUI {
       box.className = 'sf rec-off';
       const k = this.keyOf('sightings');
       const why = this.why();
-      box.title = why || `Record a sighting${k ? ` (${k})` : ''} — the other record keys are in Entry → Voice`;
+      box.title = why || `Record a sighting${k ? ` (${k})` : ''} — the other record keys are in Entry → Audio`;
       box.classList.toggle('disabled', !!why);
       if (box.dataset.k !== `off|${k}`) { box.dataset.k = `off|${k}`; box.replaceChildren(el('span', { class: 'rec-dot' }, '●'), ` Record${k ? ` · ${k}` : ''}`); }
     }
@@ -358,7 +358,7 @@ export class VoiceUI {
     } catch {} finally { this._busy = false; }
   }
 
-  // ---------------------------------------------------------------- Entry → Voice
+  // ---------------------------------------------------------------- Entry → Audio
   renderEntry() {
     const pane = $('#pane-voice');
     if (!pane) return;
@@ -377,7 +377,7 @@ export class VoiceUI {
     });
     const bk = st?.backup || {};
     pane.replaceChildren(
-      el('section', { class: 'settings-sec', id: 'voice-entry' }, el('h3', {}, 'Voice'),
+      el('section', { class: 'settings-sec', id: 'voice-entry' }, el('h3', {}, 'Audio'),
         this.viewer ? el('p', { class: 'warnbox' }, 'Recording is done on the laptop running Spyhop (not on viewers).') : null,
         why && !this.viewer ? el('p', { class: 'warnbox', id: 'voice-why' }, why) : null,
         el('div', { class: 'rec-bigs' }, big),
@@ -434,6 +434,10 @@ export class VoiceUI {
     const keys = this.S.config.shortcuts.filter((x) => x.action.startsWith('record:'));
     const bk = st?.backup || {};
     pane.replaceChildren(
+      // 0.86: the Entry tab (off by default): big record buttons, for a touch screen
+      view ? null : el('section', { class: 'settings-sec', id: 'voice-entry-tab-sec' }, el('h3', {}, 'Entry tab'),
+        el('div', { class: 'grid2 checks' }, chk('entry_tab', 'Show the Entry tab (Entry → Audio: a big record button for each table, and the microphone’s level)', 'voice-entry-tab')),
+        el('p', { class: 'hint help' }, 'Recording works without it, with the record keys and the ● Record buttons beside Add row; the Entry tab is handy on a touch screen. It travels with the template.')),
       el('section', { class: 'settings-sec', id: 'voice-mic' }, el('h3', {}, 'Microphone'),
         this.statusLines(),
         el('div', { class: 'grid2' },

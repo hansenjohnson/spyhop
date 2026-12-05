@@ -72,7 +72,7 @@ const { chromium } = require('playwright');
   await step('Template: save with a name and version; shown in Templates; a list change marks it modified', async () => {
     await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(800);
     await p.click('#tpl-save-new'); await p.waitForTimeout(500);
-    await p.fill('#tpl-name', 'pop'); await p.fill('#tpl-id-name', 'NARWC POP'); await p.fill('#tpl-id-version', '1.0');
+    await p.fill('#tpl-name', 'NARWC POP'); await p.fill('#tpl-id-version', '1.0');
     await p.fill('#tpl-by', 'HJ'); await p.fill('#tpl-notes', 'first');
     await p.click('.modal button:has-text("Save the template")'); await p.waitForTimeout(1500);
     let t = await p.locator('#tpl-identity').innerText();
