@@ -10,7 +10,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import overrides
 
 
 def parse_time(s: str) -> datetime | None:
@@ -48,7 +47,6 @@ class Survey:
     settings: dict                   # the template copy's shared settings
     columns: dict[str, dict[str, dict]] = field(default_factory=dict)   # table → key → schema column
     problems: list[str] = field(default_factory=list)
-    overrides: dict[str, dict[str, str]] = field(default_factory=dict)   # 0.77: SightNo → {column: value} (_consolidated.csv)
     gps_alt: list = field(default_factory=list)      # 0.82: [(epoch s, metres)] from <survey>_nmea.csv, the platform's GPS altitude
 
     def list_of(self, tab: str, key: str) -> str | None:
@@ -131,5 +129,4 @@ def load(folder: Path | str, prefix: str | None = None) -> Survey:
         gps_alt = [x for x in gps_alt if x[2]]
     gps_alt.sort()
     return Survey(gps_alt=[(t, v) for t, v, _ in gps_alt], prefix=prefix, folder=folder, meta=meta, sightings=_read_csv(f("sightings")), effort=_read_csv(f("effort")),
-                  track=_read_csv(f("track")), lists=lists, settings=settings, columns=columns, problems=problems,
-                  overrides=overrides.load(folder, prefix))
+                  track=_read_csv(f("track")), lists=lists, settings=settings, columns=columns, problems=problems)

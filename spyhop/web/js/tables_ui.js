@@ -10,7 +10,7 @@ const TYPE_GROUPS = [
   ['Choices', [['choice', 'One choice'], ['multi', 'Several choices'], ['bool', 'Yes / no']]],
   ['Time and place', [['time', 'Time of day'], ['lat', 'Latitude'], ['lon', 'Longitude']]],
   ['Links', [['link', 'Link to a row (a sighting, a flight…)'], ['links', 'Links to several']]],
-  ['Calculated', [['derived', 'Calculated (duration, time since)']]],
+  ['Calculated', [['derived', 'Calculated (duration, time since, position at a time)']]],
   // 0.79: a decimal-number column with a fill source (spyhop/fill.py), shown as a type of its own
   ['From instruments', [['instrument', 'Instrument reading']]]];
 const typeOf = (c) => (c.fill ? 'instrument' : c.type);
@@ -118,7 +118,7 @@ export class TablesEditor {
     const std = ['time', 'position', 'position_hidden', 'notes'].map((k) => el('label', { class: 'check' },
       el('input', { type: 'checkbox', class: `tbl-std-${k}`, checked: !!t.standard[k], disabled: lock || (k === 'position_hidden' && !t.standard.position),
         onchange: (e) => { t.standard[k] = e.target.checked; this.mark(); if (k === 'position') this.render(); } }),
-      el('span', {}, { time: 'Time (when the row is added)', position: 'Vessel position (Lat, Lon; with the heading, kept hidden)',
+      el('span', {}, { time: 'Time (when the row is added)', position: 'Vessel position (PlatformLat, PlatformLon)',
         position_hidden: 'Position hidden in the table (still recorded; Columns… shows it)', notes: 'Notes' }[k])));
     const cols = t.columns || (t.columns = []);
     return el('div', { class: 'tbl-form', 'data-key': t.key },
@@ -165,13 +165,24 @@ export class TablesEditor {
     } else if (c.fill) details = instrumentDetails(c, lock, this.S.config.fill_sources, (re) => { ch(); if (re) this.render(); });
     else if (c.type === 'float') details = txt('unit', 'unit (m, kn…)', '6em');
     else if (c.type === 'derived') {
-      const kind = c.derive?.since_prev ? 'since_prev' : 'duration';
+      const kind = c.derive?.since_prev ? 'since_prev' : c.derive?.position_at ? 'position_at' : 'duration';
       const others = cols.filter((x) => x.type === 'time').map((x) => x.key);
-      details = el('span', { class: 'inline' },
-        el('select', { disabled: lock, onchange: (e) => { c.derive = e.target.value === 'duration' ? { duration: others.slice(0, 2) } : { since_prev: [] }; ch(); this.render(); } },
-          el('option', { value: 'duration', selected: kind === 'duration' }, 'Duration between'), el('option', { value: 'since_prev', selected: kind === 'since_prev' }, 'Time since the previous row of')),
-        el('input', { type: 'text', disabled: lock, style: 'width:12em', value: (c.derive?.[kind] || []).join(', '), placeholder: kind === 'duration' ? 'Start, End (time columns)' : 'group columns, e.g. Follow, Animal',
-          oninput: (e) => { c.derive = { [kind]: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }; ch(); } }));
+      const pick = el('select', { disabled: lock, class: 'tbl-derive', onchange: (e) => {
+        const v = e.target.value;
+        c.derive = v === 'duration' ? { duration: others.slice(0, 2) } : v === 'position_at' ? { position_at: [others[0] || 'DateTime', 'lat'] } : { since_prev: [] };
+        ch(); this.render();
+      } },
+      el('option', { value: 'duration', selected: kind === 'duration' }, 'Duration between'), el('option', { value: 'since_prev', selected: kind === 'since_prev' }, 'Time since the previous row of'),
+      el('option', { value: 'position_at', selected: kind === 'position_at' }, 'Platform position at the time in'));
+      // 0.89: the platform's latitude or longitude at another column's time (e.g. a drone's launch), from the trackline
+      details = kind === 'position_at' ? el('span', { class: 'inline' }, pick,
+        el('select', { disabled: lock, class: 'tbl-derive-time', 'aria-label': 'Time column', onchange: (e) => { c.derive.position_at[0] = e.target.value; ch(); } },
+          ['DateTime', ...others].map((k) => el('option', { value: k, selected: c.derive.position_at[0] === k }, k === 'DateTime' ? 'Time (the row’s)' : k))),
+        el('select', { disabled: lock, class: 'tbl-derive-which', 'aria-label': 'Latitude or longitude', onchange: (e) => { c.derive.position_at[1] = e.target.value; ch(); } },
+          [['lat', 'latitude'], ['lon', 'longitude']].map(([v, l]) => el('option', { value: v, selected: c.derive.position_at[1] === v }, l))))
+        : el('span', { class: 'inline' }, pick,
+          el('input', { type: 'text', disabled: lock, style: 'width:12em', value: (c.derive?.[kind] || []).join(', '), placeholder: kind === 'duration' ? 'Start, End (time columns)' : 'group columns, e.g. Follow, Animal',
+            oninput: (e) => { c.derive = { [kind]: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }; ch(); } }));
     } else if (c.type === 'time') details = flag('now_button', 'Now button', 'An empty cell shows a Now button');
     const opts = el('span', { class: 'inline tbl-flags' },
       blanks(),
@@ -217,7 +228,7 @@ export class TablesEditor {
   eventColumns() {
     const out = {};
     for (const t of this.draft.filter((x) => x.event)) for (const c of t.columns || []) (out[c.key] ||= []).push(t.label || t.key);
-    for (const t of this.draft.filter((x) => x.event)) for (const k of ['DateTime', 'Lat', 'Lon', 'Notes']) delete out[k];
+    for (const t of this.draft.filter((x) => x.event)) for (const k of ['DateTime', 'PlatformLat', 'PlatformLon', 'Notes']) delete out[k];
     return out;
   }
 

@@ -6,7 +6,7 @@ The current template (the one in use) is kept unzipped in templates/current of S
     spyhop-config.json   everything that isn't a table: the record of changes, the shared settings, the
                          network GPS / NMEA inputs, the map feeds (addresses and how to draw them), which
                          online overlays to switch on, the map display and the saved reports
-    species.csv, event_types.csv, observers.csv, behaviors.csv, shortcuts.csv, rules.csv
+    species.csv, event_types.csv, crew.csv, behaviors.csv, shortcuts.csv, rules.csv
                          the drop-down lists, keyboard shortcuts and rules (CSV, so they can be edited
                          in a spreadsheet)
 
@@ -62,7 +62,7 @@ CACHE_S = 15 * 60
 TABLES = {
     "species.csv": ["name"],
     "event_types.csv": ["name"],
-    "observers.csv": ["name"],
+    "crew.csv": ["name"],
     "behaviors.csv": ["name"],
     "visibility.csv": ["name"],
     "weather.csv": ["name"],
@@ -611,7 +611,7 @@ def _root(files: dict[str, bytes]) -> str:
             cands.append("/".join(parts[:-2]))
     if not cands:
         raise TemplateError("That doesn't look like a Spyhop template: it has none of spyhop-config.json, "
-                            "species.csv, observers.csv, event_types.csv, behaviors.csv or shortcuts.csv.")
+                            "species.csv, crew.csv, event_types.csv, behaviors.csv or shortcuts.csv.")
     return min(cands, key=lambda c: (c.count("/") if c else -1, c))
 
 
@@ -729,6 +729,13 @@ def _read_config(t: dict, d: dict):
 def _read_settings(settings, inputs, map_feeds, online, probs, where) -> dict:
     out = {"settings": {}, "nmea_inputs": None, "map_feeds": [], "online": None}
     for k, v in (settings or {}).items() if isinstance(settings, dict) else ():
+        if k == "resight_combine" and v is not None:         # 0.89
+            from .combine import clean as _cclean
+            try:
+                v = _cclean(v)
+            except ValueError as e:
+                probs.append(f"{where}: the resight combining rules: {e}")
+                continue
         if k == "narwc_export" and v is not None:            # 0.76: checked like Tools → NARWC saves it
             from .narwc.fields import clean_settings
             try:

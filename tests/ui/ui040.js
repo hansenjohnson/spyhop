@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
 
   await step('every open list ends with Other, which can’t be renamed or removed', async () => {
-    for (const l of ['species', 'event_types', 'behaviors', 'observers', 'effort', 'cues', 'reticles']) {     // 0.75: the coded lists are closed (no Other)
+    for (const l of ['species', 'event_types', 'behaviors', 'crew', 'effort', 'cues', 'reticles']) {     // 0.75: the coded lists are closed (no Other)
       await dd(l);
       const names = await p.locator('#pane-dropdowns table.dd-edit tbody input[data-col=name]').evaluateAll((xs) => xs.map((x) => x.value));
       if (!names.includes('Other')) throw new Error(`${l}: ${names.join(',')}`);

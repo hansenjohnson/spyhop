@@ -1,6 +1,6 @@
 // Templates (rebuilt 0.83, replacing ui014, ui022 and ui028): Save as a new template (name, version, description,
 // notes); the list shows it in use; a change to a list makes it "modified" and offers Update; Select shows what using
-// it would change (observers.csv); Use it (with a backup) puts the saved lists back; the backup can be restored.
+// it would change (crew.csv); Use it (with a backup) puts the saved lists back; the backup can be restored.
 // Templates can't be used during a survey (ui057).
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_templates_fail${fails}.png` }).catch(() => {}); } };
   const api = (u, body) => p.evaluate(([u, body]) => fetch(u, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [u, body]);
   const boot = () => api('/api/bootstrap');
-  const observers = async () => (await boot()).config.lists.observers.map((o) => o.name);
+  const observers = async () => (await boot()).config.lists.crew.map((o) => o.name);
   const teamRow = () => p.locator('#tpl-list tr', { hasText: 'Team' });
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
 
@@ -31,19 +31,19 @@ const { chromium } = require('playwright');
   });
 
   await step('a list changed: the template in use is modified, and Update Team… is offered', async () => {
-    const obs = (await boot()).config.lists.observers.map((o) => ({ ...o }));
+    const obs = (await boot()).config.lists.crew.map((o) => ({ ...o }));
     obs.splice(0, 0, { name: 'ZZ', full_name: 'Zed Zed' });
-    const r = await api('/api/config/list', { list: 'observers', rows: obs });
+    const r = await api('/api/config/list', { list: 'crew', rows: obs });
     if (r.ok === false) throw new Error(JSON.stringify(r));
     await p.evaluate(() => wsr.loadTemplates()); await p.waitForTimeout(1200);
     if (!(await p.locator('#tpl-modified').count())) throw new Error('not marked modified');
     if (!/Update Team/.test(await p.locator('#tpl-update').innerText())) throw new Error('no Update');
   });
 
-  await step('Select shows what using it would change (observers.csv); Use it with a backup puts it back', async () => {
+  await step('Select shows what using it would change (crew.csv); Use it with a backup puts it back', async () => {
     await teamRow().locator('.tpl-use').click(); await p.waitForTimeout(1500);
-    const changed = await p.locator('#tpl-result table.tpl-parts tr', { hasText: 'observers.csv' }).innerText();
-    if (!/observers\.csv/.test(changed)) throw new Error('observers not listed');
+    const changed = await p.locator('#tpl-result table.tpl-parts tr', { hasText: 'crew.csv' }).innerText();
+    if (!/crew\.csv/.test(changed)) throw new Error('crew not listed');
     if (!(await p.locator('#tpl-backup').isChecked())) throw new Error('backup not offered');
     await p.click('#btn-tpl-use'); await p.waitForTimeout(500);
     await p.locator('.modal-buttons button.primary').first().click().catch(() => {}); await p.waitForTimeout(1800);

@@ -82,7 +82,7 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
     return { lat: pos[0], lon: pos[1], svg: shapeSvg(look.shape, color, look.r, '#000', look.fill), size: look.r * 2 + 4, color,
       kind: tab === 'sightings' ? `${r.Species || ''}${re ? ' (resight)' : ''}` : (r.EventType || ''),
       label: look.label ? app.map.label(tab, r) : '', popup: popup(tab, r), old: false,
-      ves: tab === 'sightings' && r.Lat && r.SigLat && (r.Lat !== r.SigLat || r.Lon !== r.SigLon) ? [+r.Lat, +r.Lon] : null };
+      ves: tab === 'sightings' && r.PlatformLat && r.SigLat && (r.PlatformLat !== r.SigLat || r.PlatformLon !== r.SigLon) ? [+r.PlatformLat, +r.PlatformLon] : null };
   }).filter(Boolean);
   const data = {
     // [lat, lon, on effort?, break before this point?, color]; ERROR stretches are left out
@@ -90,10 +90,10 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
       const st = trackStates(S.track, S.tables.effort.rows), tb = trackBreaks(S.track, S.tables.effort.rows), out = [];
       let prev = null, prevSt = null;
       S.track.forEach((p, i) => {
-        if (isNaN(+p.Lat)) return;
+        if (isNaN(+p.PlatformLat)) return;
         if (st[i] === 'ERROR') { prev = p; prevSt = 'ERROR'; return; }
         const brk = !prev || prevSt === 'ERROR' || tb[i];      // 0.46: the same breaks as the map
-        out.push([+p.Lat, +p.Lon, isOn(st[i]) ? 1 : 0, brk ? 1 : 0, effortColor(st[i])]);
+        out.push([+p.PlatformLat, +p.PlatformLon, isOn(st[i]) ? 1 : 0, brk ? 1 : 0, effortColor(st[i])]);
         prev = p; prevSt = st[i];
       });
       return out;
@@ -105,9 +105,9 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
       const st = trackStates(S.track, S.tables.effort.rows), tb = trackBreaks(S.track, S.tables.effort.rows), out = [];
       let cur = null;
       S.track.forEach((p, i) => {
-        if (i && !isNaN(+p.Lat) && (tb[i] || st[i] === 'ERROR')) {
-          if (!cur) { cur = [[+S.track[i - 1].Lat, +S.track[i - 1].Lon]]; out.push(cur); }
-          cur.push([+p.Lat, +p.Lon]);
+        if (i && !isNaN(+p.PlatformLat) && (tb[i] || st[i] === 'ERROR')) {
+          if (!cur) { cur = [[+S.track[i - 1].PlatformLat, +S.track[i - 1].PlatformLon]]; out.push(cur); }
+          cur.push([+p.PlatformLat, +p.PlatformLon]);
           if (st[i] !== 'ERROR') cur = null;
         } else cur = null;
       });

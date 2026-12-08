@@ -87,8 +87,8 @@ TABS = {
             col("SightNo", "seq", "SigNo", width=60,
                 help="Sighting number, assigned automatically. Photos and other records refer to it, so change it with care."),
             col("DateTime", "datetime", "Time", auto=True, help=T_HELP),
-            col("Lat", "lat", "Lat", auto=True, help="Platform latitude from GPS when the row was added."),
-            col("Lon", "lon", "Lon", auto=True, help="Platform longitude from GPS when the row was added."),
+            col("PlatformLat", "lat", "PlatformLat", auto=True, help="Platform latitude from GPS when the row was added."),
+            col("PlatformLon", "lon", "PlatformLon", auto=True, help="Platform longitude from GPS when the row was added."),
             # 0.88: shown with Columns… (hidden by default; was never shown): needed for bearings relative to the bow
             dict(VESHDG),
             col("Species", "choice", "Species", list="species", width=170,
@@ -106,7 +106,7 @@ TABS = {
                 help="Behaviors seen. Press Enter or double-click, then ↑/↓ and Space to tick several (each one’s definition is shown). Entries not shown in the list: Show all. List: Survey → Dropdowns → Behaviors."),
             col("Cue", "choice", "Cue", list="cues", width=110,
                 help="The sighting cue: what first drew the observer’s eye to the animals (blow, body at surface, breach…). List: Survey → Dropdowns → Cues."),
-            col("Observer", "choice", "Obs", list="observers", width=60, help="Who made the sighting. List: observers.csv."),
+            col("Observer", "choice", "Obs", list="crew", width=60, help="Who made the sighting. List: Survey → Dropdowns → Crew."),
             col("Bearing", "float", "Bearing", width=65,
                 help="Bearing from the vessel to the animals, 0–360°; negative counts back from 360 (−10 = 350, e.g. 10° to port for a relative bearing). With Ref C, a clock bearing 1–12 (picked from a list; 3 = 90° to starboard, 12 = dead ahead). Its reference is in Ref."),
             col("BrgRef", "choice", "Ref", list="brgref", width=45,
@@ -139,8 +139,8 @@ TABS = {
         "seq": None,
         "columns": COMMON_HEAD + [
             col("DateTime", "datetime", "Time", auto=True, copy=False, help=T_HELP),
-            col("Lat", "lat", "Lat", auto=True, copy=False, help="Platform latitude from GPS when the row was added."),
-            col("Lon", "lon", "Lon", auto=True, copy=False, help="Platform longitude from GPS when the row was added."),
+            col("PlatformLat", "lat", "PlatformLat", auto=True, copy=False, help="Platform latitude from GPS when the row was added."),
+            col("PlatformLon", "lon", "PlatformLon", auto=True, copy=False, help="Platform longitude from GPS when the row was added."),
             dict(VESHDG),
             col("Effort", "choice", "Effort", list="effort", width=60,
                 help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Survey → Dropdowns → Effort."),
@@ -166,9 +166,9 @@ TABS = {
                 help="Glare end: where the glare ends, a bearing in Gref (0–360°, or 1–12 o'clock with C), clockwise from Gstart. NA when Glare is None; needed for any other glare."),
             col("GlareRef", "choice", "Gref", list="brgref", width=50,
                 help="Glare reference, for Gstart and Gend: M = magnetic, T = true, R = relative to the bow, C = clock bearing (12 = dead ahead)."),
-            col("Port", "choice", "Port", list="observers", help="Observer on the port side. List: observers.csv."),
-            col("Recorder", "choice", "Recorder", list="observers", help="Data recorder. List: observers.csv."),
-            col("Starboard", "choice", "Stbd", list="observers", help="Observer on the starboard side. List: observers.csv."),
+            col("Port", "choice", "Port", list="crew", help="Observer on the port side. List: Survey → Dropdowns → Crew."),
+            col("Recorder", "choice", "Recorder", list="crew", help="Data recorder. List: Survey → Dropdowns → Crew."),
+            col("Starboard", "choice", "Stbd", list="crew", help="Observer on the starboard side. List: Survey → Dropdowns → Crew."),
             col("Notes", "text", "Notes", width=240, copy=False, help="Free-text notes (not copied to the next row)."),
             col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
         ],
@@ -184,8 +184,8 @@ TABS = {
             col("RowID", "hidden", "RowID", hidden=True),
             col("EventNo", "text", "ID", width=60, readonly=True, help="The event's ID: its row's number in its own table, with the table's prefix (E3, D1, C2…). Click it to go to that row."),
             col("DateTime", "datetime", "Time", readonly=True, help=T_HELP),
-            col("Lat", "lat", "Lat", readonly=True, help="Where it happened (from its row)."),
-            col("Lon", "lon", "Lon", readonly=True, help="Where it happened (from its row)."),
+            col("PlatformLat", "lat", "PlatformLat", readonly=True, help="Where it happened (from its row)."),
+            col("PlatformLon", "lon", "PlatformLon", readonly=True, help="Where it happened (from its row)."),
             col("EventType", "choice", "Event", list="event_types", width=190, readonly=True,
                 help="Type of event: the table's own type (Drones → Drone flight), or the row's Event (Events)."),
             # 0.72: not shown (the ID goes to the row); kept for the events CSV and the merged CSV's EventTable
@@ -208,11 +208,11 @@ TABS = {
         "columns": COMMON_HEAD + [
             col("RecNo", "seq", "RecNo", width=60, help="Voice recording number."),
             col("DateTime", "datetime", "Time", auto=True, readonly=True, help="When the record key or button was pressed."),
-            col("Lat", "lat", "Lat", readonly=True, help="Platform latitude at the press."),
-            col("Lon", "lon", "Lon", readonly=True, help="Platform longitude at the press."),
+            col("PlatformLat", "lat", "PlatformLat", readonly=True, help="Platform latitude at the press."),
+            col("PlatformLon", "lon", "PlatformLon", readonly=True, help="Platform longitude at the press."),
             col("Alt", "float", "Alt", readonly=True, width=55, help="Platform altitude (ft) at the press, when the survey has one."),
             col("Len", "float", "Len (s)", readonly=True, width=60, help="Length of the recording in seconds (without the pre-roll)."),
-            col("Obs", "choice", "Obs", list="observers", width=70, help="Who spoke. List: observers.csv."),
+            col("Obs", "choice", "Obs", list="crew", width=70, help="Who spoke. List: Survey → Dropdowns → Crew."),
             col("For", "choice", "For", list="rec_for", readonly=True, width=75, help="What it was recorded for: a Sighting, Effort or Event row, or a Note only."),
             col("Status", "text", "Status", readonly=True, width=80, help="recording · saved (not transcribed) · waiting / transcribing · filled (values in its row to check) · checked · transcribed (a note, or no row) · no-speech · note (no row) · no-row (its row was deleted) · failed (see Notes)."),
             col("Row", "text", "Row", readonly=True, width=110, help="The row it made (e.g. Sighting 12). Select the recording to go to it."),
@@ -248,10 +248,10 @@ TABS = {
 
 # Columns used to place each tab's marker on the map (lat, lon), first non-empty wins.
 MARKER_POS = {
-    "sightings": [("SigLat", "SigLon"), ("Lat", "Lon")],
-    "events": [("Lat", "Lon")],
+    "sightings": [("SigLat", "SigLon"), ("PlatformLat", "PlatformLon")],
+    "events": [("PlatformLat", "PlatformLon")],
     "marks": [("Lat", "Lon")],
-    "recordings": [("Lat", "Lon")],
+    "recordings": [("PlatformLat", "PlatformLon")],
 }
 # 0.64: the tables a voice recording can make a row in (0.68: and every custom table; see voice_tabs())
 DATA_TABS = ("sightings", "effort")
@@ -314,7 +314,7 @@ def strict_list(name: str) -> bool:
     return name in FIXED_LISTS or name in STRICT_LISTS
 
 
-TRACK_COLUMNS = ["DateTime", "Lat", "Lon", "SOG", "COG", "Effort"]
+TRACK_COLUMNS = ["DateTime", "PlatformLat", "PlatformLon", "SOG", "COG", "Effort"]
 
 
 def headers(tab: str) -> list[str]:
@@ -393,7 +393,7 @@ def set_custom_tables(defs: list[dict]):
                 FIXED_LISTS.update(fixed)
                 CUSTOM.append(d["key"])
                 if d["standard"].get("position"):
-                    MARKER_POS[d["key"]] = [("Lat", "Lon")]
+                    MARKER_POS[d["key"]] = [("PlatformLat", "PlatformLon")]
         TABS[k] = v
     # 0.68: recordings can be for any custom table too (For = its label)
     for k in [k for k in REC_FOR if k not in ("sightings", "effort", "note")]:

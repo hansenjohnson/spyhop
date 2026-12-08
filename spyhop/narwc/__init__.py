@@ -27,8 +27,12 @@ __all__ = ["check", "export", "load", "build", "to_csv", "report_text", "report_
 MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
 
-def check(folder, settings: dict | None = None, prefix: str | None = None) -> Result:
-    return build(load(folder, prefix), settings)
+def check(folder, settings: dict | None = None, prefix: str | None = None, combine: dict | None = None) -> Result:
+    """combine (0.89): the resight combining rules in force (Tools → Resights), else the survey's template copy's."""
+    sv = load(folder, prefix)
+    if combine is not None:
+        sv.settings["resight_combine"] = combine
+    return build(sv, settings)
 
 
 def to_csv(res: Result) -> str:
@@ -72,6 +76,8 @@ def conversions(res: Result) -> list[str]:
         out.append(f"{s['idrel_9']} vessel, gear, debris or human-activity sighting(s) had an ID reliability recorded; IDREL is 9 for them, as the guide asks.")
     if s["half_sea_states"]:
         out.append(f"{s['half_sea_states']} record(s) had a half sea state; BEAUFORT is its entry's code (or the value rounded half up).")
+    if res.dropped:
+        out.append("Behaviors with no NARWC code were left out: " + ", ".join(f"{k} ({len(v)})" for k, v in sorted(res.dropped.items())) + ".")
     if res.format == "pop":
         out.append("Off watch: LEGSTAGE " + ("0" if st["offwatch"] == "0" else "blank") + ". Begin and end of a watch are their own records.")
     return out
@@ -178,9 +184,10 @@ def report_html(res: Result, csv_name: str = "") -> str:
     return "".join(parts)
 
 
-def export(folder, settings: dict | None = None, prefix: str | None = None, when: datetime | None = None) -> dict:
+def export(folder, settings: dict | None = None, prefix: str | None = None, when: datetime | None = None,
+           combine: dict | None = None) -> dict:
     """The NARWC CSV and its report (HTML and text), zipped."""
-    res = check(folder, settings, prefix)
+    res = check(folder, settings, prefix, combine)
     csv_name = f"{file_stem(res)}.csv"
     stamp = (when or datetime.now()).strftime("%Y%m%d_%H%M%S")
     zip_name = f"{res.survey.prefix}_narwc_{res.format}_{stamp}.zip"

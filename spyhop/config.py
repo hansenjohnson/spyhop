@@ -82,28 +82,28 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
         ["Marine debris", "DE-U", "Debris or pollution of any kind.", "Vessels, gear and debris", "", "yes", "sienna"],
         ["Other", "", "A species not in this list: fill in the right one after the survey.", "", "", "yes", "black"],
     ]),
-    "event_types": (["name", "code", "color"], [
-        ["CTD cast", "CTD", "blue"],
-        ["Drifter deployed", "DRFD", "deepskyblue"],
-        ["Drifter recovered", "DRFR", "deepskyblue"],
-        ["Drone flight", "UAS", "darkviolet"],          # 0.65: one per flight (Survey → Tables → Drones)
-        ["Acoustic drifter", "ACDR", "deepskyblue"],   # 0.65: one per deployment (Tables → Acoustics)
-        ["Tag deployed", "TAG", "crimson"],
-        ["Tagging attempt", "TAGA", "lightcoral"],
-        ["Biopsy sample", "BIOP", "darkgoldenrod"],
-        ["Biopsy attempt", "BIOA", "goldenrod"],
-        ["Mooring deployed", "MOOD", "teal"],
-        ["Mooring recovered", "MOOR", "teal"],
-        ["Plankton tow", "PLNK", "seagreen"],
-        ["Other", "OTH", "black"],
+    "event_types": (["name", "code", "color", "shown"], [
+        ["CTD cast", "CTD", "blue", "yes"],
+        ["Drifter deployed", "DRFD", "deepskyblue", "yes"],
+        ["Drifter recovered", "DRFR", "deepskyblue", "yes"],
+        ["Drone flight", "UAS", "darkviolet", "yes"],          # 0.65: one per flight (Survey → Tables → Drones)
+        ["Acoustic drifter", "ACDR", "deepskyblue", "yes"],   # 0.65: one per deployment (Tables → Acoustics)
+        ["Tag deployed", "TAG", "crimson", "yes"],
+        ["Tagging attempt", "TAGA", "lightcoral", "yes"],
+        ["Biopsy sample", "BIOP", "darkgoldenrod", "yes"],
+        ["Biopsy attempt", "BIOA", "goldenrod", "yes"],
+        ["Mooring deployed", "MOOD", "teal", "yes"],
+        ["Mooring recovered", "MOOR", "teal", "yes"],
+        ["Plankton tow", "PLNK", "seagreen", "yes"],
+        ["Other", "OTH", "black", "yes"],
     ]),
-    "observers": (["name", "full_name"], [
-        ["OBS1", "Observer 1"],
-        ["OBS2", "Observer 2"],
-        ["OBS3", "Observer 3"],
-        ["OBS4", "Observer 4"],
-        ["NA", "None"],             # an empty watch position: may fill several positions at once
-        ["Other", "Someone not in this list (fill in after the survey)"],
+    "crew": (["name", "full_name", "shown"], [
+        ["OBS1", "Observer 1", "yes"],
+        ["OBS2", "Observer 2", "yes"],
+        ["OBS3", "Observer 3", "yes"],
+        ["OBS4", "Observer 4", "yes"],
+        ["NA", "None", "yes"],             # an empty watch position: may fill several positions at once
+        ["Other", "Someone not in this list (fill in after the survey)", "yes"],
     ]),
     # Effort values (0.39): status on/off decides plotting, reporting and the Error check; color = the track.
     # Start, End and ERROR are required (Start/End begin and end a survey; ERROR is added by Error check → Fix).
@@ -229,11 +229,11 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
     # how reticle distances are worked out (reticle.py): Unit = reticles-<name> on a sighting.
     # binoculars: magnification (a key of reticle.PRESETS, a suggestion) and degrees per division;
     # marks: evenly spaced calibrated marks, degrees between marks; inclinometer: the reading is the angle itself.
-    "reticles": (["name", "method", "magnification", "deg_per_division"], [
-        ["binos", "binoculars", "7", "0.573"],
-        ["big-eyes", "binoculars", "25", "0.0771"],
-        ["incl", "inclinometer", "", ""],
-        ["Other", "other", "", ""],
+    "reticles": (["name", "method", "magnification", "deg_per_division", "shown"], [
+        ["binos", "binoculars", "7", "0.573", "yes"],
+        ["big-eyes", "binoculars", "25", "0.0771", "yes"],
+        ["incl", "inclinometer", "", "", "yes"],
+        ["Other", "other", "", "", "yes"],
     ]),
     # behavior codes (0.75); several labels may share a code (Surface feed and Subsurface feed are both 54)
     "behaviors": (["name", "code", "definition", "group", "shown"], [
@@ -297,9 +297,9 @@ RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<
 LIST_COLUMNS = {
     "species": {"name": "Label", "code": "Code", "definition": "Definition", "group": "Group", "scientific_name": "Scientific name",
                 "shown": "Shown", "color": "Color"},
-    "event_types": {"name": "Name", "code": "Code", "color": "Color"},
+    "event_types": {"name": "Name", "code": "Code", "color": "Color", "shown": "Shown"},
     "behaviors": {"name": "Label", "code": "Code", "definition": "Definition", "group": "Group", "shown": "Shown"},
-    "observers": {"name": "Initials", "full_name": "Full name"},
+    "crew": {"name": "Initials", "full_name": "Full name", "shown": "Shown"},
     "effort": {"name": "Label", "status": "Status", "code": "Code", "definition": "Definition", "color": "Color"},
     "visibility": {"name": "Label", "value": "Value (nm)", "definition": "Definition"},
     "weather": {"name": "Label", "code": "Code", "definition": "Definition"},
@@ -311,12 +311,12 @@ LIST_COLUMNS = {
     "photos": {"name": "Label", "code": "Code", "definition": "Definition"},
     "cues": {"name": "Cue", "definition": "Definition"},
     "reticles": {"name": "Name", "method": "How readings are taken", "magnification": "Magnification",
-                 "deg_per_division": "Degrees per division"},
+                 "deg_per_division": "Degrees per division", "shown": "Shown"},
 }
 # 0.75: the lists whose entries carry a code (an export can swap the label for it)
 CODED_LISTS = ("species", "behaviors", "weather", "cloud", "sea_state", "glare", "count_precision", "id_reliability", "photos")
 # lists that define what recorded values mean: none can change during an active survey (only DISPLAY_COLUMNS can)
-LOCKED_LISTS = ("species", "event_types", "observers", "behaviors", "cues", "effort", "visibility", "weather", "cloud", "sea_state",
+LOCKED_LISTS = ("species", "event_types", "crew", "behaviors", "cues", "effort", "visibility", "weather", "cloud", "sea_state",
                 "glare", "count_precision", "id_reliability", "photos", "reticles")
 # settings that change recorded or calculated data: locked during an active survey too
 # (0.45: the trackline-break settings are gone: the trackline breaks only at ERROR rows in the Effort table)
@@ -328,7 +328,7 @@ UNIQUE_COLUMNS = {"name"}           # 0.75: codes may repeat (several labels can
 # 0.40: lists with Other, the placeholder for an entry missing from the list. 0.75: the coded lists of conditions and
 # confidence (visibility, weather, cloud, sea state, glare, count precision, ID reliability, photos, animal heading)
 # are closed: they have no Other
-OTHER_LISTS = ("species", "event_types", "observers", "effort", "cues", "reticles", "behaviors")
+OTHER_LISTS = ("species", "event_types", "crew", "effort", "cues", "reticles", "behaviors")
 # every drop-down list has "Other" (0.40): a placeholder for an entry that's missing from the list, which
 # can't be added during a survey, to fill in afterwards (0.84: the Error check no longer lists them; a rule can)
 OTHER = "Other"
@@ -467,6 +467,7 @@ DEFAULT_SETTINGS = {
     "altitude_unit": "ft",          # 0.78: the unit altitudes are recorded in (Alt, the default observer altitude): ft or m
     "all_species": False,           # 0.78: the survey watched for every species in the species list (exports: NARWC's restricted or not)
     "link_resights": False,         # 0.69.1: a link column may hold a resight's SigNo (off: its first sighting's)
+    "resight_combine": None,        # 0.89: how a sighting and its resights become one record (combine.py; None: the defaults)
     # 0.63: Tools → Reminders. Weather (the conditions check, was effort_reminder_min) is always first and is
     # reset by a new Effort row; the others are the team's own (watch change, visual scan…). every: minutes;
     # sync: due on the clock (:00, :15, :30…) rather than counted from the last one; when: survey | effort | always
@@ -573,6 +574,7 @@ SHARED_SETTINGS = {
     "altitude_unit": "Altitude unit",
     "all_species": "Survey watched for every species in the list",
     "link_resights": "Links to resights",
+    "resight_combine": "Combining resights",
     "reminders": "Reminders",
     "voice_mode": "Voice: start and stop",
     "voice_quiet_s": "Voice: stop after quiet (s)",
@@ -1439,6 +1441,9 @@ class Config:
             updates = {**updates, "timezone": clean_timezone(updates["timezone"])}
         if updates and "nmea_sources" in updates:
             updates = {**updates, "nmea_sources": clean_inputs(updates["nmea_sources"])}
+        if updates and updates.get("resight_combine") is not None:          # 0.89
+            from .combine import clean as _combine_clean
+            updates = {**updates, "resight_combine": _combine_clean(updates["resight_combine"])}
         if updates and "narwc_export" in updates and updates["narwc_export"] is not None:
             from .narwc.fields import clean_settings as _narwc_clean
             updates = {**updates, "narwc_export": _narwc_clean(updates["narwc_export"])}
@@ -1573,6 +1578,7 @@ class Config:
             "rules": self.rules,
             "rule_problems": self.rule_problems,
             "rules_info": rules_info(),
+            "combine_info": __import__("spyhop.combine", fromlist=["info"]).info(),     # 0.89: Tools → Resights
             "tables": self.tables, "table_problems": self.table_problems,     # 0.65: custom tables
             "table_presets": _table_presets(), "table_event_types": _table_event_types(),
             "fill_sources": __import__("spyhop.fill", fromlist=["public"]).public(),          # 0.79: instrument readings

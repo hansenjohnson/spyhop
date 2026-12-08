@@ -1,5 +1,5 @@
 // 0.77.0: the NARWC template, the template check (save, Start New Survey, Tools → NARWC → Template), the export
-// settings fixed during a survey, Error check's NARWC group, Tools → Resights → Combined values, the export.
+// settings fixed during a survey, Error check's NARWC group, Tools → Resights → Combining resights, the export.
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -76,32 +76,35 @@ const fs = require('fs');
     await p.selectOption('#narwc-format', 'pop'); await p.waitForTimeout(400);
   });
 
-  await step('Error check: the NARWC group (resight values that differ), Show goes to it', async () => {
-    await api('/api/tab/effort/add', { prefill: { Effort: 'ON', SeaState: '3', Visibility: '5 nm', Cloud: 'Clear', Weather: 'Clear', Glare: 'None' } });
+  await step('Error check: the NARWC group (a sighting at a watch change), Show goes to it', async () => {
+    // 0.89: resights that differ are combined by the rules (Tools → Resights), no longer an issue of the NARWC group
+    const e = (await api('/api/tab/effort/add', { prefill: { Effort: 'ON', SeaState: '3', Visibility: '5 nm', Cloud: 'Clear', Weather: 'Clear', Glare: 'None' } })).row;
     await p.waitForTimeout(1100);
-    await api('/api/tab/sightings/add', { prefill: { Species: 'North Atlantic right whale', Count: '2', NumConf: 'Exact', Images: 'Photos' } });
+    await api('/api/tab/sightings/add', { prefill: { Species: 'North Atlantic right whale', Count: '3', NumConf: 'Exact', Images: 'Photos', DateTime: e.DateTime } });
     await p.waitForTimeout(1100);
-    await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale', Count: '3', NumConf: 'Exact', IDrel: 'Probable', Images: 'Photos', ResightOf: '1' } });
+    await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale', Count: '2', NumConf: 'Exact', IDrel: 'Probable', Images: 'Photos', ResightOf: '1' } });
     await p.waitForTimeout(700);
     await p.evaluate(() => wsr.showTab('qc')); await p.waitForTimeout(300);
     await p.evaluate(() => wsr.runQc()); await p.waitForTimeout(2500);
-    const row = p.locator('#pane-qc tr', { hasText: 'its resights differ' }).filter({ has: p.locator('.qc-group') }).first();
+    const row = p.locator('#pane-qc tr', { hasText: 'same second as a' }).filter({ has: p.locator('.qc-group') }).first();
     if (!(await row.count())) throw new Error('no NARWC row: ' + (await p.locator('#pane-qc').innerText()).slice(0, 900));
     await row.locator('button', { hasText: 'Show' }).click(); await p.waitForTimeout(500);
     if (!(await p.locator('#tabs button[data-tab=sightings].active').count())) throw new Error('not shown');
   });
 
-  await step('Tools → Resights → Combined values: the rule, and a value chosen instead', async () => {
+  await step('Tools → Resights → Combining resights: the rules and what they give (0.89)', async () => {
     await p.evaluate(() => wsr.showTab('resights')); await p.waitForTimeout(1500);
-    const sel = p.locator('#rs-combined select[data-sightno="1"][data-column=Species]');
-    if (!(await sel.count())) throw new Error('no Species choice: ' + await p.locator('#pane-resights').innerText());
-    if (!/Rule: Humpback whale/.test(await sel.innerText())) throw new Error('rule: ' + await sel.innerText());
-    await sel.selectOption('North Atlantic right whale'); await p.waitForTimeout(1200);
-    if (!(await p.locator('#rs-combined .rs-chosen').count())) throw new Error('not marked chosen');
+    const sel = p.locator('#rs-rule-species');
+    if (!(await sel.count())) throw new Error('no rules: ' + await p.locator('#pane-resights').innerText());
+    const row = p.locator('#rs-combined-table tr[data-sightno="1"]');
+    if (!/Humpback whale/.test(await row.innerText())) throw new Error('combined: ' + await row.innerText());
+    await sel.selectOption('first'); await p.waitForTimeout(1500);
+    if (!/North Atlantic right whale/.test(await row.innerText())) throw new Error('first: ' + await row.innerText());
+    if ((await boot()).config.settings.resight_combine?.species !== 'first') throw new Error('not saved');
     await p.screenshot({ path: '/tmp/ui077_combined.png' });
   });
 
-  await step('Export: the choice in the report', async () => {
+  await step('Export: the combined values in the report', async () => {
     await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(1200);
     await p.evaluate(() => { delete window.showSaveFilePicker; });      // a plain download
     await p.click('#narwc-export'); await p.waitForTimeout(2500);
@@ -110,7 +113,7 @@ const fs = require('fs');
     const [w] = await Promise.all([p.context().waitForEvent('page'), box.locator('button', { hasText: 'Show the report' }).click()]);
     await w.waitForLoadState();
     const html = await w.content();
-    if (!/chosen in Tools → Resights/.test(html)) throw new Error('report');
+    if (!/Resights combined/.test(html) || !/the first sighting/.test(html)) throw new Error('report');
     await w.close();
     await p.screenshot({ path: '/tmp/ui077_tool.png' });
   });

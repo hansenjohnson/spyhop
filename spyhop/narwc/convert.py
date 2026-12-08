@@ -21,7 +21,7 @@ from . import fields as F
 from .codes import NON_ANIMAL
 from .source import Survey, parse_time
 
-SKIP_COLS = {"RowID", "DateTime", "Lat", "Lon", "Notes", "Voice", "Map"}
+SKIP_COLS = {"RowID", "DateTime", "PlatformLat", "PlatformLon", "Notes", "Voice", "Map"}
 
 
 @dataclass
@@ -49,6 +49,7 @@ class Result:
     conversions: list[str] = field(default_factory=list)
     groups: list[dict] = field(default_factory=list)       # resight groups: {sightno, rows, chosen: {what: (value, from)}}
     unmapped: dict = field(default_factory=dict)            # (field, value) → [times]
+    dropped: dict = field(default_factory=dict)             # 0.89: behaviors with no NARWC code, left out → [times]
     survey: Survey | None = None
     format_reason: str = ""                                 # 0.88: why this format (chosen, or suggested by the data)
     suggested: str = ""                                     # 0.88: the format the data suggests
@@ -98,7 +99,8 @@ class Coder:
         e = self._map(name).get(label.lower())
         code = norm_code(e.get("code", "")) if e else ""
         if not code:
-            self.res.unmapped.setdefault((fld, label), []).append(when)
+            # 0.89: a behavior with no code is left out (the team's own behaviors), noted in the report, not an error
+            (self.res.dropped.setdefault(label, []) if fld == "BEHAV" else self.res.unmapped.setdefault((fld, label), [])).append(when)
         return code
 
     def value(self, fld: str, tab: str, key: str, label: str, when: str = "") -> float | None:
@@ -154,142 +156,25 @@ def glare_sides(code: str, gs: str, ge: str, gref: str, heading: float | None, v
     return (code if left else "0"), (code if right else "0")
 
 
-def consolidate(group: list[dict], coder: Coder, sv: Survey, st: dict) -> tuple[dict, dict]:
-    """(the values the export uses, how each was chosen) for a first sighting and its resights (§8):
-    species from the most reliable ID (latest on a tie), the largest count (with its precision), the largest
-    calves, behaviors combined, the highest photos code; the first sighting's time, position and the rest."""
-    first = group[0]
-    rank = {"3": 4, "2": 3, "1": 2, "9": 1, "": 0}
-
-    def src(fld):
-        return F.source(st, fld)
-
-    def raw(r, fld):
-        if fld == "ANHEAD":                       # 0.78: worked out from the bearing and its reference (build)
-            return r.get("_ANHEAD", "")
-        s = src(fld)
-        return (r.get(s[1], "") or "").strip() if s else ""
-
-    def idrel(r):
-        s = src("IDREL")
-        return coder.code("IDREL", s[0], s[1], raw(r, "IDREL")) if s else ""
-
-    vals = {f: raw(first, f) for f in F.MAPPABLE if F.MAPPABLE[f][0] == "sightings"}
-    how = {}
-    if len(group) == 1:
-        return vals, how
-    vals, how = _by_rules(group, vals, how, coder, raw, idrel, rank, src)
-    # 0.77: values chosen in Tools → Resights → Combined values win
-    ov = (getattr(sv, "overrides", None) or {}).get(str(first.get("SightNo", "")).strip()) or {}
-    for fld in COMBINED:
-        s = src(fld)
-        if s and s[1] in ov:
-            vals[fld] = ov[s[1]]
-            how[COMBINED[fld]] = (ov[s[1]], "chosen", "chosen in Tools → Resights")
-    return vals, how
-
-
-# the values combined from resights: field → what the report calls it
-COMBINED = {"SPECCODE": "Species", "IDREL": "ID reliability", "NUMBER": "Count", "CONFIDNC": "Count precision",
-            "NUMCALF": "Calves", "BEHAV": "Behaviors", "PHOTOS": "Photos"}
-
-
-def _by_rules(group, vals, how, coder, raw, idrel, rank, src):
-    when = [parse_time(r.get("DateTime", "")) for r in group]
-    order = list(range(len(group)))
-    best = max(order, key=lambda i: (rank.get(idrel(group[i]), 0), when[i] or datetime.min.replace(tzinfo=timezone.utc), i))
-    vals["SPECCODE"], vals["IDREL"] = raw(group[best], "SPECCODE"), raw(group[best], "IDREL")
-    how["Species"] = (vals["SPECCODE"], group[best].get("SightNo", ""), "the most reliable ID (latest on a tie)")
-    how["ID reliability"] = (vals["IDREL"], group[best].get("SightNo", ""), "with the species")
-    counts = [(_num(raw(r, "NUMBER")), i) for i, r in enumerate(group)]
-    counts = [(c, i) for c, i in counts if c is not None]
-    if counts:
-        c, i = max(counts, key=lambda x: (x[0], -x[1]))
-        vals["NUMBER"], vals["CONFIDNC"] = raw(group[i], "NUMBER"), raw(group[i], "CONFIDNC")
-        how["Count"] = (vals["NUMBER"], group[i].get("SightNo", ""), "the largest count")
-        how["Count precision"] = (vals["CONFIDNC"], group[i].get("SightNo", ""), "with the count")
-    calves = [(_num(raw(r, "NUMCALF")), i) for i, r in enumerate(group)]
-    calves = [(c, i) for c, i in calves if c is not None]
-    if calves:
-        c, i = max(calves, key=lambda x: (x[0], -x[1]))
-        vals["NUMCALF"] = raw(group[i], "NUMCALF")
-        how["Calves"] = (vals["NUMCALF"], group[i].get("SightNo", ""), "the largest")
-    beh = []
-    for r in sorted(group, key=lambda r: parse_time(r.get("DateTime", "")) or datetime.min.replace(tzinfo=timezone.utc)):
-        for b in (raw(r, "BEHAV") or "").split(";"):
-            if b.strip() and b.strip() not in beh:
-                beh.append(b.strip())
-    vals["BEHAV"] = "; ".join(beh)
-    how["Behaviors"] = (vals["BEHAV"], "all", "combined, in order of first appearance")
-    s = src("PHOTOS")
-    if s:
-        best_p = max(range(len(group)), key=lambda i: (_num(coder.code("PHOTOS", s[0], s[1], raw(group[i], "PHOTOS"))) or 0, -i))
-        vals["PHOTOS"] = raw(group[best_p], "PHOTOS")
-        how["Photos"] = (vals["PHOTOS"], group[best_p].get("SightNo", ""), "the highest code")
-    if not vals.get("ANHEAD"):
-        for r in group:
-            if raw(r, "ANHEAD"):
-                vals["ANHEAD"] = raw(r, "ANHEAD")
-                how["Animal heading"] = (vals["ANHEAD"], r.get("SightNo", ""), "the first given (none on the first sighting)")
-                break
-    return vals, how
-
-
-def conflicts(sv: Survey, settings: dict | None = None) -> list[dict]:
-    """Tools → Resights → Combined values: each sighting with resights whose rows differ in a combined value: the rows'
-    values, the rules' choice and any value chosen instead (0.77)."""
+def combined_groups(sv: Survey) -> list[tuple[dict, list[dict], dict]]:
+    """0.89: (the combined row, the group's rows, how each value was chosen) for each first sighting, in table order:
+    the template's combining rules (Tools → Resights → Combining resights; spyhop/combine.py)."""
     from .. import resights as R
-    st = F.clean_settings(settings if settings is not None else (sv.settings.get("narwc_export") or {}))
-    res = Result(st["format"], st, [], [])
-    coder = Coder(sv, res)
+    from ..combine import combine
     S = sv.sightings
     index = R.by_sightno(S)
     groups: dict[int, list[dict]] = {}
     for r in S:
         groups.setdefault(id(R.original_of(r, S, index)), []).append(r)
+    list_of = {k: c.get("list") for k, c in sv.columns.get("sightings", {}).items() if c.get("list")}
+    rules = sv.settings.get("resight_combine")
     out = []
-    for grp in groups.values():
-        if len(grp) < 2:
-            continue
-        first = grp[0]
-        sn = str(first.get("SightNo", "")).strip()
-        ov = (sv.overrides or {}).get(sn) or {}
-        plain = Survey(**{**sv.__dict__, "overrides": {}})
-        rule_vals, _ = consolidate(grp, coder, plain, st)
-        cols = []
-        for fld, what in COMBINED.items():
-            s = F.source(st, fld)
-            if not s or s[0] != "sightings" or s[1] not in sv.columns.get("sightings", {}):
-                continue
-            key = s[1]
-            vals = [(r.get(key) or "").strip() for r in grp]
-            distinct = list(dict.fromkeys(v for v in vals if v))
-            differ = len(distinct) > 1
-            if not differ and key not in ov:
-                continue
-            cols.append({"key": key, "label": sv.label("sightings", key), "field": fld, "what": what, "values": vals,
-                         "rule": rule_vals.get(fld, ""), "chosen": ov.get(key), "differ": differ,
-                         "multi": fld == "BEHAV"})
-        if cols:
-            out.append({"sightno": sn, "rows": [{"sightno": str(r.get("SightNo", "")), "time": r.get("DateTime", ""),
-                                                 "row_id": r.get("RowID", "")} for r in grp],
-                        "columns": cols,
-                        # still to look at: values that differ with nothing chosen (behaviors are combined, and ID
-                        # reliability and precision follow the species and count)
-                        "open": [c["label"] for c in cols if c["differ"] and c["chosen"] is None
-                                 and c["field"] not in ("BEHAV", "IDREL", "CONFIDNC")]})
+    for r in S:
+        if R.original_of(r, S, index) is r:
+            grp = sorted(groups[id(r)], key=lambda x: 0 if x is r else 1)
+            row, how = combine(grp, rules, sv.lists, list_of)
+            out.append((row, grp, how))
     return out
-
-
-def resight_note(first: dict, resights: list[dict]) -> str:
-    """The first sighting's notes, then "[Combined with N resights.]" and the resights' notes."""
-    n = len(resights)
-    note = (first.get("Notes") or "").strip()
-    add = f"[Combined with {n} resight{'s' if n != 1 else ''}.]"
-    rn = [r.get("Notes", "").strip() for r in resights if (r.get("Notes") or "").strip()]
-    if rn:
-        add += " Resight notes: " + "; ".join(rn)
-    return f"{note} {add}".strip()
 
 
 def suggest_format(sv: Survey) -> tuple[str, str]:
@@ -324,7 +209,6 @@ def suggest_format(sv: Survey) -> tuple[str, str]:
 
 def build(sv: Survey, settings: dict | None = None) -> Result:
     from ..recorder import merge_records
-    from .. import resights as R
     st = F.clean_settings(settings if settings is not None else (sv.settings.get("narwc_export") or {}))
     suggested, why = suggest_format(sv)
     if st["format"] == "auto":
@@ -365,14 +249,11 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
             return "off watch"
         return lg
 
-    # -- resights: left out; their values go to their first sighting ------------------------------------------
+    # -- resights: each group of animals is one record, combined by the template's rules (0.89: combine.py) ----
     sightings = sv.sightings
-    index = R.by_sightno(sightings)
-    groups: dict[int, list[dict]] = {}
-    for r in sightings:
-        o = R.original_of(r, sightings, index)
-        groups.setdefault(id(o), []).append(r)
-    firsts = [r for r in sightings if R.original_of(r, sightings, index) is r]
+    combined = combined_groups(sv)
+    groups = {id(c): (grp, how) for c, grp, how in combined}
+    firsts = [c for c, _, _ in combined]
 
     # -- the merged records -------------------------------------------------------------------------------------
     m_eff = [k for k in sv.columns.get("effort", {}) if k not in SKIP_COLS]
@@ -405,7 +286,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
             continue
         n_track += 1
         sec = int(r["_t"].timestamp())
-        if sec in event_secs or _num(r.get("Lat")) is None or _num(r.get("Lon")) is None:
+        if sec in event_secs or _num(r.get("PlatformLat")) is None or _num(r.get("PlatformLon")) is None:
             continue
         blk = sec // st["fix_interval"]
         if blk in seen_blocks:
@@ -474,13 +355,16 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         hdg = _num(r.get("VesHdg"))
         if hdg is None and rt is not None:
             hdg = track_heading(int(rt.timestamp()))
-        la, lo = _num(r.get("Lat")), _num(r.get("Lon"))
+        la, lo = _num(r.get("PlatformLat")), _num(r.get("PlatformLon"))
         from ..geo import to_true_bearing
         true = to_true_bearing(v, ref, hdg, variation(la, lo, rt) if ref == "M" and rt else None)
         if true is None:
             stats_anhead_unknown.append(r)
             continue
         r["_ANHEAD"] = str(int(math.floor(true / 22.5 + 0.5)) % 16)
+    for c in firsts:                     # a combined record: the first heading given in its group
+        grp = groups[id(c)][0]
+        c["_ANHEAD"] = next((g["_ANHEAD"] for g in grp if g.get("_ANHEAD")), "")
 
     # -- the records -----------------------------------------------------------------------------------------------
     leg, broke_off, cur_eff = "off watch", False, None
@@ -500,7 +384,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         tu = utc(t)
         src = r["_src"]
         sec = int(t.timestamp())
-        lat, lon = _num(r.get("Lat")), _num(r.get("Lon"))
+        lat, lon = _num(r.get("PlatformLat")), _num(r.get("PlatformLon"))
         rec = {k: "" for k in header}
         # watch stage and leg type
         stage, legtype = "", ""
@@ -604,8 +488,10 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
             rec["NOTES"] = (src.get("Notes") or "").strip()
         elif kind == "Sighting":
             stats["sightings"] += 1
-            grp = groups.get(id(src), [src])
-            vals, how = consolidate(grp, coder, sv, st)
+            grp, how = groups.get(id(src), ([src], {}))
+            vals = {f: (src.get(F.source(st, f)[1], "") or "").strip() if F.source(st, f) else ""
+                    for f in F.MAPPABLE if F.MAPPABLE[f][0] == "sightings"}
+            vals["ANHEAD"] = src.get("_ANHEAD", "")
             if len(grp) > 1:
                 res.groups.append({"sightno": src.get("SightNo", ""), "rows": [g.get("SightNo", "") for g in grp], "chosen": how})
             for fld in ("SIGHTNO", "NUMBER"):
@@ -645,8 +531,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
                     v = _num(src.get(s[1])) if s else None
                     rec[fld] = f"{v:.5f}" if v is not None else ""
                 rec["S_TIME"] = rec["TIME"]
-            grp_rest = grp[1:]
-            rec["NOTES"] = resight_note(src, grp_rest) if grp_rest else (src.get("Notes") or "").strip()
+            rec["NOTES"] = (src.get("Notes") or "").strip()         # combined: the group's notes (combine.py)
             rec["_row"] = src
         else:
             stats["fixes"] += 1

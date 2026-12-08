@@ -6,6 +6,17 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.89.0 — 2026-12-08
+
+- **Combining resights** (Tools → Resights): one set of rules for making one record of a sighting and its resights, the same for every sighting: Species and IDrel (by default the most reliable ID), Num and Prec (the most precise count), Calves, Behaviors (all), Photos (the highest), and Time and position (with Num). They're used by the NARWC export and the new **Merged CSV file, resights combined**, and are part of the template. The NARWC values chosen sighting by sighting (0.77–0.88) are gone.
+- **One FieldID per group of animals:** a FieldID typed on a resight goes to its first sighting and the other resights (and the other way round).
+- **PlatformLat / PlatformLon** (were Lat / Lon) in every table, the track and the exports: the platform's position when the row was added, never where a sample or event happened. Waypoints keep Lat / Lon.
+- **A calculated platform position** for the template's tables: *Platform position at the time in* a time column (latitude or longitude, from the trackline), e.g. where the ship was at a drone's launch or a drifter's deployment.
+- **Tools → Routes:** **Snap points to** a lat/lon grid (1° to 0.001°, 10′ to 0.1′, or a step of your own) for clicked and dragged points, and **Systematic — area**: draw a polygon, set the line direction and spacing, and Spyhop fills it with parallel survey lines.
+- **Survey → Dropdowns:** a click on a column's heading sorts the list by it (Shown puts the shown entries first); **Events**, **Crew** and **Reticles** have a Shown tick.
+- **Observers is now Crew** (crew.csv), for everyone aboard.
+- **No warning for behaviors with no code:** Entries without a code is for one-choice columns only; the NARWC export leaves such behaviors out and lists them in the report.
+
 ## 0.88.0 — 2026-12-08
 
 - **One NARWC template:** the format (POP, intermediate or line-transect) is chosen at export. Tools → NARWC → Format suggests one from the survey's data (POP with no Effort entry on a survey line; line-transect when every sighting on a survey line has its bearing and distance; otherwise intermediate) and says why; choose another if you need to. The report gives the format and the reason. The spyhop-templates repository's narwc 2.0 replaces narwc-pop, narwc-intermediate and narwc-line-transect.

@@ -63,7 +63,7 @@ def make_survey(tmp_path, meta: dict, effort: list[dict], sightings: list[dict],
         for i, r in enumerate(rows, 1):
             r.setdefault("RowID", f"{kind[0]}{i}")
         _write(p, hdr, rows)
-    _write(folder / f"{pre}_track.csv", ["DateTime", "Lat", "Lon", "SOG", "COG", "Effort"], track)
+    _write(folder / f"{pre}_track.csv", ["DateTime", "PlatformLat", "PlatformLon", "SOG", "COG", "Effort"], track)
     return folder
 
 
@@ -94,10 +94,10 @@ def build_reference(tmp_path):
     prev = None
     for i, r in enumerate(rows, 1):
         when = _t(r)
-        track.append({"DateTime": when, "Lat": r["LATITUDE"], "Lon": r["LONGITUDE"], "SOG": "8", "COG": r["HEADING"]})
+        track.append({"DateTime": when, "PlatformLat": r["LATITUDE"], "PlatformLon": r["LONGITUDE"], "SOG": "8", "COG": r["HEADING"]})
         cond = {"Visibility": f"{r['VISIBLTY']} nm", "SeaState": r["BEAUFORT"], "Cloud": CLOUD[r["CLOUD"]], "Weather": "Clear"}
         if r["SIGHTNO"]:
-            sightings.append({"SightNo": r["SIGHTNO"], "DateTime": when, "Lat": r["LATITUDE"], "Lon": r["LONGITUDE"],
+            sightings.append({"SightNo": r["SIGHTNO"], "DateTime": when, "PlatformLat": r["LATITUDE"], "PlatformLon": r["LONGITUDE"],
                               "VesHdg": r["HEADING"], "Species": SPECIES[r["SPECCODE"]], "Count": r["NUMBER"],
                               "IDrel": IDREL[r["IDREL"]], "NumConf": CONF[r["CONFIDNC"]], "Images": PHOTOS[r["PHOTOS"]],
                               "Notes": r["NOTES"]})
@@ -107,7 +107,7 @@ def build_reference(tmp_path):
             if i == 1 or r["NOTES"].strip() or changed or r["LEGSTAGE"] in ("1", "5") and not stuck:
                 value = "Start" if i == 1 else "End" if r["LEGSTAGE"] == "5" else "ON" if r["LEGSTAGE"] in ("1", "2") else "OFF"
                 obs = {POS[p]: who for who, p in re.findall(r"\b([A-Z]{2,3})\s*-\s*(REC|P|S|R)\b", r["NOTES"])}
-                effort.append({"DateTime": when, "Lat": r["LATITUDE"], "Lon": r["LONGITUDE"], "Effort": value, **cond, **obs,
+                effort.append({"DateTime": when, "PlatformLat": r["LATITUDE"], "PlatformLon": r["LONGITUDE"], "Effort": value, **cond, **obs,
                                "Notes": r["NOTES"]})
         prev = r
     meta = {"platform_name": "Helen H", "platform_type": "Shipboard", "chief_scientist": "Amy Warren",
@@ -191,7 +191,7 @@ def _sample(tmp_path, aerial=False, fmt="pop", settings=None, **kw):
     track = []
     for s in range(0, 40 * 60, 7):                         # a point every 7 s for 40 minutes, heading 090
         mm, ss = divmod(s, 60)
-        track.append({"DateTime": f"{T0}{mm:02d}:{ss:02d}{LT}", "Lat": "41.00000", "Lon": f"{-70 + s * 0.0001:.5f}",
+        track.append({"DateTime": f"{T0}{mm:02d}:{ss:02d}{LT}", "PlatformLat": "41.00000", "PlatformLon": f"{-70 + s * 0.0001:.5f}",
                       "SOG": "100" if aerial else "8", "COG": "360" if s == 0 else "90"})
     t = lambda m, s=0: f"{T0}{m:02d}:{s:02d}{LT}"          # noqa: E731
     cond = {"Visibility": "5 nm", "SeaState": "2.5", "Cloud": "Broken", "Weather": "Haze", "Glare": "Slight",
@@ -205,7 +205,7 @@ def _sample(tmp_path, aerial=False, fmt="pop", settings=None, **kw):
         {"DateTime": t(30), "Effort": "OFF", **cond, "Notes": "Fog"},
         {"DateTime": t(39), "Effort": "End", **cond},
     ]
-    sig = lambda n, m, s, **x: {"SightNo": str(n), "DateTime": t(m, s), "Lat": "41.0", "Lon": "-69.99", "Species": "North Atlantic right whale",  # noqa: E731
+    sig = lambda n, m, s, **x: {"SightNo": str(n), "DateTime": t(m, s), "PlatformLat": "41.0", "PlatformLon": "-69.99", "Species": "North Atlantic right whale",  # noqa: E731
                                 "Count": "2", "IDrel": "Definite", "NumConf": "Exact", "Images": "Photos", **x}
     sightings = [
         sig(1, 5, 0, Calves="0", Behaviors="Travel; Feed", AnHead="90", AnHeadRef="R", Observer="OBS1", SigLat="41.01", SigLon="-69.98",
@@ -240,8 +240,9 @@ def test_pop_ship(tmp_path):
     assert s1["EVENTNO"] == s2["EVENTNO"] and s1["BEAUFORT"] == s2["BEAUFORT"] == "3" and s1["LAT_DD"] == s2["LAT_DD"]
     assert s1["SPECCODE"] == "RIWH" and s2["SPECCODE"] == "FIWH"
     assert s1["ANHEAD"] == "8" and s2["ANHEAD"] == ""             # 0.78: 90° relative, heading 090 → 180° true → S (8)
-    # resight 4 combined into 1: largest count with its precision, larger calves, behaviors combined, highest photos
-    assert s1["NUMBER"] == "4" and s1["CONFIDNC"] == "1" and s1["NUMCALF"] == "1" and s1["PHOTOS"] == "5"
+    # resight 4 combined into 1 (0.89: the default rules): the most precise count (Exact) and its time, more calves,
+    # behaviors combined, highest photos
+    assert s1["NUMBER"] == "2" and s1["CONFIDNC"] == "0" and s1["NUMCALF"] == "1" and s1["PHOTOS"] == "5"
     assert s1["IDREL"] == "3" and s1["SPECCODE"] == "RIWH"
     assert [s1[f"BEHAV{i}"] for i in (1, 2, 3)] == ["34", "54", "13"]
     assert s1["NOTES"] == "first [Combined with 1 resight.] Resight notes: more of them"
@@ -315,32 +316,40 @@ def test_behav_over_15_and_unmapped(tmp_path):
     assert any(i.check == "More than 15 behaviors" for i in res.issues)
     assert ("SPECCODE", "Sea serpent") in res.unmapped
     assert any(i.check == "No NARWC code" and "Sea serpent" in i.message for i in res.issues)
+    # 0.89: a behavior with no code (Other) is left out with a note, not an error
+    assert "Other" in res.dropped and ("BEHAV", "Other") not in res.unmapped
+    assert any("Behaviors with no NARWC code were left out: Other" in c for c in narwc.conversions(res))
 
 
-def test_consolidation_rules():
-    class Sv:
-        lists = {"id_reliability": [{"name": "Definite", "code": "3"}, {"name": "Probable", "code": "2"}, {"name": "Not recorded", "code": "9"}],
-                 "photos": [{"name": "None", "code": "1"}, {"name": "Photos", "code": "2"}, {"name": "Video", "code": "4"}]}
-        columns = {"sightings": {"IDrel": {"list": "id_reliability"}, "Images": {"list": "photos"}, "Species": {}, "Count": {}}}
-
-        def list_of(self, tab, key):
-            return self.columns.get(tab, {}).get(key, {}).get("list")
-    sv = Sv()
-    res = convert.Result("pop", fields.clean_settings({}), [], [])
-    coder = convert.Coder(sv, res)
-    st = fields.clean_settings({})
-    g = [{"SightNo": "1", "DateTime": "2026-01-01T10:00:00+00:00", "Species": "Unid whale", "IDrel": "Probable", "Count": "2",
-          "NumConf": "Exact", "Images": "Video", "Behaviors": "A", "Notes": ""},
-         {"SightNo": "1a", "DateTime": "2026-01-01T10:05:00+00:00", "Species": "Fin whale", "IDrel": "Definite", "Count": "2",
-          "NumConf": "±1", "Images": "Photos", "Behaviors": "B; A", "Notes": "close"},
-         {"SightNo": "1b", "DateTime": "2026-01-01T10:09:00+00:00", "Species": "Sei whale", "IDrel": "Definite", "Count": "",
-          "NumConf": "", "Images": "None", "Behaviors": "", "Notes": ""}]
-    vals, how = convert.consolidate(g, coder, sv, st)
-    assert vals["SPECCODE"] == "Sei whale"                  # the most reliable; latest on a tie
-    assert vals["NUMBER"] == "2" and vals["CONFIDNC"] == "Exact"   # the first of the largest
-    assert vals["PHOTOS"] == "Video" and vals["BEHAV"] == "A; B"
-    assert convert.resight_note(g[0], g[1:]) == "[Combined with 2 resights.] Resight notes: close"
-    assert convert.resight_note({"Notes": "x"}, [{"Notes": ""}]) == "x [Combined with 1 resight.]"
+def test_combining_rules():
+    """0.89: the template's rules for combining a sighting and its resights (spyhop/combine.py)."""
+    from spyhop.combine import combine, clean, DEFAULT
+    lists = {"id_reliability": [{"name": "Definite"}, {"name": "Probable"}, {"name": "Not recorded"}],
+             "count_precision": [{"name": "Exact"}, {"name": "±1"}, {"name": "Estimated"}],
+             "photos": [{"name": "None"}, {"name": "Photos"}, {"name": "Video"}]}
+    list_of = {"IDrel": "id_reliability", "NumConf": "count_precision", "Images": "photos"}
+    g = [{"SightNo": "1", "DateTime": "2026-01-01T10:00:00+00:00", "PlatformLat": "41", "Species": "Unid whale", "IDrel": "Probable",
+          "Count": "3", "NumConf": "Estimated", "Calves": "", "Images": "Video", "Behaviors": "A", "Notes": "", "FieldID": "",
+          "ResightOf": ""},
+         {"SightNo": "2", "DateTime": "2026-01-01T10:05:00+00:00", "PlatformLat": "42", "Species": "Fin whale", "IDrel": "Definite",
+          "Count": "2", "NumConf": "Exact", "Calves": "1", "Images": "Photos", "Behaviors": "B; A", "Notes": "close",
+          "FieldID": "F7", "ResightOf": "1"},
+         {"SightNo": "3", "DateTime": "2026-01-01T10:09:00+00:00", "PlatformLat": "43", "Species": "Sei whale", "IDrel": "Definite",
+          "Count": "", "NumConf": "", "Calves": "", "Images": "None", "Behaviors": "", "Notes": "", "FieldID": "", "ResightOf": "1"}]
+    row, how = combine(g, None, lists, list_of)
+    assert row["Species"] == "Sei whale" and row["IDrel"] == "Definite"          # the most reliable; the latest on a tie
+    assert row["Count"] == "2" and row["NumConf"] == "Exact"                     # the most precise
+    assert row["DateTime"].startswith("2026-01-01T10:05") and row["PlatformLat"] == "42"  # with the count (the default)
+    assert row["Images"] == "Video" and row["Behaviors"] == "A; B" and row["Calves"] == "1"
+    assert row["SightNo"] == "1" and row["ResightOf"] == "" and row["FieldID"] == "F7"     # the first given
+    assert row["Notes"] == "[Combined with 2 resights.] Resight notes: close"
+    assert how["Num and Prec"][1] == "2"
+    row, _ = combine(g, {"count": "largest", "position": "first", "species": "first"}, lists, list_of)
+    assert row["Count"] == "3" and row["NumConf"] == "Estimated" and row["PlatformLat"] == "41" and row["Species"] == "Unid whale"
+    assert combine(g[:1], None, lists, list_of)[0] == g[0]
+    assert clean({}) == DEFAULT
+    with pytest.raises(ValueError):
+        clean({"count": "smallest"})
 
 
 @pytest.mark.parametrize("code,gs,ge,ref,hdg,exp", [
@@ -546,9 +555,8 @@ def _narwc_rec(tmp_path, fmt="pop"):
     return rec
 
 
-def test_error_check_narwc_group_and_overrides(tmp_path):
+def test_error_check_narwc_group_and_combining(tmp_path):
     from spyhop import qc
-    from spyhop.narwc import overrides
     rec = _narwc_rec(tmp_path)
     rec.new_row("effort", {"Effort": "ON", "SeaState": "2", "Visibility": "5 nm", "Cloud": "Clear", "Weather": "Clear",
                            "Glare": "None", "Port": "OBS1", "Recorder": "OBS2", "Starboard": "OBS3"})
@@ -561,38 +569,20 @@ def test_error_check_narwc_group_and_overrides(tmp_path):
     rec.edit("sightings", s1["RowID"], {"IDrel": "Definite"})
     # 0.84: with Tools → NARWC hidden (Settings → General → Export tools), no NARWC group
     rec.cfg.settings["export_tools"] = []
-    rec.new_row("sightings", {"Species": "Sei whale", "Count": "3", "NumConf": "±1", "IDrel": "Definite", "Images": "Photos",
-                              "ResightOf": "1", "Observer": "OBS1"})
     assert not [i for i in qc.run_qc(rec)["issues"] if i["check"].startswith("NARWC")]
-    rec.undo("sightings")
     rec.cfg.settings["export_tools"] = ["narwc"]
-    # a resight that differs: an info issue until a value is chosen
+    # a resight that differs: combined by the template's rules (0.89; no per-sighting choices, no info issue)
     r1 = rec.new_row("sightings", {"Species": "Sei whale", "Count": "3", "NumConf": "±1", "IDrel": "Definite", "Images": "Photos",
                                    "ResightOf": "1", "Observer": "OBS1"})["row"]
-    diff = [i for i in qc.run_qc(rec)["issues"] if i["check"] == "NARWC: Resight values differ"]
-    assert diff and "Species" in diff[0]["message"] and diff[0]["row_id"] == s1["RowID"]
-    folder, pre = rec.cfg.survey_dir(rec.survey["prefix"]), rec.survey["prefix"]
+    assert not [i for i in qc.run_qc(rec)["issues"] if "differ" in i["check"]]
+    folder = rec.cfg.survey_dir(rec.survey["prefix"])
     res = narwc.check(folder)
     s = next(r for r in res.rows if r["SIGHTNO"] == "1")
-    assert s["SPECCODE"] == "SEWH" and s["NUMBER"] == "3"          # the rules: latest on a tie, largest count
-    overrides.save(folder, pre, "1", "Species", "Fin whale")
-    overrides.save(folder, pre, "1", "Count", "2")
-    overrides.save(folder, pre, "1", "NumConf", "Exact")
-    overrides.save(folder, pre, "1", "Images", "Photos")
-    assert overrides.load(folder, pre) == {"1": {"Species": "Fin whale", "Count": "2", "NumConf": "Exact", "Images": "Photos"}}
-    res = narwc.check(folder)
-    s = next(r for r in res.rows if r["SIGHTNO"] == "1")
-    assert s["SPECCODE"] == "FIWH" and s["NUMBER"] == "2" and s["CONFIDNC"] == "0"
-    assert "chosen in Tools" in narwc.report_text(res)
-    assert not [i for i in qc.run_qc(rec)["issues"] if i["check"] == "NARWC: Resight values differ"]
-    g = convert.conflicts(narwc.load(folder), rec.cfg.settings["narwc_export"])
-    sp = next(c for c in g[0]["columns"] if c["key"] == "Species")
-    assert sp["values"] == ["Fin whale", "Sei whale"] and sp["rule"] == "Sei whale" and sp["chosen"] == "Fin whale"
-    overrides.save(folder, pre, "1", "Species", None)
-    overrides.save(folder, pre, "1", "Count", None)
-    overrides.save(folder, pre, "1", "NumConf", None)
-    overrides.save(folder, pre, "1", "Images", None)
-    assert not overrides.path(folder, pre).exists()
+    assert s["SPECCODE"] == "SEWH" and s["NUMBER"] == "2" and s["CONFIDNC"] == "0"    # latest of the most reliable; most precise
+    assert "Resights combined" in narwc.report_text(res)
+    rec.cfg.save_settings({"resight_combine": {"count": "largest"}})
+    res = narwc.check(folder, combine=rec.cfg.settings["resight_combine"])
+    assert next(r for r in res.rows if r["SIGHTNO"] == "1")["NUMBER"] == "3"
     # no NARWC template: no NARWC group
     rec.cfg.settings["narwc_export"] = None
     assert not [i for i in qc.run_qc(rec)["issues"] if i["check"].startswith("NARWC")]
@@ -620,17 +610,12 @@ def test_narwc_routes_0_77(tmp_path):
             await c.post("/api/survey/start", json={"name": "S", "meta": {"platform_type": "Shipboard"}})
             bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "intermediate"}}})).json()
             assert not bad["ok"] and "Export tool settings" in bad["error"]
-            # combined values: none yet; choosing one for a sighting
+            # 0.89: Combining resights: each group, combined by the rules
             await c.post("/api/tab/sightings/add", json={"prefill": {"Species": "Fin whale", "Count": "1"}})
             await c.post("/api/tab/sightings/add", json={"prefill": {"Species": "Sei whale", "Count": "1", "ResightOf": "1"}})
-            g = await (await c.get("/api/narwc/resights")).json()
-            assert g["groups"][0]["sightno"] == "1" and g["groups"][0]["open"] == ["Species"], g
-            g = await (await c.post("/api/narwc/resights/override", json={"sightno": "1", "column": "Species", "value": "Fin whale"})).json()
-            assert g["groups"][0]["open"] == [] and g["groups"][0]["columns"][0]["chosen"] == "Fin whale"
-            bad = await (await c.post("/api/narwc/resights/override", json={"sightno": "9", "column": "Species", "value": "x"})).json()
-            assert not bad["ok"]
-        async with TestClient(TestServer(a.build(viewer=True))) as c:
-            assert (await c.post("/api/narwc/resights/override", json={})).status in (401, 403)
+            g = await (await c.get("/api/resights/combined")).json()
+            assert g["groups"][0]["sightno"] == "1" and g["groups"][0]["rows"] == ["1", "2"], g
+            assert any(h["what"] == "Species and IDrel" for h in g["groups"][0]["how"])
     asyncio.run(go())
 
 
@@ -641,14 +626,14 @@ def test_surftemp_from_records_own_reading(tmp_path):
     t = lambda m: f"{T0}{m:02d}:00{LT}"          # noqa: E731
     sst = lambda unit: {"key": "SST", "label": "SST", "type": "float", "fill": {"instrument": "water_temp"}, "unit": unit,  # noqa: E731
                         "hidden_by_default": True}
-    track = [{"DateTime": f"{T0}{m:02d}:{s:02d}{LT}", "Lat": "41", "Lon": f"{-70 + m * 0.01:.4f}", "SOG": "8", "COG": "90"}
+    track = [{"DateTime": f"{T0}{m:02d}:{s:02d}{LT}", "PlatformLat": "41", "PlatformLon": f"{-70 + m * 0.01:.4f}", "SOG": "8", "COG": "90"}
              for m in range(10) for s in (0, 30)]
     cond = {"Visibility": "5 nm", "SeaState": "2", "Cloud": "Clear", "Weather": "Clear", "Glare": "None"}
     effort = [{"DateTime": t(0), "Effort": "Start", **cond}, {"DateTime": t(1), "Effort": "ON", "SST": "59", **cond},
               {"DateTime": t(5), "Effort": "ON", **cond}, {"DateTime": t(9), "Effort": "End", **cond}]
-    sightings = [{"SightNo": "1", "DateTime": t(3), "Lat": "41", "Lon": "-69.97", "Species": "Fin whale", "Count": "1",
+    sightings = [{"SightNo": "1", "DateTime": t(3), "PlatformLat": "41", "PlatformLon": "-69.97", "Species": "Fin whale", "Count": "1",
                   "IDrel": "Definite", "NumConf": "Exact", "Images": "None", "SST": "15.2"},
-                 {"SightNo": "2", "DateTime": t(6), "Lat": "41", "Lon": "-69.94", "Species": "Fin whale", "Count": "1",
+                 {"SightNo": "2", "DateTime": t(6), "PlatformLat": "41", "PlatformLon": "-69.94", "Species": "Fin whale", "Count": "1",
                   "IDrel": "Definite", "NumConf": "Exact", "Images": "None"}]
     folder = make_survey(tmp_path, {"platform_type": "Shipboard"}, effort, sightings, track, narwc_settings={"format": "pop"},
                          own={"sightings": [sst("°C")], "effort": [sst("°F")]})
@@ -666,10 +651,10 @@ def test_idrel_9_for_non_animal_sightings(tmp_path):
     them (and says how many in the report), and keeps an animal's own."""
     T0 = "2026-06-01T12:"
     t = lambda m: f"{T0}{m:02d}:00{LT}"          # noqa: E731
-    track = [{"DateTime": t(m), "Lat": "41", "Lon": f"{-70 + m * 0.01:.4f}", "SOG": "8", "COG": "90"} for m in range(6)]
+    track = [{"DateTime": t(m), "PlatformLat": "41", "PlatformLon": f"{-70 + m * 0.01:.4f}", "SOG": "8", "COG": "90"} for m in range(6)]
     cond = {"Visibility": "5 nm", "SeaState": "2", "Cloud": "Clear", "Weather": "Clear", "Glare": "None"}
     effort = [{"DateTime": t(0), "Effort": "Start", **cond}, {"DateTime": t(1), "Effort": "ON", **cond}, {"DateTime": t(5), "Effort": "End", **cond}]
-    base = {"Lat": "41", "Lon": "-69.97", "Count": "1", "NumConf": "Exact", "Images": "None"}
+    base = {"PlatformLat": "41", "PlatformLon": "-69.97", "Count": "1", "NumConf": "Exact", "Images": "None"}
     sightings = [{"SightNo": "1", "DateTime": t(2), "Species": "Vessel sighted", "IDrel": "Definite", **base},
                  {"SightNo": "2", "DateTime": t(3), "Species": "Marine debris", "IDrel": "", **base},
                  {"SightNo": "3", "DateTime": t(4), "Species": "Fin whale", "IDrel": "Probable", **base}]

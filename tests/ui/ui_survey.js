@@ -44,7 +44,7 @@ const fs = require('fs');
     await p.evaluate(() => wsr.showTab('sightings')); await p.waitForTimeout(300);
     await p.click('#pane-sightings .toolbar button:has-text("Add row")'); await p.waitForTimeout(800);
     const r = (await boot()).tables.sightings.rows;
-    if (r.length !== 1 || r[0].SightNo !== '1' || !r[0].Lat || !r[0].Lon) throw new Error(JSON.stringify(r));
+    if (r.length !== 1 || r[0].SightNo !== '1' || !r[0].PlatformLat || !r[0].PlatformLon) throw new Error(JSON.stringify(r));
   });
 
   await step('End Survey…: an End row, the survey ended (no new rows), tracking off', async () => {

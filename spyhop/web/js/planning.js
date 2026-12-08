@@ -23,6 +23,10 @@ const DEFAULTS = {
   sys: { start: null, bearing: 0, legs: 4, legNm: 10, spacingNm: 2, side: 'starboard' },
   // sawtooth (zig-zag): starts at sys.start, like the parallel legs
   saw: { direction: 0, angle: 90, legs: 6, legNm: 5, side: 'starboard', ret: false },
+  // 0.89: Systematic – area: parallel lines at a direction and spacing through a polygon drawn on the map
+  area: { polygon: [], bearing: 0, spacingNm: 2, offset: 'half' },
+  // 0.89: clicked and dragged points snapped to a grid of lat/lon (0: off); unit deg or min
+  snap: { step: 0, unit: 'deg' },
   active: false, locked: null,      // an activated route: its waypoints, frozen
   file: null, savedKey: null,       // the saved route this was opened from / saved as, and its design then
   layerOn: true,                    // the "Routes" entry in the map's layers menu (current and saved routes)
@@ -93,7 +97,57 @@ export function sawtoothPoints(start, dir, legs, legM, angle, side, ret) {
   return pts;
 }
 
-export const MODE_LABELS = { manual: 'Manual', systematic: 'Systematic – parallel legs', sawtooth: 'Systematic – sawtooth' };
+// 0.89: Systematic – area. Parallel survey lines running along `brg` through a polygon, `spacingM` apart (the first
+// half a spacing in from the edge, or on it), joined end to end ("lawnmower"): line 1 starts at the end nearest the
+// first corner drawn, and each crossing goes straight to the next line's nearer end. Worked out on a flat plane
+// around the polygon (fine over a survey area). A line that crosses a bay of a concave polygon runs across it.
+export function areaPoints(poly, brg, spacingM, offset = 'half') {
+  if (!Array.isArray(poly) || poly.length < 3 || !(spacingM > 0)) return [];
+  const rad = Math.PI / 180;
+  const lat0 = poly.reduce((a, p) => a + p[0], 0) / poly.length, lon0 = poly.reduce((a, p) => a + p[1], 0) / poly.length;
+  const kx = 111320 * Math.cos(lat0 * rad), ky = 110540;
+  const b = brg * rad, u = [Math.sin(b), Math.cos(b)], v = [Math.cos(b), -Math.sin(b)];    // along, to starboard (E, N)
+  const toXY = (p) => [(p[1] - lon0) * kx, (p[0] - lat0) * ky];
+  const toAC = (p) => { const [x, y] = toXY(p); return [x * u[0] + y * u[1], x * v[0] + y * v[1]]; };
+  const toLL = ([a, c]) => { const x = a * u[0] + c * v[0], y = a * u[1] + c * v[1]; return [+(lat0 + y / ky).toFixed(6), +(lon0 + x / kx).toFixed(6)]; };
+  const P = poly.map(toAC);
+  const cs = P.map((p) => p[1]);
+  const cmin = Math.min(...cs), cmax = Math.max(...cs);
+  const lines = [];
+  for (let c = cmin + (offset === 'edge' ? 0 : spacingM / 2), k = 0; c <= cmax + 1e-6 && k < 500; c += spacingM, k++) {
+    const as = [];
+    for (let i = 0; i < P.length; i++) {
+      const [a1, c1] = P[i], [a2, c2] = P[(i + 1) % P.length];
+      if ((c1 - c) * (c2 - c) > 0 || c1 === c2) { if (c1 === c2 && Math.abs(c1 - c) < 1e-6) as.push(a1, a2); continue; }
+      as.push(a1 + (a2 - a1) * (c - c1) / (c2 - c1));
+    }
+    if (as.length >= 2) lines.push([[Math.min(...as), c], [Math.max(...as), c]]);
+  }
+  if (!lines.length) return [];
+  // line 1 is the one nearest the first corner, starting at its nearer end; then boustrophedon
+  const f = P[0];
+  if (Math.abs(lines.at(-1)[0][1] - f[1]) < Math.abs(lines[0][0][1] - f[1])) lines.reverse();
+  let fwd = Math.abs(lines[0][0][0] - f[0]) <= Math.abs(lines[0][1][0] - f[0]);
+  const pts = [];
+  lines.forEach((ln, i) => {
+    const [s, e] = fwd ? ln : [ln[1], ln[0]];
+    pts.push({ ll: toLL(s), name: `L${i + 1} start`, ...(i ? { leg: 'Crossing', survey: false } : {}) });
+    pts.push({ ll: toLL(e), name: `L${i + 1} end`, leg: `Line ${i + 1}`, survey: true });
+    fwd = !fwd;
+  });
+  return pts;
+}
+
+// 0.89: a point snapped to the nearest multiple of `step` degrees (or minutes) of latitude and longitude
+export function snapPoint(p, snap) {
+  const step = +snap?.step || 0;
+  if (!(step > 0)) return p;
+  const d = snap.unit === 'min' ? step / 60 : step;
+  const r = (x) => +(Math.round(x / d) * d).toFixed(8);
+  return [r(p[0]), r(p[1])];
+}
+
+export const MODE_LABELS = { manual: 'Manual', systematic: 'Systematic – parallel legs', sawtooth: 'Systematic – sawtooth', area: 'Systematic – area' };
 
 export class Planner {
   constructor(app) {
@@ -102,6 +156,7 @@ export class Planner {
     this.layer = L.layerGroup();
     this.adding = false;          // manual: clicks on the map add points
     this.picking = false;         // systematic: the next click sets the start
+    this.drawingArea = false;     // 0.89: Systematic – area: clicks on the map add the area's corners
     this.inTab = false;           // the Routes tab is open
     this.saved = null;            // the routes folder: [{file, name, mode, points, nm, ...}]
     this.savedCache = {};         // file -> {modified, points, style, name}
@@ -149,7 +204,8 @@ export class Planner {
     try {
       const s = JSON.parse(localStorage.getItem(STORE) || 'null');
       if (s) {
-        return { ...DEFAULTS, ...s, manual: { ...DEFAULTS.manual, ...s.manual }, sys: { ...DEFAULTS.sys, ...s.sys }, saw: { ...DEFAULTS.saw, ...s.saw }, style: { ...STYLE_DEFAULTS, ...s.style } };
+        return { ...DEFAULTS, ...s, manual: { ...DEFAULTS.manual, ...s.manual }, sys: { ...DEFAULTS.sys, ...s.sys }, saw: { ...DEFAULTS.saw, ...s.saw },
+          area: { ...DEFAULTS.area, ...s.area }, snap: { ...DEFAULTS.snap, ...s.snap }, style: { ...STYLE_DEFAULTS, ...s.style } };
       }
     } catch {}
     return structuredClone(DEFAULTS);
@@ -167,6 +223,10 @@ export class Planner {
     const s = this.state;
     if (s.active && Array.isArray(s.locked)) return s.locked.map((p) => ({ ...p }));
     if (s.mode === 'manual') return s.manual.points.map((ll, i) => ({ ll, name: `WP${i + 1}`, index: i }));
+    if (s.mode === 'area') {
+      const a = s.area;
+      return areaPoints(a.polygon, ((+a.bearing || 0) % 360 + 360) % 360, Math.max(0, +a.spacingNm || 0) * M_PER_NM, a.offset);
+    }
     const start = s.sys.start;
     if (!start) return [];
     if (s.mode === 'sawtooth') {
@@ -204,19 +264,24 @@ export class Planner {
 
   hide() {
     this.inTab = false;
-    this.adding = false; this.picking = false;
+    this.adding = false; this.picking = false; this.drawingArea = false;
     this.app.map.setClickHook(null);
     this.sync();
   }
 
   updateClickMode() {
-    const on = this.inTab && !this.state.active && (this.adding || this.picking);
+    const on = this.inTab && !this.state.active && (this.adding || this.picking || this.drawingArea);
     this.app.map.setClickHook(on ? (ll) => this.onMapClick(ll) : null);
     if (on && !this.state.layerOn) { this.state.layerOn = true; this.save(); this.sync(); }   // editing: show it
   }
 
   onMapClick(ll) {
-    const p = [+ll.lat.toFixed(6), +ll.lng.toFixed(6)];
+    const p = snapPoint([+ll.lat.toFixed(6), +ll.lng.toFixed(6)], this.state.snap);
+    if (this.drawingArea) {
+      this.state.area.polygon.push(p);
+      this.changed(false);
+      return;
+    }
     if (this.picking) {
       this.setStart(p);
       this.picking = false;
@@ -235,12 +300,24 @@ export class Planner {
     if (!this.currentShown()) return;
     const r = this.route();
     const st = this.state.style;
+    // 0.89: Systematic – area: the area, with its corners draggable while it's being designed
+    if (this.state.mode === 'area' && !this.state.active && this.inTab) {
+      const poly = this.state.area.polygon;
+      if (poly.length > 1) L.polygon(poly, { color: st.color, weight: 1.5, dashArray: '4 4', fillOpacity: 0.06, interactive: false }).addTo(this.layer);
+      poly.forEach((q, i) => {
+        const m = L.marker(q, { draggable: true, keyboard: false,
+          icon: L.divIcon({ className: 'plan-corner', iconSize: [12, 12], iconAnchor: [6, 6], html: '<span></span>' }) })
+          .bindTooltip(`Corner ${i + 1}${i === 0 ? ' (line 1 starts near it)' : ''}`, { direction: 'top' });
+        m.on('dragend', () => { const ll = m.getLatLng(); poly[i] = snapPoint([+ll.lat.toFixed(6), +ll.lng.toFixed(6)], this.state.snap); this.changed(true); });
+        m.addTo(this.layer);
+      });
+    }
     if (r.length > 1) {
       L.polyline(r.map((p) => p.ll), { color: st.color, weight: +st.width || 3, dashArray: dashFor(st.line, st.width),
         lineCap: st.line === 'dotted' ? 'round' : 'butt', interactive: false }).addTo(this.layer);
     }
     const manual = this.state.mode === 'manual';
-    const editable = this.inTab && !this.state.active;
+    const editable = this.inTab && !this.state.active && this.state.mode !== 'area';
     const size = Math.max(4, Math.min(48, +st.point || 22));
     r.forEach((p, i) => {
       const draggable = editable && ((manual && !p.fixed) || (!manual && i === 0));
@@ -257,7 +334,7 @@ export class Planner {
       }
       if (draggable) {
         m.on('dragend', () => {
-          const ll = m.getLatLng(), q = [+ll.lat.toFixed(6), +ll.lng.toFixed(6)];
+          const ll = m.getLatLng(), q = snapPoint([+ll.lat.toFixed(6), +ll.lng.toFixed(6)], this.state.snap);
           if (manual) this.state.manual.points[p.index] = q; else this.state.sys.start = q;
           this.changed(true);
         });
@@ -310,10 +387,14 @@ export class Planner {
   }
 
   // the route's start point: the first waypoint of a manual route, or where a systematic pattern starts
-  startPoint() { return this.state.mode === 'manual' ? this.state.manual.points[0] || null : this.state.sys.start; }
+  startPoint() {
+    const s = this.state;
+    return s.mode === 'manual' ? s.manual.points[0] || null : s.mode === 'area' ? s.area.polygon[0] || null : s.sys.start;
+  }
   setStart(p) {
     const s = this.state;
     if (s.mode === 'manual') { if (s.manual.points.length) s.manual.points[0] = p; else s.manual.points.push(p); }
+    else if (s.mode === 'area') { if (!s.area.polygon.length) s.area.polygon.push(p); }
     else s.sys.start = p;
   }
 
@@ -428,11 +509,13 @@ export class Planner {
       manual: { points: (d.manual?.points || []).filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) },
       sys: { ...DEFAULTS.sys, ...(d.sys || {}) },
       saw: { ...DEFAULTS.saw, ...(d.saw || {}) },
+      area: { ...DEFAULTS.area, ...(d.area || {}), polygon: (d.area?.polygon || []).filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) },
+      snap: { ...DEFAULTS.snap, ...(d.snap || s.snap || {}) },
       style: d.style ? { ...STYLE_DEFAULTS, ...d.style } : s.style,
       active: false, locked: null, file,
     });
     s.savedKey = file ? this.designKey() : null;
-    this.adding = false; this.picking = false;
+    this.adding = false; this.picking = false; this.drawingArea = false;
     this.updateClickMode();
     this.save(); this.sync(); this.drawSaved();
   }
@@ -465,7 +548,7 @@ export class Planner {
     const names = new Set((this.saved || []).map((x) => x.name.toLowerCase()));
     let i = 1; while (names.has(`route ${i}`)) i++;
     this.applyDesign({ mode: s.mode, speed: s.speed, start: 'first', name: `Route ${i}`, manual: { points: [] },
-      sys: { ...s.sys, start: null }, saw: { ...s.saw }, style: s.style });
+      sys: { ...s.sys, start: null }, saw: { ...s.saw }, area: { ...s.area, polygon: [] }, style: s.style });
     this.render();
   }
 
@@ -474,7 +557,7 @@ export class Planner {
     const names = new Set((this.saved || []).map((x) => x.name.toLowerCase()));
     let i = 1; while (names.has(`route ${i}`)) i++;
     this.applyDesign({ mode: this.state.mode, speed: this.state.speed, start: 'first', name: `Route ${i}`, manual: { points: [] },
-      sys: { ...DEFAULTS.sys }, saw: { ...this.state.saw }, style: this.state.style });
+      sys: { ...DEFAULTS.sys }, saw: { ...this.state.saw }, area: { ...this.state.area, polygon: [] }, style: this.state.style });
     this.render();
     // show where to design it (the editor may look the same as before when it was already empty)
     const d = document.getElementById('route-design');
@@ -577,10 +660,21 @@ export class Planner {
 
     const design = el('section', { class: 'settings-sec', id: 'route-design' }, el('h3', {}, 'Design'),
       el('div', { class: 'btnrow' }, el('b', {}, 'Mode:'),
-        ...[['manual', 'Manual — click points on the map'], ['systematic', 'Systematic — parallel legs'], ['sawtooth', 'Systematic — sawtooth (zig-zag)']]
-          .map(([v, l]) => radio('plan-mode', v, l, s.mode, (m) => { const p0 = this.startPoint(); s.mode = m; if (p0 && !this.startPoint()) this.setStart([...p0]); this.adding = false; this.picking = false; this.updateClickMode(); this.changed(true); }))),
+        ...[['manual', 'Manual — click points on the map'], ['systematic', 'Systematic — parallel legs'], ['sawtooth', 'Systematic — sawtooth (zig-zag)'], ['area', 'Systematic — area (lines through a polygon)']]
+          .map(([v, l]) => radio('plan-mode', v, l, s.mode, (m) => { const p0 = this.startPoint(); s.mode = m; if (p0 && m !== 'area' && !this.startPoint()) this.setStart([...p0]); this.adding = false; this.picking = false; this.drawingArea = false; this.updateClickMode(); this.changed(true); }))),
       el('div', { class: 'grid2' },
-        num('Survey speed', () => s.speed, (v) => { s.speed = Math.max(0.1, +v || 10); }, { step: 0.5, min: 0.1, unit: 'kn' })));
+        num('Survey speed', () => s.speed, (v) => { s.speed = Math.max(0.1, +v || 10); }, { step: 0.5, min: 0.1, unit: 'kn' }),
+        // 0.89: snap clicked and dragged points (waypoints, corners, the start) to a lat/lon grid
+        el('label', { class: 'row', title: 'Points clicked or dragged on the map go to the nearest multiple of this, in latitude and longitude, so lines come out square on the chart' },
+          el('span', { class: 'lbl' }, 'Snap points to'),
+          el('select', { id: 'route-snap', onchange: (e) => { const [st0, u] = e.target.value.split(' '); s.snap = st0 === 'custom' ? { step: +s.snap.step || 1, unit: s.snap.unit || 'min', custom: true } : { step: +st0, unit: u || 'deg' }; this.changed(true); } },
+            [['0', 'Off'], ['1 deg', '1°'], ['0.1 deg', '0.1°'], ['0.01 deg', '0.01°'], ['0.001 deg', '0.001°'], ['10 min', "10′"], ['5 min', "5′"], ['1 min', "1′"], ['0.1 min', "0.1′"], ['custom', 'Another step…']]
+              .map(([v, l]) => el('option', { value: v, selected: s.snap.custom ? v === 'custom' : v === (+s.snap.step ? `${+s.snap.step} ${s.snap.unit}` : '0') }, l))),
+          s.snap.custom ? el('span', { class: 'inline' }, ' every ',
+            el('input', { type: 'number', id: 'route-snap-step', min: 0, step: 'any', value: s.snap.step, style: 'width:6em', onchange: (e) => { s.snap.step = Math.max(0, +e.target.value || 0); this.changed(true); } }),
+            el('select', { id: 'route-snap-unit', onchange: (e) => { s.snap.unit = e.target.value; this.changed(true); } },
+              [['deg', 'degrees'], ['min', 'minutes']].map(([v, l]) => el('option', { value: v, selected: s.snap.unit === v }, l)))) : null)),
+      +s.snap.step && this.startPoint() ? el('div', { class: 'btnrow' }, el('button', { id: 'route-snap-all', title: 'Move the points already placed to the grid', onclick: () => this.snapAll() }, 'Snap the points placed so far')) : null);
 
     // where the route starts (0.39: always a point, typed, picked on the map or the vessel's position now)
     const st0 = this.startPoint();
@@ -601,7 +695,26 @@ export class Planner {
           onclick: () => { const v = this.vesselLL(); if (v) { this.setStart(v.map((x) => +x.toFixed(6))); this.changed(true); } } }, 'Use the vessel position now')));
 
     let modeBox;
-    if (s.mode === 'manual') {
+    if (s.mode === 'area') {
+      const a = s.area;
+      const lines = this.route().filter((p) => p.survey).length;
+      modeBox = sec('Area trackline',
+        el('p', { class: 'hint' }, this.drawingArea ? 'Click the map at each corner of the survey area, in order around it. Press Done when it’s closed in (the last corner joins the first).'
+          : a.polygon.length < 3 ? 'Press Draw the area and click its corners on the map (at least three).' : 'Drag a corner to move it. Line 1 starts at the end nearest corner 1.'),
+        el('div', { class: 'btnrow' },
+          el('button', { id: 'route-draw-area', class: this.drawingArea ? 'primary' : '', onclick: () => { this.drawingArea = !this.drawingArea; this.adding = false; this.picking = false; this.updateClickMode(); this.render(); } },
+            this.drawingArea ? 'Done' : a.polygon.length ? 'Add corners' : 'Draw the area'),
+          el('button', { disabled: !a.polygon.length, onclick: () => { a.polygon.pop(); this.changed(true); } }, 'Undo last corner'),
+          el('button', { disabled: !a.polygon.length, onclick: () => { a.polygon = []; this.changed(true); } }, 'Clear the area')),
+        el('div', { class: 'grid2' },
+          num('Line direction', () => a.bearing, (v) => { a.bearing = ((+v || 0) % 360 + 360) % 360; }, { step: 1, min: -360, max: 360, unit: '°T (line 1 runs this way or the reverse)' }),
+          num('Line spacing', () => a.spacingNm, (v) => { a.spacingNm = Math.max(0, +v || 0); }, { step: 0.25, unit: 'nm' }),
+          el('label', { class: 'row' }, el('span', { class: 'lbl' }, 'First line'),
+            el('select', { id: 'route-area-offset', onchange: (e) => { a.offset = e.target.value; this.changed(true); } },
+              el('option', { value: 'half', selected: a.offset !== 'edge' }, 'Half a spacing in from the edge'),
+              el('option', { value: 'edge', selected: a.offset === 'edge' }, 'On the edge')))),
+        el('p', { class: 'hint', id: 'route-area-summary' }, a.polygon.length >= 3 ? `${lines} survey line${lines === 1 ? '' : 's'}, joined by crossings at their ends.` : ''));
+    } else if (s.mode === 'manual') {
       const toggle = el('button', { class: this.adding ? 'primary' : '', onclick: () => { this.adding = !this.adding; if (this.adding) this.picking = false; this.updateClickMode(); this.render(); } },
         this.adding ? 'Stop adding points' : 'Add points on the map');
       modeBox = sec('Manual trackline',
@@ -711,6 +824,15 @@ export class Planner {
     this.renderTables();
   }
 
+  // 0.89: move the points placed so far onto the snap grid (manual waypoints, the area's corners, the start)
+  snapAll() {
+    const s = this.state, sn = s.snap;
+    if (s.mode === 'manual') s.manual.points = s.manual.points.map((p) => snapPoint(p, sn));
+    else if (s.mode === 'area') s.area.polygon = s.area.polygon.map((p) => snapPoint(p, sn));
+    else if (s.sys.start) s.sys.start = snapPoint(s.sys.start, sn);
+    this.changed(true);
+  }
+
   // ------------------------------------------------------------------ activate / clear / start here
   activate() {
     const r = this.route();
@@ -736,8 +858,8 @@ export class Planner {
     if (!await confirmBox('Clear the route?', 'Remove all the waypoints of this route' + (this.state.active ? ' and deactivate it' : '') + '? Saved routes and GPX files are not affected.', 'Clear', true)) return;
     const s = this.state;
     s.active = false; s.locked = null;
-    s.manual.points = []; s.sys.start = null;
-    this.adding = false; this.picking = false;
+    s.manual.points = []; s.sys.start = null; s.area.polygon = [];
+    this.adding = false; this.picking = false; this.drawingArea = false;
     this.updateClickMode();
     this.save(); this.sync();
     if (this.inTab) this.render();
@@ -755,7 +877,7 @@ export class Planner {
     const dur = (s) => fmtDuration(s);
     if (!r.length) {
       box.replaceChildren(el('h3', {}, 'Legs'), el('p', { class: 'hint' }, this.state.mode === 'manual'
-        ? 'No waypoints yet. Press Add points on the map, then click the map.' : 'Choose a start point to see the legs.'));
+        ? 'No waypoints yet. Press Add points on the map, then click the map.' : this.state.mode === 'area' ? 'Draw the area (at least three corners) to see the lines.' : 'Choose a start point to see the legs.'));
       return;
     }
     const last = legs[legs.length - 1];
@@ -816,6 +938,8 @@ ${r.map((p, i) => '  ' + pt('rtept', p, i)).join('\n')}
     const s = this.state;
     const d = { spyhop: 1, mode: s.mode, speed: s.speed, start: s.start, name: s.name, manual: s.manual, sys: s.sys, style: s.style };
     if (s.mode === 'sawtooth') d.saw = s.saw;
+    if (s.mode === 'area') d.area = s.area;
+    if (+s.snap?.step) d.snap = s.snap;
     return JSON.parse(JSON.stringify(d));
   }
 

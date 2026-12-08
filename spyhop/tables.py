@@ -22,7 +22,7 @@ import re
 from . import schema
 
 BUILTIN = {"sightings", "effort", "events", "marks", "recordings", "summary", "survey", "settings", "tools"}
-STANDARD_KEYS = {"RowID", "DateTime", "Lat", "Lon", "VesHdg", "Notes", "Event", "Voice"}
+STANDARD_KEYS = {"RowID", "DateTime", "PlatformLat", "PlatformLon", "VesHdg", "Notes", "Event", "Voice"}
 TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon", "link", "links", "derived")
 TYPE_LABELS = {"text": "Text", "int": "Whole number", "float": "Number", "choice": "One of a list", "multi": "Several of a list",
                "bool": "Yes / no", "time": "Time", "lat": "Latitude", "lon": "Longitude", "link": "Link to a row",
@@ -40,7 +40,7 @@ def _c(key, type="text", label=None, **kw):
     return d
 
 
-OBS = {"list": "observers"}
+OBS = {"list": "crew"}
 SIG = _c("SigNo", "link", "SigNo", target="sightings", required=True, from_selection=True,
          help="The sighting (SigNo) this row belongs to. A resight counts for its original.")
 FLIGHT = _c("Flight", "link", "Flight", target="drones", from_selection=False,
@@ -222,8 +222,8 @@ DATA_EDITABLE = ("sightings", "effort")          # those with Default columns, M
 # name from each event table ("pulled"); Recordings stores its custom columns in the recordings CSV
 DERIVED_EDITABLE = ("events", "recordings")
 FIXED_COLS = {"RowID", "VesHdg", "Voice", "Map"}
-CORE = {"sightings": ("SightNo", "DateTime", "Lat", "Lon", "Species", "Count", "SigLat", "SigLon", "Notes"),
-        "effort": ("DateTime", "Lat", "Lon", "Effort", "Notes")}
+CORE = {"sightings": ("SightNo", "DateTime", "PlatformLat", "PlatformLon", "Species", "Count", "SigLat", "SigLon", "Notes"),
+        "effort": ("DateTime", "PlatformLat", "PlatformLon", "Effort", "Notes")}
 POSITIONS = ("Port", "Recorder", "Starboard")          # Effort's default watch positions
 # columns switched on and off together (Ref goes with Bearing, Unit with Dist…)
 GROUPS = {"sightings": {"Bearing": "bearing", "BrgRef": "bearing", "Distance": "bearing", "DistUnit": "bearing",
@@ -393,7 +393,7 @@ def builtin_schema(tab: str, item: dict) -> tuple[list[dict], list[str], dict]:
             c = schema.col(k, "text", d["label"], readonly=True, help=f"The {k} column of each event's own table (blank where its table has none).")
             c["pulled"] = True
         elif d.get("position"):
-            c = schema.col(k, "choice", d["label"], list="observers", help=f"Observer at the {d['label']} position. List: observers.csv.")
+            c = schema.col(k, "choice", d["label"], list="crew", help=f"Observer at the {d['label']} position. List: Survey → Dropdowns → Crew.")
         else:
             c = _schema_col(tab, d, fixed)
             c["own"] = True
@@ -403,7 +403,7 @@ def builtin_schema(tab: str, item: dict) -> tuple[list[dict], list[str], dict]:
         if "copy" in d and not c.get("own"):          # 0.84: Effort's Copy forward
             c["copy"] = bool(d["copy"])
         cols.append(c)
-        if k == "Lon" and "VesHdg" in base:
+        if k == "PlatformLon" and "VesHdg" in base:
             cols.append(copy.deepcopy(base["VesHdg"]))
     if "VesHdg" in base and not any(c["key"] == "VesHdg" for c in cols):
         cols.insert(1, copy.deepcopy(base["VesHdg"]))
@@ -505,10 +505,10 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
         # derived columns refer to columns of this table
         for d in cols:
             der = d.get("derive") or {}
-            for ref in (der.get("duration") or []) + (der.get("since_prev") or []):
+            for ref in (der.get("duration") or []) + (der.get("since_prev") or []) + (der.get("position_at") or [])[:1]:
                 if ref not in ckeys and ref not in ("DateTime",):
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a column of this table.")
-            for ref in der.get("duration") or []:
+            for ref in (der.get("duration") or []) + (der.get("position_at") or [])[:1]:
                 rc = next((x for x in cols if x["key"] == ref), None)
                 if rc is not None and rc["type"] != "time":
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a time column.")
@@ -600,8 +600,13 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
         elif "since_prev" in der:
             grp = der["since_prev"] if isinstance(der["since_prev"], list) else []
             d["derive"] = {"since_prev": [str(g) for g in grp]}
+        elif "position_at" in der:              # 0.89: the platform's latitude or longitude at a time column's time
+            pa = der["position_at"] if isinstance(der["position_at"], list) else []
+            if len(pa) != 2 or not str(pa[0]).strip() or pa[1] not in ("lat", "lon"):
+                problems.append(f"{cw}: a position at a time needs a time column and latitude or longitude.")
+            d["derive"] = {"position_at": [str(pa[0]).strip() if pa else "", pa[1] if len(pa) > 1 and pa[1] in ("lat", "lon") else "lat"]}
         else:
-            problems.append(f"{cw}: say what it works out (a duration, or the time since the previous row).")
+            problems.append(f"{cw}: say what it works out (a duration, the time since the previous row, or a position at a time).")
     if c.get("fill"):                       # 0.79: an instrument reading (spyhop/fill.py)
         from . import fill as FILL
         fl, unit, prob = FILL.clean(c["fill"], c.get("unit"))
@@ -710,6 +715,8 @@ def _schema_col(table: str, d: dict, fixed: dict) -> dict:
     """A column of a table's own (cleaned) in schema.py's form; its inline options go in fixed."""
     ty = d["type"]
     stype = {"time": "datetime", "derived": "text"}.get(ty, ty)
+    if ty == "derived" and (d.get("derive") or {}).get("position_at"):           # 0.89: shown as a position
+        stype = d["derive"]["position_at"][1]
     lst = d.get("list")
     if d.get("options"):
         lst = option_list(table, d["key"])
@@ -740,8 +747,8 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     if std["time"]:
         cols.append(col("DateTime", "datetime", "Time", auto=True, copy=False, help="When the row was added (it can be corrected)."))
     if std["position"]:
-        cols.append(col("Lat", "lat", "Lat", copy=False, help="Vessel latitude when the row was added."))
-        cols.append(col("Lon", "lon", "Lon", copy=False, help="Vessel longitude when the row was added."))
+        cols.append(col("PlatformLat", "lat", "PlatformLat", copy=False, help="Vessel latitude when the row was added."))
+        cols.append(col("PlatformLon", "lon", "PlatformLon", copy=False, help="Vessel longitude when the row was added."))
         if std.get("position_hidden"):          # 0.71: hidden in the table until Columns… shows it (still recorded)
             cols[-1]["hidden_by_default"] = cols[-2]["hidden_by_default"] = True
     if std["heading"]:

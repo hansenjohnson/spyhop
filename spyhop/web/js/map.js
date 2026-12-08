@@ -943,7 +943,7 @@ export class MapView {
   fitSurvey({ quiet = false, startup = false } = {}) {
     const S = this.app.S, pts = [];
     if (startup && S.survey?.active && S.config.settings.follow_vessel) return false;
-    for (const p of S.track || []) { const a = +p.Lat, b = +p.Lon; if (Number.isFinite(a) && Number.isFinite(b) && (a || b)) pts.push([a, b]); }
+    for (const p of S.track || []) { const a = +p.PlatformLat, b = +p.PlatformLon; if (Number.isFinite(a) && Number.isFinite(b) && (a || b)) pts.push([a, b]); }
     for (const tab of ['sightings', 'events']) {
       for (const r of S.tables[tab]?.rows || []) { const ll = this.rowPos(tab, r); if (ll) pts.push(ll); }
     }
@@ -972,7 +972,7 @@ export class MapView {
     const S = this.app.S;
     this.layers.surveyLabels.clearLayers();
     const rows = S.tables.effort?.rows || [];
-    const at = (r, pt) => (r && r.Lat !== '' && !isNaN(+r.Lat) && r.Lon !== '' ? [+r.Lat, +r.Lon] : pt ? [+pt.Lat, +pt.Lon] : null);
+    const at = (r, pt) => (r && r.PlatformLat !== '' && !isNaN(+r.PlatformLat) && r.PlatformLon !== '' ? [+r.PlatformLat, +r.PlatformLon] : pt ? [+pt.PlatformLat, +pt.PlatformLon] : null);
     const label = (ll, text, when, cls) => {
       if (!ll || isNaN(ll[0])) return;
       const t = timeParts(when, this.app.clock());
@@ -991,7 +991,7 @@ export class MapView {
   // good one) is hidden, or drawn in ERROR's color when Map display → Trackline says so (show_track_errors).
   appendTrack(p, live = true, state = p.Effort, brk = null) {
     const disp = this.app.S.config.display;
-    const ll = [+p.Lat, +p.Lon];
+    const ll = [+p.PlatformLat, +p.PlatformLon];
     if (isNaN(ll[0])) return;
     const prev = this.trackPrev;
     if (live) {                                   // a new point: its state and break from the Effort table now
@@ -1005,11 +1005,11 @@ export class MapView {
       if (disp.show_track_errors === '1') {
         if (this.trackSeg?.key !== 'ERROR') {
           const w = +disp.track_width || 3;
-          const line = L.polyline([[+prev.p.Lat, +prev.p.Lon]], { color: effortColor('ERROR'), weight: w, pane: 'tracks', opacity: 0.9, className: 'track-error' })
+          const line = L.polyline([[+prev.p.PlatformLat, +prev.p.PlatformLon]], { color: effortColor('ERROR'), weight: w, pane: 'tracks', opacity: 0.9, className: 'track-error' })
             .addTo(this.layers.track);
           const at = p.DateTime;                    // a time inside the stretch: its ERROR row is in force
           line.on('click', (e) => this.trackPopup(e, null, at));   // 0.48: says Effort: ERROR
-          this.trackSeg = { line, key: 'ERROR', last: [+prev.p.Lat, +prev.p.Lon] };
+          this.trackSeg = { line, key: 'ERROR', last: [+prev.p.PlatformLat, +prev.p.PlatformLon] };
         }
         this.trackSeg.line.addLatLng(ll);
         this.trackSeg.last = ll;
@@ -1044,7 +1044,7 @@ export class MapView {
     if (!pts.length) return;
     let best = point, bd = Infinity;
     if (!best) for (const p of pts) {
-      const d = distM([e.latlng.lat, e.latlng.lng], [+p.Lat, +p.Lon]);
+      const d = distM([e.latlng.lat, e.latlng.lng], [+p.PlatformLat, +p.PlatformLon]);
       if (d < bd) { bd = d; best = p; }
     }
     // 0.46: the effort and segment in force at that point, from the Effort table as it is now
@@ -1053,9 +1053,9 @@ export class MapView {
     const er = errRow || effortRowAt(rows, best.DateTime);
     const st = errRow ? 'ERROR' : trackStates([best], rows)[0];
     const fmt = this.app.S.config.settings.latlon_format, t = timeParts(best.DateTime, this.app.clock());
-    L.popup().setLatLng(errRow ? e.latlng : [+best.Lat, +best.Lon]).setContent(`<b>${errRow ? 'Effort: ERROR' : 'Track point'}</b>${errRow ? '<div class="hint">Flagged with a GPS error (nearest track point below)</div>' : ''}<table class="pop">
+    L.popup().setLatLng(errRow ? e.latlng : [+best.PlatformLat, +best.PlatformLon]).setContent(`<b>${errRow ? 'Effort: ERROR' : 'Track point'}</b>${errRow ? '<div class="hint">Flagged with a GPS error (nearest track point below)</div>' : ''}<table class="pop">
       <tr><th>Time</th><td>${t ? `${t.date} ${t.time} ${t.abbr}` : esc(best.DateTime)}</td></tr>
-      <tr><th>Position</th><td>${fmtPos(best.Lat, best.Lon, fmt)}</td></tr>
+      <tr><th>Position</th><td>${fmtPos(best.PlatformLat, best.PlatformLon, fmt)}</td></tr>
       <tr><th>SOG</th><td>${esc(best.SOG)} kn</td></tr><tr><th>COG</th><td>${esc(best.COG)}°T</td></tr>
       <tr><th>Effort</th><td>${esc(st)}</td></tr>
       <tr><th>Segment</th><td>${er?.Segment ? esc(er.Segment) : '—'}</td></tr>
@@ -1064,8 +1064,8 @@ export class MapView {
 
   // ---------------------------------------------------------------- markers
   rowPos(tab, r) {
-    const pairs = { sightings: [['SigLat', 'SigLon'], ['Lat', 'Lon']],
-      events: [['Lat', 'Lon']], marks: [['Lat', 'Lon']] }[tab] || [];
+    const pairs = { sightings: [['SigLat', 'SigLon'], ['PlatformLat', 'PlatformLon']],
+      events: [['PlatformLat', 'PlatformLon']], marks: [['Lat', 'Lon']] }[tab] || [];
     for (const [a, b] of pairs) if (r[a] !== '' && r[b] !== '' && !isNaN(+r[a]) && !isNaN(+r[b]) && r[a] !== undefined) return [+r[a], +r[b]];
     return null;
   }
@@ -1106,7 +1106,7 @@ export class MapView {
     const rows = this.app.S.tables.recordings?.rows || [];
     const COL = { recording: '#d00000', saved: '#2a6f97', note: '#7b3fbf', 'no-row': '#b07000', failed: '#a1271c' };
     for (const r of rows) {
-      const lat = parseFloat(r.Lat), lon = parseFloat(r.Lon);
+      const lat = parseFloat(r.PlatformLat), lon = parseFloat(r.PlatformLon);
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || r.Map === '0') continue;
       const c = COL[r.Status] || '#2a6f97';
       const html = `<svg width="18" height="22" viewBox="0 0 18 22" class="${r.Status === 'recording' ? 'mic-live' : ''}"><circle cx="9" cy="9" r="8" fill="#fff" stroke="${c}" stroke-width="${r.Status === 'recording' ? 3 : 1.5}"/>`
@@ -1153,9 +1153,9 @@ export class MapView {
       m.on('popupopen', () => { this.openRowPopup = { m, tab, id: r.RowID }; });
       m.on('popupclose', () => { if (this.openRowPopup?.m === m) this.openRowPopup = null; });
       this.markerIndex[`${tab}:${r.RowID}`] = m;
-      if (tab === 'sightings' && disp.sighting_lines !== '0' && r.SigLat && r.Lat) {
+      if (tab === 'sightings' && disp.sighting_lines !== '0' && r.SigLat && r.PlatformLat) {
         const w = +disp.sighting_lines_width || 1.5;
-        L.polyline([[+r.Lat, +r.Lon], pos], { color, weight: w, dashArray: dashFor(disp.sighting_lines_style || 'dashed', w), interactive: false,
+        L.polyline([[+r.PlatformLat, +r.PlatformLon], pos], { color, weight: w, dashArray: dashFor(disp.sighting_lines_style || 'dashed', w), interactive: false,
           opacity: old ? 0.3 : 1 }).addTo(isRe ? this.layers.resights : layer);   // 0.63.1: with the Sightings layer
       }
       if (tab === 'sightings' && r.FieldID) (byFid[r.FieldID] = byFid[r.FieldID] || []).push({ r, pos, color });
@@ -1243,7 +1243,7 @@ export class MapView {
     const o = spec && this.app.S.tables[r.SrcTab]?.rows.find((x) => x.RowID === r.SrcRowID);
     if (o) {
       const tm = (v) => { const p = timeParts(v, this.app.clock()); return p ? p.time.slice(0, 5) : ''; };
-      const parts = spec.columns.filter((c) => !['RowID', 'DateTime', 'Lat', 'Lon', 'VesHdg', 'Notes', 'Voice', 'ID', spec.seq, spec.event_column].includes(c.key) && o[c.key] && c.type !== 'links')
+      const parts = spec.columns.filter((c) => !['RowID', 'DateTime', 'PlatformLat', 'PlatformLon', 'VesHdg', 'Notes', 'Voice', 'ID', spec.seq, spec.event_column].includes(c.key) && o[c.key] && c.type !== 'links')
         .slice(0, 4).map((c) => (c.type === 'datetime' ? `${c.label} ${tm(o[c.key])}` : o[c.key]));
       wrap.append(el('div', { class: 'pop-owner' }, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.map.closePopup(); this.app.goToEventRow(r); } },
         `${spec.title} ${spec.prefix || ''}${o[spec.seq]}`), parts.length ? ` · ${parts.join(' · ')}` : ''));

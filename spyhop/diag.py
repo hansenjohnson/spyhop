@@ -182,7 +182,7 @@ def memory_mb() -> float | None:
 #   logs/          spyhop.log (and older rotations), crash.log
 #   current/       the current template (templates/current): spyhop-config.json (web addresses' ?query
 #                  removed, in case one holds a key), shortcuts.csv and the species, event and behavior
-#                  lists (not observers.csv: names)
+#                  lists (not crew.csv: names)
 #   spyhop-local.json   this computer's settings, without the survey team's details
 SAFE_CURRENT = ["spyhop-config.json", "shortcuts.csv", "species.csv", "event_types.csv", "behaviors.csv"]
 # Spyhop's folder (config.Config, feeds.feeds_dir)
@@ -312,7 +312,7 @@ def make_bundle(cfg, extra: dict, dest: Path) -> Path:
             pass
         z.writestr("README.txt",
                    "Spyhop diagnostics bundle. It holds Spyhop's logs, the current template (templates/current, without the\n"
-                   "observers list, and with any ?query removed from web addresses), this computer's settings (without\n"
+                   "crew list, and with any ?query removed from web addresses), this computer's settings (without\n"
                    "the survey team's details), a listing of Spyhop's folders (folders.txt) and system details.\n"
                    "It does not hold any survey data.\n")
     return out

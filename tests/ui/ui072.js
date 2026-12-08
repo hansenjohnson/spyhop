@@ -40,7 +40,7 @@ const { chromium } = require('playwright');
   });
 
   await step('Dropdowns: rows are dragged by their ⠿ (no ↑ ↓)', async () => {
-    await p.evaluate(() => { wsr.ddTab = 'observers'; wsr.showTab('dropdowns'); wsr.renderDropdowns(); }); await p.waitForTimeout(400);
+    await p.evaluate(() => { wsr.ddTab = 'crew'; wsr.showTab('dropdowns'); wsr.renderDropdowns(); }); await p.waitForTimeout(400);
     if (await p.locator('#pane-dropdowns button[title="Move up"]').count()) throw new Error('arrows still there');
     const names = () => p.locator('#pane-dropdowns tbody tr input[data-col=name]').evaluateAll((xs) => xs.map((x) => x.value));
     const before = await names();
@@ -51,7 +51,7 @@ const { chromium } = require('playwright');
     const after = await names();
     if (after[2] !== before[0] || after[0] !== before[1]) throw new Error(`${before.slice(0, 3)} → ${after.slice(0, 3)}`);
     await p.click('#btn-dd-save'); await p.waitForTimeout(1000);
-    const saved = (await boot()).config.lists.observers.map((o) => o.name);
+    const saved = (await boot()).config.lists.crew.map((o) => o.name);
     if (saved[2] !== before[0]) throw new Error(saved.join(','));
     if (await p.locator('#pane-shortcuts button[title="Move up"]').count()) throw new Error('shortcut arrows');
   });

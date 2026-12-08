@@ -58,7 +58,7 @@ const { chromium } = require('playwright');
     await p.reload(); await p.waitForTimeout(2500);
     await p.evaluate(() => wsr.showTab('photos')); await p.waitForTimeout(300);
     const hk = await p.locator('#pane-photos thead th[data-key]').evaluateAll((ths) => ths.map((t) => t.dataset.key));
-    if (hk.includes('Lat') || !hk.includes('SigNo')) throw new Error(hk.join('|'));
+    if (hk.includes('PlatformLat') || !hk.includes('SigNo')) throw new Error(hk.join('|'));
     let q = await api('/api/qc', {});
     if (!q.report.issues.some((i) => i.check === 'Rules' && i.row_id === s.RowID && /no Photos row/.test(i.message))) throw new Error('no issue');
     await p.evaluate((id) => wsr.selectRow('sightings', id), s.RowID); await p.waitForTimeout(300);

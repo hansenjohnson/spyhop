@@ -99,7 +99,7 @@ class DerivedEvents:
             ecol, etype = spec.get("event_column"), spec.get("event_type")
             for r in t.rows:
                 out.append({"RowID": f"{k}:{r['RowID']}", "EventNo": f"{spec.get('prefix') or ''}{r.get(spec['seq'], '')}",
-                            "DateTime": r.get("DateTime", ""), "Lat": r.get("Lat", ""), "Lon": r.get("Lon", ""),
+                            "DateTime": r.get("DateTime", ""), "PlatformLat": r.get("PlatformLat", ""), "PlatformLon": r.get("PlatformLon", ""),
                             "EventType": r.get(ecol, "") if ecol else etype, "ID": r.get("ID", ""), "Table": spec["title"],
                             "Notes": r.get("Notes", ""), "SrcTab": k, "SrcRowID": r["RowID"], **{p: r.get(p, "") for p in pulled}})
 
@@ -153,19 +153,19 @@ def merge_records(effort: list[dict], sightings: list[dict], events: list[dict],
         row.update(Record=kind, DateTime=r.get("DateTime", ""), Notes=r.get("Notes", ""))
         if kind == "Track":
             row.update(state)
-            row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), SOG=r.get("SOG", ""), COG=r.get("COG", ""),
+            row.update(PlatformLat=r.get("PlatformLat", ""), PlatformLon=r.get("PlatformLon", ""), SOG=r.get("SOG", ""), COG=r.get("COG", ""),
                        Effort=r.get("Effort", ""), Notes="")
         elif kind == "Effort":
             if t is not None:
                 state = {k: r.get(k, "") for k in m_eff}
-            row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), **{k: r.get(k, "") for k in m_eff})
+            row.update(PlatformLat=r.get("PlatformLat", ""), PlatformLon=r.get("PlatformLon", ""), **{k: r.get(k, "") for k in m_eff})
         else:
             row.update(state)
             if kind == "Sighting":
-                row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""),
+                row.update(PlatformLat=r.get("PlatformLat", ""), PlatformLon=r.get("PlatformLon", ""),
                            **{k: r.get(k, "") for k in m_sig})
             else:
-                row.update(Lat=r.get("Lat", ""), Lon=r.get("Lon", ""), EventNo=r.get("EventNo", ""),
+                row.update(PlatformLat=r.get("PlatformLat", ""), PlatformLon=r.get("PlatformLon", ""), EventNo=r.get("EventNo", ""),
                            EventType=r.get("EventType", ""), EventID=r.get("ID", ""), EventTable=r.get("Table", ""))
         row["_src"] = r
         out.append(row)
@@ -1368,7 +1368,7 @@ class Recorder:
     def _reference_coord(self, tab: str, row: dict, is_lat: bool):
         """A nearby coordinate (row's vessel position, else live GPS) used to pick
         the hemisphere when someone types a position without N/S/E/W."""
-        keys = ("Lat", "SigLat") if is_lat else ("Lon", "SigLon")
+        keys = ("PlatformLat", "SigLat") if is_lat else ("PlatformLon", "SigLon")
         for k in keys:
             try:
                 return float(row.get(k) or "x")
@@ -1506,7 +1506,7 @@ class Recorder:
             self._glare_rule(row, changed)
         if tab == "sightings":
             self._guess_unit(row, changed)
-            keys = {"Bearing", "BrgRef", "Distance", "DistUnit", "Lat", "Lon", "VesHdg", "Altitude"}
+            keys = {"Bearing", "BrgRef", "Distance", "DistUnit", "PlatformLat", "PlatformLon", "VesHdg", "Altitude"}
             b, d = row.get("Bearing", ""), row.get("Distance", "")
             if b == "" or d == "":
                 # No bearing/distance: the animal is taken to be at the vessel, unless
@@ -1514,14 +1514,14 @@ class Recorder:
                 if changed & {"SigLat", "SigLon"}:
                     return warnings
                 follows = (old is None or not old.get("SigLat")
-                           or (old.get("SigLat") == old.get("Lat") and old.get("SigLon") == old.get("Lon"))
+                           or (old.get("SigLat") == old.get("PlatformLat") and old.get("SigLon") == old.get("PlatformLon"))
                            or bool(changed & {"Bearing", "Distance"}))
                 if follows:
-                    row["SigLat"], row["SigLon"] = row.get("Lat", ""), row.get("Lon", "")
+                    row["SigLat"], row["SigLon"] = row.get("PlatformLat", ""), row.get("PlatformLon", "")
                 return warnings
             if changed & keys:
                 try:
-                    lat, lon = float(row["Lat"]), float(row["Lon"])
+                    lat, lon = float(row["PlatformLat"]), float(row["PlatformLon"])
                 except (TypeError, ValueError):
                     warnings.append("No vessel position on this row, so the animal's position "
                                     "can't be calculated.")
@@ -1569,7 +1569,7 @@ class Recorder:
         """Animal position given directly (e.g. picked on the map): fill in the
         bearing (in the row's reference) and distance from the vessel to it."""
         try:
-            vlat, vlon = float(row["Lat"]), float(row["Lon"])
+            vlat, vlon = float(row["PlatformLat"]), float(row["PlatformLon"])
             slat, slon = float(row["SigLat"]), float(row["SigLon"])
         except (KeyError, TypeError, ValueError):
             return
@@ -1655,9 +1655,22 @@ class Recorder:
         if not t or not cols or not t.rows:
             return False
         changed = False
+        track = None
         for c in cols:
             d = c["derive"]
-            if "duration" in d and len(d["duration"]) == 2:
+            if "position_at" in d and len(d["position_at"]) == 2:
+                # 0.89: the platform's latitude or longitude at the time in another column, from the trackline
+                # (between the track points either side of it; blank more than 60 s outside the track)
+                src, which = d["position_at"]
+                if track is None:
+                    track = self._track_points()
+                for r in t.rows:
+                    when = parse_time(r.get(src, ""))
+                    pos = self._position_from(track, when) if when else None
+                    v = f"{pos[0 if which == 'lat' else 1]:.6f}" if pos else ""
+                    if r.get(c["key"], "") != v:
+                        r[c["key"]], changed = v, True
+            elif "duration" in d and len(d["duration"]) == 2:
                 a, b = d["duration"]
                 for r in t.rows:
                     ta, tb = parse_time(r.get(a, "")), parse_time(r.get(b, ""))
@@ -1890,7 +1903,7 @@ class Recorder:
                     row[c["key"]] = prev.get(c["key"], "")
         if "DateTime" in row:
             row["DateTime"] = self.now().isoformat(timespec="seconds")
-        pos_keys = ("Lat", "Lon")
+        pos_keys = ("Lat", "Lon") if tab == "marks" else ("PlatformLat", "PlatformLon")   # 0.89: a waypoint's own position
         if lat is not None and lon is not None:
             row[pos_keys[0]], row[pos_keys[1]] = f"{float(lat):.6f}", f"{float(lon):.6f}"
         elif _index is not None:
@@ -2011,6 +2024,32 @@ class Recorder:
                       "previous": "copied from the row before", "next": "copied from the row after",
                       "time": "at a time typed in"}
 
+    def _track_points(self) -> list[tuple]:
+        """0.89: the trackline as [(time, lat, lon)], in time order."""
+        pts = []
+        for p in self.track.points if self.track else []:
+            pt = parse_time(p.get("DateTime", ""))
+            try:
+                pts.append((pt, float(p["PlatformLat"]), float(p["PlatformLon"])))
+            except (TypeError, ValueError, KeyError):
+                continue
+        return sorted((x for x in pts if x[0] is not None), key=lambda x: x[0])
+
+    @staticmethod
+    def _position_from(pts: list[tuple], when: datetime, slack: float = 60) -> tuple[float, float] | None:
+        """0.89: the position at a time from track points: in proportion between the two either side; within
+        `slack` seconds before the first or after the last, that point; else None."""
+        if not pts or when is None:
+            return None
+        if when <= pts[0][0]:
+            return (pts[0][1], pts[0][2]) if (pts[0][0] - when).total_seconds() <= slack else None
+        if when >= pts[-1][0]:
+            return (pts[-1][1], pts[-1][2]) if (when - pts[-1][0]).total_seconds() <= slack else None
+        i = bisect.bisect_right([p[0] for p in pts], when)
+        (t0, a0, b0), (t1, a1, b1) = pts[i - 1], pts[i]
+        f = 0.0 if t1 == t0 else (when - t0) / (t1 - t0)
+        return a0 + (a1 - a0) * f, b0 + (b1 - b0) * f
+
     def track_position_at(self, when: datetime) -> tuple[float, float] | None:
         """The platform's position at a time, from the trackline: between the two track points either side
         of it (in proportion), or the nearest point when it's before the first or after the last."""
@@ -2018,7 +2057,7 @@ class Recorder:
         for p in self.track.points if self.track else []:
             pt = parse_time(p.get("DateTime", ""))
             try:
-                pts.append((pt, float(p["Lat"]), float(p["Lon"])))
+                pts.append((pt, float(p["PlatformLat"]), float(p["PlatformLon"])))
             except (TypeError, ValueError, KeyError):
                 continue
         pts = sorted((x for x in pts if x[0] is not None), key=lambda x: x[0])
@@ -2099,7 +2138,7 @@ class Recorder:
         pos = self.track_position_at(when)
         warn = None
         if pos:
-            prefill["Lat"], prefill["Lon"] = f"{pos[0]:.6f}", f"{pos[1]:.6f}"
+            prefill["PlatformLat"], prefill["PlatformLon"] = f"{pos[0]:.6f}", f"{pos[1]:.6f}"
             prefill["Notes"] = f"Inserted: time typed in ({hms}), position from the trackline at that time."
         else:
             prefill["Notes"] = f"Inserted: time typed in ({hms}); no trackline, so no position."
@@ -2140,11 +2179,11 @@ class Recorder:
             raise ValueErrorMsg("A row to take the time from has no time.")
         when = times[0] if len(times) == 1 else times[0] + (times[1] - times[0]) / 2
         prefill = {"DateTime": when.replace(microsecond=0).isoformat()}
-        pts = [(r.get("Lat"), r.get("Lon")) for r in src if r.get("Lat") not in (None, "") and r.get("Lon") not in (None, "")]
+        pts = [(r.get("PlatformLat"), r.get("PlatformLon")) for r in src if r.get("PlatformLat") not in (None, "") and r.get("PlatformLon") not in (None, "")]
         warn = None
         if len(pts) == len(src):
-            prefill["Lat"] = f"{sum(float(a) for a, _ in pts) / len(pts):.6f}"
-            prefill["Lon"] = f"{sum(float(b) for _, b in pts) / len(pts):.6f}"
+            prefill["PlatformLat"] = f"{sum(float(a) for a, _ in pts) / len(pts):.6f}"
+            prefill["PlatformLon"] = f"{sum(float(b) for _, b in pts) / len(pts):.6f}"
         else:
             warn = "A row to take the position from has none, so the position is blank."
         tz = self.tz()
@@ -2220,7 +2259,13 @@ class Recorder:
             self._check_effort_value(t, t.index_of(row_id), row.get("Effort", ""), adding=False)
         old_row = dict(t.get(row_id))
         n_before = len(t.undo_stack)
-        new = self._write(lambda: t.replace(row_id, row))
+        shared = self._shared_fieldid(tab, row, changed)         # 0.89: one FieldID for a sighting and its resights
+        if shared:
+            new = self._write(lambda: t.replace_many({row_id: row, **shared}))[row_id]
+            if new is not None and new == old_row:
+                new = None
+        else:
+            new = self._write(lambda: t.replace(row_id, row))
         op = t.undo_stack[-1] if len(t.undo_stack) > n_before else None
         seq = schema.TABS[tab].get("seq")
         if relink and op is not None and (tab == "sightings" or schema.is_custom(tab)) and seq in changed and old_row.get(seq):
@@ -2231,6 +2276,25 @@ class Recorder:
             self.emit({"type": "reload"})
         self.emit_tab(tab)
         return {"row": new or row, "warnings": warnings}
+
+    def _shared_fieldid(self, tab: str, row: dict, changed: set) -> dict:
+        """0.89: a sighting's FieldID is its animal group's: when it changes on any row of the group (the first
+        sighting or a resight), or a row joins a group, the other rows take it. → {RowID: new row} for the others."""
+        if tab != "sightings" or not ({"FieldID", "ResightOf"} & changed) or "FieldID" not in row:
+            return {}
+        from . import resights as R
+        rows = [row if r["RowID"] == row["RowID"] else r for r in self.tables["sightings"].rows]
+        orig = R.originals(rows)
+        mine = orig.get(row["RowID"])
+        group = [r for r in rows if orig.get(r["RowID"]) is mine and r["RowID"] != row["RowID"]]
+        if not group:
+            return {}
+        fid = row.get("FieldID", "")
+        if "FieldID" not in changed:                 # joined a group: the group's FieldID if it has one, else this row's
+            have = (mine.get("FieldID") if mine is not row else "") or next((r.get("FieldID") for r in group if r.get("FieldID")), "")
+            if have:
+                row["FieldID"] = fid = have
+        return {r["RowID"]: dict(r, FieldID=fid) for r in group if r.get("FieldID", "") != fid}
 
     # -- 0.66: values from speech, and their flags (the Voice column: voice_parse.flags) ------------------
     def voice_fill(self, tab: str, row_id: str, values: dict, flags: dict) -> dict:
@@ -2468,7 +2532,7 @@ class Recorder:
             row["DateTime"] = when.astimezone(tz).isoformat(timespec="seconds")
             p = nearest_point(when)
             if p:
-                row["Lat"], row["Lon"] = p.get("Lat", ""), p.get("Lon", "")
+                row["PlatformLat"], row["PlatformLon"] = p.get("PlatformLat", ""), p.get("PlatformLon", "")
             row["Notes"] = note
             return row
 
@@ -2512,8 +2576,8 @@ class Recorder:
             return
         self._last_track_t = time.time()
         when = self.now()
-        p = {"DateTime": when.isoformat(timespec="seconds"), "Lat": f"{v['lat']:.6f}",
-             "Lon": f"{v['lon']:.6f}",
+        p = {"DateTime": when.isoformat(timespec="seconds"), "PlatformLat": f"{v['lat']:.6f}",
+             "PlatformLon": f"{v['lon']:.6f}",
              "SOG": "" if v["sog"] is None else f"{v['sog']:.1f}",
              "COG": "" if v["cog"] is None else f"{v['cog']:.0f}",
              "Effort": effort or self._track_state(when)}
@@ -2528,6 +2592,7 @@ class Recorder:
     EXPORT_FORMATS = {
         "csv": "Separate CSV files",
         "merged": "Merged CSV file",
+        "merged_combined": "Merged CSV file, resights combined",        # 0.89
         "events": "All events in one CSV file (made from the event tables)",       # 0.68
         "gpx": "GPX file",
         "geojson": "GeoJSON file",
@@ -2628,6 +2693,9 @@ class Recorder:
         if "merged" in formats:
             header, rows = self.merged_rows(pts)
             files[f"{prefix}_merged.csv"] = csv_bytes(header, rows)
+        if "merged_combined" in formats:
+            header, rows = self.merged_rows(pts, combined=True)
+            files[f"{prefix}_merged_combined.csv"] = csv_bytes(header, rows)
         if "gpx" in formats:
             files[f"{prefix}.gpx"] = self.gpx(pts).encode("utf-8")
         if "geojson" in formats:
@@ -2683,19 +2751,37 @@ class Recorder:
                        "Bearing", "BrgRef", "Distance", "DistUnit", "Altitude", "SigLat", "SigLon", "VesHdg", "Images", "FieldID"]
     MERGED_EVENT = ["EventNo", "EventType", "EventID", "EventTable"]
 
+    def combined_sightings(self) -> list[tuple[dict, list[dict], dict]]:
+        """0.89: (combined row, the group's rows, how) for each first sighting, by the template's combining rules."""
+        from . import resights as R
+        from .combine import combine
+        S = self.tables["sightings"].rows
+        index = R.by_sightno(S)
+        groups: dict[int, list[dict]] = {}
+        for r in S:
+            groups.setdefault(id(R.original_of(r, S, index)), []).append(r)
+        list_of = {c["key"]: c["list"] for c in schema.TABS["sightings"]["columns"] if c.get("list")}
+        out = []
+        for r in S:
+            if R.original_of(r, S, index) is r:
+                grp = sorted(groups[id(r)], key=lambda x: 0 if x is r else 1)
+                row, how = combine(grp, self.cfg.settings.get("resight_combine"), self.cfg.lists, list_of)
+                out.append((row, grp, how))
+        return out
+
     @staticmethod
     def merged_columns() -> tuple[list[str], list[str]]:
         """0.69: the merged CSV's effort and sighting columns as the template has them: the switched-off ones
         left out, the watch positions and the team's own columns in."""
         have = {t: [c["key"] for c in schema.TABS[t]["columns"]] for t in ("effort", "sightings")}
-        skip = {"RowID", "DateTime", "Lat", "Lon", "Notes", "Voice", "Map"}
+        skip = {"RowID", "DateTime", "PlatformLat", "PlatformLon", "Notes", "Voice", "Map"}
         # 0.88: Effort's VesHdg is its row's, not the conditions in force: the merged VesHdg is the sighting's
         eff = [k for k in have["effort"] if k not in skip | {"VesHdg"}]
         sig = [k for k in Recorder.MERGED_SIGHTING if k in have["sightings"]]
         sig += [k for k in have["sightings"] if k not in skip and k not in sig and k not in eff]
         return eff, sig
 
-    def merged_rows(self, pts: list[dict] | None = None) -> tuple[list[str], list[dict]]:
+    def merged_rows(self, pts: list[dict] | None = None, combined: bool = False) -> tuple[list[str], list[dict]]:
         """Sightings, effort, events and track points in one time-ordered table.
 
         One row per record. Record says which it is (Effort, Sighting, Event or Track);
@@ -2716,10 +2802,15 @@ class Recorder:
             ("".join(w.capitalize() for w in k.split("_")), meta.get(k, "")) for k, _, _ in schema.SURVEY_META
             if k not in MERGED_META_SKIP]
         m_eff, m_sig = self.merged_columns()
-        header = ([k for k, _ in meta_cols] + ["Record", "DateTime", "Lat", "Lon", "SOG", "COG"] + m_eff
+        header = ([k for k, _ in meta_cols] + ["Record", "DateTime", "PlatformLat", "PlatformLon", "SOG", "COG"] + m_eff
                   + m_sig + self.MERGED_EVENT + ["Notes"])
-
-        out = merge_records(self.tables["effort"].rows, self.tables["sightings"].rows, self.tables["events"].rows, pts,
+        sig_rows = self.tables["sightings"].rows
+        if combined:                    # 0.89: one Sighting record per group of animals (Tools → Resights → Combining)
+            cs = self.combined_sightings()
+            sig_rows = [dict(c, Resights="; ".join(str(g.get("SightNo", "")) for g in grp[1:])) for c, grp, _ in cs]
+            header.insert(header.index("Notes"), "Resights")
+            m_sig = [*m_sig, "Resights"]
+        out = merge_records(self.tables["effort"].rows, sig_rows, self.tables["events"].rows, pts,
                             m_eff, m_sig, meta_cols)
         for r in out:
             r.pop("_src", None)
@@ -2754,7 +2845,7 @@ class Recorder:
                                   "geometry": {"type": "LineString", "coordinates": seg}})
                 seg = seg[-1:] if p else []
             if p:
-                seg.append([float(p["Lon"]), float(p["Lat"])])
+                seg.append([float(p["PlatformLon"]), float(p["PlatformLat"])])
                 state = st
         return {"type": "FeatureCollection", "features": feats}
 
@@ -2784,7 +2875,7 @@ class Recorder:
         track = []
         for p in rows("track"):
             try:
-                track.append((float(p["Lat"]), float(p["Lon"]), p.get("Effort", "")))
+                track.append((float(p["PlatformLat"]), float(p["PlatformLon"]), p.get("Effort", "")))
             except (KeyError, ValueError, TypeError):
                 continue
         # keep the file small: thin long tracks, but never drop a change of effort state
@@ -2859,7 +2950,7 @@ class Recorder:
                 t = datetime.fromisoformat(p["DateTime"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             except ValueError:
                 t = ""
-            out.append(f'<trkpt lat="{p["Lat"]}" lon="{p["Lon"]}"><time>{t}</time></trkpt>')
+            out.append(f'<trkpt lat="{p["PlatformLat"]}" lon="{p["PlatformLon"]}"><time>{t}</time></trkpt>')
         out.append("</trkseg></trk></gpx>")
         return "\n".join(out)
 

@@ -126,7 +126,7 @@ def test_add_sighting_computes_position(rec):
     row = res["row"]
     assert row["Species"] == "Humpback whale"
     assert row["SightNo"] == "1"
-    assert row["Lat"] == "41.900000" and row["Lon"] == "-70.333333"
+    assert row["PlatformLat"] == "41.900000" and row["PlatformLon"] == "-70.333333"
     # 59.5 M with -14.5 variation = 45 T, 1 nm
     lat, lon = geo.destination(41.9, -70.333333, 45, 1852)
     assert float(row["SigLat"]) == pytest.approx(lat, abs=1e-6)
@@ -288,7 +288,7 @@ def test_config_files_created(tmp_path):
     (spyhop-local.json appears with the first setting saved)."""
     rec = Recorder(tmp_path)
     cur = tmp_path / "templates" / "current"
-    for n in ("species", "event_types", "observers", "behaviors", "shortcuts"):
+    for n in ("species", "event_types", "crew", "behaviors", "shortcuts"):
         assert (cur / f"{n}.csv").exists() and not (tmp_path / f"{n}.csv").exists()
     doc = json.loads((cur / "spyhop-config.json").read_text(encoding="utf-8"))
     assert sorted(doc["reports"]) == ["blue_whales.json", "dead_birds.json", "gear.json", "right_whales.json"]
@@ -402,14 +402,14 @@ def test_old_columns_migrated_with_backup(tmp_path):
 
 def test_siglatlon_follow_vessel_without_bearing(rec):
     row = rec.new_row("sightings", {"Species": "Fin whale"})["row"]
-    assert (row["SigLat"], row["SigLon"]) == (row["Lat"], row["Lon"])
+    assert (row["SigLat"], row["SigLon"]) == (row["PlatformLat"], row["PlatformLon"])
     rid = row["RowID"]
-    r = rec.edit("sightings", rid, {"Lat": "41 55.0"})["row"]           # vessel corrected -> follows
-    assert r["SigLat"] == r["Lat"] == "41.916667"
+    r = rec.edit("sightings", rid, {"PlatformLat": "41 55.0"})["row"]           # vessel corrected -> follows
+    assert r["SigLat"] == r["PlatformLat"] == "41.916667"
     r = rec.edit("sightings", rid, {"Bearing": "90", "Distance": "1"})["row"]
-    assert r["SigLat"] != r["Lat"]
+    assert r["SigLat"] != r["PlatformLat"]
     r = rec.edit("sightings", rid, {"Distance": ""})["row"]               # bearing/distance removed -> back to vessel
-    assert (r["SigLat"], r["SigLon"]) == (r["Lat"], r["Lon"])
+    assert (r["SigLat"], r["SigLon"]) == (r["PlatformLat"], r["PlatformLon"])
     r = rec.edit("sightings", rid, {"SigLat": "41 56.0"})["row"]           # typed animal position is kept
     assert r["SigLat"] == "41.933333"
     r = rec.edit("sightings", rid, {"Notes": "x"})["row"]
@@ -438,7 +438,7 @@ def test_reordered_columns_migrate(tmp_path):
     r = Recorder(tmp_path)
     r.start_survey("S")
     p = r.tables["other_events"].path
-    old = ["RowID", "EventNo", "DateTime", "Lat", "Lon", "EventType", "ID", "Observer", "Notes", "Map"]
+    old = ["RowID", "EventNo", "DateTime", "PlatformLat", "PlatformLon", "EventType", "ID", "Observer", "Notes", "Map"]
     with open(p, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(old)
@@ -466,7 +466,7 @@ def test_no_survey_open_blocks_survey_tabs_but_not_marks(tmp_path):
 def test_start_row_rules(rec):
     t = rec.tables["effort"]
     start = t.rows[0]
-    assert start["Effort"] == "Start" and start["Lat"] and rec.tracking_on()
+    assert start["Effort"] == "Start" and start["PlatformLat"] and rec.tracking_on()
     assert not t.undo_stack                                        # Start can't be undone
     with pytest.raises(ValueErrorMsg):
         rec.edit("effort", start["RowID"], {"Effort": "ON"})       # first row stays Start
@@ -640,7 +640,7 @@ def test_export_choices(rec):
     rows = read_csv(merged)
     track = [r for r in rows if r["Record"] == "Track"]
     assert [r["Record"] for r in rows if r["Record"] != "Track"] == ["Effort", "Effort", "Sighting", "Event"]
-    assert track and track[0]["Effort"] == "Start" and track[0]["Lat"] and "SOG" in rows[0] and "COG" in rows[0]
+    assert track and track[0]["Effort"] == "Start" and track[0]["PlatformLat"] and "SOG" in rows[0] and "COG" in rows[0]
     rows = [r for r in rows if r["Record"] != "Track"]
     s = rows[2]
     assert s["Species"] == "Fin whale" and s["Count"] == "2"
@@ -731,7 +731,7 @@ def test_qc_finds_problems(rec):
     s = rec.new_row("sightings", {**GOOD_SIGHTING, "Count": "2", "Calves": "3", "Bearing": "45",
                                   "Distance": "40", "DistUnit": "nm", "Observer": "OBS4"})["row"]
     rec.new_row("sightings", {"Species": "Fin whale"})                                  # most fields blank
-    rec.edit("sightings", s["RowID"], {"Lat": "42.5"})                               # typo, far from the track
+    rec.edit("sightings", s["RowID"], {"PlatformLat": "42.5"})                               # typo, far from the track
     rec.new_row("events", {"EventType": "Mooring deployed"})
     # a track point after the rows, so the trackline covers their time however slowly the test ran
     # (0.61.3: on a slow machine the rows fell after the only track point, the one at Start, and weren't checked)
@@ -748,7 +748,7 @@ def test_qc_finds_problems(rec):
     assert ("Observers in one position at a time", "Port") in got
     assert ("Rules", "Count") in got               # the default rule: Num ≥ Calves (0.52; a built-in check before)
     assert ("Plausible bearings and distances", "Distance") in got and "40.0 nm" in msgs
-    assert ("Positions match the trackline", "Lat") in got
+    assert ("Positions match the trackline", "PlatformLat") in got
     assert ("Sighting observer on watch", "Observer") in got
     assert not any(x["column"] in ("Behaviors", "FieldID", "Notes", "ID") for x in r["issues"] if x["check"] == "Blank cells")
     assert r["counts"]["error"] >= 5 and r["issues"][0]["level"] == "error"
@@ -870,7 +870,7 @@ def test_track_break_fix(rec):
     t0 = datetime.fromisoformat(e["DateTime"])
 
     def pt(sec, lat, lon):
-        rec.track.append({"DateTime": (t0 + timedelta(seconds=sec)).isoformat(), "Lat": f"{lat:.6f}", "Lon": f"{lon:.6f}",
+        rec.track.append({"DateTime": (t0 + timedelta(seconds=sec)).isoformat(), "PlatformLat": f"{lat:.6f}", "PlatformLon": f"{lon:.6f}",
                           "SOG": "10", "COG": "0", "Effort": "ON"})
     pt(10, 41.90, -70.333333); pt(20, 41.9005, -70.333333)
     pt(30, 42.20, -70.333333)                     # an 18 nm jump in 10 s
@@ -883,7 +883,7 @@ def test_track_break_fix(rec):
     effs = [r_["Effort"] for r_ in rec.tables["effort"].rows]
     assert effs == ["Start", "ON", "ERROR", "ON"]
     err = rec.tables["effort"].rows[2]
-    assert err["Lat"] == "41.900500" and err["Visibility"] == "10+ nm"
+    assert err["PlatformLat"] == "41.900500" and err["Visibility"] == "10+ nm"
     # one second after the last good track point (t0 + 20 s), so it sorts after it in the merged export
     assert datetime.fromisoformat(err["DateTime"]) == t0 + timedelta(seconds=21)
     merged = [m for m in rec.merged_rows()[1] if m.get("Record") in ("Effort", "Track")]
@@ -925,7 +925,7 @@ def test_track_glitch_away_and_back_is_one_break(rec):
     e = rec.new_row("effort", {**GOOD_EFFORT})["row"]
     t0 = datetime.fromisoformat(e["DateTime"])
     for sec, lat in [(10, 41.9), (20, 41.9005), (30, 42.3), (40, 42.3), (50, 41.901), (60, 41.9015)]:
-        rec.track.append({"DateTime": (t0 + timedelta(seconds=sec)).isoformat(), "Lat": f"{lat:.6f}", "Lon": "-70.333333",
+        rec.track.append({"DateTime": (t0 + timedelta(seconds=sec)).isoformat(), "PlatformLat": f"{lat:.6f}", "PlatformLon": "-70.333333",
                           "SOG": "10", "COG": "0", "Effort": "ON"})
     tr = [x for x in _qc(rec)["issues"] if x["check"] == "Trackline plausible"]
     assert len(tr) == 1 and "and back" in tr[0]["message"]
@@ -941,7 +941,7 @@ def test_track_glitch_of_one_second_points(rec):
     e = rec.new_row("effort", {**GOOD_EFFORT})["row"]
     t0 = datetime.fromisoformat(e["DateTime"])
     for sec, lat in [(10, 41.9), (11, 41.90005), (12, 42.3), (13, 41.90015), (14, 41.9002)]:
-        rec.track.append({"DateTime": (t0 + timedelta(seconds=sec)).isoformat(), "Lat": f"{lat:.6f}", "Lon": "-70.333333",
+        rec.track.append({"DateTime": (t0 + timedelta(seconds=sec)).isoformat(), "PlatformLat": f"{lat:.6f}", "PlatformLon": "-70.333333",
                           "SOG": "10", "COG": "0", "Effort": "ON"})
     tr = [x for x in _qc(rec)["issues"] if x["check"] == "Trackline plausible"]
     assert len(tr) == 1
@@ -961,7 +961,7 @@ def test_na_observer_in_several_positions(rec):
     rec.new_row("effort", {**GOOD_EFFORT, "Port": "OBS1", "Recorder": "NA", "Starboard": "OBS1"})
     issues = [x for x in _qc(rec)["issues"] if x["check"] == "Observers in one position at a time"]
     assert len(issues) == 1 and "OBS1" in issues[0]["message"]
-    assert any(o["name"] == "NA" for o in rec.cfg.lists["observers"])
+    assert any(o["name"] == "NA" for o in rec.cfg.lists["crew"])
 
 
 def test_report_pdf_when_a_browser_is_available(rec, tmp_path):
@@ -1205,8 +1205,8 @@ def test_save_lists_and_shortcuts(tmp_path):
     eff[1]["code"] = "TR7"
     cfg.save_list("effort", eff)
     assert (cfg.lists["effort"][0]["code"], cfg.lists["effort"][0]["status"], cfg.lists["effort"][1]["code"]) == ("S", "off", "TR7")
-    cfg.save_list("observers", [{"name": "HJ", "full_name": "Hansen Johnson"}, {"name": "NA", "full_name": "None"}])
-    assert cfg.lists["observers"][0]["full_name"] == "Hansen Johnson"
+    cfg.save_list("crew", [{"name": "HJ", "full_name": "Hansen Johnson"}, {"name": "NA", "full_name": "None"}])
+    assert cfg.lists["crew"][0]["full_name"] == "Hansen Johnson"
     with pytest.raises(ValueError):
         cfg.save_list("nonsense", [{"name": "A"}])
 
@@ -1662,7 +1662,7 @@ def test_template_check_use_backup(tmp_path):
         {"date": "2026-10-01", "by": "HJ", "changed": "all", "notes": "First version"},
         {"date": "2026-11-06", "by": "HJ", "changed": "species.csv", "notes": "Added test whale"}],
         "map_display": {"marker_radius": "11"}, "reports": {"team_gear.json": gear}})
-    good = _template_zip({"spyhop-config.json": conf, "species.csv": species, "observers.csv": observers,
+    good = _template_zip({"spyhop-config.json": conf, "species.csv": species, "crew.csv": observers,
                           "notes.txt": "hello"}, top="team-cfg-abc123/")
     bad = _template_zip({"species.csv": "color\r\nred\r\n", "spyhop-config.json": "{nope"})
     base, stop = _serve({"/good.zip": (200, "application/zip", good), "/bad.zip": (200, "application/zip", bad),
@@ -1676,7 +1676,7 @@ def test_template_check_use_backup(tmp_path):
         assert t["history"][0]["changed"] == "species.csv" and t["display"] == {"marker_radius": "11"}
         plan = {r["file"]: r for r in templates.compare(cfg, t)}
         assert plan["species.csv"]["status"] == "changed" and plan["species.csv"]["in_template"] == 4   # with Other (0.40)
-        assert plan["observers.csv"]["status"] == "changed"
+        assert plan["crew.csv"]["status"] == "changed"
         assert plan["Map display"]["status"] == "changed" and "marker_radius: 8 → 11" in plan["Map display"]["detail"]
         assert plan["Saved report: Gear (team)"]["status"] == "new" and plan["Saved report: Mine"]["status"] == "removed"
 
@@ -1737,10 +1737,10 @@ def test_template_check_use_backup(tmp_path):
         # a template as a folder on disk (e.g. a USB stick), with an Excel-saved CSV
         d = tmp_path / "usb"
         d.mkdir()
-        (d / "observers.csv").write_bytes("name,full_name\r\nJM,José Martínez\r\n".encode("cp1252"))
+        (d / "crew.csv").write_bytes("name,full_name\r\nJM,José Martínez\r\n".encode("cp1252"))
         p2 = templates.read_template(templates.fetch(str(d))[0])
-        assert not p2["problems"] and "José" in p2["csv"]["observers.csv"] and p2["reports"] is None
-        assert templates.compare(cfg, p2)[0]["file"] == "observers.csv"
+        assert not p2["problems"] and "José" in p2["csv"]["crew.csv"] and p2["reports"] is None
+        assert templates.compare(cfg, p2)[0]["file"] == "crew.csv"
         z = templates.make_zip(cfg, "made here")
         assert "made here" in templates.read_template(templates.unzip(z))["history"][0]["notes"]
 
@@ -1782,17 +1782,17 @@ def test_templates_folder(tmp_path):
     assert _run(app.templates_changes(_Req()))["files"] == []
 
     # change a list: the template now differs; updating it continues the template's own record
-    cfg.save_list("observers", [{"name": "JM", "full_name": "J. M."}])
+    cfg.save_list("crew", [{"name": "JM", "full_name": "J. M."}])
     L = _run(app.templates_list(_Req()))
-    assert L["templates"][0]["differs"] == ["observers.csv"] and not L["templates"][0]["matches"]
-    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": False, "changed": ["observers.csv"], "identity": {"name": "2026-NEA-CCB", "version": ""}, "modified": True, "label": "2026-NEA-CCB (modified)"}
-    assert _run(app.templates_changes(_Req(query={"name": "2026-NEA-CCB.spyhop-template.zip"})))["files"] == ["observers.csv"]
-    assert _run(app.templates_changes(_Req()))["files"] == ["observers.csv"]
+    assert L["templates"][0]["differs"] == ["crew.csv"] and not L["templates"][0]["matches"]
+    assert L["status"] == {"name": "2026-NEA-CCB.spyhop-template.zip", "saved": False, "changed": ["crew.csv"], "identity": {"name": "2026-NEA-CCB", "version": ""}, "modified": True, "label": "2026-NEA-CCB (modified)"}
+    assert _run(app.templates_changes(_Req(query={"name": "2026-NEA-CCB.spyhop-template.zip"})))["files"] == ["crew.csv"]
+    assert _run(app.templates_changes(_Req()))["files"] == ["crew.csv"]
     templates.save_local_history(cfg, [{"date": "2020-01-01", "by": "X", "changed": "all", "notes": "unrelated"}])
-    _run(app.templates_save(_Req({"by": "H. Johnson", "notes": "New observer JM", "changed": "observers.csv",
+    _run(app.templates_save(_Req({"by": "H. Johnson", "notes": "New observer JM", "changed": "crew.csv",
                                   "name": "2026-NEA-CCB.spyhop-template.zip", "overwrite": True})))
     t = templates.read_template_file(cfg, "2026-NEA-CCB.spyhop-template.zip")
-    assert [x["notes"] for x in t["history"]] == ["New observer JM", "First version"] and "JM" in t["csv"]["observers.csv"]
+    assert [x["notes"] for x in t["history"]] == ["New observer JM", "First version"] and "JM" in t["csv"]["crew.csv"]
     with pytest.raises(ValueErrorMsg, match="no template called"):
         asyncio.run(app.templates_save(_Req({"by": "H", "notes": "x", "name": "nope.spyhop-template.zip", "overwrite": True})))
 
@@ -1800,14 +1800,14 @@ def test_templates_folder(tmp_path):
     _run(app.templates_save(_Req({"by": "H", "notes": "with JM", "name": "with-jm"})))
     # 0.48: a new template's record of changes starts with its own first entry, not the old template's
     assert [x["notes"] for x in templates.read_template_file(cfg, "with-jm.spyhop-template.zip")["history"]] == ["with JM"]
-    cfg.save_list("observers", [{"name": "ZZ", "full_name": "Z. Z."}])
+    cfg.save_list("crew", [{"name": "ZZ", "full_name": "Z. Z."}])
     chk = _run(app.templates_check(_Req({"template": "with-jm.spyhop-template.zip"})))
-    assert chk["kind"] == "folder" and [f["file"] for f in chk["files"] if f["status"] != "same"] == ["observers.csv"]
+    assert chk["kind"] == "folder" and [f["file"] for f in chk["files"] if f["status"] != "same"] == ["crew.csv"]
     assert chk["history"][0]["notes"] == "with JM" and chk["info"]["min_spyhop"] == "0.28.0"
     res = _run(app.templates_use(_Req({"token": chk["token"], "backup": True})))
-    assert res["changed"] == ["observers.csv"] and res["copy"] is None
+    assert res["changed"] == ["crew.csv"] and res["copy"] is None
     assert Path(res["backup"]).parent == tmp_path / "templates" / "backups" and res["backup"].endswith(".spyhop-template.zip")
-    assert cfg.lists["observers"][0]["name"] == "JM"
+    assert cfg.lists["crew"][0]["name"] == "JM"
     L = _run(app.templates_list(_Req()))
     assert L["current"] == {**L["current"], "name": "with-jm.spyhop-template.zip", "how": "loaded"}
     assert [b["name"] for b in L["backups"]] == [Path(res["backup"]).name]
@@ -1817,7 +1817,7 @@ def test_templates_folder(tmp_path):
     chk = _run(app.templates_check(_Req({"backup": Path(res["backup"]).name})))
     assert chk["kind"] == "backup"
     _run(app.templates_use(_Req({"token": chk["token"], "backup": False})))
-    assert cfg.lists["observers"][0]["name"] == "ZZ"
+    assert cfg.lists["crew"][0]["name"] == "ZZ"
     with pytest.raises(ValueErrorMsg, match="name of a"):
         asyncio.run(app.templates_check(_Req({"template": "../settings.json"})))
 
@@ -1902,7 +1902,7 @@ def test_template_carries_settings_feeds_waypoints_routes_overlays(tmp_path):
     with _zf.ZipFile(tf) as z:
         names = set(z.namelist())
         doc = json.loads(z.read("spyhop-config.json"))
-    assert names == {"spyhop-config.json", "species.csv", "event_types.csv", "observers.csv", "behaviors.csv", "shortcuts.csv",
+    assert names == {"spyhop-config.json", "species.csv", "event_types.csv", "crew.csv", "behaviors.csv", "shortcuts.csv",
                      "visibility.csv", "weather.csv", "cues.csv", "reticles.csv", "effort.csv", "rules.csv", "tables.json",
                      "cloud.csv", "sea_state.csv", "glare.csv", "count_precision.csv", "id_reliability.csv", "photos.csv",
                      # 0.75: the coded lists (0.78: no animal_heading.csv: AnHead is a bearing)
@@ -2056,7 +2056,7 @@ def test_diagnostics_bundle_lists_folders_without_data(tmp_path):
     zz = zipfile.ZipFile(z)
     names = zz.namelist()
     assert {"folders.txt", "spyhop-local.json", "current/spyhop-config.json", "current/behaviors.csv"} <= set(names)
-    assert "current/observers.csv" not in names
+    assert "current/crew.csv" not in names
     f = zz.read("folders.txt").decode()
     assert "Leg A.gpx" in f and "Ship.spyhop-template.zip" in f and "routes/" in f and "current/" in f
     assert "SecretSurvey" not in f and "survey folders: 1, 1 files" in f
@@ -2178,13 +2178,13 @@ def test_survey_records_template_and_version(tmp_path):
     rec.set_meta({"organization": "NEAq"})                         # editing the details keeps what was recorded
     assert meta("B")["template_created"] == "Team.spyhop-template.zip" and meta("B")["organization"] == "NEAq"
     rec.end_survey()
-    cfg.save_list("observers", [{"name": "JM", "full_name": "J. M."}])
+    cfg.save_list("crew", [{"name": "JM", "full_name": "J. M."}])
     rec.start_survey("C")
-    assert meta("C")["template_created_matches"] == "no — changed since: observers.csv"
+    assert meta("C")["template_created_matches"] == "no — changed since: crew.csv"
     # waypoints don't count as a change of setup
     from spyhop.config import DEFAULT_LISTS
     rec.tables["marks"].add({"Name": "W", "Lat": "41", "Lon": "-70"})
-    cfg.save_list("observers", [dict(zip(DEFAULT_LISTS["observers"][0], r)) for r in DEFAULT_LISTS["observers"][1]])
+    cfg.save_list("crew", [dict(zip(DEFAULT_LISTS["crew"][0], r)) for r in DEFAULT_LISTS["crew"][1]])
     assert templates.current_status(cfg) == {"name": "Team.spyhop-template.zip", "saved": True, "changed": [], "identity": {"name": "Team", "version": ""}, "modified": False, "label": "Team"}
 
 
@@ -2357,13 +2357,13 @@ def test_effort_kinds_segments_and_insert(rec):
     # Insert row: average of the rows either side, with a note; copies; refusals
     s1 = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1"})["row"]
     s2 = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1"})["row"]
-    rec.edit("sightings", s1["RowID"], {"DateTime": "2026-11-04T12:00:00+00:00", "Lat": "41.9", "Lon": "-70.3"})
-    rec.edit("sightings", s2["RowID"], {"DateTime": "2026-11-04T12:10:00+00:00", "Lat": "42.1", "Lon": "-70.5"})
+    rec.edit("sightings", s1["RowID"], {"DateTime": "2026-11-04T12:00:00+00:00", "PlatformLat": "41.9", "PlatformLon": "-70.3"})
+    rec.edit("sightings", s2["RowID"], {"DateTime": "2026-11-04T12:10:00+00:00", "PlatformLat": "42.1", "PlatformLon": "-70.5"})
     mid = rec.insert_row("sightings", s1["RowID"], "average")["row"]
     S = rec.tables["sightings"].rows
     assert [r["RowID"] for r in S].index(mid["RowID"]) == 1
     assert parse_time(mid["DateTime"]) == parse_time("2026-11-04T12:05:00+00:00")
-    assert abs(float(mid["Lat"]) - 42.0) < 1e-6 and abs(float(mid["Lon"]) + 70.4) < 1e-6
+    assert abs(float(mid["PlatformLat"]) - 42.0) < 1e-6 and abs(float(mid["PlatformLon"]) + 70.4) < 1e-6
     assert mid["Notes"].startswith("Inserted: time and position averaged from the rows before and after")
     nxt = rec.insert_row("sightings", s2["RowID"], "previous", where="before")["row"]
     assert parse_time(nxt["DateTime"]) == parse_time(mid["DateTime"]) and "copied from the row before" in nxt["Notes"]
@@ -2404,23 +2404,23 @@ def test_clock_bearings_and_insert_at_time(rec):
     s = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Bearing": "3", "BrgRef": "C",
                                   "Distance": "1", "DistUnit": "nm"})["row"]
     assert s["VesHdg"] == "45"
-    want = geo.destination(float(s["Lat"]), float(s["Lon"]), 135.0, 1852.0)
+    want = geo.destination(float(s["PlatformLat"]), float(s["PlatformLon"]), 135.0, 1852.0)
     assert abs(float(s["SigLat"]) - want[0]) < 1e-5 and abs(float(s["SigLon"]) - want[1]) < 1e-5
     w = rec.edit("sightings", s["RowID"], {"Bearing": "20"})["warnings"]
     assert any("clock bearing" in x for x in w)
     assert any(i["check"] == "Plausible bearings and distances" and "clock bearing" in i["message"] for i in qc.run_qc(rec)["issues"])
     # a map-picked position back to the nearest hour
-    row = {"Lat": s["Lat"], "Lon": s["Lon"], "SigLat": f"{want[0]:.6f}", "SigLon": f"{want[1]:.6f}", "BrgRef": "C", "VesHdg": "45", "DistUnit": "nm"}
+    row = {"PlatformLat": s["PlatformLat"], "PlatformLon": s["PlatformLon"], "SigLat": f"{want[0]:.6f}", "SigLon": f"{want[1]:.6f}", "BrgRef": "C", "VesHdg": "45", "DistUnit": "nm"}
     rec._fill_bearing_distance(row)
     assert row["Bearing"] == "3" and row["BrgRef"] == "C"
     # insert at a typed time: the trackline position then
     from spyhop.recorder import parse_time
     t0 = parse_time(s["DateTime"])
-    rec.track.points[:] = [{"DateTime": (t0 - timedelta(minutes=10)).isoformat(), "Lat": "41.0", "Lon": "-70.0", "SOG": "", "COG": "", "Effort": "ON"},
-                           {"DateTime": (t0 + timedelta(minutes=10)).isoformat(), "Lat": "41.2", "Lon": "-70.4", "SOG": "", "COG": "", "Effort": "ON"}]
+    rec.track.points[:] = [{"DateTime": (t0 - timedelta(minutes=10)).isoformat(), "PlatformLat": "41.0", "PlatformLon": "-70.0", "SOG": "", "COG": "", "Effort": "ON"},
+                           {"DateTime": (t0 + timedelta(minutes=10)).isoformat(), "PlatformLat": "41.2", "PlatformLon": "-70.4", "SOG": "", "COG": "", "Effort": "ON"}]
     hhmm = (t0 - timedelta(minutes=5)).astimezone(rec.tz()).strftime("%H:%M:%S")
     r = rec.insert_row("sightings", s["RowID"], "time", time_text=hhmm)["row"]
-    assert abs(float(r["Lat"]) - 41.05) < 1e-6 and abs(float(r["Lon"]) + 70.1) < 1e-6
+    assert abs(float(r["PlatformLat"]) - 41.05) < 1e-6 and abs(float(r["PlatformLon"]) + 70.1) < 1e-6
     assert rec.tables["sightings"].rows[0]["RowID"] == r["RowID"]           # in time order, before the sighting
     assert r["Notes"].startswith("Inserted: time typed in") and "trackline" in r["Notes"]
     with pytest.raises(ValueErrorMsg, match="Type the time"):
@@ -2582,7 +2582,7 @@ def test_reticles_visibility_weather_lists_and_glare(tmp_path):
     rec = Recorder(tmp_path)
     cfg = rec.cfg
     assert {"visibility", "weather", "reticles"} <= set(cfg.lists) and (cfg.current_dir / "reticles.csv").is_file()
-    assert "UNK" not in [r[0] for r in DEFAULT_LISTS["observers"][1]]
+    assert "UNK" not in [r[0] for r in DEFAULT_LISTS["crew"][1]]
     assert rec.list_values("distunit") == ["m", "km", "nm", "mi", "yd", "reticles-binos", "reticles-big-eyes", "reticles-incl", "reticles-Other"]
     assert "reticle_method" not in cfg.settings
     # checked when saved
@@ -3017,7 +3017,7 @@ def test_stationary_station_position(tmp_path):
     v = r.vessel()
     assert v["station"] and abs(v["lat"] - 41.900833) < 1e-5 and abs(v["lon"] + 70.33) < 1e-5 and v["has_fix"]
     start = r.tables["effort"].rows[0]
-    assert abs(float(start["Lat"]) - 41.900833) < 1e-5 and abs(float(start["Lon"]) + 70.33) < 1e-5
+    assert abs(float(start["PlatformLat"]) - 41.900833) < 1e-5 and abs(float(start["PlatformLon"]) + 70.33) < 1e-5
     assert r.read_meta()["platform_lat"] == "41.900833"
     r.set_meta({"platform_type": "Shipboard"})
     assert not r.vessel().get("station")
@@ -3722,7 +3722,7 @@ def test_voice_press_makes_a_draft_row_and_a_recording(rec, monkeypatch, tmp_pat
         st = svc.start("sightings", "JS")
         cur = st["current"]
         row = rec.tables["sightings"].get(cur["row_id"])
-        assert row["SightNo"] == "1" and row["Observer"] == "JS" and row["Voice"] == "rec=1" and row["Lat"] and row["DateTime"] == cur["press"]
+        assert row["SightNo"] == "1" and row["Observer"] == "JS" and row["Voice"] == "rec=1" and row["PlatformLat"] and row["DateTime"] == cur["press"]
         rr = rec.tables["recordings"].rows[0]
         assert (rr["RecNo"], rr["For"], rr["Status"], rr["Row"], rr["LinkedTab"], rr["Obs"]) == ("1", "Sighting", "recording", "Sighting 1", "sightings", "JS")
         assert rr["File"].startswith("Test_rec001_") and rr["File"].endswith(".flac")
@@ -3860,7 +3860,7 @@ def test_custom_tables_presets_and_validation(tmp_path):
     bad = {"tables": [
         {"key": "1bad", "label": "X", "columns": []},
         {"key": "marks", "label": "Ev", "columns": []},
-        {"key": "a", "columns": [{"key": "Lat", "type": "text"}, {"key": "x", "type": "choice", "list": "nope"},
+        {"key": "a", "columns": [{"key": "PlatformLat", "type": "text"}, {"key": "x", "type": "choice", "list": "nope"},
                                  {"key": "x", "type": "text"}, {"key": "L", "type": "link", "target": "effort"},
                                  {"key": "W", "type": "link", "target": "sightings", "where": "Nope is X"},
                                  {"key": "D", "type": "derived", "derive": {"duration": ["x", "Zz"]}}]},
@@ -3898,7 +3898,7 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     assert list(schema.TABS)[2:8] == ["other_events", "drones", "blow", "follows", "events", "recordings"]
     s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
     b = r.new_row("blow", {"SigNo": s1["SightNo"], "Plates": "3"})["row"]
-    assert b["ID"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["Lat"]
+    assert b["ID"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["PlatformLat"]
     p = r.cfg.survey_dir("Test") / "Test_blow.csv"
     assert p.exists() and read_csv(p)[0]["Plates"] == "3"
     d = r.cfg.survey_dir("Test")                        # 0.67: the tables are in the survey's template copy only
@@ -3949,16 +3949,16 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("D1", "Drone flight", "Drones", ""), ("E1", "CTD cast", "Events", "C7")]
     assert ev[0]["RowID"] == f"drones:{f['RowID']}" and ev[0]["DateTime"] == f["DateTime"]
     # an edit to Events goes to the row (e.g. its marker moved); a fixed type can't change
-    r.edit("events", ev[1]["RowID"], {"EventType": "Tag deployed", "Lat": "42.1"})
+    r.edit("events", ev[1]["RowID"], {"EventType": "Tag deployed", "PlatformLat": "42.1"})
     assert r.tables["other_events"].get(o["RowID"])["EventType"] == "Tag deployed"
-    assert r.tables["events"].rows[1]["Lat"] == "42.100000"
+    assert r.tables["events"].rows[1]["PlatformLat"] == "42.100000"
     with pytest.raises(ValueErrorMsg, match="can't change"):
         r.edit("events", ev[0]["RowID"], {"EventType": "Other"})
     assert r.undo("events") is False                 # undo is in the row's own table
     r.undo("other_events")
     assert r.tables["events"].rows[1]["EventType"] == "CTD cast"
     # Error check issues on Events point at the row's own table
-    r.edit("other_events", o["RowID"], {"Lat": "42.35", "Lon": "-71.06"})       # Boston: on land
+    r.edit("other_events", o["RowID"], {"PlatformLat": "42.35", "PlatformLon": "-71.06"})       # Boston: on land
     from spyhop import qc
     land = [i for i in qc.run_qc(r)["issues"] if i["row_id"] == o["RowID"]]
     assert land and all(i["tab"] == "other_events" for i in land) and "E1" in land[0]["label"]
@@ -4313,7 +4313,7 @@ def test_voice_parse_column_names_and_confidence(text, want):
     between keyword and value, "none", a word that starts a list entry ("cue, body"), NumConf vs IDrel by position."""
     from spyhop import voice_parse as V
     ctx = _parse_ctx("sightings")
-    ctx.lists.raw["observers"].append({"name": "HDJ", "full_name": "Hansen Johnson"})
+    ctx.lists.raw["crew"].append({"name": "HDJ", "full_name": "Hansen Johnson"})
     ctx.lists.raw["species"].append({"name": "Mola mola", "code": "MOMO"})
     ctx.lists.forms = {}
     r = V.parse(text, "sightings", ctx)
@@ -4369,7 +4369,7 @@ def test_sightings_and_effort_columns_from_the_template(tmp_path):
     assert schema.column("sightings", "Species")["label"] == "Sp" and schema.column("sightings", "Calves") is None
     assert schema.OFF["sightings"] == ["Calves", "Bearing", "BrgRef", "Distance", "DistUnit"]
     assert [c["key"] for c in schema.positions()] == ["Port", "Starboard", "Bow"] and schema.column("effort", "Recorder") is None
-    assert schema.headers("sightings")[:5] == ["RowID", "SightNo", "DateTime", "Lat", "Lon"] and schema.headers("sightings")[-2:] == ["Voice", "Map"]
+    assert schema.headers("sightings")[:5] == ["RowID", "SightNo", "DateTime", "PlatformLat", "PlatformLon"] and schema.headers("sightings")[-2:] == ["Voice", "Map"]
     # rows: the switched-off columns are blank in memory and left out of the CSV
     row = r.new_row("sightings", {"Species": "Humpback whale", "Count": "2", "Calves": "1", "Depth": "40",
                                         "NumConf": "Exact", "Observer": "JS", "Images": "None"})["row"]
@@ -4388,7 +4388,7 @@ def test_sightings_and_effort_columns_from_the_template(tmp_path):
     hdr, rows = r.merged_rows([])
     assert "Bow" in hdr and "Swell" in hdr and "Depth" in hdr and "Recorder" not in hdr and "Calves" not in hdr
     # voice: a watch position by its name
-    ctx = Ctx(E["columns"], {"observers": [{"name": "JS"}, {"name": "AB"}]}, [])
+    ctx = Ctx(E["columns"], {"crew": [{"name": "JS"}, {"name": "AB"}]}, [])
     assert parse("bow A B, port J S", "effort", ctx)["values"]["Bow"]["value"] == "AB"
     # the survey keeps its template copy: the template going back to the default doesn't change it
     r.close_survey()
@@ -4590,7 +4590,7 @@ def test_photos_preset_and_rules_on_template_tables(tmp_path):
     r.cfg.save_tables([T.preset("other_events"), T.preset("photos")])
     r.sync_tables()
     tab = schema.TABS["photos"]
-    assert [c["key"] for c in tab["columns"] if c.get("hidden_by_default")] == ["Lat", "Lon"]
+    assert [c["key"] for c in tab["columns"] if c.get("hidden_by_default")] == ["PlatformLat", "PlatformLon"]
     assert {"SigNo", "Camera", "FrameStart", "FrameEnd", "ImageCode", "Photographer", "Notes"} <= {c["key"] for c in tab["columns"]}
     # the rules: on Photos, and on Sightings counting Photos rows
     cols = {c["key"]: c for c in R.columns("sightings")}
@@ -5040,7 +5040,7 @@ def test_official_templates_index(tmp_path, monkeypatch):
     from spyhop import templates
     assert templates.official_index_url() == "https://raw.githubusercontent.com/hansenjohnson/spyhop-templates/main/index.json"
     (tmp_path / "index.json").write_text(json.dumps({"format": 1, "templates": [
-        {"name": "narwc", "version": "2.0", "description": "NARWC", "min_spyhop": "0.88.0", "file": "zips/narwc.spyhop-template.zip"},
+        {"name": "narwc", "version": "2.1", "description": "NARWC", "min_spyhop": "0.89.0", "file": "zips/narwc.spyhop-template.zip"},
         {"name": "later", "version": "1.0", "min_spyhop": "99.0", "file": "zips/later.spyhop-template.zip"},
         {"name": "broken"}]}), encoding="utf-8")
     monkeypatch.setenv("SPYHOP_OFFICIAL_TEMPLATES", (tmp_path / "index.json").as_uri())
@@ -5149,14 +5149,69 @@ def test_088_refs_veshdg_yesno_merged_codes_and_events(tmp_path):
     assert r.new_row("sightings", {"Species": "Fin whale"})["row"]["Map"] == "1"       # the built-in Map stays 1/0
     # merged CSV
     hdr, _ = r.merged_rows()
-    assert not {"SurveyNotes", "PlatformLat", "PlatformLon"} & set(hdr) and hdr.count("VesHdg") == 1
+    # (0.89: PlatformLat/PlatformLon are the vessel's position on each row; the station position isn't there)
+    assert "SurveyNotes" not in hdr and hdr.count("PlatformLat") == 1 and hdr.count("VesHdg") == 1
     # Entries without a code: Other has none in the default species and behaviors lists
     o = r.new_row("sightings", {"Species": "Other", "Count": "1", "Behaviors": "Travel; Other"})["row"]
     got = [(i["column"], i["level"]) for i in qc.run_qc(r)["issues"] if i["check"] == "Entries without a code" and i["row_id"] == o["RowID"]]
-    assert ("Species", "warning") in got and ("Behaviors", "warning") in got
+    assert ("Species", "warning") in got and ("Behaviors", "warning") not in got      # 0.89: not for Behaviors
     assert not [i for i in qc.run_qc(r)["issues"] if i["check"] == "Entries without a code" and i["row_id"] == s["RowID"]]
     # no duplicate check for events
     p1 = r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1"})["row"]
     r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1"})
     assert not [i for i in qc.run_qc(r)["issues"] if i["check"] == "No duplicate records" and i["tab"] in ("events", "photos")]
     assert p1
+
+
+def test_089_crew_shown_fieldid_combined_position_at(tmp_path):
+    """0.89: the Crew list (was observers) and Shown on events, crew and reticles; a FieldID shared by a sighting and
+    its resights; Merged CSV file, resights combined; a calculated platform position at another column's time;
+    PlatformLat/PlatformLon."""
+    from datetime import datetime, timedelta
+    from spyhop import tables as T
+    from spyhop.config import DEFAULT_LISTS, LIST_COLUMNS
+    assert "crew" in DEFAULT_LISTS and "observers" not in DEFAULT_LISTS and schema.column("sightings", "Observer")["list"] == "crew"
+    for k in ("event_types", "crew", "reticles"):
+        assert "shown" in DEFAULT_LISTS[k][0] and "shown" in LIST_COLUMNS[k]
+    r = Recorder(tmp_path)
+    rows = [dict(x) for x in r.cfg.lists["crew"]]
+    rows[0]["shown"] = "no"
+    r.cfg.save_list("crew", rows)
+    assert r.cfg.lists["crew"][0]["shown"] == "no" and r.cfg.lists["crew"][1]["shown"] == "yes"
+    drones = T.preset("drones")
+    drones["columns"].append({"key": "LaunchLat", "label": "Launch lat", "type": "derived", "derive": {"position_at": ["Launch", "lat"]}})
+    drones["columns"].append({"key": "LaunchLon", "label": "Launch lon", "type": "derived", "derive": {"position_at": ["Launch", "lon"]}})
+    r.cfg.save_tables([drones])
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    r.start_survey("T89")
+    assert schema.column("drones", "LaunchLat")["type"] == "lat" and schema.column("sightings", "PlatformLat")
+    assert schema.TRACK_COLUMNS[1:3] == ["PlatformLat", "PlatformLon"]
+    # FieldID: typed on a resight, it goes to its first sighting and the other resights (one undo step)
+    s1 = r.new_row("sightings", {"Species": "Humpback whale", "Count": "2", "NumConf": "Estimated"})["row"]
+    s2 = r.new_row("sightings", {"Species": "Humpback whale", "Count": "3", "NumConf": "Exact", "ResightOf": s1["SightNo"]})["row"]
+    s3 = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1", "ResightOf": s1["SightNo"]})["row"]
+    r.edit("sightings", s2["RowID"], {"FieldID": "HW-7"})
+    fid = {x["RowID"]: x["FieldID"] for x in r.tables["sightings"].rows}
+    assert fid[s1["RowID"]] == fid[s2["RowID"]] == fid[s3["RowID"]] == "HW-7"
+    r.undo("sightings")
+    assert all(x["FieldID"] == "" for x in r.tables["sightings"].rows)
+    s4 = r.new_row("sightings", {"Species": "Fin whale", "Count": "1", "FieldID": "FW-1"})["row"]
+    r.edit("sightings", s4["RowID"], {"ResightOf": s1["SightNo"]})          # joins a group with no FieldID: shares its own
+    assert {x["FieldID"] for x in r.tables["sightings"].rows} == {"FW-1"}
+    # Merged CSV file, resights combined: one Sighting record per group
+    hdr, out = r.merged_rows(combined=True)
+    sig = [x for x in out if x["Record"] == "Sighting"]
+    assert len(sig) == 1 and sig[0]["SightNo"] == s1["SightNo"] and sig[0]["Count"] == "3" and "Resights" in hdr
+    assert sig[0]["Resights"] == "; ".join([s2["SightNo"], s3["SightNo"], s4["SightNo"]])
+    assert len([x for x in r.merged_rows()[1] if x["Record"] == "Sighting"]) == 4
+    # a position at a time: from the trackline
+    t0 = datetime(2026, 11, 4, 12, 0, tzinfo=__import__("datetime").timezone.utc)
+    r.track.points.clear()
+    for sec, lat in ((0, 41.9), (100, 42.0)):
+        r.track.points.append({"DateTime": (t0 + timedelta(seconds=sec)).isoformat(), "PlatformLat": str(lat), "PlatformLon": "-70.3",
+                               "SOG": "", "COG": "", "Effort": ""})
+    d = r.new_row("drones", {"Launch": (t0 + timedelta(seconds=50)).isoformat(), "Aircraft": "Other"})["row"]
+    d = r.tables["drones"].get(d["RowID"])
+    assert d["LaunchLat"] == "41.950000" and d["LaunchLon"] == "-70.300000"
+    r.edit("drones", d["RowID"], {"Launch": (t0 + timedelta(seconds=500)).isoformat()})    # far from the track: blank
+    assert r.tables["drones"].get(d["RowID"])["LaunchLat"] == ""

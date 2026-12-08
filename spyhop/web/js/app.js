@@ -1773,6 +1773,7 @@ class App {
     const FORMATS = [
       ['csv', 'Separate CSV files', 'Sightings, effort, the template’s tables (Events, Drones…), track, instrument readings, survey details and waypoints — one file each, as Spyhop records them.'],
       ['merged', 'Merged CSV file', 'Sightings, effort, events and track points in one file in time order, with the survey details and the effort and conditions at the time on every row.'],
+      ['merged_combined', 'Merged CSV file, resights combined', 'The same, with each sighting and its resights as one Sighting record (Resights lists them), combined by the rules in Tools → Resights → Combining resights.'],
       ['events', 'All events in one CSV file', 'The Log: every event of the tables whose rows are events (Events, Drones…), in time order, with the table each came from.'],
       ['gpx', 'GPX file', 'Track and waypoints for GPS units, plotters and mapping apps.'],
       ['geojson', 'GeoJSON file', 'Track (split by effort) and points with all their columns, for QGIS or ArcGIS.'],
@@ -2442,13 +2443,13 @@ class App {
     const tr = S.track, tst = trackStates(tr, S.tables.effort.rows), tbr = trackBreaks(tr, S.tables.effort.rows);
     for (let i = 1; i < tr.length; i++) {
       if (tbr[i] || tst[i] === 'ERROR' || tst[i - 1] === 'ERROR') continue;      // 0.46: the same breaks as the map
-      const d = distM([+tr[i - 1].Lat, +tr[i - 1].Lon], [+tr[i].Lat, +tr[i].Lon]);
+      const d = distM([+tr[i - 1].PlatformLat, +tr[i - 1].PlatformLon], [+tr[i].PlatformLat, +tr[i].PlatformLon]);
       total += d;
       if (isOn(tst[i]) && isOn(tst[i - 1])) onDist += d;
     }
     const v = S.vessel, last = tr.at(-1);
     if (st.tracking_enabled && last && v?.has_fix && tst.at(-1) !== 'ERROR') {
-      const d = distM([+last.Lat, +last.Lon], [v.lat, v.lon]);
+      const d = distM([+last.PlatformLat, +last.PlatformLon], [v.lat, v.lon]);
       if (d < 20000) { total += d; if (effortNow && isOn(tst.at(-1))) onDist += d; }
     }
     const unit = this.unit(), div = { nm: 1852, km: 1000, m: 1, mi: 1609.344, yd: 0.9144 }[unit];
@@ -2478,7 +2479,7 @@ class App {
     }
 
     // observers on watch: time in each position while effort was ON
-    const fullName = Object.fromEntries((S.config.lists.observers || []).map((o) => [o.name, o.full_name]));
+    const fullName = Object.fromEntries((S.config.lists.crew || []).map((o) => [o.name, o.full_name]));
     // 0.69: the template's watch positions (Port, Recorder, Starboard by default)
     const posKeys = (S.schema.tabs.effort?.columns || []).filter((c) => c.position).map((c) => [c.key, c.label]);
     const watch = {};
@@ -2512,7 +2513,7 @@ class App {
     const isRiwh = (sp) => riwhNames.has(sp) || /north atlantic right whale|eubalaena glacialis/i.test(sp || '');
     const fmt = st.latlon_format;
     const pos = (r) => {
-      const la = r.SigLat !== '' && r.SigLat != null ? r.SigLat : r.Lat, lo = r.SigLon !== '' && r.SigLon != null ? r.SigLon : r.Lon;
+      const la = r.SigLat !== '' && r.SigLat != null ? r.SigLat : r.PlatformLat, lo = r.SigLon !== '' && r.SigLon != null ? r.SigLon : r.PlatformLon;
       return la !== '' && la != null && lo !== '' && lo != null ? fmtPos(+la, +lo, fmt) : '—';
     };
     const riwh = groups.filter((g) => isRiwh(g.r.Species))
@@ -2612,7 +2613,7 @@ class App {
     // ---- the current template and the saved templates
     // 0.85: three parts: on this computer, the official templates (spyhop-templates on GitHub), any other from the web
     const kids = [
-      el('p', {}, 'A template is your team’s Spyhop settings in one small file, so every computer records the same way: the species, event types, observers and behaviors lists, keyboard shortcuts, map display, saved reports, shared settings (clock, units, tracking, keep awake, raw NMEA log), the named GPS / NMEA inputs (serial, UDP, TCP, gpsd: each computer chooses which it uses and its primary), the map feeds and which online overlays are on, and, if you choose, waypoints, routes and overlays. Update the template and use it again whenever the team changes something. The current template is the one in use, kept unzipped in templates/current of Spyhop’s folder; saved templates are zip files in templates/saved. Share one by uploading it (or copying it to a USB stick). Offline charts, survey data, file replays, the simulator and the data folder are never in a template.'),
+      el('p', {}, 'A template is your team’s Spyhop settings in one small file, so every computer records the same way: the species, event types, crew and behaviors lists, keyboard shortcuts, map display, saved reports, shared settings (clock, units, tracking, keep awake, raw NMEA log), the named GPS / NMEA inputs (serial, UDP, TCP, gpsd: each computer chooses which it uses and its primary), the map feeds and which online overlays are on, and, if you choose, waypoints, routes and overlays. Update the template and use it again whenever the team changes something. The current template is the one in use, kept unzipped in templates/current of Spyhop’s folder; saved templates are zip files in templates/saved. Share one by uploading it (or copying it to a USB stick). Offline charts, survey data, file replays, the simulator and the data folder are never in a template.'),
     ];
     kids.push(el('h4', { id: 'tpl-local-head' }, '1. Templates on this computer'));
     if (!L) kids.push(el('p', { class: 'hint' }, tp.loading ? 'Reading the templates folder…' : ''));
@@ -3477,7 +3478,7 @@ class App {
 
   // ---------------------------------------------------------------- Survey → Dropdowns: the drop-down lists
   // 0.75: the coded lists of conditions and confidence are drop-down lists too (fixed in the code before)
-  dropdownLists() { return [['species', 'Species'], ['event_types', 'Events'], ['behaviors', 'Behaviors'], ['cues', 'Cues'], ['observers', 'Observers'],
+  dropdownLists() { return [['species', 'Species'], ['event_types', 'Events'], ['behaviors', 'Behaviors'], ['cues', 'Cues'], ['crew', 'Crew'],
     ['count_precision', 'Count precision'], ['id_reliability', 'ID reliability'], ['photos', 'Photos'],
     ['effort', 'Effort'], ['visibility', 'Visibility'], ['sea_state', 'Sea state'], ['cloud', 'Cloud'], ['weather', 'Weather'], ['glare', 'Glare'],
     ['reticles', 'Reticles'],
@@ -3617,7 +3618,7 @@ class App {
       cloud: 'The Cloud drop-down in Effort. Each entry has a code for exports.',
       glare: 'The Glare drop-down in Effort. Each entry has a code for exports (Gstart, Gend and the heading say which side the glare is on).',
       cues: 'The Cue drop-down in Sightings: what first drew the observer’s eye to the animals. Each cue’s definition is shown in the drop-down.',
-      observers: 'The observer drop-downs (Obs in Sightings; the watch positions, Port, Recorder and Stbd by default, in Effort). The initials are what’s recorded; NA means nobody in that position.',
+      crew: 'The crew drop-downs (Obs in Sightings; the watch positions, Port, Recorder and Stbd by default, in Effort). The initials are what’s recorded; NA means nobody in that position.',
       visibility: 'The Vis drop-down in Effort. Value is the visibility in nautical miles: exports can write it, and the Error check uses it to flag sightings beyond the visibility. (An entry with no value is read from its label, e.g. “1-2 nm” is at most 2 nm.)',
       weather: 'The Weather drop-down in Effort: precipitation, fog and haze (cloud cover is in Cloud). Each entry has a code for exports.',
       effort: 'The Effort drop-down in Effort. The Code is what an export writes for the entry: type the code your database uses (a template made for one brings them). Status decides whether a value counts as on or off effort: for the track on the map (drawn in the value’s color, with the on- or off-effort width and line from Settings → General → Map display), the Summary’s time on effort and distances, reports and the Error check. Start, End and ERROR are needed by Spyhop and can’t be renamed or removed: Start and End are the first and last rows (Start / End survey in the Survey tab), and Error check → Fix adds ERROR rows to mark a trackline break.',
@@ -3640,7 +3641,11 @@ class App {
         cols.includes('shown') ? el('button', { id: 'btn-dd-hide-all', class: 'small', onclick: () => { edit().forEach((r) => { if (matches(r) && !fixedName(r)) r.shown = 'no'; }); this.renderDropdowns(); } }, query ? 'Hide these' : 'Hide all') : null,
         cols.includes('shown') ? el('span', { class: 'hint' }, `${rows.filter((r) => r.shown !== 'no').length} shown in the drop-down`) : null) : null,
       el('table', { class: 'summary edit-table dd-edit', 'data-list': cur },
-        el('thead', {}, el('tr', {}, el('th', {}, ''), ...cols.map((c) => el('th', {}, labels[c] || c)), el('th', {}, ''))),
+        // 0.89: a column's heading sorts the list by it (again: the other way); Shown puts the shown entries first.
+        // The order is the drop-down's, so it's a change to save
+        el('thead', {}, el('tr', {}, el('th', {}, ''), ...cols.map((c) => el('th', {}, locked ? (labels[c] || c)
+          : el('button', { class: 'link dd-sort', 'data-sort': c, title: `Sort the list by ${labels[c] || c} (click again for the other way)`,
+            onclick: () => this.sortDropdown(cur, c, edit) }, labels[c] || c, this.ddSort?.[cur]?.col === c ? (this.ddSort[cur].dir > 0 ? ' ▲' : ' ▼') : ''))), el('th', {}, ''))),
         el('tbody', {}, body)),
       el('div', { class: 'btnrow' },
         el('button', { disabled: locked, onclick: () => { this.ddQuery[cur] = ''; edit().push({ ...Object.fromEntries(cols.map((c) => [c, ''])), ...(cols.includes('shown') ? { shown: 'yes' } : {}), ...(cur === 'reticles' ? { method: 'binoculars' } : cur === 'effort' ? { status: 'on' } : {}) }); this.renderDropdowns();
@@ -3653,6 +3658,26 @@ class App {
         el('button', { id: 'btn-dd-revert', disabled: !this.ddDrafts[cur] || (locked && !canDisplay), onclick: () => { delete this.ddDrafts[cur]; this.renderDropdowns(); } }, 'Revert')),
       el('p', { class: 'hint help' }, 'The order here is the order in the drop-down (entries with a Group are gathered under its heading). The label is what observers see and what the tables store; exports can use the code in its place. Renaming or removing an entry doesn’t change rows already recorded; the Error check flags values that are no longer in the list. Most lists have Other, a placeholder for anything missing from them (the coded lists of conditions and confidence are closed and have none): lists can’t change during a survey (only their colors, groups and Shown ticks can), so record it as Other and fill in the right entry afterwards (to have the Error check list them, add a rule such as Species is not Other in Tools → Rules).'),
       own ? null : this.fileBox(`${cur}.csv`, `config:${cur}`, () => { delete this.ddDrafts[cur]; }, locked)));
+  }
+
+  // 0.89: Survey → Dropdowns: sort a list by one of its columns (numbers as numbers, Shown: shown first; blanks last)
+  sortDropdown(cur, c, edit) {
+    this.ddSort ||= {};
+    const prev = this.ddSort[cur];
+    const dir = prev?.col === c ? -prev.dir : 1;
+    this.ddSort[cur] = { col: c, dir };
+    const key = (r) => c === 'shown' ? (r.shown === 'no' ? 1 : 0) : String(r[c] ?? '').trim();
+    const num = (v) => (typeof v === 'string' && v !== '' && Number.isFinite(Number(v.replace(',', '.'))) ? Number(v.replace(',', '.')) : null);
+    edit().sort((a, b) => {
+      const x = key(a), y = key(b);
+      if (x === '' && y !== '') return 1;
+      if (y === '' && x !== '') return -1;
+      const nx = num(x), ny = num(y);
+      const r = typeof x === 'number' ? x - y : nx !== null && ny !== null ? nx - ny : String(x).localeCompare(String(y), undefined, { sensitivity: 'base', numeric: true });
+      return r * dir;
+    });
+    this.renderDropdowns();
+    const b = $('#btn-dd-save'); if (b) { b.classList.add('dirty'); b.textContent = 'Save — unsaved changes'; }
   }
 
   // ---------------------------------------------------------------- Tools → Rules (0.52)

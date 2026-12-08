@@ -262,7 +262,7 @@ export class Grid {
         return r.method === 'binoculars' ? `${m}, ${r.deg_per_division}° per division` : r.method === 'marks' ? `${m}, ${r.deg_per_division}° between marks` : m;
       };
       return [...S.schema.fixed_lists.distunit.map((n) => ({ name: n, extra: UNITS[n] || '' })),
-        ...(S.config.lists.reticles || []).map((r) => ({ name: `reticles-${r.name}`, extra: ret(r) }))];
+        ...(S.config.lists.reticles || []).map((r) => ({ name: `reticles-${r.name}`, extra: ret(r), hidden: r.shown === 'no' }))];   // 0.89: Shown
     }
     if (name === 'effort') {          // Start and End are set by Start/End survey, ERROR by Error check → Fix
       return (S.config.lists.effort || []).filter((r) => !['Start', 'End', 'ERROR'].includes(r.name))

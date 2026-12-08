@@ -185,8 +185,8 @@ def counts(rec, table: str) -> list[dict]:
 
 
 def _position(table: str, r: dict):
-    keys = {"sightings": [("SigLat", "SigLon"), ("Lat", "Lon")], "events": [("Lat", "Lon")],
-            "effort": [("Lat", "Lon")]}[table]
+    keys = {"sightings": [("SigLat", "SigLon"), ("PlatformLat", "PlatformLon")], "events": [("PlatformLat", "PlatformLon")],
+            "effort": [("PlatformLat", "PlatformLon")]}[table]
     for la, lo in keys:
         try:
             return float(r[la]), float(r[lo])

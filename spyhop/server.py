@@ -1056,40 +1056,27 @@ class App:
         return json_ok(findings=found, format=fmt, narwc_template=bool(saved),
                        counts={lv: sum(1 for f in found if f["level"] == lv) for lv in ("error", "warning", "info")})
 
-    async def narwc_resights(self, request):
-        """0.77: Tools → Resights → Combined values: the open survey's sightings whose resights differ."""
-        from .narwc import convert, source
+    async def resights_combined(self, request):
+        """0.89: Tools → Resights → Combining resights: each sighting with resights, combined by the template's rules."""
         if self.rec.survey is None:
             return json_ok(groups=[])
-        pre = self.rec.survey["prefix"]
-        sv = source.load(self.rec.cfg.survey_dir(pre), pre)
-        st = self._narwc_settings({})
-        return json_ok(survey=pre, groups=convert.conflicts(sv, st))
+        out = []
+        for row, grp, how in self.rec.combined_sightings():
+            if len(grp) > 1:
+                out.append({"sightno": row.get("SightNo", ""), "rows": [g.get("SightNo", "") for g in grp],
+                            "how": [{"what": k, "value": v, "from": f, "why": w} for k, (v, f, w) in how.items()]})
+        return json_ok(groups=out)
 
-    async def narwc_override(self, request):
-        """0.77: choose (value) or clear (value null) a combined value for a sighting and its resights."""
-        from .narwc import overrides
-        body = await request.json()
-        if self.rec.survey is None:
-            raise ValueErrorMsg(self.rec.NO_SURVEY)
-        pre = self.rec.survey["prefix"]
-        sn, col = str(body.get("sightno") or "").strip(), str(body.get("column") or "").strip()
-        if not any(str(r.get("SightNo", "")).strip() == sn for r in self.rec.tables["sightings"].rows):
-            raise ValueErrorMsg(f"There's no sighting {sn}.")
-        if schema.column("sightings", col) is None:
-            raise ValueErrorMsg(f"Sightings has no column {col}.")
-        v = body.get("value")
-        try:
-            overrides.save(self.rec.cfg.survey_dir(pre), pre, sn, col, None if v is None else str(v))
-        except ValueError as e:
-            raise ValueErrorMsg(str(e))
-        return await self.narwc_resights(request)
+    def _combine_rules(self) -> dict:
+        """0.89: the resight combining rules in force (they're preferences, so they can change during a survey)."""
+        from .combine import clean
+        return clean(self.rec.cfg.settings.get("resight_combine"))
 
     async def narwc_check(self, request):
         from . import narwc
         body = await request.json() if request.can_read_body else {}
         folder, st = self._narwc_folder(body), self._narwc_settings(body)
-        res = await asyncio.get_running_loop().run_in_executor(None, lambda: narwc.check(folder, st))
+        res = await asyncio.get_running_loop().run_in_executor(None, lambda: narwc.check(folder, st, combine=self._combine_rules()))
         n = {lv: sum(1 for i in res.issues if i.level == lv) for lv in ("error", "warning", "info")}
         return json_ok(survey=folder.name, format=res.format, format_reason=res.format_reason, records=len(res.rows), counts=n,
                        issues=[i.as_dict() for i in res.issues], conversions=narwc.conversions(res))
@@ -1098,7 +1085,7 @@ class App:
         from . import narwc
         body = await request.json() if request.can_read_body else {}
         folder, st = self._narwc_folder(body), self._narwc_settings(body)
-        out = await asyncio.get_running_loop().run_in_executor(None, lambda: narwc.export(folder, st))
+        out = await asyncio.get_running_loop().run_in_executor(None, lambda: narwc.export(folder, st, combine=self._combine_rules()))
         dest = folder / "exports"
         dest.mkdir(parents=True, exist_ok=True)
         (dest / out["zip_name"]).write_bytes(out["zip"])
@@ -2336,8 +2323,7 @@ class App:
         r.add_get("/api/narwc/info", self.narwc_info)                # 0.76: Tools → NARWC (not for viewers: sharing.ALLOWED)
         r.add_post("/api/narwc/check", self.narwc_check)
         r.add_post("/api/narwc/template", self.narwc_template)
-        r.add_get("/api/narwc/resights", self.narwc_resights)
-        r.add_post("/api/narwc/resights/override", self.narwc_override)
+        r.add_get("/api/resights/combined", self.resights_combined)
         r.add_post("/api/narwc/export", self.narwc_export)
         r.add_get("/api/narwc/download/{survey}/{name}", self.narwc_download)
         r.add_post("/api/settings", self.settings)

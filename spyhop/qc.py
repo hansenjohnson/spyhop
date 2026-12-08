@@ -54,7 +54,7 @@ OPTIONAL = {"events": {"ID", "Notes"}}
 # survey details that may be blank
 META_OPTIONAL = {"survey_notes", "platform_lat", "platform_lon"}   # station: Stationary only, optional
 # Start and End rows need only their time and position
-EFFORT_START_END_REQUIRED = {"DateTime", "Lat", "Lon", "Effort"}
+EFFORT_START_END_REQUIRED = {"DateTime", "PlatformLat", "PlatformLon", "Effort"}
 NOT_DATA = {"RowID", "Map", "VesHdg", "Voice", "Table", "SrcTab", "SrcRowID", "EventNo"}  # internal / display columns (Voice: 0.64; Table, SrcTab, SrcRowID: the derived Events, 0.68)
 
 M_PER_NM = 1852.0
@@ -291,7 +291,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             # and type are checked in Events
             sp = schema.TABS[tab]
             if sp.get("event_type") or sp.get("event_column"):
-                cols = [c for c in cols if c["key"] not in ("DateTime", "Lat", "Lon", sp.get("event_column"))]
+                cols = [c for c in cols if c["key"] not in ("DateTime", "PlatformLat", "PlatformLon", sp.get("event_column"))]
             cols = [c for c in cols if c["key"] != sp.get("seq") and c["type"] != "seq"]
         last_t = None
         for i, r in enumerate(rows):
@@ -326,7 +326,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                         # 0.84: Other is no longer flagged by a check of its own (0.40–0.83): a team that wants it
                         # flagged writes a rule (e.g. Species is not Other)
                         # 0.88: an entry with no code, in a list whose other entries have codes (an export writes the code)
-                        elif x and x in (coded := _coded(rec, c["list"])) and not coded[x]:
+                        # 0.89: not for several-choice columns (Behaviors): an export leaves an entry with no code out
+                        elif c["type"] == "choice" and x and x in (coded := _coded(rec, c["list"])) and not coded[x]:
                             add("warning", "Entries without a code",
                                 f"{c['label']} “{x}” has no code in Survey → Dropdowns → {_list_title(rec, c['list'])}: an export "
                                 "that writes codes leaves it blank. Give the entry a code, or correct the row.", tab, r, c["key"], name)
@@ -419,7 +420,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     remind_min = weather_minutes(cfg.settings)       # 0.63: Tools → Reminders → Weather
     # "NA" (None) is a placeholder for an empty position, not a person: it can fill several
     # positions at once and isn't counted as on watch
-    full = {o.get("name", ""): o.get("full_name", "") for o in cfg.lists.get("observers", [])}
+    full = {o.get("name", ""): o.get("full_name", "") for o in cfg.lists.get("crew", [])}
     def person(o):
         return bool(o) and not is_placeholder_observer(o, full.get(o, ""))
     # 0.69: the watch positions are the template's (Port, Recorder, Starboard by default)
@@ -468,7 +469,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     # ---- positions against the trackline, and speeds along it
     tp = []
     for p in T:
-        t, la, lo = _t(p.get("DateTime")), _num(p.get("Lat")), _num(p.get("Lon"))
+        t, la, lo = _t(p.get("DateTime")), _num(p.get("PlatformLat")), _num(p.get("PlatformLon"))
         if t and la is not None and lo is not None:
             tp.append((t, la, lo))
     tp.sort()
@@ -572,16 +573,16 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     land_points = []                             # (tab, row, name, lat col, lon col)
     for i, r in enumerate(S):
         name = lab("sightings", r, i)
-        check_vessel_pos("sightings", r, name, "Lat", "Lon")
+        check_vessel_pos("sightings", r, name, "PlatformLat", "PlatformLon")
         land_points.append(("sightings", r, name, "SigLat", "SigLon"))
     for i, r in enumerate(E):
         if r.get("Effort") not in ("Start", "End", "ERROR"):   # the boat may be at the dock; ERROR marks bad GPS
             name = lab("effort", r, i)
-            check_vessel_pos("effort", r, name, "Lat", "Lon")
-            land_points.append(("effort", r, name, "Lat", "Lon"))
+            check_vessel_pos("effort", r, name, "PlatformLat", "PlatformLon")
+            land_points.append(("effort", r, name, "PlatformLat", "PlatformLon"))
     for i, r in enumerate(V):
         name = lab("events", r, i)
-        land_points.append(("events", r, name, "Lat", "Lon"))
+        land_points.append(("events", r, name, "PlatformLat", "PlatformLon"))
     for tab, r, name, la, lo in land_points:
         p = _pos(r, la, lo)
         if p and on_land(*p):
@@ -643,7 +644,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             add("error", "Plausible bearings and distances",
                 f"A {'relative (R)' if r.get('BrgRef') == 'R' else 'clock (C)'} bearing needs the vessel heading, which wasn't recorded, so the position can't be worked out.",
                 "sightings", r, "BrgRef", name)
-        vp, sp = _pos(r, "Lat", "Lon"), _pos(r, "SigLat", "SigLon")
+        vp, sp = _pos(r, "PlatformLat", "PlatformLon"), _pos(r, "SigLat", "SigLon")
         if vp and sp:
             dist_nm = geo.haversine_m(vp[0], vp[1], sp[0], sp[1]) / M_PER_NM
             if dist_nm > L["max_sighting_nm"]:
@@ -698,7 +699,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
 
     # ---- resights: the animals' swim speed from one sighting of them to the next (as Tools → Resights)
     def animal_pos(r):
-        return _pos(r, "SigLat", "SigLon") or _pos(r, "Lat", "Lon")
+        return _pos(r, "SigLat", "SigLon") or _pos(r, "PlatformLat", "PlatformLon")
     for g in resights.groups(S):
         if len(g) < 2:
             continue
@@ -713,7 +714,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                 add("warning", "Resight swim speeds",
                     f"The animals would have swum {kn:.0f} kn from sighting {a.get('SightNo')} to this resight "
                     f"({_fmt_dur(dt) if dt >= 60 else f'{dt:.0f} s'} apart) — check the times, bearings and distances.",
-                    "sightings", b, "SigLat" if _pos(b, "SigLat", "SigLon") else "Lat", lab("sightings", b, i))
+                    "sightings", b, "SigLat" if _pos(b, "SigLat", "SigLon") else "PlatformLat", lab("sightings", b, i))
 
     # ---- events: 0.88: no duplicate check (0.40–0.87: the same event type and ID within 30 s): events of one type close
     # together are common (frames on two cameras); a team that wants one writes a rule
@@ -783,15 +784,15 @@ def run_narwc(rec, add, lab, S, E) -> bool:
     folder's files, as the export does (the tables are saved after every change)."""
     sets = getattr(rec.cfg, "settings", {}) or {}
     st = sets.get("narwc_export")
-    # 0.84: only with Tools → NARWC shown (Settings → General → Export tools), where Combined values can be chosen
+    # 0.84: only with Tools → NARWC shown (Settings → General → Export tools)
     if not st or rec.survey is None or "narwc" not in (sets.get("export_tools") or []):
         return False
     from .narwc import convert, source
     prefix = rec.survey["prefix"]
     try:
         sv = source.load(rec.cfg.survey_dir(prefix), prefix)
+        sv.settings["resight_combine"] = sets.get("resight_combine")          # 0.89: the rules in force
         res = convert.build(sv, st)
-        groups = convert.conflicts(sv, st)
     except Exception as e:  # noqa: BLE001 — reported, the rest of the check stands
         add("info", "NARWC: export", f"The NARWC checks couldn't run: {e}", "survey", label="NARWC")
         return True
@@ -808,22 +809,14 @@ def run_narwc(rec, add, lab, S, E) -> bool:
             add(i.level, f"NARWC: {i.check}", i.message, tab, row, "", lab(tab, row, k))
         else:
             add(i.level, f"NARWC: {i.check}", i.message, "survey", label="NARWC")
-    for g in groups:
-        if not g["open"]:
-            continue
-        hit = where.get(g["rows"][0]["row_id"])
-        add("info", "NARWC: Resight values differ",
-            f"Sighting {g['sightno']} and its resights differ in {', '.join(g['open'])}: the export uses the rules' choice "
-            "unless you choose one in Tools → Resights → Combined values.",
-            "sightings", hit[1] if hit else None, "", lab("sightings", hit[1], hit[2]) if hit else f"Sighting {g['sightno']}")
     return True
 
 
 NARWC_CHECKS = [
     ("NARWC", "With a NARWC template and Tools → NARWC shown: the checks of turning the data into the NARWC format (Tools → "
      "NARWC → Error check): the aircraft altitude, headings, sightings in "
-     "the same second as a watch change, more than 15 behaviors, and sightings whose resights differ (Tools → Resights → "
-     "Combined values). The NARWC data checks (counts and calves, conditions on watch, ID reliability…) are the template's "
+     "the same second as a watch change and more than 15 behaviors (resights are combined by Tools → Resights → "
+     "Combining resights). The NARWC data checks (counts and calves, conditions on watch, ID reliability…) are the template's "
      "rules (Tools → Rules)."),
 ]
 
@@ -834,8 +827,8 @@ CHECKS = [
     ("Blank cells", "Blanks in the columns that don't allow them (Allow blanks unticked in Survey → Tables; Sightings, Effort and the template's own tables; "
      "Effort's Start and End rows: time and position only). Events: the time, position and type."),
     ("Now times filled", "A time column with a Now button (a drone's recovery, a drifter's pick-up…) still blank: it may not have been pressed yet."),
-    ("Values from the lists", "Choices are in their lists (species, observers, behaviors, event types, sea state…)."),
-    ("Entries without a code", "Choices of a list that has codes whose entry has none (an export that writes codes, e.g. the NARWC export, leaves them blank): give the entry a code in Survey → Dropdowns."),
+    ("Values from the lists", "Choices are in their lists (species, crew, behaviors, event types, sea state…)."),
+    ("Entries without a code", "One-choice values (Species, Effort…; not Behaviors) of a list that has codes whose entry has none (an export that writes codes, e.g. the NARWC export, leaves them blank): give the entry a code in Survey → Dropdowns."),
     ("Valid numbers, positions and times", "Numbers are numbers, positions are on the globe, times can be read."),
     ("Effort starts with Start / Survey ended", "The first Effort row is Start; the survey has an End row."),
     ("Times within the survey", "Nothing is timed before Start, after End, or in the future; rows are in time order."),

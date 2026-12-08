@@ -272,7 +272,7 @@ def _aliases(entry: dict, kind: str) -> list[tuple[str, bool]]:
             add(" ".join(tk[-2:]))                 # "North Atlantic right whale" → "right whale"
             if tk[-2] not in COMMON:
                 add(tk[-2])
-    if kind == "observers" and re.fullmatch(r"[A-Za-z]{2,4}", name):
+    if kind == "crew" and re.fullmatch(r"[A-Za-z]{2,4}", name):
         add(" ".join(name.lower()))           # "J S" spoken as letters
     if kind == "behaviors":
         for part in re.split(r"\s*/\s*", name):
@@ -464,7 +464,7 @@ def parse(text: str, table: str, ctx: Ctx) -> dict:
     return {"values": P.values, "leftover": P.leftover(), "tokens": ws}
 
 
-SKIP_KEYWORD_COLS = {"RowID", "DateTime", "Lat", "Lon", "VesHdg", "Voice", "Map", "SigLat", "SigLon", "Details", "Owner", "ResightOf"}
+SKIP_KEYWORD_COLS = {"RowID", "DateTime", "PlatformLat", "PlatformLon", "VesHdg", "Voice", "Map", "SigLat", "SigLon", "Details", "Owner", "ResightOf"}
 
 
 def column_keywords(table: str, columns: dict) -> dict:
@@ -851,7 +851,7 @@ class _Parser:
                     j = i + n
                     while j < len(ws) and ws[j] in ("is", "was", "observer"):
                         j += 1
-                    m = self.ctx.lists.find(ws, "observers", j, min(len(ws), j + 5), self.used)
+                    m = self.ctx.lists.find(ws, "crew", j, min(len(ws), j + 5), self.used)
                     if m and m[1] == j:
                         self.used.update(range(i, i + n))
                         self.put(col, m[0], m[1], m[2], m[3])

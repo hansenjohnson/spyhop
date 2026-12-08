@@ -353,8 +353,8 @@ class VoiceService:
             row = self.rec.new_row(table, prefill, _extra={"DateTime": iso, "Voice": f"rec={recno}"})["row"]
         cont = self.engine.cont_where()
         rr = self.rec.system_add("recordings", {
-            "RecNo": recno, "DateTime": iso, "Lat": row.get("Lat") if row else (f"{v['lat']:.6f}" if v.get("has_fix") else ""),
-            "Lon": row.get("Lon") if row else (f"{v['lon']:.6f}" if v.get("has_fix") else ""),
+            "RecNo": recno, "DateTime": iso, "PlatformLat": row.get("PlatformLat") if row else (f"{v['lat']:.6f}" if v.get("has_fix") else ""),
+            "PlatformLon": row.get("PlatformLon") if row else (f"{v['lon']:.6f}" if v.get("has_fix") else ""),
             "Alt": self.rec.platform()[1], "Obs": observer, "For": schema.REC_FOR[table], "Status": "recording",
             "Row": self.rec.row_label(table, row) if row else "", "LinkedTab": table if row else "",
             "LinkedRowID": row["RowID"] if row else "", "File": name,
@@ -370,7 +370,7 @@ class VoiceService:
             raise ValueErrorMsg(f"Couldn't record: {e}") from None
         self.current = {"rec_id": rr["RowID"], "recno": recno, "tab": table, "row_id": row["RowID"] if row else "",
                         "press": iso, "t0": time.time(), "observer": observer, "file": name, "mode": mode,
-                        "lat": rr["Lat"], "lon": rr["Lon"], "hdg": row.get("VesHdg", "") if row else "",
+                        "lat": rr["PlatformLat"], "lon": rr["PlatformLon"], "hdg": row.get("VesHdg", "") if row else "",
                         "effort": self.rec.effort_at(now) if self.rec.tables["effort"].rows else "",
                         "preroll_s": info["preroll_s"], "draft": {} if row_id else self._draft(row), "again": bool(row_id)}
         self.broadcast(event="start")
@@ -540,7 +540,7 @@ class VoiceService:
         if r.get("Status") not in ("note", "no-row"):
             raise ValueErrorMsg("That recording already has a row.")
         prefill = {"Observer": r["Obs"]} if table == "sightings" and r.get("Obs") else None
-        row = self.rec.new_row(table, prefill, r.get("Lat") or None, r.get("Lon") or None,
+        row = self.rec.new_row(table, prefill, r.get("PlatformLat") or None, r.get("PlatformLon") or None,
                                _extra={"DateTime": r["DateTime"], "Voice": f"rec={r['RecNo']}"})["row"]
         self.rec.system_update("recordings", rec_id, {"For": schema.REC_FOR[table], "Status": "saved",
                                                       "Row": self.rec.row_label(table, row), "LinkedTab": table,
@@ -699,7 +699,7 @@ class VoiceService:
         names = []
         for c in schema.TABS.get(tab, {}).get("columns", []):
             lst = c.get("list")
-            if lst in ("species", "behaviors", "cues", "observers", "event_types", "weather", "effort"):
+            if lst in ("species", "behaviors", "cues", "crew", "event_types", "weather", "effort"):
                 names += [r["name"] for r in self.rec.cfg.lists.get(lst, []) if r.get("name") not in ("Other", "Start", "End", "ERROR")]
         text = ", ".join(parts)
         extra = str(self.st.get("voice_words") or "").strip()
@@ -721,7 +721,7 @@ class VoiceService:
                 lists[ln] = [dict(r) for r in self.rec.cfg.lists[ln]]
             else:
                 lists[ln] = [{"name": v} for v in (self.rec.list_values(ln) or [])]
-        lists.setdefault("observers", [dict(r) for r in self.rec.cfg.lists.get("observers", [])])
+        lists.setdefault("crew", [dict(r) for r in self.rec.cfg.lists.get("crew", [])])
         lists.setdefault("glare", [dict(r) for r in self.rec.cfg.lists.get("glare", [])])
         ret = [r["name"] for r in self.rec.cfg.lists.get("reticles", [])]
         du = str(self.st.get("distance_unit") or "")

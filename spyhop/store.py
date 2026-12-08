@@ -165,6 +165,24 @@ class Table:
         self.save()
         return new
 
+    def replace_many(self, rows: dict[str, dict]) -> dict[str, dict]:
+        """0.89: several rows replaced as one undo step (e.g. a FieldID shared by a sighting and its resights)."""
+        ops, out = [], {}
+        for row_id, new_row in rows.items():
+            i = self.index_of(row_id)
+            old = dict(self.rows[i])
+            new = {k: str(new_row.get(k, "")) for k in self.header}
+            new.update({k: "" for k in self.off})
+            new["RowID"] = row_id
+            out[row_id] = new
+            if new != old:
+                self.rows[i] = new
+                ops.append(("edit", i, old, dict(new)))
+        if ops:
+            self._record(("many", ops) if len(ops) > 1 else ops[0])
+            self.save()
+        return out
+
     def delete(self, row_id: str):
         i = self.index_of(row_id)
         old = self.rows.pop(i)
@@ -197,6 +215,10 @@ class Table:
 
     def _apply(self, op):
         kind = op[0]
+        if kind == "many":
+            for o in op[1]:
+                self._apply(o)
+            return
         if kind == "add":
             _, i, row = op
             self.rows.insert(min(i, len(self.rows)), dict(row))
@@ -213,6 +235,10 @@ class Table:
 
     def _apply_inverse(self, op):
         kind = op[0]
+        if kind == "many":
+            for o in reversed(op[1]):
+                self._apply_inverse(o)
+            return
         if kind == "add":
             _, i, row = op
             j = self._find(row["RowID"])

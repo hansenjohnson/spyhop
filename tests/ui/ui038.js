@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
   await step('Reticles: calibrated marks use degrees between marks; no marks column, no magnification', async () => {
     await p.evaluate(() => { wsr.ddTab = 'reticles'; wsr.showTab('dropdowns'); wsr.renderDropdowns(); }); await p.waitForTimeout(400);
     const heads = await p.locator('#pane-dropdowns table.dd-edit thead th').allInnerTexts();
-    if (heads.filter(Boolean).join('|') !== 'Name|How readings are taken|Magnification|Degrees per division') throw new Error(heads.join('|'));
+    if (heads.filter(Boolean).join('|') !== 'Name|How readings are taken|Magnification|Degrees per division|Shown') throw new Error(heads.join('|'));
     await p.click('#pane-dropdowns button:has-text("Add entry")'); await p.waitForTimeout(300);
     let row = p.locator('#pane-dropdowns table.dd-edit tbody tr').last();
     await row.locator('input[data-col=name]').fill('strut');

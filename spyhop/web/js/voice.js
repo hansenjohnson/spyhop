@@ -278,7 +278,7 @@ export class VoiceUI {
     box?.remove();
     const S = this.S, fmt = S.config.settings.latlon_format;
     const p = timeParts(c.press, this.app.clock());
-    const obs = (S.config.lists.observers || []).map((o) => o.name);
+    const obs = (S.config.lists.crew || []).map((o) => o.name);
     const prompts = (this.scripts()[c.tab] || []);
     this.ticks[key] ||= new Set();
     const ticks = this.ticks[key];
@@ -599,7 +599,7 @@ export class VoiceUI {
     if (!this.scriptDraft) this.scriptDraft = JSON.parse(JSON.stringify(all));
     if (!this.S.schema.tabs[this.scriptTab] || !this.app.rowTabs().includes(this.scriptTab)) this.scriptTab = 'sightings';
     const d = this.scriptDraft, tab = this.scriptTab;
-    const cols = this.S.schema.tabs[tab].columns.filter((c) => !c.hidden && !c.readonly && !c.auto && !['Map', 'Lat', 'Lon'].includes(c.key));
+    const cols = this.S.schema.tabs[tab].columns.filter((c) => !c.hidden && !c.readonly && !c.auto && !['Map', 'PlatformLat', 'PlatformLon'].includes(c.key));
     const labelOf = (k) => cols.find((c) => c.key === k)?.label || k;
     const move = (from, to) => { d[tab].splice(to, 0, d[tab].splice(from, 1)[0]); this.redrawScripts(); setTimeout(() => $$('#script-table .drag-handle')[to]?.focus(), 0); };
     const list = d[tab] || [];
@@ -675,7 +675,7 @@ export class VoiceUI {
     panel = el('aside', { id: 'rec-panel', 'data-id': id, 'data-v': JSON.stringify(r), 'aria-label': `Recording ${r.RecNo}` },
       el('div', { class: 'rec-panel-head' }, el('b', {}, `Recording ${r.RecNo}`), el('span', { class: `rec-status st-${r.Status}` }, r.Status),
         el('span', { class: 'grow' }), el('button', { class: 'pane-btn', title: 'Close', onclick: () => { this.app.grids.recordings.sel = null; this.showRecording(null); } }, '✕')),
-      el('p', { class: 'hint' }, `${p ? `${p.date} ${p.time} ${p.abbr}` : ''} · ${r.Lat ? fmtPos(+r.Lat, +r.Lon, fmt) : 'no position'}${r.Len ? ` · ${r.Len} s` : ''}${r.Obs ? ` · ${r.Obs}` : ''}`),
+      el('p', { class: 'hint' }, `${p ? `${p.date} ${p.time} ${p.abbr}` : ''} · ${r.PlatformLat ? fmtPos(+r.PlatformLat, +r.PlatformLon, fmt) : 'no position'}${r.Len ? ` · ${r.Len} s` : ''}${r.Obs ? ` · ${r.Obs}` : ''}`),
       audio || el('p', { class: 'hint' }, this.viewer ? 'Voice recordings are played on the laptop running Spyhop.' : r.Status === 'recording' ? 'Still recording…' : 'No audio file.'),
       this.transcriptBlock(r, id),
       el('div', { class: 'btnrow' },
