@@ -1,7 +1,7 @@
 // 0.80.0: minor edits. The Templates list's Description wraps; Settings → General → Audio switches audio recording
 // off and on (Settings → Audio, the Audio table, Entry → Audio and the Record buttons go and come back); the default
 // template's own events table is called Events; (0.84: Settings → Inputs → Instrument columns is gone);
-// the NARWC POP template: Event log hidden, audio off, Photos list.
+// the NARWC POP template: Log hidden, audio off, Photos list.
 // Server: bash tests/ui/restart.sh fresh   (a survey is open, the simulator on)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -44,26 +44,26 @@ const path = require('path');
     if (!(await p.locator('#tabs button[data-tab=recordings]').isVisible()) || !(await p.locator('#subtabs button[data-tab=voicesettings]').count())) throw new Error('not back');
   });
 
-  await step('The NARWC POP template: Event log hidden, audio off, Photos without Cine; the Description wraps', async () => {
+  await step('The NARWC template: Log hidden, audio off, Photos without Cine; the Description wraps', async () => {
     await api('/api/survey/end', {}); await api('/api/survey/close', {}); await p.reload(); await p.waitForTimeout(2500);
     fs.mkdirSync('/tmp/wsrdata/templates/saved', { recursive: true });
-    fs.copyFileSync(path.join(__dirname, '..', 'data', 'narwc', 'narwc-pop.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc-pop.spyhop-template.zip');
+    fs.copyFileSync(path.join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc.spyhop-template.zip');
     await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(1200);
-    const desc = p.locator('#tpl-list tr[data-template^="narwc-pop"] td.tpl-desc');
+    const desc = p.locator('#tpl-list tr[data-template^="narwc"] td.tpl-desc');
     const w = await desc.evaluate((td) => td.getBoundingClientRect().width);
     const tw = await p.locator('#tpl-list').evaluate((t) => t.getBoundingClientRect().width);
     const pw = await p.locator('#pane-templates').evaluate((t) => t.getBoundingClientRect().width);
     if (w > 520 || tw > pw + 2) throw new Error(`desc ${w}px, table ${tw}px, pane ${pw}px`);
     await p.screenshot({ path: '/tmp/ui080_templates.png' });
-    const chk = await api('/api/templates/check', { template: 'narwc-pop.spyhop-template.zip' });
+    const chk = await api('/api/templates/check', { template: 'narwc.spyhop-template.zip' });
     if (!chk.ok) throw new Error(JSON.stringify(chk).slice(0, 300));
     await api('/api/templates/use', { token: chk.token });
     await p.reload(); await p.waitForTimeout(2500);
     const s = (await boot()).config;
     if (s.settings.event_log !== 'hide' || s.settings.audio !== false) throw new Error(JSON.stringify([s.settings.event_log, s.settings.audio]));
     if (s.lists.photos.map((r) => r.name).join('|') !== 'None|Photos|Video|Photos and video') throw new Error(s.lists.photos.map((r) => r.name).join('|'));
-    if (await p.locator('#tabs button[data-tab=events]').isVisible() || await p.locator('#tabs button[data-tab=recordings]').isVisible()) throw new Error('Event log or Audio shown');
-    if ((s.rules || []).length !== 8) throw new Error('rules ' + (s.rules || []).length);
+    if (await p.locator('#tabs button[data-tab=events]').isVisible() || await p.locator('#tabs button[data-tab=recordings]').isVisible()) throw new Error('Log or Audio shown');
+    if ((s.rules || []).length !== 9) throw new Error('rules ' + (s.rules || []).length);
   });
 
   if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); fails++; }

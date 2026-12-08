@@ -232,7 +232,7 @@ class App {
   // Top row: the data tabs, Survey (the pane called 'survey'), then two groups with a second row of tabs.
   // Pane keys stay as they were (so tab: shortcuts and saved tabs keep working): 'settings' is General,
   // 'nmea' is Instruments, 'marks' is the Waypoints table.
-  // 0.78: the Event log tab (Events before 0.78): Settings → General → Tables; automatic: with two or more event tables
+  // 0.78: the Log tab (Events before 0.78): Settings → General → Tables; automatic: with two or more event tables
   eventLogShown() {
     const v = this.S?.config?.settings?.event_log || 'auto';
     if (v !== 'auto') return v === 'show';
@@ -355,7 +355,7 @@ class App {
   rebuildTabs() {
     const combo = (t) => (this.S.config.shortcuts.find((x) => x.action === `tab:${t}`)?.combo || '').replace('Mod', MOD);
     // the data pane: Sightings, Effort, Events
-    const logShown = this.eventLogShown();        // 0.78: Settings → General → Tables → Event log
+    const logShown = this.eventLogShown();        // 0.78: Settings → General → Tables → Log
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
       role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), hidden: (t === 'events' && !logShown) || (t === 'recordings' && !this.audioOn()),
       title: t === 'events' ? this.eventsDesc() + (combo(t) ? ` (${combo(t)})` : '') : combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Audio)' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
@@ -561,7 +561,7 @@ class App {
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); shift(e.key === 'ArrowLeft' ? -1 : 1); box.querySelector('.col-chip.selected')?.focus(); }
     });
     draw();
-    const name = { sightings: 'Sightings', effort: 'Effort', events: 'Event log', marks: 'Waypoints' }[tab] || tab;
+    const name = { sightings: 'Sightings', effort: 'Effort', events: 'Log', marks: 'Waypoints' }[tab] || tab;
     setTimeout(draw, 0);                          // once the Hide / Show buttons exist
     const how = await modal({ title: `Columns: ${name}`, width: 'min(46em, 92vw)',
       body: el('div', {},
@@ -1320,7 +1320,7 @@ class App {
     this.refreshFormats();
     this.updateStatus();
     try { await api('/api/settings', { updates }); } catch { if (!quiet) this.reload(); return; }
-    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn() || entryWas !== this.entryOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Event log
+    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn() || entryWas !== this.entryOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Log
   }
 
   // column order and widths: saved one after another, and while a save is on its way a settings
@@ -1638,6 +1638,15 @@ class App {
       const status = sv.ended ? el('span', { class: 'pill off' }, 'Ended') : el('span', { class: 'pill on' }, 'Active');
       current = sec('Current survey',
         el('p', {}, el('b', { class: 'big' }, sv.prefix), ' ', status),
+        // 0.87: the buttons first, the survey details below them
+        el('div', { class: 'btnrow', id: 'survey-buttons' },
+          sv.active ? el('button', { class: 'primary', onclick: () => this.endSurvey() }, 'End Survey…') : null,
+          el('button', { onclick: () => this.closeSurvey() }, 'Close Survey…'),
+          el('button', { onclick: () => this.newSurvey() }, 'Start New Survey…'),
+          el('button', { onclick: () => this.exportData() }, 'Export Data…'),
+          el('button', { id: 'btn-save-package', title: 'Save this survey and the template it was recorded with in one file, to open it in Spyhop on another computer', onclick: () => this.savePackage() }, 'Save Survey Package…'),
+          el('button', { class: 'danger-outline', onclick: () => this.clearSurvey() }, 'Delete Survey Data…')),
+        sv.ended ? el('p', { class: 'hint' }, 'This survey has ended, so no new rows can be added. You can still correct its data. To continue it, delete its End row in the Effort tab.') : null,
         el('table', { class: 'summary kv' }, el('tbody', {},
           el('tr', {}, el('th', {}, 'Started'), el('td', {}, when(sv.start_time) || '—')),
           sv.ended ? el('tr', {}, el('th', {}, 'Ended'), el('td', {}, when(sv.end_time))) : null,
@@ -1646,15 +1655,7 @@ class App {
             el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.open('survey'); } }, 'Open folder'))),
           el('tr', { id: 'survey-template-row' }, el('th', {}, 'Template'), el('td', {}, this.surveyTemplateLine(sv))))),
         this.surveyTemplateNote(sv),
-        this.metaForm(sv),
-        el('div', { class: 'btnrow' },
-          sv.active ? el('button', { class: 'primary', onclick: () => this.endSurvey() }, 'End Survey…') : null,
-          el('button', { onclick: () => this.closeSurvey() }, 'Close Survey…'),
-          el('button', { onclick: () => this.newSurvey() }, 'Start New Survey…'),
-          el('button', { onclick: () => this.exportData() }, 'Export Data…'),
-          el('button', { id: 'btn-save-package', title: 'Save this survey and the template it was recorded with in one file, to open it in Spyhop on another computer', onclick: () => this.savePackage() }, 'Save Survey Package…'),
-          el('button', { class: 'danger-outline', onclick: () => this.clearSurvey() }, 'Delete Survey Data…')),
-        sv.ended ? el('p', { class: 'hint' }, 'This survey has ended, so no new rows can be added. You can still correct its data. To continue it, delete its End row in the Effort tab.') : null);
+        this.metaForm(sv));
     }
     pane.replaceChildren(current);
   }
@@ -1772,7 +1773,7 @@ class App {
     const FORMATS = [
       ['csv', 'Separate CSV files', 'Sightings, effort, the template’s tables (Events, Drones…), track, instrument readings, survey details and waypoints — one file each, as Spyhop records them.'],
       ['merged', 'Merged CSV file', 'Sightings, effort, events and track points in one file in time order, with the survey details and the effort and conditions at the time on every row.'],
-      ['events', 'All events in one CSV file', 'The Event log: every event of the tables whose rows are events (Events, Drones…), in time order, with the table each came from.'],
+      ['events', 'All events in one CSV file', 'The Log: every event of the tables whose rows are events (Events, Drones…), in time order, with the table each came from.'],
       ['gpx', 'GPX file', 'Track and waypoints for GPS units, plotters and mapping apps.'],
       ['geojson', 'GeoJSON file', 'Track (split by effort) and points with all their columns, for QGIS or ArcGIS.'],
       ['html', 'Summary report', 'Tools → Summary, with an interactive map (in the HTML file).'],
@@ -2649,8 +2650,7 @@ class App {
               el('td', { class: 'tpl-desc' }, p.info?.identity?.description || el('span', { class: 'hint' }, '—')),
               el('td', {}, latest),
               el('td', { class: 'tpl-actions' },
-                btn('Select', { class: 'tpl-use', title: inUse ? 'See what using it again would change (to go back to it as saved), then decide' : 'See what it would change, then decide', disabled: !!(p.error || p.problems?.length) }, () => this.checkTemplate({ template: p.name })),
-                el('a', { class: 'button', href: `/api/templates/file/${encodeURIComponent(p.name)}`, download: p.name }, 'Download')));
+                btn('Select', { class: 'tpl-use', title: inUse ? 'See what using it again would change (to go back to it as saved), then decide' : 'See what it would change, then decide', disabled: !!(p.error || p.problems?.length) }, () => this.checkTemplate({ template: p.name }))));     // 0.87: no Download (it's on this computer already)
           }))));
       }
     }
@@ -3019,9 +3019,9 @@ class App {
           [['none', 'None'], ['alternate', 'Alternating'], ['resights', 'Highlight resights'], ['groups', 'Group resights']]
             .map(([v, l]) => el('option', { value: v, selected: (d.sightings_row_colors || 'resights') === v }, l)))),
         el('label', { class: 'row' }, 'Effort segment column', sel('segment_column', [['show', 'Shown'], ['hide', 'Hidden']])),
-        el('label', { class: 'row' }, 'Event log tab', sel('event_log', [['auto', 'Automatic'], ['show', 'Shown'], ['hide', 'Hidden']]))),
+        el('label', { class: 'row' }, 'Log tab', sel('event_log', [['auto', 'Automatic'], ['show', 'Shown'], ['hide', 'Hidden']]))),
       el('p', { class: 'hint help' }, 'Group resights gives each sighting that has resights, and its resights, a color of their own. The effort segment (Seg) is numbered by Spyhop: a new number each time the effort status changes. ',
-        'The Event log lists the events of all the template’s event tables together, in time order (it’s made from them: add and change events in their own tables). Automatic shows it when the template has two or more event tables; the setting travels with the template. ',
+        'The Log lists the events of all the template’s event tables together, in time order (it’s made from them: add and change events in their own tables). Automatic shows it when the template has two or more event tables; the setting travels with the template. ',
         'Drag a column header to move it, or the edge of a header to change its width; the order and widths are kept on this computer only. Double-click the bar between two panes to put it back where it started.'),
       el('div', { class: 'btnrow' },
         Object.keys(lay).length ? el('button', { id: 'cols-reset-all', onclick: async () => { await this.saveColumnLayout({}); for (const g of Object.values(this.grids)) g.refreshColumns?.(); this.renderSettings(); } }, 'Reset all column orders and widths') : null,
@@ -3694,7 +3694,7 @@ class App {
       const p = $(`#pane-rules .rule-card[data-rule="${i}"] .rule-sentence`); if (p) p.textContent = this.ruleSentence(this.rulesDraft[i]);
       const d = $(`#pane-rules .rule-card[data-rule="${i}"] .rule-desc`); if (d) d.textContent = this.rulesDraft[i].message || this.ruleSentence(this.rulesDraft[i]); };
     // 0.71: Sightings, Effort, Events and the template's own tables (rules_info.tables)
-    const TABLES = I.tables || [['sightings', 'Sightings'], ['effort', 'Effort'], ['events', 'Event log']];
+    const TABLES = I.tables || [['sightings', 'Sightings'], ['effort', 'Effort'], ['events', 'Log']];
     if (this.rulesAddTable && !TABLES.some(([k]) => k === this.rulesAddTable)) this.rulesAddTable = null;
     const LEVELS = [['error', 'Error'], ['warning', 'Warning'], ['info', 'Note']];
     const sel = (opts, val, attrs, onchange) => el('select', { disabled: locked, ...attrs, onchange }, opts.map(([v, l]) => el('option', { value: v, selected: v === val }, l)));
@@ -3773,7 +3773,7 @@ class App {
           testBox(i, r)));
       const tableName = Object.fromEntries(TABLES)[r.table] || r.table;
       const desc = r.message || this.ruleSentence(r);
-      const det = el('details', { class: `rule-card${r.on ? '' : ' rule-off'}`, 'data-rule': i, open: this.rulesOpen.has(i) },
+      const det = el('details', { class: `rule-card drag-row${r.on ? '' : ' rule-off'}`, 'data-rule': i, open: this.rulesOpen.has(i) },
         el('summary', { class: 'rule-head' },
           locked ? null : rowHandle(i, rules.length, moveRule),
           el('b', { class: 'rule-num' }, `${i + 1}.`),

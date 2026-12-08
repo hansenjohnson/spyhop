@@ -25,7 +25,8 @@ const { chromium } = require('playwright');
     await p.click('#pane-tablesconfig .tbl-item.builtin-tab[data-key=sightings] .tbl-name'); await p.waitForTimeout(300);
     const kinds = await p.locator('#tbl-builtin tbody tr').evaluateAll((rs) => rs.map((r) => `${r.dataset.key}:${r.className.match(/kind-(\w+)/)[1]}`));
     if (!kinds.includes('Species:core') || !kinds.includes('Calves:feature') || kinds.some((k) => /^(RowID|Voice|Map|VesHdg):/.test(k))) throw new Error(kinds.join(' '));
-    if (await row('Species').locator('.b-on').count()) throw new Error('core has an On box');
+    const on = row('Species').locator('.b-on');          // 0.88: a Required column's box is ticked and greyed
+    if (!(await on.isChecked()) || !(await on.isDisabled())) throw new Error('core box not ticked and greyed');
   });
 
   await step('rename Species, Calves off, Bearing off takes Ref/Dist/Unit, IDrel not required, a column of our own', async () => {

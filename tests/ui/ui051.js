@@ -32,7 +32,7 @@ const { chromium } = require('playwright');
     await p.click('#columns-list .col-chip[data-key=Images]');
     await p.click('#columns-list .col-chip[data-key=FieldID]', { modifiers: [] });
     await p.click('#columns-hide');
-    if (await p.locator('#columns-list .col-chip.col-hidden').count() !== 2) throw new Error('not greyed');
+    if (await p.locator('#columns-list .col-chip.col-hidden').count() !== 3) throw new Error('not greyed');   // 0.88: and VesHdg, hidden to start with
     await p.click('.modal button:has-text("Save")'); await p.waitForTimeout(600);
     const heads = await p.locator('#pane-sightings table.grid thead th').evaluateAll((ths) => ths.map((t) => t.dataset.key));
     if (heads.includes('Images') || heads.includes('FieldID') || !heads.includes('Species')) throw new Error(heads.join(','));

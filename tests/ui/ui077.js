@@ -1,4 +1,4 @@
-// 0.77.0: the NARWC POP template, the template check (save, Start New Survey, Tools → NARWC → Template), the export
+// 0.77.0: the NARWC template, the template check (save, Start New Survey, Tools → NARWC → Template), the export
 // settings fixed during a survey, Error check's NARWC group, Tools → Resights → Combined values, the export.
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
@@ -15,20 +15,20 @@ const fs = require('fs');
   const boot = () => api('/api/bootstrap');
   const toolsTabs = () => p.locator('#subtabs button[data-group=tools]').evaluateAll((a) => a.map((x) => x.dataset.tab));
   fs.mkdirSync('/tmp/wsrdata/templates/saved', { recursive: true });
-  fs.copyFileSync(require('path').join(__dirname, '..', 'data', 'narwc', 'narwc-pop.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc-pop.spyhop-template.zip');
+  fs.copyFileSync(require('path').join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc.spyhop-template.zip');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
   let cloudItem;
 
-  await step('Using the NARWC POP template shows Tools → NARWC; its template check is clean', async () => {
+  await step('Using the NARWC template shows Tools → NARWC; its template check is clean', async () => {
     if ((await toolsTabs()).includes('narwc')) throw new Error('shown before');
-    const chk = await api('/api/templates/check', { template: 'narwc-pop.spyhop-template.zip' });
+    const chk = await api('/api/templates/check', { template: 'narwc.spyhop-template.zip' });
     if (!chk.ok) throw new Error(JSON.stringify(chk).slice(0, 300));
     const use = await api('/api/templates/use', { token: chk.token });
     if (!use.ok) throw new Error(JSON.stringify(use).slice(0, 300));
     await p.reload(); await p.waitForTimeout(2500);
     if (!(await toolsTabs()).includes('narwc')) throw new Error('not shown');
     const c = (await boot()).config;
-    if (c.settings.narwc_export?.format !== 'pop' || c.lists.species.length < 300) throw new Error('template not used');
+    if (c.settings.narwc_export?.format !== 'auto' || c.lists.species.length < 300) throw new Error('template not used');
     const tc = await api('/api/narwc/template', {});            // 0.78: the tool has no Template section; the check is kept
     if (tc.counts.error || tc.counts.warning) throw new Error(JSON.stringify(tc.findings).slice(0, 300));
   });
@@ -41,7 +41,7 @@ const fs = require('fs');
     cloudItem = JSON.parse(JSON.stringify(items));
     eff.columns.find((c) => c.key === 'Cloud').off = true;
     const r = await api('/api/config/tables', { tables: items });
-    if (!r.ok || !(r.warnings || []).some((w) => /no longer covers NARWC POP/.test(w))) throw new Error(JSON.stringify(r).slice(0, 400));
+    if (!r.ok || !(r.warnings || []).some((w) => /no longer covers NARWC/.test(w))) throw new Error(JSON.stringify(r).slice(0, 400));
     const t = JSON.stringify((await api('/api/narwc/template', {})).findings);
     if (!/CLOUD/.test(t) || !/switched off/.test(t)) throw new Error(t);
   });

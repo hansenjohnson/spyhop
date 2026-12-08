@@ -32,7 +32,7 @@ const { chromium } = require('playwright');
     const t = await p.evaluate(() => { const pn = document.getElementById('pane-narwc'); return pn.textContent + [...pn.querySelectorAll('.help-btn')].map((b) => b._help?.textContent || '').join(' '); });   // the help is behind ? buttons
     for (const s of ['NARWC export', 'leg type', 'Field mapping', 'Error check and export', 'New England Aquarium']) if (!t.includes(s)) throw new Error('missing ' + s);
     if (!/Survey: Survey/.test(await p.locator('#narwc-survey').innerText())) throw new Error('open survey not named');   // 0.78: the open survey only
-    if ((await p.locator('#narwc-format').inputValue()) !== 'pop') throw new Error('format');
+    if ((await p.locator('#narwc-format').inputValue()) !== 'auto') throw new Error('format');
     const sp = await p.locator('select[data-field=SPECCODE]').inputValue();
     if (sp !== 'sightings.Species') throw new Error('species from ' + sp);
     if (await p.locator('.narwc-map td.mono', { hasText: 'LEGNO' }).count()) throw new Error('LEGNO in POP');

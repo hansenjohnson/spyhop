@@ -37,7 +37,10 @@ export class NarwcTool {
     const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
     const locked = !!app.S.survey?.active;      // 0.77: part of the template's data part
     const set = (k, v) => { d[k] = v; this.render(); };
-    const fmt = d.format || 'pop';
+    const sug = I.suggested;            // 0.88: {format, why} from the open survey's data (one NARWC template for the three)
+    const fmt0 = d.format || 'auto';
+    const fmt = fmt0 === 'auto' ? (sug?.format || 'pop') : fmt0;
+    const short = (k) => I.formats[k].split(' (')[0];
     const row = (label, input, title) => el('label', { class: 'row', title: title || '' }, el('span', { class: 'lbl' }, label), input);
 
     // -- what it does
@@ -46,13 +49,17 @@ export class NarwcTool {
         + 'Spyhop’s labels are swapped for the codes in the survey’s dropdowns (Survey → Dropdowns, Code column), the watch stages come from each Effort entry’s code (its leg type), the track is thinned to one fix per block of the clock, '
         + 'and resights are combined into their first sighting. Nothing in the survey is changed.'),
       el('p', { class: 'hint help' }, 'Press Error check first: it lists what the export can’t turn into the NARWC format (labels with no code, Effort entries with no leg code, a missing aircraft altitude…), with Show to go to the row (the same checks are the NARWC group of Tools → Error check). The data checks (counts and calves, conditions on watch, ID reliability…) are the template’s rules: run Tools → Error check too. Export asks where to save a zip (the CSV file and the report, as HTML and text); a copy is kept in the survey’s exports folder. '
-        + 'Then fill in the Consortium’s data submission cover sheet with the team’s own summary of the day (the report lists the survey details it asks for) and send it with the CSV file to the database’s data manager at the New England Aquarium.'),
+        + 'Then fill in the Consortium’s data submission cover sheet (the report lists the survey details it asks for, with the summary of the day from Survey → Current → Survey notes: write it there before exporting) and send it with the CSV file to the database’s data manager at the New England Aquarium.'),
       el('p', { id: 'narwc-survey' }, survey ? ['Survey: ', el('b', {}, survey), app.S.survey?.active ? '' : ' (ended)'] : el('span', { class: 'hint' }, 'Open a survey (Survey → Saved) to check and export it.')));
 
     // -- format and options (the altitude unit is in Settings → General, which species were watched for in Survey → Data collection)
     const opts = [
       row('Format', el('select', { id: 'narwc-format', onchange: (e) => set('format', e.target.value) },
-        Object.entries(I.formats).map(([k, l]) => el('option', { value: k, selected: k === fmt }, l)))),
+        el('option', { value: 'auto', selected: fmt0 === 'auto' }, sug ? `Suggested by the data: ${short(sug.format)}` : 'Suggested by the data'),
+        Object.entries(I.formats).map(([k, l]) => el('option', { value: k, selected: k === fmt0 }, l)))),
+      sug ? el('p', { class: `hint${fmt0 !== 'auto' && fmt0 !== sug.format ? ' warn' : ''}`, id: 'narwc-suggested' },
+        `The survey’s data suggest ${short(sug.format)}: ${sug.why}.`,
+        fmt0 !== 'auto' && fmt0 !== sug.format ? ` ${short(fmt0)} is chosen instead.` : '') : null,
       row('One track fix every (s)', el('input', { type: 'number', id: 'narwc-interval', min: 1, max: 3600, value: d.fix_interval,
         onchange: (e) => set('fix_interval', Math.max(1, Math.min(3600, +e.target.value || 30))) }), 'The first track point in each block of the clock is kept; Effort rows and sightings are always kept.'),
       fmt === 'pop' ? row('Off watch: LEGSTAGE', el('select', { onchange: (e) => set('offwatch', e.target.value) },
@@ -103,7 +110,7 @@ export class NarwcTool {
       el('div', { class: 'btnrow' },
         el('button', { id: 'narwc-check', disabled: !survey || busy, onclick: () => this.run('check') }, busy === 'check' ? 'Checking…' : 'Error check'),
         el('button', { id: 'narwc-export', class: 'primary', disabled: !survey || busy, onclick: () => this.exportZip() }, busy === 'export' ? 'Exporting…' : 'Export…')),
-      r ? el('p', { id: 'narwc-summary' }, `${r.records} records (${I.formats[r.format].split(' (')[0]}). `,
+      r ? el('p', { id: 'narwc-summary' }, `${r.records} records (${short(r.format)}). `,
         el('span', { class: 'qc-pill error' }, `${r.counts.error} error${r.counts.error === 1 ? '' : 's'}`), ' ',
         el('span', { class: 'qc-pill warning' }, `${r.counts.warning} warning${r.counts.warning === 1 ? '' : 's'}`), ' ',
         el('span', { class: 'qc-pill info' }, `${r.counts.info} note${r.counts.info === 1 ? '' : 's'}`)) : null,
@@ -132,7 +139,8 @@ export class NarwcTool {
   // 0.78: Export asks where to save the zip (Chrome and Edge: the system's Save dialog; elsewhere a download).
   // The dialog opens first, while the click still counts as the user's; a copy always goes to the exports folder.
   async exportZip() {
-    const name = `${this.app.S.survey?.prefix || 'survey'}_narwc_${this.draft?.format || 'pop'}.zip`;
+    const f = this.draft?.format && this.draft.format !== 'auto' ? this.draft.format : (this.info?.suggested?.format || 'pop');
+    const name = `${this.app.S.survey?.prefix || 'survey'}_narwc_${f}.zip`;
     let handle = null;
     if (window.showSaveFilePicker) {
       try { handle = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Zip file', accept: { 'application/zip': ['.zip'] } }] }); }

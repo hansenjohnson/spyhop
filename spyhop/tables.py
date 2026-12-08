@@ -51,7 +51,7 @@ PRESETS = {
     "other_events": {                           # 0.68: events with no table of their own (in the default template)
         "key": "other_events", "label": "Events", "file": "other_events", "number": {"column": "EventNo", "prefix": "E"},
         "event": {"column": "EventType"},
-        "standard": {"time": True, "position": True, "heading": True, "notes": True},
+        "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             _c("EventType", "choice", "Event", list="event_types", required=True, help="What happened (Survey → Dropdowns → Event types)."),
             _c("ID", help="An ID for it if it has one: a tag, a station, a sample…", skip=True),
@@ -59,7 +59,7 @@ PRESETS = {
     "follows": {
         "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "Rec", "prefix": ""},
         "per_parent": "many per sighting",
-        "standard": {"time": True, "position": True, "heading": True, "notes": True},
+        "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             _c("Follow", help="Which follow (F1, F2…): rows of one follow share it.", copy_forward=True),
             SIG,
@@ -139,7 +139,7 @@ PRESETS = {
             _c("Status", "choice", options=["Complete", "Partial", "Aborted", "Other"]),
         ]},
     "blow": {
-        "key": "blow", "label": "Blow", "file": "blow", "number": {"column": "No", "prefix": "B"},
+        "key": "blow", "label": "Blow", "file": "blow", "number": {"column": "ID", "prefix": "B"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -150,7 +150,7 @@ PRESETS = {
             _c("Collector", "choice", **OBS),
         ]},
     "poop": {
-        "key": "poop", "label": "Poop", "file": "poop", "number": {"column": "No", "prefix": "P"},
+        "key": "poop", "label": "Poop", "file": "poop", "number": {"column": "ID", "prefix": "P"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -344,6 +344,8 @@ def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
             d = _clean_col(c, ci, where, problems, lists, {}, set(used), types=OWN_TYPES)
             if d is None:
                 continue
+        if c.get("off") and k not in base:         # 0.88: any column but a required one can be switched off
+            d["off"] = True
         used.add(k)
         seen.add(k)
         out.append(d)
@@ -467,7 +469,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
             problems.append(f"{where}: the file name part “{file}” is taken.")
         files.add(file)
         num = t.get("number") if isinstance(t.get("number"), dict) else {}
-        ncol = str(num.get("column") or "No").strip()
+        ncol = str(num.get("column") or "ID").strip()          # 0.87: ID by default (was No)
         prefix = str(num.get("prefix") or "").strip()[:4]
         if not KEY_RE.match(ncol) or ncol in STANDARD_KEYS:
             problems.append(f"{where}: the number column “{ncol}” needs a plain name (letters, digits, _), not a standard column.")
@@ -475,7 +477,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
             problems.append(f"{where}: the number prefix is up to 4 letters (e.g. D for D1).")
         std_in = t.get("standard") if isinstance(t.get("standard"), dict) else {}
         std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("notes", True))}
-        std["heading"] = std["position"]            # 0.69.1: the heading goes with the position (no option of its own)
+        std["heading"] = False                      # 0.88: no VesHdg in the template's tables (0.69.1–0.87: with the position)
         std["position_hidden"] = std["position"] and _bool(std_in.get("position_hidden"), False)   # 0.71: recorded, not shown
         ev = t.get("event") if isinstance(t.get("event"), dict) else None
         if ev:
@@ -577,7 +579,7 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
                     known = {x["key"] for x in schema.TABS[tg]["columns"]}
                 else:
                     kt = known_tables[tg]
-                    known = STANDARD_KEYS | {str((kt.get("number") or {}).get("column") or "No")} | {
+                    known = STANDARD_KEYS | {str((kt.get("number") or {}).get("column") or "ID")} | {
                         str(x.get("key")) for x in kt.get("columns") or [] if isinstance(x, dict)}
                 bad = [x["column"] for x in conds if x["column"] not in known]
                 if bad:
@@ -721,6 +723,8 @@ def _schema_col(table: str, d: dict, fixed: dict) -> dict:
             c[k] = d[k]
     c["required"] = bool(d.get("required"))
     c["custom_type"] = ty
+    if ty == "bool":                       # 0.88: the team's yes/no columns hold yes or no (no when unticked, not blank)
+        c["yesno"], c["default"] = True, "no"
     return c
 
 

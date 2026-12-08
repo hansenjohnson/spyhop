@@ -88,15 +88,16 @@ def survey_details(res: Result) -> dict:
         "data_type": "aerial survey" if aerial else "shipboard survey",
         "date": f"{d.day} {MONTHS[d.month - 1]} {d.year}" if d else "",
         "platform": m.get("platform_name", ""),
-        "altitude": ("meters" if sv.settings.get("altitude_unit") == "m" else "feet") if aerial else "NA",   # 0.78: as recorded
         "contact": m.get("chief_scientist", ""), "email": m.get("chief_scientist_email", ""),
+        # 0.87: the written summary of the survey (Survey → Current → Survey notes); 0.78–0.86 also gave the altitude unit
+        "summary": " ".join(str(m.get("survey_notes") or "").split()),
     }
 
 
 DETAILS = (("file_name", "File name"), ("data_type", "Data type"), ("date", "Date (UTC)"),
-           ("platform", "Platform"), ("altitude", "Altitude units"),
-           ("contact", "Contact"), ("email", "Email"))
-SENDING = ("Fill in the Consortium's data submission cover sheet, with your own short summary of the day, and send it "
+           ("platform", "Platform"), ("contact", "Contact"), ("email", "Email"), ("summary", "Summary"))
+NO_SUMMARY = "(blank: write one in Survey → Current → Survey notes)"
+SENDING = ("Fill in the Consortium's data submission cover sheet, with the summary above (from the survey notes), and send it "
            "with the CSV file to the data manager of the NARWC Sightings and Effort database, hosted by the New England "
            "Aquarium, with the codes the database has given your team (platform, data source and ID source). Headings are true and times UTC. See the Consortium's website for the current contact.")
 
@@ -111,12 +112,14 @@ def report_text(res: Result, csv_name: str = "") -> str:
     ci = survey_details(res)
     lines = [f"NARWC export report: {sv.prefix}", "",
              *([f"File: {csv_name}"] if csv_name else []),
-             f"Format: {fields.FORMATS[res.format]}", f"Guide: {fields.GUIDE} (column order {fields.FORMAT_VERSION})",
+             f"Format: {fields.FORMATS[res.format]}", *([f"Why: {res.format_reason}"] if res.format_reason else []),
              f"Spyhop: {_version()}", f"Template: {sv.meta.get('template_identity') or '(no name)'}",
              f"Records: {len(res.rows)}", ""]
     lines.append("For the cover sheet")
+    import textwrap
     for k, lab in DETAILS:
-        lines.append(f"  {lab}: {ci.get(k) or '(blank)'}")
+        v = ci.get(k) or (NO_SUMMARY if k == "summary" else "(blank)")
+        lines += textwrap.wrap(f"{lab}: {v}", 100, initial_indent="  ", subsequent_indent="    ")
     lines += ["", "Conversions"] + [f"  {c}" for c in conversions(res)]
     if res.unmapped:
         lines += ["", "Values with no code"]
@@ -130,7 +133,6 @@ def report_text(res: Result, csv_name: str = "") -> str:
                 lines.append(f"    {k}: {v or 'blank'} ({why})" if frm == "chosen" else f"    {k}: {v or 'blank'} (from {frm}: {why})")
     lines += ["", "Check"]
     lines += [f"  {_issue_line(i)}" for i in res.issues] or ["  No problems found."]
-    import textwrap
     lines += ["", "Sending it"] + ["  " + x for x in textwrap.wrap(SENDING, 100)]
     return "\n".join(lines) + "\n"
 
@@ -145,12 +147,12 @@ def report_html(res: Result, csv_name: str = "") -> str:
              "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.25rem .5rem;text-align:left;vertical-align:top}"
              "h2{margin-top:1.6rem}.lev{font-weight:600}</style></head><body>",
              f"<h1>NARWC export report: {e(sv.prefix)}</h1><table>"]
-    for k, v in (("File", csv_name), ("Format", fields.FORMATS[res.format]), ("Guide", f"{fields.GUIDE} (column order {fields.FORMAT_VERSION})"),
+    for k, v in (("File", csv_name), ("Format", fields.FORMATS[res.format]), ("Why", res.format_reason),
                  ("Spyhop", _version()), ("Template", sv.meta.get("template_identity") or "(no name)"), ("Records", str(len(res.rows)))):
         parts.append(f"<tr><th>{e(k)}</th><td>{e(v)}</td></tr>")
     parts.append("</table><h2>For the cover sheet</h2><table>")
     for k, lab in DETAILS:
-        parts.append(f"<tr><th>{lab}</th><td>{e(ci.get(k) or '(blank)')}</td></tr>")
+        parts.append(f"<tr><th>{lab}</th><td>{e(ci.get(k) or (NO_SUMMARY if k == 'summary' else '(blank)'))}</td></tr>")
     parts.append("</table><h2>Conversions</h2><ul>" + "".join(f"<li>{e(c)}</li>" for c in conversions(res)) + "</ul>")
     if res.unmapped:
         parts.append("<h2>Values with no code</h2><table><tr><th>Field</th><th>Value</th><th>Records</th></tr>")

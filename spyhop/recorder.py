@@ -172,6 +172,9 @@ def merge_records(effort: list[dict], sightings: list[dict], events: list[dict],
     return out
 
 
+
+MERGED_META_SKIP = {"survey_notes", "platform_lat", "platform_lon"}     # 0.88: not in the merged CSV
+
 class Recorder:
     def __init__(self, root: Path):
         self.cfg = Config(root)
@@ -1289,7 +1292,10 @@ class Recorder:
                 raise ValueErrorMsg("Distance can't be negative")
             return (f"{v:g}"), None
         if t == "bool":
-            return ("1" if s.lower() in ("1", "true", "yes", "y", "on", "x") else "0"), None
+            on = s.lower() in ("1", "true", "yes", "y", "on", "x")
+            if c.get("yesno"):                                      # 0.88: a template column: yes / no
+                return ("yes" if on else "no"), None
+            return ("1" if on else "0"), None
         if t == "datetime":
             if s.lower() == "now" and schema.is_custom(tab):        # 0.65: a custom table's Now
                 return self.now().isoformat(timespec="seconds"), None
@@ -1312,7 +1318,7 @@ class Recorder:
         if t == "multi":
             opts = self.list_values(c["list"]) or []
             out, unknown = [], []
-            for part in re.split(r"[;,|]", s):
+            for part in s.split(";"):          # 0.87: only ; separates (an entry's name may have a comma)
                 p = part.strip()
                 if not p:
                     continue
@@ -1475,8 +1481,27 @@ class Recorder:
         if cur in guessable:
             row["DistUnit"] = g
 
+    REFS = {"sightings": (("BrgRef", ("Bearing",)), ("AnHeadRef", ("AnHead",)), ("DistUnit", ("Distance",))),
+            "effort": (("GlareRef", ("GlareStart", "GlareEnd")),)}
+
+    def _fill_refs(self, tab: str, row: dict, changed: set[str]):
+        """0.88: when a bearing (or distance) is given and its reference (or unit) is blank, the default goes in:
+        Settings → General's bearing reference, or the distance unit (guessed from the distance when that's on)."""
+        for ref, vals in self.REFS.get(tab, ()):
+            if ref not in row or ref in changed or str(row.get(ref) or "").strip():
+                continue
+            if not any(k in changed and str(row.get(k) or "").strip() not in ("", "NA") for k in vals):
+                continue
+            if ref == "DistUnit":           # the default unit; guessed from the distance unless the default is a reticle
+                dflt = self.cfg.settings.get("distance_unit", "nm")
+                row[ref] = dflt if schema.reticle_name(dflt) else (self.guessed_unit(row.get("Distance")) or dflt)
+            else:
+                row[ref] = self.cfg.settings.get("bearing_reference", "M")
+            changed.add(ref)
+
     def compute(self, tab: str, row: dict, changed: set[str], old: dict | None = None) -> list[str]:
         warnings = []
+        self._fill_refs(tab, row, changed)
         if tab == "effort":
             self._glare_rule(row, changed)
         if tab == "sightings":
@@ -1549,7 +1574,7 @@ class Recorder:
         except (KeyError, TypeError, ValueError):
             return
         true_b = geo.initial_bearing(vlat, vlon, slat, slon)
-        ref = row.get("BrgRef") or "T"
+        ref = row.get("BrgRef") or self.cfg.settings.get("bearing_reference", "M")      # 0.88: blank until given
         if ref == "M":
             var = self.variation_at(vlat, vlon)
             if var is None:
@@ -1565,8 +1590,9 @@ class Recorder:
                 b = (round((b % 360) / 30) % 12) or 12
         else:
             b = true_b
-        unit = row.get("DistUnit") or "nm"
         dm = geo.haversine_m(vlat, vlon, slat, slon)
+        unit = row.get("DistUnit") or self.cfg.settings.get("distance_unit", "nm")       # 0.88: blank until given
+        row["DistUnit"] = unit
         d = None
         if schema.reticle_name(unit) is not None:
             alt = row.get("Altitude") or self.platform()[1]
@@ -1875,12 +1901,8 @@ class Recorder:
             warnings.append("No GPS fix — position left blank.")
         if "VesHdg" in row and has_fix and v.get("best_heading") is not None and _index is None:
             row["VesHdg"] = f"{v['best_heading']:.0f}"
-        if "BrgRef" in row:
-            row["BrgRef"] = self.cfg.settings.get("bearing_reference", "M")
-        if "AnHeadRef" in row:                                       # 0.78
-            row["AnHeadRef"] = self.cfg.settings.get("bearing_reference", "M")
-        if "DistUnit" in row:
-            row["DistUnit"] = self.cfg.settings.get("distance_unit", "nm")
+        # 0.88: a bearing's reference and a distance's unit stay blank until the bearing or distance is given
+        # (compute → _fill_refs); 0.1–0.87 filled them in on every new row
         if "Altitude" in row:
             row["Altitude"] = self.platform()[1]
         if spec.get("seq"):
@@ -2667,7 +2689,8 @@ class Recorder:
         left out, the watch positions and the team's own columns in."""
         have = {t: [c["key"] for c in schema.TABS[t]["columns"]] for t in ("effort", "sightings")}
         skip = {"RowID", "DateTime", "Lat", "Lon", "Notes", "Voice", "Map"}
-        eff = [k for k in have["effort"] if k not in skip]
+        # 0.88: Effort's VesHdg is its row's, not the conditions in force: the merged VesHdg is the sighting's
+        eff = [k for k in have["effort"] if k not in skip | {"VesHdg"}]
         sig = [k for k in Recorder.MERGED_SIGHTING if k in have["sightings"]]
         sig += [k for k in have["sightings"] if k not in skip and k not in sig and k not in eff]
         return eff, sig
@@ -2687,8 +2710,11 @@ class Recorder:
             pts = self._export_track()
         meta = self.read_meta()
         from . import __version__
+        # 0.88: not the survey notes (a paragraph on every row) or the station position (the same on every row: it's
+        # in the survey details)
         meta_cols = [("Survey", self.survey["prefix"]), ("SpyhopVersion", __version__)] + [
-            ("".join(w.capitalize() for w in k.split("_")), meta.get(k, "")) for k, _, _ in schema.SURVEY_META]
+            ("".join(w.capitalize() for w in k.split("_")), meta.get(k, "")) for k, _, _ in schema.SURVEY_META
+            if k not in MERGED_META_SKIP]
         m_eff, m_sig = self.merged_columns()
         header = ([k for k, _ in meta_cols] + ["Record", "DateTime", "Lat", "Lon", "SOG", "COG"] + m_eff
                   + m_sig + self.MERGED_EVENT + ["Notes"])

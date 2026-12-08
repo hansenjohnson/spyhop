@@ -8,13 +8,13 @@ const path = require('path');
 const http = require('http');
 (async () => {
   // the stand-in repository: index.json and the NARWC POP template's zip
-  const zip = fs.readFileSync(path.join(__dirname, '..', 'data', 'narwc', 'narwc-pop.spyhop-template.zip'));
+  const zip = fs.readFileSync(path.join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'));
   const index = { format: 1, templates: [
-    { name: 'narwc-pop', version: '1.1', description: 'POP format.', min_spyhop: '0.84.0', file: 'zips/narwc-pop.spyhop-template.zip' },
+    { name: 'narwc', version: '2.0', description: 'NARWC formats.', min_spyhop: '0.88.0', file: 'zips/narwc.spyhop-template.zip' },
     { name: 'future', version: '1.0', description: 'Needs a newer Spyhop.', min_spyhop: '9.0.0', file: 'zips/future.spyhop-template.zip' }] };
   const srv = http.createServer((req, res) => {
     if (req.url === '/index.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(index)); return; }
-    if (req.url === '/zips/narwc-pop.spyhop-template.zip') { res.writeHead(200, { 'Content-Type': 'application/zip' }); res.end(zip); return; }
+    if (req.url === '/zips/narwc.spyhop-template.zip') { res.writeHead(200, { 'Content-Type': 'application/zip' }); res.end(zip); return; }
     res.writeHead(404); res.end();
   }).listen(8798);
 
@@ -49,15 +49,15 @@ const http = require('http');
     const rows = p.locator('#tpl-official tr[data-official]');
     if (await rows.count() !== 2) throw new Error('rows: ' + await rows.count());
     if (await p.locator('#tpl-official tr[data-official=future] .tpl-official-check').count()) throw new Error('future can be checked');
-    await p.locator('#tpl-official tr[data-official=narwc-pop] .tpl-official-check').click(); await p.waitForTimeout(2500);
+    await p.locator('#tpl-official tr[data-official=narwc] .tpl-official-check').click(); await p.waitForTimeout(2500);
     if (!(await p.locator('#tpl-result').count())) throw new Error('no result');
     await p.click('#btn-tpl-use'); await p.waitForTimeout(400);
     await p.click('.modal button:has-text("Use it")'); await p.waitForTimeout(2500);
     const st = (await boot()).config;
     if (!st.settings.narwc_export) throw new Error('not used');
     await p.waitForTimeout(500);
-    const state = await p.locator('#tpl-official tr[data-official=narwc-pop] td').nth(2).innerText();
-    if (!/narwc-pop 1\.1/.test(state) || !/in use/.test(state)) throw new Error(state);
+    const state = await p.locator('#tpl-official tr[data-official=narwc] td').nth(2).innerText();
+    if (!/narwc 2\.0/.test(state) || !/in use/.test(state)) throw new Error(state);
     await p.locator('#tpl-official').screenshot({ path: '/tmp/ui085_official.png' });
   });
 
@@ -66,14 +66,14 @@ const http = require('http');
     await p.evaluate(() => wsr.loadTemplates()); await p.waitForTimeout(800);
     await p.click('#tpl-save-new'); await p.waitForTimeout(800);
     const v = await p.locator('#tpl-id-version').inputValue();
-    if (v !== '1.2') throw new Error('version ' + v);
-    if (!/went up from 1\.1/.test(await p.locator('#tpl-version-hint').innerText())) throw new Error('no hint');
-    await p.fill('#tpl-id-version', '2.0');
+    if (v !== '2.1') throw new Error('version ' + v);
+    if (!/went up from 2\.0/.test(await p.locator('#tpl-version-hint').innerText())) throw new Error('no hint');
+    await p.fill('#tpl-id-version', '3.0');
     await p.fill('#tpl-name', 'mine'); await p.fill('#tpl-by', 'Tester'); await p.fill('#tpl-notes', 'altitude');
     await p.click('.modal button:has-text("Save the template")'); await p.waitForTimeout(1500);
     const r = await api('/api/templates');
     const t = r.templates.find((x) => x.name.startsWith('mine'));
-    if (!t || t.info.identity.version !== '2.0') throw new Error(JSON.stringify(t?.info?.identity));
+    if (!t || t.info.identity.version !== '3.0') throw new Error(JSON.stringify(t?.info?.identity));
   });
 
   await step('With No data, the official list says it needs the internet', async () => {

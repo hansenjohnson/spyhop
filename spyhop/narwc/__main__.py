@@ -16,7 +16,7 @@ from .source import load
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m spyhop.narwc", description="Export a Spyhop survey for the NARWC Sightings and Effort database.")
     ap.add_argument("folder", help="the survey folder (<data folder>/<survey>)")
-    ap.add_argument("--format", choices=list(fields.FORMATS), help="the NARWC format (default: the template's setting, else pop)")
+    ap.add_argument("--format", choices=list(fields.FORMATS), help="the NARWC format (default: the template's setting, else the one the data suggest)")
     ap.add_argument("--out", help="where to write the zip (default: the survey's exports folder)")
     ap.add_argument("--check", action="store_true", help="check only: print the report, write nothing")
     a = ap.parse_args(argv)

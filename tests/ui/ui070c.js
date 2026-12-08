@@ -1,5 +1,5 @@
 // 0.70.3: Layers → Cursor readout on/off; the Links button only on tables with link columns; Events and Recordings
-// in Templates → Tables (relabel; Events: a column from the event tables; Recordings: a custom column).
+// in Templates → Tables (relabel; Recordings: a custom column; 0.88: no column from the event tables).
 // Server: bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
 (async () => {
@@ -26,7 +26,7 @@ const { chromium } = require('playwright');
     await p.evaluate(() => wsr.map.layerControl.collapse());
   });
 
-  await step('Events and Recordings in Templates → Tables: relabel, a column from the event tables, a custom column', async () => {
+  await step('Events and Recordings in Templates → Tables: relabel, a custom column', async () => {
     await api('/api/survey/end', {}); await api('/api/survey/close', {}); await p.reload(); await p.waitForTimeout(2000);
     await p.evaluate(() => wsr.showTab('tablesconfig')); await p.waitForTimeout(300);
     await p.selectOption('#tables-preset', 'casts'); await p.click('#tables-add-preset'); await p.waitForTimeout(400);
@@ -35,10 +35,8 @@ const { chromium } = require('playwright');
     if (items.join('|') !== 'sightings|effort|events|recordings') throw new Error(items.join('|'));
     await p.click('#pane-tablesconfig .tbl-item.builtin-tab[data-key=events] .tbl-name'); await p.waitForTimeout(300);
     await p.locator('#tbl-builtin tr[data-key=EventNo] .b-label').fill('Event ID');
-    const opts = await p.locator('#tbl-add-pulled-key option').evaluateAll((os) => os.map((o) => o.value));
-    if (!opts.includes('ID') || !opts.includes('Station')) throw new Error(opts.join('|'));
-    await p.selectOption('#tbl-add-pulled-key', 'Station'); await p.click('#tbl-add-pulled'); await p.waitForTimeout(300);
-    if (!/From Casts/.test(await p.textContent('#tbl-builtin tr[data-key=Station]'))) throw new Error('where');
+    // 0.88: no "+ Column from the event tables" (0.70.3–0.87)
+    if (await p.locator('#tbl-add-pulled').count()) throw new Error('+ Column from the event tables still there');
     if (await p.locator('#tbl-builtin .b-req').count()) throw new Error('Mandatory on Events');
     await p.click('#pane-tablesconfig .tbl-item.builtin-tab[data-key=recordings] .tbl-name'); await p.waitForTimeout(300);
     await p.locator('#tbl-builtin tr[data-key=Notes] .b-label').fill('Comments');
@@ -51,14 +49,13 @@ const { chromium } = require('playwright');
     if (t.join('|') !== 'events|recordings|other_events|casts') throw new Error(t.join('|'));
   });
 
-  await step('a new survey: Events shows Event ID and Station; Recordings shows Comments and Quality', async () => {
+  await step('a new survey: Events shows Event ID; Recordings shows Comments and Quality', async () => {
     await api('/api/survey/start', { name: 'C70', meta: { platform_name: 'V', platform_type: 'Shipboard', organization: 'O', chief_scientist: 'C', chief_scientist_email: '' } });
     await api('/api/tab/casts/add', { prefill: { Station: 'S4' } });
     await p.reload(); await p.waitForTimeout(2500);
     await p.evaluate(() => wsr.showTab('events')); await p.waitForTimeout(400);
     const eh = await heads('events');
-    if (!eh.includes('EventNo=Event ID') || !eh.includes('Station=Station')) throw new Error(eh.join(' '));
-    if ((await p.textContent('#pane-events tbody tr:first-child td[data-key=Station]')).trim() !== 'S4') throw new Error('Station value');
+    if (!eh.includes('EventNo=Event ID')) throw new Error(eh.join(' '));
     await p.evaluate(() => wsr.showTab('recordings')); await p.waitForTimeout(300);
     const rh = await heads('recordings');
     if (!rh.includes('Notes=Comments') || !rh.includes('Quality=Quality')) throw new Error(rh.join(' '));

@@ -225,7 +225,7 @@ def _num(v):
 
 
 def _multi(v: str) -> list[str]:
-    return [p.strip().lower() for p in re.split(r"[;,|]", v or "") if p.strip()]
+    return [p.strip().lower() for p in (v or "").split(";") if p.strip()]       # 0.87: only ; separates
 
 
 def holds(c: dict, row: dict, kinds: dict[str, str]) -> bool:
@@ -377,7 +377,7 @@ def unknown_values(rule: dict, list_values) -> list[str]:
         opts = {o.lower() for o in (list_values(col["list"]) or [])}
         if not opts:
             continue
-        vals = c["value"].split("|") if c["test"] in ("is one of", "is not one of") else re.split(r"[;,|]", c["value"]) if col["kind"] == "multi" else [c["value"]]
+        vals = c["value"].split("|") if c["test"] in ("is one of", "is not one of") else re.split(r"[;|]", c["value"]) if col["kind"] == "multi" else [c["value"]]
         out += [f"{col['label']} “{v.strip()}”" for v in vals if v.strip() and v.strip().lower() not in opts]
     return out
 

@@ -1024,8 +1024,20 @@ class App:
         fm = {f: {"table": t, "default": k, "label": lab, "kind": kind} for f, (t, k, lab, kind) in fields.MAPPABLE.items()}
         return json_ok(formats=fields.FORMATS, columns=fields.COLUMNS, required={k: sorted(v) for k, v in fields.REQUIRED.items()},
                        mappable=fm, mappable_for=fields.MAPPABLE_FOR, derived=fields.DERIVED, constant=fields.CONSTANT,
-                       blank=fields.BLANK, defaults=fields.DEFAULTS, guide=fields.GUIDE,
+                       blank=fields.BLANK, defaults=fields.DEFAULTS, guide=fields.GUIDE, suggested=self._narwc_suggest(),
                        settings=fields.clean_settings(self.rec.cfg.settings.get("narwc_export") or {}))
+
+    def _narwc_suggest(self):
+        """0.88: the format the open survey's data suggest, and why (None without a survey)."""
+        from .narwc import convert, source
+        if self.rec.survey is None:
+            return None
+        pre = self.rec.survey["prefix"]
+        try:
+            fmt, why = convert.suggest_format(source.load(self.rec.cfg.survey_dir(pre), pre))
+        except Exception:  # noqa: BLE001 — shown as no suggestion
+            return None
+        return {"format": fmt, "why": why}
 
     async def narwc_template(self, request):
         """Tools → NARWC → Template and Start New Survey: the template check (body: settings to check instead of the
@@ -1079,7 +1091,7 @@ class App:
         folder, st = self._narwc_folder(body), self._narwc_settings(body)
         res = await asyncio.get_running_loop().run_in_executor(None, lambda: narwc.check(folder, st))
         n = {lv: sum(1 for i in res.issues if i.level == lv) for lv in ("error", "warning", "info")}
-        return json_ok(survey=folder.name, format=res.format, records=len(res.rows), counts=n,
+        return json_ok(survey=folder.name, format=res.format, format_reason=res.format_reason, records=len(res.rows), counts=n,
                        issues=[i.as_dict() for i in res.issues], conversions=narwc.conversions(res))
 
     async def narwc_export(self, request):
@@ -1193,7 +1205,8 @@ class App:
             return []
         from .narwc import fields, template_check
         try:
-            fmt = fields.FORMATS[fields.clean_settings(st)["format"]].split(" (")[0]
+            fmt = fields.format_name(fields.clean_settings(st)["format"])
+            fmt = "NARWC" if fmt.startswith("Suggested") else fmt
             line = template_check.summary(template_check.check_config(self.rec.cfg), fmt)
         except Exception:  # noqa: BLE001 — never stops a save
             log.exception("template check")

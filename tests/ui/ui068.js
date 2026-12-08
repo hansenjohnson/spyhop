@@ -59,7 +59,7 @@ const { chromium } = require('playwright');
 
   await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale', FieldID: 'HW-07' } });
 
-  await step('The Event log is read only: no Add/Delete/Undo, its tab says what it’s made from; Add event goes to Events', async () => {
+  await step('The Log is read only: no Add/Delete/Undo, its tab says what it’s made from; Add event goes to Events', async () => {
     await p.evaluate(() => wsr.showTab('events')); await p.waitForTimeout(300);
     const bt = await p.locator('#pane-events .toolbar button:visible').allTextContents();
     if (bt.some((x) => /Add row|Delete row|Undo|Insert/.test(x)) || !bt.includes('Go to its row')) throw new Error(bt.join('|'));
@@ -123,7 +123,7 @@ const { chromium } = require('playwright');
     if (!/^D1 · \d\d:\d\d · Drone flight$/.test(chip)) throw new Error(chip);
   });
 
-  await step('Links panel: a Drones row (and its Event log row) shows “Linked from Blow”', async () => {
+  await step('Links panel: a Drones row (and its Log row) shows “Linked from Blow”', async () => {
     await p.evaluate(() => wsr.selectRow('drones', wsr.S.tables.drones.rows[0].RowID)); await p.waitForTimeout(400);
     if (!(await p.locator('#pane-drones .links-panel').isVisible())) await p.click('#pane-drones .links-toggle');
     await p.waitForTimeout(300);

@@ -295,7 +295,7 @@ export class Grid {
       case 'datetime': { const p = timeParts(v, this.app.clock()); return p ? `${p.time} ${p.abbr}` : v; }
       case 'lat': return fmtCoord(v, true, fmt);
       case 'lon': return fmtCoord(v, false, fmt);
-      case 'bool': return v === '1' ? '☑' : '☐';
+      case 'bool': return v === '1' || v === 'yes' ? '☑' : '☐';
       default: return v ?? '';
     }
   }
@@ -318,10 +318,14 @@ export class Grid {
     for (const s of this.app.S.config.lists.event_types || []) evColors[s.name] = s.color;
 
     this._sig = this.layoutSig();
-    const thead = el('thead', {}, el('tr', {}, el('th', { class: 'rownum' }, '#'),
-      this.cols.map((c) => {
+    // 0.87: a table whose number column (SigNo, a table's ID…) comes first shows it in place of the row position (#):
+    // the number stays with its row (links use it) and selects the row like # did
+    const merged = this.cols[0]?.type === 'seq';
+    const thead = el('thead', {}, el('tr', {}, merged ? null : el('th', { class: 'rownum' }, '#'),
+      this.cols.map((c, ci) => {
         const w = this.widthOf(c);
         const th = el('th', {
+          class: merged && ci === 0 ? 'rownum-id' : null,
           'data-key': c.key, title: `${c.key}${c.auto || c.readonly ? ' (filled in automatically)' : ''} · drag to move, drag the edge to resize`,
           style: w ? { width: `${w}px`, minWidth: `${w}px`, maxWidth: `${w}px` } : c.width ? { minWidth: `${c.width}px` } : null }, c.label);
         this.wireHeader(th, c);
@@ -342,7 +346,9 @@ export class Grid {
       const re = rs?.isResight(r);
       const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs)].filter(Boolean).join(' ');
       const tr = el('tr', { 'data-id': r.RowID, class: cls || null });
-      const num = el('td', { class: 'rownum', title: 'Select row' }, i + 1);
+      // (the number cell stays a cell: a number can be corrected, and its links follow)
+      const num = merged ? el('td', { class: `rownum-id t-seq${this.cols[0].auto || this.cols[0].readonly ? ' auto' : ''}`, 'data-key': this.cols[0].key }, this.display(this.cols[0], r[this.cols[0].key] ?? ''))
+        : el('td', { class: 'rownum', title: 'Select row' }, i + 1);
       const rowHit = qc?.get(`${r.RowID}|#`);
       if (rowHit) mark(num, rowHit);
       if (r.Voice && /rec=\d+/.test(r.Voice) && !this.app.S.viewer && this.app.voice?.hasRecording(/rec=(\d+)/.exec(r.Voice)[1])) {      // 0.64: made by a recording: ▶ plays it
@@ -351,7 +357,7 @@ export class Grid {
       }
       tr.append(num);
       const vf = r.Voice ? voiceFlags(r.Voice) : null;        // 0.66: cells filled from speech
-      for (const c of this.cols) {
+      for (const c of merged ? this.cols.slice(1) : this.cols) {
         const v = r[c.key] ?? '';
         const td = el('td', { 'data-key': c.key, class: `t-${c.type}${c.auto || c.readonly ? ' auto' : ''}` });
         if (c.key === 'DateTime' && v) { const p = timeParts(v, this.app.clock()); td.title = p ? `${p.date} ${p.time} ${p.abbr}` : v; }
@@ -418,7 +424,9 @@ export class Grid {
         : `No ${this.spec.title.toLowerCase()} yet.${this.app.canEdit(this.tab) ? " Use “Add row” or a keyboard shortcut." : ""}`));
     }
     [this.wrap.scrollLeft, this.wrap.scrollTop] = scroll;
-    document.getElementById(`showcols-${this.tab}`)?.classList.toggle('hidden', !this.hiddenKeys().length);
+    // 0.88: only for columns hidden here (not the ones a table hides to start with, such as VesHdg)
+    const dflt = new Set(this.spec.columns.filter((c) => c.hidden_by_default).map((c) => c.key));
+    document.getElementById(`showcols-${this.tab}`)?.classList.toggle('hidden', !this.hiddenKeys().some((k) => !dflt.has(k)));
   }
 
   td(id, key) {
@@ -540,7 +548,8 @@ export class Grid {
   async toggleBool(id, col) {
     if (!this.app.canEdit(this.tab)) { viewOnlyToast(); return; }        // 0.53: view only (0.70: unless this device enters data here)
     const r = this.row(id);
-    await this.save(id, col, r[col.key] === '1' ? '0' : '1');
+    const on = r[col.key] === '1' || r[col.key] === 'yes';
+    await this.save(id, col, col.yesno ? (on ? 'no' : 'yes') : (on ? '0' : '1'));     // 0.88: a template column: yes / no
   }
 
   startEdit(initial) {

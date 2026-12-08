@@ -102,11 +102,16 @@ LEGTYPE_OF_LEG = {"off watch": "0", "transit": "1", "survey line": "2", "cross-l
 LEG_OF_CODE = {v: k for k, v in LEGTYPE_OF_LEG.items()}     # 0.78: the effort list's Code (0–4) → its leg
 
 DEFAULTS = {
-    "format": "pop",
+    "format": "auto",            # 0.88: auto: the format suggested by the survey's data (convert.suggest_format)
     "fix_interval": 30,          # seconds: one track fix per block of the clock
     "offwatch": "0",             # POP LEGSTAGE off watch: "0" or "" (blank)
     "mapping": {},               # field → "<table>.<column key>" or "" (blank); missing: the default column
 }
+
+
+def format_name(fmt: str) -> str:
+    """0.88: a format's short name (auto: Suggested by the data)."""
+    return "Suggested by the data" if fmt == "auto" else FORMATS[fmt].split(" (")[0]
 
 
 def clean_settings(d) -> dict:
@@ -114,9 +119,9 @@ def clean_settings(d) -> dict:
     if not isinstance(d, dict):
         raise ValueError("The NARWC export settings should be an object.")
     out = dict(DEFAULTS)
-    fmt = str(d.get("format") or "pop")
-    if fmt not in FORMATS:
-        raise ValueError(f"The NARWC format is one of {', '.join(FORMATS)}.")
+    fmt = str(d.get("format") or "auto")
+    if fmt not in FORMATS and fmt != "auto":
+        raise ValueError(f"The NARWC format is auto or one of {', '.join(FORMATS)}.")
     out["format"] = fmt
     try:
         n = int(float(d.get("fix_interval", 30)))

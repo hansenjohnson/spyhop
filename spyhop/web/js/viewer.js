@@ -87,7 +87,9 @@ export function applyViewerPrefs(app) {
   if (!isViewer(app)) return;
   setViewer(app.S.viewer_allowed);
   const p = loadPrefs();
-  Object.assign(app.S.config.settings, p.settings || {});
+  // 0.88: the columns (hidden ones, order, widths) are always the laptop's, so every device shows the same table
+  const { column_layout: _cl, ...mine } = p.settings || {};
+  Object.assign(app.S.config.settings, mine);
   Object.assign(app.S.config.display, p.display || {});
 }
 
@@ -101,15 +103,15 @@ export function setupViewer(app) {
   document.title = app.S.device ? `Spyhop — ${app.S.device.name}` : 'Spyhop — view only';
   const prefs = loadPrefs();
   prefs.settings ||= {}; prefs.display ||= {};
+  if (prefs.settings.column_layout) { delete prefs.settings.column_layout; savePrefs(prefs); }     // 0.88: the laptop's
   // view preferences stay in this browser
   app.saveSettings = async (updates) => {
     const { mag_variation: _m, tracking_interval: _t, ...view } = updates || {};      // data collection: the laptop's
     Object.assign(prefs.settings, view); savePrefs(prefs);
     app.onMessage({ type: 'settings', settings: { ...app.S.config.settings, ...view } });
   };
-  app.saveColumnLayout = async (all) => {
+  app.saveColumnLayout = async (all) => {           // 0.88: for this window only (the laptop's comes back with its next change)
     app.S.config.settings.column_layout = all;
-    prefs.settings.column_layout = all; savePrefs(prefs);
   };
   app.saveDisplay = async (updates) => {
     Object.assign(prefs.display, updates); savePrefs(prefs);

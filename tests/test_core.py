@@ -152,8 +152,11 @@ def test_validation(rec):
         rec.edit("sightings", row["RowID"], {"Bearing": "400"})
     w = rec.edit("sightings", row["RowID"], {"Species": "Narwhal"})["warnings"]
     assert w and "species.csv" in w[0]
-    r = rec.edit("sightings", row["RowID"], {"Behaviors": "feed, BREACH; Feed", "SigLon": "70 21.0"})["row"]
+    r = rec.edit("sightings", row["RowID"], {"Behaviors": "feed; BREACH; Feed", "SigLon": "70 21.0"})["row"]
     assert r["Behaviors"] == "Feed; Breach"
+    # 0.87: only ; separates behaviors: a comma belongs to the entry's name
+    r2 = rec.edit("sightings", row["RowID"], {"Behaviors": "Feed; Logging, resting"})
+    assert r2["row"]["Behaviors"] == "Feed; Logging, resting" and "Logging, resting" in r2["warnings"][0]
     assert float(r["SigLon"]) == pytest.approx(-70.35)
 
 
@@ -2631,7 +2634,7 @@ def test_reticles_visibility_weather_lists_and_glare(tmp_path):
     assert (n["GlareStart"], n["GlareEnd"]) == ("", "")
     with pytest.raises(ValueErrorMsg, match="NA only when Glare is None"):
         rec.edit("effort", n["RowID"], {"GlareStart": "NA"})
-    assert schema.column("effort", "GlareRef")["default"] == "M"
+    assert schema.column("effort", "GlareRef")["default"] == ""          # 0.88: blank until Gstart / Gend is given
     head, merged = rec.merged_rows()
     assert {"GlareStart", "GlareEnd", "GlareRef"} <= set(head)
 
@@ -3054,7 +3057,7 @@ def test_shortcut_focus_hidden_columns_and_template_units(tmp_path):
         _run(b.templates_use(_Req({"token": chk["token"]})))
         if not during:
             b.rec.start_survey("S0", {"platform_type": "Shipboard", "platform_name": "x"})
-        assert b.rec.new_row("sightings", {})["row"]["DistUnit"] == ("km" if not during else "reticles-incl")
+        assert b.rec.new_row("sightings", {"Distance": "5"})["row"]["DistUnit"] == ("km" if not during else "reticles-incl")   # 0.88: on a distance (5: the default unit)
         if not during:
             b.rec.end_survey(); b.rec.close_survey()
 
@@ -3895,7 +3898,7 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     assert list(schema.TABS)[2:8] == ["other_events", "drones", "blow", "follows", "events", "recordings"]
     s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
     b = r.new_row("blow", {"SigNo": s1["SightNo"], "Plates": "3"})["row"]
-    assert b["No"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["Lat"]
+    assert b["ID"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["Lat"]
     p = r.cfg.survey_dir("Test") / "Test_blow.csv"
     assert p.exists() and read_csv(p)[0]["Plates"] == "3"
     d = r.cfg.survey_dir("Test")                        # 0.67: the tables are in the survey's template copy only
@@ -4679,9 +4682,9 @@ def test_own_lists_metadata_and_link_resights_setting(tmp_path):
     assert row["Camera"] == "Sony A1"
     from spyhop import qc
     issues = qc.run_qc(r)["issues"]
-    assert not any(i["tab"] == "photos" and i["column"] == "Camera" for i in issues)
+    assert not any(i["tab"] == "photos" and i["column"] == "Camera" and i["check"] == "Values from the lists" for i in issues)
     r.edit("photos", row["RowID"], {"Camera": "Leica"})
-    assert any(i["tab"] == "photos" and i["column"] == "Camera" for i in qc.run_qc(r)["issues"])
+    assert any(i["tab"] == "photos" and i["column"] == "Camera" and i["check"] == "Values from the lists" for i in qc.run_qc(r)["issues"])
     assert "link_resights" not in C.LOCKED_SETTINGS
     r.cfg.save_settings({"link_resights": True})                                        # during the survey
     import zipfile
@@ -5024,10 +5027,10 @@ def test_web_copy_of_a_template_keeps_everything():
     """0.85: a template pulled from the web is kept as a copy (template_to_zip): its identity is kept too (0.75–0.84
     lost it), as are its lists, tables, rules and settings."""
     from spyhop import templates
-    raw = (Path(__file__).parent / "data" / "narwc" / "narwc-pop.spyhop-template.zip").read_bytes()
+    raw = (Path(__file__).parent / "data" / "narwc" / "narwc.spyhop-template.zip").read_bytes()
     a = templates.read_template(templates.unzip(raw))
     b = templates.read_template(templates.unzip(templates.template_to_zip(a)))
-    assert a["info"]["identity"]["name"] == "narwc-pop" and b["info"]["identity"] == a["info"]["identity"]
+    assert a["info"]["identity"]["name"] == "narwc" and b["info"]["identity"] == a["info"]["identity"]
     assert b["csv"] == a["csv"] and b["settings"]["settings"] == a["settings"]["settings"]
     assert b["info"]["min_spyhop"] == a["info"]["min_spyhop"]
 
@@ -5037,13 +5040,13 @@ def test_official_templates_index(tmp_path, monkeypatch):
     from spyhop import templates
     assert templates.official_index_url() == "https://raw.githubusercontent.com/hansenjohnson/spyhop-templates/main/index.json"
     (tmp_path / "index.json").write_text(json.dumps({"format": 1, "templates": [
-        {"name": "narwc-pop", "version": "1.1", "description": "POP", "min_spyhop": "0.84.0", "file": "zips/narwc-pop.spyhop-template.zip"},
+        {"name": "narwc", "version": "2.0", "description": "NARWC", "min_spyhop": "0.88.0", "file": "zips/narwc.spyhop-template.zip"},
         {"name": "later", "version": "1.0", "min_spyhop": "99.0", "file": "zips/later.spyhop-template.zip"},
         {"name": "broken"}]}), encoding="utf-8")
     monkeypatch.setenv("SPYHOP_OFFICIAL_TEMPLATES", (tmp_path / "index.json").as_uri())
     d = templates.official_templates()
-    assert [t["name"] for t in d["templates"]] == ["narwc-pop", "later"]
-    assert d["templates"][0]["url"].endswith("/zips/narwc-pop.spyhop-template.zip") and not d["templates"][0]["newer_spyhop"]
+    assert [t["name"] for t in d["templates"]] == ["narwc", "later"]
+    assert d["templates"][0]["url"].endswith("/zips/narwc.spyhop-template.zip") and not d["templates"][0]["newer_spyhop"]
     assert d["templates"][1]["newer_spyhop"] and d["page"] == "https://github.com/hansenjohnson/spyhop-templates"
 
 
@@ -5111,3 +5114,49 @@ def test_backups_to_a_drive_and_pulled_by_a_device(tmp_path):
         async with TestClient(TestServer(va)) as other:
             assert (await other.get("/api/backup/pull")).status == 403
     asyncio.run(go())
+
+
+def test_088_refs_veshdg_yesno_merged_codes_and_events(tmp_path):
+    """0.88: references and units blank until a value; VesHdg only in Sightings and Effort (hidden by default);
+    a template's yes/no columns hold yes/no; the merged CSV has no survey notes or station position; Entries without
+    a code; no duplicate check for events."""
+    from spyhop import tables as T, qc
+    r = Recorder(tmp_path)
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    r.cfg.save_tables([T.preset("drones"), T.preset("photos")])
+    r.start_survey("T88", {"platform_type": "Shipboard", "survey_notes": "A calm day.\nTwo lines.",
+                           "platform_lat": "41.5", "platform_lon": "-70.1"})
+    # refs and units
+    s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
+    assert s["BrgRef"] == "" and s["DistUnit"] == "" and s["AnHeadRef"] == ""
+    s = r.edit("sightings", s["RowID"], {"Bearing": "30", "Distance": "2"})["row"]
+    assert s["BrgRef"] == r.cfg.settings.get("bearing_reference", "M") and s["DistUnit"] == "nm"
+    s = r.edit("sightings", s["RowID"], {"AnHead": "90"})["row"]
+    assert s["AnHeadRef"] == r.cfg.settings.get("bearing_reference", "M")
+    e = r.new_row("effort", {"Effort": "ON", "Glare": "None"})["row"]
+    assert e["GlareRef"] == "" and e["VesHdg"] == "45"
+    # VesHdg
+    for tab in ("sightings", "effort"):
+        c = schema.column(tab, "VesHdg")
+        assert c and c["hidden_by_default"] and not c["hidden"]
+    for tab in ("drones", "photos"):
+        assert schema.column(tab, "VesHdg") is None
+    # yes/no
+    d = r.new_row("drones", {})["row"]
+    assert d["Calibration"] == "no"
+    d = r.edit("drones", d["RowID"], {"Calibration": "x"})["row"]
+    assert d["Calibration"] == "yes"
+    assert r.new_row("sightings", {"Species": "Fin whale"})["row"]["Map"] == "1"       # the built-in Map stays 1/0
+    # merged CSV
+    hdr, _ = r.merged_rows()
+    assert not {"SurveyNotes", "PlatformLat", "PlatformLon"} & set(hdr) and hdr.count("VesHdg") == 1
+    # Entries without a code: Other has none in the default species and behaviors lists
+    o = r.new_row("sightings", {"Species": "Other", "Count": "1", "Behaviors": "Travel; Other"})["row"]
+    got = [(i["column"], i["level"]) for i in qc.run_qc(r)["issues"] if i["check"] == "Entries without a code" and i["row_id"] == o["RowID"]]
+    assert ("Species", "warning") in got and ("Behaviors", "warning") in got
+    assert not [i for i in qc.run_qc(r)["issues"] if i["check"] == "Entries without a code" and i["row_id"] == s["RowID"]]
+    # no duplicate check for events
+    p1 = r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1"})["row"]
+    r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1"})
+    assert not [i for i in qc.run_qc(r)["issues"] if i["check"] == "No duplicate records" and i["tab"] in ("events", "photos")]
+    assert p1

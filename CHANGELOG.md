@@ -6,6 +6,30 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.88.0 — 2026-12-08
+
+- **One NARWC template:** the format (POP, intermediate or line-transect) is chosen at export. Tools → NARWC → Format suggests one from the survey's data (POP with no Effort entry on a survey line; line-transect when every sighting on a survey line has its bearing and distance; otherwise intermediate) and says why; choose another if you need to. The report gives the format and the reason. The spyhop-templates repository's narwc 2.0 replaces narwc-pop, narwc-intermediate and narwc-line-transect.
+- **Entries without a code** (Error check, a warning): a value chosen from a list that has codes, whose entry has none (Other, say), for any list and table. It replaces the NARWC group's "No NARWC code" and "Leg code" checks.
+- **No duplicate check for events** (the same event type and ID within 30 s): Photos frames close together were flagged. A sighting entered twice is still found.
+- **Survey → Tables:** every column has a Status box (watch positions and custom columns can be switched off too); a Required column's box is ticked and greyed out.
+- **The Event log is now the Log** (Survey → Tables, Settings, the data pane); its *+ Column from the event tables* button is gone.
+- **Bearing references and units stay blank until a value is entered:** Ref and Unit fill in when Bearing or Dist is typed, AnHRef with AnHead, Gref with Gstart or Gend (from the defaults in Settings, unless you've picked one).
+- **VesHdg** (the vessel heading: the heading sensor, else the GPS course) is a column of Sightings and Effort, hidden (show it with Columns…), and no longer in the template's own tables or their CSVs.
+- **Yes/no columns** of the template's tables hold **yes** or **no** (no when unticked, not blank).
+- **Merged CSV:** no survey notes and no station position (PlatformLat, PlatformLon) on every row; they're in the survey details.
+- **Map readout:** the distance from the vessel is in meters within half a nautical mile (when distances are in nm, mi or km).
+- **Shared devices** show the columns as the main computer has them (hidden ones too), not their own browser's earlier choice.
+- **Fixed: rules couldn't be dragged into order** (since 0.86), and pressing a rule's ⠿ handle opened or closed it.
+
+## 0.87.0 — 2026-12-05
+
+- **Survey → Current:** the buttons (End Survey…, Export Data…, Save Survey Package…) come first, above the survey's times and details.
+- **Fixed: a behavior (or other multi-choice entry) with a comma in its name was split in two.** Only a semicolon separates the choices now.
+- **The number column takes the place of #** in tables that have one (Sightings' SigNo, the template's own tables): a row keeps its number when others are deleted or inserted, so links to it stay right. Effort and the Event log keep #. A new table's number column is called **ID** (was No).
+- **NARWC export report:** the cover sheet details now end with the **Summary** (the survey notes: Survey → Current → Survey notes), and no longer give the altitude units; no Guide line.
+- **Survey → Templates:** no Download button for the templates on this computer (Open the templates folder is there for sharing them), and Select lines up in every row.
+- **Settings → Backups** recommends an external hard drive for the backup folder.
+
 ## 0.86.0 — 2026-12-05
 
 - **Settings → Backups:**

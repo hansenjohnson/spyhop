@@ -50,6 +50,8 @@ class Result:
     groups: list[dict] = field(default_factory=list)       # resight groups: {sightno, rows, chosen: {what: (value, from)}}
     unmapped: dict = field(default_factory=dict)            # (field, value) → [times]
     survey: Survey | None = None
+    format_reason: str = ""                                 # 0.88: why this format (chosen, or suggested by the data)
+    suggested: str = ""                                     # 0.88: the format the data suggests
 
 
 def _num(v) -> float | None:
@@ -290,13 +292,49 @@ def resight_note(first: dict, resights: list[dict]) -> str:
     return f"{note} {add}".strip()
 
 
+def suggest_format(sv: Survey) -> tuple[str, str]:
+    """0.88: (format, why) for a survey, from its data (one NARWC template for the three formats):
+    POP when no Effort entry is on a survey line (Effort code 2); line-transect when every sighting on a survey line
+    has its bearing and distance; else intermediate (survey lines, without the distances line-transect needs)."""
+    legs = {str(r.get("name", "")).strip().lower(): F.LEG_OF_CODE.get((r.get("code") or "").strip(), "")
+            for r in sv.lists.get("effort") or []}
+    eff = sorted(((t, legs.get(str(r.get("Effort") or "").strip().lower(), "")) for r in sv.effort
+                  if (t := parse_time(r.get("DateTime", "")))), key=lambda x: x[0])
+    if not any(lg == "survey line" for _, lg in eff):
+        return "pop", "no Effort entry is on a survey line (an Effort entry with leg code 2), so the survey is opportunistic"
+    times = [t for t, _ in eff]
+    on_line = []
+    for s in sv.sightings:
+        t = parse_time(s.get("DateTime", ""))
+        if not t or str(s.get("ResightOf") or "").strip():
+            continue
+        k = bisect.bisect_right(times, t) - 1
+        if k >= 0 and eff[k][1] == "survey line":
+            on_line.append(s)
+    missing = [s for s in on_line if _num(s.get("Bearing")) is None or _num(s.get("Distance")) is None]
+    if on_line and not missing:
+        return "line-transect", (f"the survey has survey lines, and all {len(on_line)} sighting{'s' if len(on_line) != 1 else ''} "
+                                 "on them have a bearing and distance")
+    if not on_line:
+        return "intermediate", "the survey has survey lines, but no sightings on them to give right-angle distances"
+    return "intermediate", (f"the survey has survey lines, but {len(missing)} of the {len(on_line)} sightings on them have no "
+                            "bearing or distance (line-transect needs them for right-angle distances): "
+                            + ", ".join(str(s.get("SightNo", "")) for s in missing[:10]) + ("…" if len(missing) > 10 else ""))
+
+
 def build(sv: Survey, settings: dict | None = None) -> Result:
     from ..recorder import merge_records
     from .. import resights as R
     st = F.clean_settings(settings if settings is not None else (sv.settings.get("narwc_export") or {}))
-    fmt = st["format"]
+    suggested, why = suggest_format(sv)
+    if st["format"] == "auto":
+        fmt, reason = suggested, f"suggested by the data: {why}"
+    else:
+        fmt = st["format"]
+        reason = "chosen in Tools → NARWC" + ("" if fmt == suggested else f" (the data suggest {F.FORMATS[suggested].split(' (')[0]}: {why})")
+    st = dict(st, format=fmt)
     header = F.COLUMNS[fmt]
-    res = Result(format=fmt, settings=st, header=header, rows=[], survey=sv)
+    res = Result(format=fmt, settings=st, header=header, rows=[], survey=sv, format_reason=reason, suggested=suggested)
     coder = Coder(sv, res)
     for p in sv.problems:
         res.issues.append(Issue("warning", "Template copy", p))

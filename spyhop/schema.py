@@ -72,6 +72,12 @@ COMMON_HEAD = [
 T_HELP = "Time the row was added (survey clock). Type HH:MM or HH:MM:SS to change the time of day."
 MAP_HELP = "Show this row on the map — click or press Space to switch on/off."
 
+# 0.88: the vessel's heading when the row was added: the NMEA heading (HDT/HDG), else the GPS course. Sightings and
+# Effort only (custom tables had one until 0.87)
+VESHDG = dict(col("VesHdg", "float", "VesHdg", auto=True, copy=False, width=60, skip=True,
+                 help="Vessel heading (°T) when the row was added: from the heading sensor (NMEA HDT/HDG) if there is one, "
+                  "else the GPS course. Bearings relative to the bow are turned into true bearings with it."), hidden_by_default=True)
+
 TABS = {
     "sightings": {
         "title": "Sightings",
@@ -83,8 +89,8 @@ TABS = {
             col("DateTime", "datetime", "Time", auto=True, help=T_HELP),
             col("Lat", "lat", "Lat", auto=True, help="Platform latitude from GPS when the row was added."),
             col("Lon", "lon", "Lon", auto=True, help="Platform longitude from GPS when the row was added."),
-            # kept in the CSV (needed for bearings relative to the bow) but not shown in the table
-            col("VesHdg", "float", "VesHdg", auto=True, hidden=True),
+            # 0.88: shown with Columns… (hidden by default; was never shown): needed for bearings relative to the bow
+            dict(VESHDG),
             col("Species", "choice", "Species", list="species", width=170,
                 help="Species seen. Type part of the name or its code (e.g. HUWH) to filter: entries not shown in the drop-down are found this way too. List: Survey → Dropdowns → Species."),
             col("Count", "int", "Num", width=50, help="Best estimate of the number of animals."),
@@ -135,6 +141,7 @@ TABS = {
             col("DateTime", "datetime", "Time", auto=True, copy=False, help=T_HELP),
             col("Lat", "lat", "Lat", auto=True, copy=False, help="Platform latitude from GPS when the row was added."),
             col("Lon", "lon", "Lon", auto=True, copy=False, help="Platform longitude from GPS when the row was added."),
+            dict(VESHDG),
             col("Effort", "choice", "Effort", list="effort", width=60,
                 help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Survey → Dropdowns → Effort."),
             col("Segment", "int", "Seg", width=45, copy=False, skip=True, readonly=True, optional="segment",
@@ -157,7 +164,7 @@ TABS = {
                 help="Glare start: where the glare starts, a bearing in Gref (0–360°, or 1–12 o'clock with C), going clockwise to Gend. NA when Glare is None (filled in by Spyhop); needed for any other glare."),
             col("GlareEnd", "float", "Gend", width=55, na=True,
                 help="Glare end: where the glare ends, a bearing in Gref (0–360°, or 1–12 o'clock with C), clockwise from Gstart. NA when Glare is None; needed for any other glare."),
-            col("GlareRef", "choice", "Gref", list="brgref", width=50, default="M",
+            col("GlareRef", "choice", "Gref", list="brgref", width=50,
                 help="Glare reference, for Gstart and Gend: M = magnetic, T = true, R = relative to the bow, C = clock bearing (12 = dead ahead)."),
             col("Port", "choice", "Port", list="observers", help="Observer on the port side. List: observers.csv."),
             col("Recorder", "choice", "Recorder", list="observers", help="Data recorder. List: observers.csv."),
@@ -169,7 +176,7 @@ TABS = {
     # 0.68: made from the rows of every table whose rows are events (Events, Drones, Casts…), read-only;
     # recorder.DerivedEvents builds it. Clicking a row goes to it in its own table.
     "events": {
-        "title": "Event log",         # 0.78: was "Events" (it's made from the event tables)
+        "title": "Log",         # 0.78: was "Events" (it's made from the event tables)
         "marker": True,
         "derived": True,
         "seq": "",

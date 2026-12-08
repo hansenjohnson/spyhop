@@ -497,7 +497,7 @@ DEFAULT_SETTINGS = {
     "altitude_source": "setting",   # 0.82: new sightings' Alt: setting (the default observer altitude) | gps (GGA altitude, else the default)
     "observer_altitude": "",     # 0.54: the default observer altitude, filled in as new sightings' Alt (was the survey details' Platform altitude); 0.78: in altitude_unit (was _ft)
     "segment_column": "show",       # Effort's Seg (effort segment) column: show | hide
-    "event_log": "auto",            # 0.78: the Event log tab (Events before): auto (two or more event tables), show, hide; 0.80: shared
+    "event_log": "auto",            # 0.78: the Log tab (Events before): auto (two or more event tables), show, hide; 0.80: shared
     "entry_tab": False,             # 0.86: the Entry tab (Entry → Audio), off by default (Settings → Audio)
     "audio": True,                  # 0.80: audio recording (Settings → Audio, the Audio table, Entry → Audio); off: none of them
     "tracker_stale_min": 30,        # 0.55: a satellite tracker's marker is greyed out when its last fix is older (min)
@@ -597,7 +597,7 @@ SHARED_SETTINGS = {
     "observer_altitude": "Default observer altitude",
     "altitude_source": "New rows' Alt",
     "segment_column": "Effort segment column",
-    "event_log": "Event log tab",
+    "event_log": "Log tab",
     "audio": "Audio recording",
     "entry_tab": "Entry tab",
     "qc_auto_minutes": "Error check automatically (min)",

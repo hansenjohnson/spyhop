@@ -4,7 +4,7 @@
 // Run Reports saves several saved reports at once.
 import { $, el, api, toast, confirmBox, promptBox, modal, rowHandle } from './util.js';
 
-const TABLES = [['sightings', 'Sightings'], ['events', 'Event log'], ['effort', 'Effort']];
+const TABLES = [['sightings', 'Sightings'], ['events', 'Log'], ['effort', 'Effort']];
 const NOUN = { sightings: ['sighting', 'sightings'], events: ['event', 'events'], effort: ['effort row', 'effort rows'] };
 const STARTING_COLUMNS = { sightings: ['time', 'position', 'Species', 'Count', 'Notes'], events: ['time', 'position', 'EventType', 'Notes'],
   effort: ['time', 'position', 'Effort', 'SeaState', 'Visibility', 'Notes'] };
@@ -38,7 +38,7 @@ export class ReportsTool {
   }
 
   describe(f) {
-    const what = { sightings: 'Sightings', events: 'Event log rows', effort: 'Effort rows' }[f.table];
+    const what = { sightings: 'Sightings', events: 'Log rows', effort: 'Effort rows' }[f.table];
     const bits = [];
     if (f.codes?.length) bits.push(f.codes.join(', '));
     if (f.on_effort) bits.push('on effort');

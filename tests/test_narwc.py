@@ -180,7 +180,9 @@ def test_reference_export_files(tmp_path):
     assert "Track fixes:" in rpt and "Spyhop" in rpt and "New England Aquarium" in rpt and "cover sheet" in rpt
     for x in ("Helen H", "shipboard survey", "24 JAN 2022", "Amy Warren"):      # the details the cover sheet asks for
         assert x in rpt, x
-    assert "Steamed south" not in rpt                                            # the day's summary is the team's
+    # 0.87: the survey notes are the cover sheet's summary; no Guide line, no altitude units
+    assert "Summary: Steamed south of Nantucket. Five sightings." in rpt and "Guide:" not in rpt and "Altitude units" not in rpt
+    assert "Steamed south of Nantucket. Five sightings." in z.read("narwc_report.html").decode()
 
 
 # ------------------------------------------------------------------ sample surveys (ship and aircraft)
@@ -261,10 +263,9 @@ def test_pop_aircraft(tmp_path):
     assert {r["LEGTYPE"] for r in res.rows} == {"9"}
     assert {r["ALT"] for r in res.rows} == {"1000"}
     assert not any(i.check == "Speed" and "below" in i.message for i in res.issues)
-    assert narwc.survey_details(res)["altitude"] == "feet"
+    assert "altitude" not in narwc.survey_details(res)              # 0.87: not on the cover sheet
     res = narwc.check(_sample(tmp_path / "m", aerial=True, settings={"altitude_unit": "m", "observer_altitude": "305", "all_species": True}))
     assert {r["ALT"] for r in res.rows} == {"305"} and {r["LEGTYPE"] for r in res.rows} == {"7"}
-    assert narwc.survey_details(res)["altitude"] == "meters"
     # 0.82: New sightings' Alt from the GPS altitude: records without an Alt of their own take the GPS altitude near
     # their time (the survey's instrument record), in the altitude unit; where there's none, the default
     folder = _sample(tmp_path / "g", aerial=True, settings={"altitude_source": "gps"})
@@ -406,7 +407,7 @@ def test_server_routes_and_settings(tmp_path):
     async def go():
         async with TestClient(TestServer(a.build())) as c:
             info = await (await c.get("/api/narwc/info")).json()
-            assert info["ok"] and info["settings"]["format"] == "pop"
+            assert info["ok"] and info["settings"]["format"] == "auto"
             bad = await (await c.post("/api/narwc/check", json={})).json()          # 0.78: the open survey only
             assert not bad["ok"] and "Open a survey" in bad["error"]
             assert (await (await c.post("/api/survey/open", json={"prefix": folder.name})).json())["ok"]
@@ -507,13 +508,13 @@ def test_narwc_template_files(tmp_path):
     from spyhop.config import Config
     from spyhop.narwc import template_check as C
     cfg = Config(tmp_path)
-    t = templates.read_template(templates.unzip((DATA / "narwc-pop.spyhop-template.zip").read_bytes()))
+    t = templates.read_template(templates.unzip((DATA / "narwc.spyhop-template.zip").read_bytes()))
     templates.apply_all(cfg, t)
     cfg.reload()
-    assert cfg.settings["narwc_export"]["format"] == "pop" and templates.identity(cfg)["name"] == "narwc-pop" and templates.identity(cfg)["description"]
+    assert cfg.settings["narwc_export"]["format"] == "auto" and templates.identity(cfg)["name"] == "narwc" and templates.identity(cfg)["description"]
     assert not [f for f in C.check_config(cfg, "Shipboard") if f["level"] != "info"]
-    assert len(cfg.rules) == 8 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
-    # 0.80: the Event log hidden, audio off, Photos without Cine
+    assert len(cfg.rules) == 9 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
+    # 0.80: the Log hidden, audio off, Photos without Cine
     assert cfg.settings["event_log"] == "hide" and cfg.settings["audio"] is False
     assert "narwc" in cfg.settings["export_tools"]                     # 0.81: using it ticks the tool (untick to hide)
     assert "aphia_id" not in cfg.lists["species"][0] and [r["code"] for r in cfg.lists["effort"]][:3] == ["0", "1", "2"]
@@ -677,3 +678,26 @@ def test_idrel_9_for_non_animal_sightings(tmp_path):
     got = {r["SIGHTNO"]: r["IDREL"] for r in res.rows if r["_kind"] == "Sighting"}
     assert got == {"1": "9", "2": "9", "3": "2"}
     assert res.stats["idrel_9"] == 1
+
+
+def test_format_suggested_by_the_data(tmp_path):
+    """0.88: one NARWC template: the format is suggested from the survey's data (POP: no survey line; line-transect:
+    every sighting on a survey line has a bearing and distance; else intermediate), and the report says why."""
+    rec = _narwc_rec(tmp_path, "auto")
+    t = lambda m: f"2026-11-04T12:{m:02d}:00+00:00"          # noqa: E731
+    rec.new_row("effort", {"Effort": "ON", "SeaState": "2", "Visibility": "5 nm", "Cloud": "Clear", "DateTime": t(1)})
+    rec.new_row("sightings", {"Species": "Fin whale", "Count": "2", "DateTime": t(2)})
+    folder = rec.cfg.survey_dir(rec.survey["prefix"])
+    sv = narwc.load(folder)
+    assert convert.suggest_format(sv)[0] == "pop"
+    res = narwc.check(folder)
+    assert res.format == "pop" and "no Effort entry is on a survey line" in res.format_reason
+    rec.new_row("effort", {"Effort": "TRANSECT", "SeaState": "2", "Visibility": "5 nm", "Cloud": "Clear", "DateTime": t(3)})
+    s = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1", "DateTime": t(4)})["row"]
+    fmt, why = convert.suggest_format(narwc.load(folder))
+    assert fmt == "intermediate" and s["SightNo"] in why
+    rec.edit("sightings", s["RowID"], {"Bearing": "20", "Distance": "1"})
+    assert convert.suggest_format(narwc.load(folder))[0] == "line-transect"
+    res = narwc.check(folder, {"format": "pop"})                  # chosen: the report says what the data suggest
+    assert res.format == "pop" and "chosen" in res.format_reason and "Line-transect" in res.format_reason
+    assert "Why: chosen" in narwc.report_text(res)

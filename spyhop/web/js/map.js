@@ -560,7 +560,9 @@ export class MapView {
     if (v && v.lat !== null) {
       const d = distM([v.lat, v.lon], [ll.lat, ll.lng]);
       const b = bearing([v.lat, v.lon], [ll.lat, ll.lng]);
-      rel.textContent = `From vessel: ${fmtBrg(b)}T ${this.magText(b)} · ${fmtDist(d, this.app.unit())}`;
+      // 0.88: under half a nautical mile (or the unit's equivalent, for nm, mi and km) in meters
+      const u = this.app.unit();
+      rel.textContent = `From vessel: ${fmtBrg(b)}T ${this.magText(b)} · ${['nm', 'mi', 'km'].includes(u) && d < 926 ? `${Math.round(d)} m` : fmtDist(d, u)}`;
     } else rel.textContent = '';
     if (this.measure?.active && this.measure.pts.length) this.drawMeasure(ll);
     this.probeDepth(ll);

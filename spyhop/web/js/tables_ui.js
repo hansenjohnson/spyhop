@@ -114,7 +114,7 @@ export class TablesEditor {
     const inp = (label, value, on, attrs = {}) => el('label', { class: 'row' }, label, el('input', { type: 'text', value: value ?? '', disabled: lock, oninput: (e) => on(e.target.value), ...attrs }));
     const ets = (this.S.config.lists.event_types || []).map((r) => r.name);
     t.standard ||= { time: true, position: true, heading: false, notes: true };
-    t.number ||= { column: 'No', prefix: '' };
+    t.number ||= { column: 'ID', prefix: '' };
     const std = ['time', 'position', 'position_hidden', 'notes'].map((k) => el('label', { class: 'check' },
       el('input', { type: 'checkbox', class: `tbl-std-${k}`, checked: !!t.standard[k], disabled: lock || (k === 'position_hidden' && !t.standard.position),
         onchange: (e) => { t.standard[k] = e.target.checked; this.mark(); if (k === 'position') this.render(); } }),
@@ -157,7 +157,7 @@ export class TablesEditor {
     } else if (c.type === 'link' || c.type === 'links') {
       details = el('span', { class: 'inline' },
         el('select', { 'aria-label': 'Links to', disabled: lock, onchange: (e) => { c.target = e.target.value; ch(); } },
-          [['sightings', 'Sightings (SigNo)'], ...this.draft.filter((x) => x !== t).map((x) => [x.key, `${x.label || x.key} (${x.number?.column || 'No'})`])]
+          [['sightings', 'Sightings (SigNo)'], ...this.draft.filter((x) => x !== t).map((x) => [x.key, `${x.label || x.key} (${x.number?.column || 'ID'})`])]
             .map(([v, l]) => el('option', { value: v, selected: (c.target || 'sightings') === v }, l)),
           c.target && c.target !== 'sightings' && !this.draft.some((x) => x.key === c.target) ? el('option', { value: c.target, selected: true }, `${c.target} (not in this template)`) : null),
         txt('where', c.target && c.target !== 'sightings' ? 'only where… e.g. Aircraft is M3T' : 'only where… e.g. Species is Humpback', '15em'));
@@ -263,8 +263,9 @@ export class TablesEditor {
           title: inf ? `Shown as… (default: ${inf.label}). The CSV keeps ${c.key}.` : 'Shown as…', oninput: (e) => { c.label = e.target.value; this.mark(); } })),
         el('td', { class: 'hint b-kind', title: [g ? `Switched on and off together: ${groups[g] || g}.` : '', inf?.help || ''].filter(Boolean).join(' ') },
           kind === 'pulled' ? 'From the event tables' : own ? 'Custom' : KIND_LABEL[kind], g ? el('span', { class: 'b-group' }, ` · ${GROUP_SHORT[g] || 'group'}`) : null),
-        el('td', {}, kind === 'feature' ? el('label', { class: 'check', title: g ? `Switched on and off together: ${groups[g] || g}` : 'Unticked (off): left out of the table and the CSV' },
-          el('input', { type: 'checkbox', class: 'b-on', checked: !c.off, disabled: lock, onchange: (e) => setOn(e.target.checked) }), el('span', {}, 'On')) : null),
+        // 0.88: every column has a Status; a required column's is always on (greyed out)
+        el('td', {}, el('label', { class: `check${kind === 'core' ? ' dim' : ''}`, title: kind === 'core' ? 'Required: always recorded' : g ? `Switched on and off together: ${groups[g] || g}` : 'Unticked (off): left out of the table and the CSV' },
+          el('input', { type: 'checkbox', class: 'b-on', checked: kind === 'core' || !c.off, disabled: lock || kind === 'core', onchange: (e) => setOn(e.target.checked) }), el('span', {}, 'On'))),
         el('td', {}, DERIVED.has(tab) ? el('span', { class: 'hint' }, '—') : el('label', { class: 'check', title: BLANKS_TITLE },
           el('input', { type: 'checkbox', class: 'b-blank', checked: !c.required, disabled: lock || c.off, onchange: (e) => { c.required = !e.target.checked; this.mark(); } }), el('span', {}, 'Yes'))),
         tab === 'effort' ? el('td', {}, (() => {      // 0.84: copied to the next row
@@ -280,9 +281,6 @@ export class TablesEditor {
         el('td', {}, lock || !(own || kind === 'position') ? null : el('button', { class: 'danger', title: kind === 'position' ? 'Remove this watch position' : 'Remove the column', onclick: () => { cols.splice(i, 1); ch(); } }, '✕')));
     });
     const newKey = (base) => { let n = 1; while (cols.some((x) => x.key === `${base}${n}`) || info[`${base}${n}`]) n++; return `${base}${n}`; };
-    const evCols = tab === 'events' ? Object.keys(this.eventColumns()).filter((k) => !cols.some((x) => x.key === k)) : [];
-    const pick = tab === 'events' ? el('select', { id: 'tbl-add-pulled-key', 'aria-label': 'A column of the event tables', disabled: lock },
-      evCols.length ? evCols.map((k) => el('option', { value: k }, `${k} (${this.eventColumns()[k].join(', ')})`)) : el('option', { value: '' }, 'no other columns in the event tables')) : null;
     return el('div', { class: 'tbl-form tbl-builtin-form', 'data-key': tab },
       DERIVED.has(tab) ? el('p', { class: 'hint' }, tab === 'events'
         ? 'Events is made from the tables whose rows are events. Its columns can be relabelled; a column added here shows the column of that CSV name from each event table (e.g. a Station column of Casts and Events), blank where a table has none, and is edited in the event’s own table. The all-events CSV includes it.'
@@ -294,7 +292,7 @@ export class TablesEditor {
         el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Type', 'Status', 'Allow blanks', tab === 'effort' ? 'Copy forward' : null, 'Data type', ''].filter((h) => h !== null).map((h) => el('th', {}, h)))),
         el('tbody', {}, rows))),
       lock ? null : el('div', { class: 'btnrow' },
-        tab === 'events' ? [pick, el('button', { id: 'tbl-add-pulled', disabled: !evCols.length, onclick: () => { const k = pick.value; if (k) { cols.push({ key: k, label: k, pulled: true }); ch(); } } }, '+ Column from the event tables')]
+        tab === 'events' ? null      // 0.88: no + Column from the event tables (a column of the event tables shows in their own tabs)
           : el('button', { id: 'tbl-add-own', onclick: () => { const k = newKey('Col'); cols.push({ key: k, label: k, type: 'text', required: false }); ch(); } }, '+ Custom column'),
         tab === 'effort' ? el('button', { id: 'tbl-add-pos', onclick: () => {
           const at = cols.reduce((a, x, j) => (x.position ? j + 1 : a), cols.findIndex((x) => x.key === 'Notes'));
@@ -310,7 +308,7 @@ export class TablesEditor {
     const choiceCols = (t.columns || []).filter((c) => c.type === 'choice' && c.list === 'event_types');
     const redo = () => { this.mark(); this.render(); };
     return el('div', { class: 'row tbl-event' }, el('span', {}, 'Its rows are events'),
-      el('select', { id: 'tbl-event', disabled: lock, title: 'Event rows are shown in the Event log and on the map',
+      el('select', { id: 'tbl-event', disabled: lock, title: 'Event rows are shown in the Log and on the map',
         onchange: (e) => {
           const v = e.target.value;
           if (!v) delete t.event;
@@ -376,7 +374,7 @@ export class TablesEditor {
     this.start();
     let n = 1;
     while (this.draft.some((x) => x.key === `table${n}`)) n++;
-    this.draft.push({ key: `table${n}`, label: `Table ${n}`, file: `table${n}`, number: { column: 'No', prefix: '' },
+    this.draft.push({ key: `table${n}`, label: `Table ${n}`, file: `table${n}`, number: { column: 'ID', prefix: '' },
       standard: { time: true, position: true, heading: false, notes: true }, columns: [] });
     this.sel = this.draft.length - 1;
     this.selB = null;

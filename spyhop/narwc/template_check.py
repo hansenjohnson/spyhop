@@ -34,8 +34,11 @@ def check(lists: dict, columns: dict, settings: dict | None, platform_type: str 
     except ValueError as e:
         return [_finding("error", f"The NARWC export settings can't be read: {e}", fix="Set them again in Tools → NARWC.")]
     fmt = st["format"]
-    name = F.FORMATS[fmt].split(" (")[0]
-    req = set(REQUIRED_MAPPED[fmt])
+    auto = fmt == "auto"                 # 0.88: the format chosen at export: what any of the three needs
+    if auto:
+        fmt = "intermediate"             # every mappable field, but only what all three require
+    name = "NARWC" if auto else F.FORMATS[fmt].split(" (")[0]
+    req = set(REQUIRED_MAPPED["pop" if auto else fmt])
     for fld in F.MAPPABLE_FOR[fmt]:
         tab, default, label, kind = F.MAPPABLE[fld]
         src = F.source(st, fld)
@@ -103,7 +106,9 @@ def check(lists: dict, columns: dict, settings: dict | None, platform_type: str 
     if not legs - {"off watch"}:
         out.append(_finding("error", "No Effort entry puts observers on watch (a code other than 0).", "LEGSTAGE",
                             "Set the Code of the on-watch entries in Survey → Dropdowns → Effort."))
-    if fmt != "pop" and "survey line" not in legs:
+    if auto and "survey line" not in legs:
+        out.append(_finding("info", "No Effort entry is a survey line (Code 2), so every survey is exported in the POP format.", "LEGTYPE"))
+    elif fmt != "pop" and "survey line" not in legs:
         out.append(_finding("error", f"No Effort entry is a survey line, which the {name} format is built on.", "LEGTYPE",
                             "Give an entry (e.g. TRANSECT) the Code 2 (survey line)."))
     if fmt != "pop" and "circling" not in legs:

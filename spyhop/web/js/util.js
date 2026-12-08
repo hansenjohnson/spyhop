@@ -512,6 +512,8 @@ export function rowHandle(i, n, move) {
     if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); move(i, i - 1); }
     if (e.key === 'ArrowDown' && i < n - 1) { e.preventDefault(); move(i, i + 1); }
   });
+  // 0.88: in a <summary> (the rules' cards), a press on the handle doesn't open or close the card
+  btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
   btn.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();

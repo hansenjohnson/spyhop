@@ -60,8 +60,8 @@ const fs = require('fs');
 
   await step('The NARWC template ticks Export tools → NARWC; unticking it hides Tools → NARWC', async () => {
     fs.mkdirSync('/tmp/wsrdata/templates/saved', { recursive: true });
-    fs.copyFileSync(require('path').join(__dirname, '..', 'data', 'narwc', 'narwc-pop.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc-pop.spyhop-template.zip');
-    const chk = await api('/api/templates/check', { template: 'narwc-pop.spyhop-template.zip' });
+    fs.copyFileSync(require('path').join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc.spyhop-template.zip');
+    const chk = await api('/api/templates/check', { template: 'narwc.spyhop-template.zip' });
     await api('/api/templates/use', { token: chk.token });
     await p.reload(); await p.waitForTimeout(2500);
     if (!(await toolsTabs()).includes('narwc')) throw new Error('not shown after using the template');

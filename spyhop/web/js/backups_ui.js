@@ -63,6 +63,7 @@ export class BackupsUI {
         onchange: (e) => this.save('drive', { on: e.target.checked }) }), el('span', {}, 'Back up the open survey to a folder on this computer while it’s active'))),
       el('div', { class: 'grid2' },
         el('label', { class: 'row' }, 'Folder', folder('drive', d.folder)),
+        el('p', { class: 'hint', id: 'bk-drive-advice' }, 'We recommend a folder on an external hard drive (or a USB stick) plugged into this computer, not the drive Spyhop’s data folder is on: then the backups survive if this computer’s drive fails.'),
         el('label', { class: 'row' }, 'How often', every('drive', d.every_min, false)),
         el('label', { class: 'row' }, 'Keep the latest', keep('drive', d.keep), el('span', { class: 'hint' }, 'backups of each survey')),
         el('label', { class: 'row' }, 'Audio recordings', el('select', { id: 'bk-drive-audio', onchange: (e) => this.save('drive', { audio: e.target.value === '1' }) },
