@@ -1132,8 +1132,6 @@ class App:
                 raise ValueError("The map distance unit is nm, km, m, mi or yd.")
             if updates.get("bearing_reference") not in (None, *schema.FIXED_LISTS["brgref"]):
                 raise ValueError("The bearing reference is M, T, R or C.")
-            if updates.get("segment_column") not in (None, "show", "hide"):
-                raise ValueError("The effort segment column is show or hide.")
             if "column_layout" in updates:
                 updates["column_layout"] = clean_column_layout(updates["column_layout"])
             if "ais_nmea" in updates and not isinstance(updates["ais_nmea"], bool):
@@ -1293,7 +1291,7 @@ class App:
                 return f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}"
             if tab in schema.CUSTOM:            # 0.71
                 sp = schema.TABS[tab]
-                return f"{sp['title']} {sp.get('prefix') or ''}{r.get(sp['seq']) or '?'}"
+                return f"{sp['title']} {r.get(sp['seq']) or '?'}"
             return f"Effort row {i + 1}"
         run_rules(rec, add, lab, tables)
         rows = [x for x in found if x["row_id"]]

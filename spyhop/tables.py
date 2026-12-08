@@ -1,6 +1,6 @@
 """Custom linked tables (0.65): extra data tables a template defines in tables.json (its data part).
 
-Each table is a survey CSV like Sightings, with a row number (shown with an optional prefix: D1, C1),
+Each table is a survey CSV like Sightings, with a number column (1, 2, 3…; 0.90: no prefix),
 standard columns (time, position, heading, notes) and its own columns. Link columns hold plain row numbers
 of Sightings (SightNo) or of another of these tables (0.68).
 
@@ -49,7 +49,7 @@ STORAGE = ["−80 °C", "LN2", "Dry ice", "Ethanol", "Other"]
 
 PRESETS = {
     "other_events": {                           # 0.68: events with no table of their own (in the default template)
-        "key": "other_events", "label": "Events", "file": "other_events", "number": {"column": "EventNo", "prefix": "E"},
+        "key": "other_events", "label": "Events", "file": "other_events", "number": {"column": "EventNo"},
         "event": {"column": "EventType"},
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -57,7 +57,7 @@ PRESETS = {
             _c("ID", help="An ID for it if it has one: a tag, a station, a sample…", skip=True),
         ]},
     "follows": {
-        "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "Rec", "prefix": ""},
+        "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "Rec"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -78,7 +78,7 @@ PRESETS = {
                help="Time since the previous row of the same follow and animal."),
         ]},
     "drones": {
-        "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "Flight", "prefix": "D"},
+        "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "Flight"},
         "event": {"type": "Drone flight"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -100,7 +100,7 @@ PRESETS = {
             _c("Calibration", "bool", "Calibration flown"),
         ]},
     "acoustics": {
-        "key": "acoustics", "label": "Acoustics", "file": "acoustics", "number": {"column": "Drifter", "prefix": "AD"},
+        "key": "acoustics", "label": "Acoustics", "file": "acoustics", "number": {"column": "Drifter"},
         "event": {"type": "Acoustic drifter"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -116,7 +116,7 @@ PRESETS = {
             _c("Status", "choice", options=["Deployed", "Recovered", "Lost", "Other"]),
         ]},
     "casts": {
-        "key": "casts", "label": "Casts", "file": "casts", "number": {"column": "Cast", "prefix": "C"},
+        "key": "casts", "label": "Casts", "file": "casts", "number": {"column": "Cast"},
         "event": {"type": "CTD cast"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -139,7 +139,7 @@ PRESETS = {
             _c("Status", "choice", options=["Complete", "Partial", "Aborted", "Other"]),
         ]},
     "blow": {
-        "key": "blow", "label": "Blow", "file": "blow", "number": {"column": "ID", "prefix": "B"},
+        "key": "blow", "label": "Blow", "file": "blow", "number": {"column": "ID"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -150,7 +150,7 @@ PRESETS = {
             _c("Collector", "choice", **OBS),
         ]},
     "poop": {
-        "key": "poop", "label": "Poop", "file": "poop", "number": {"column": "ID", "prefix": "P"},
+        "key": "poop", "label": "Poop", "file": "poop", "number": {"column": "ID"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -165,7 +165,7 @@ PRESETS = {
             _c("Collector", "choice", **OBS),
         ]},
     "biopsy": {
-        "key": "biopsy", "label": "Biopsy", "file": "biopsy", "number": {"column": "Attempt", "prefix": ""},
+        "key": "biopsy", "label": "Biopsy", "file": "biopsy", "number": {"column": "Attempt"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -183,7 +183,7 @@ PRESETS = {
             _c("Frames"),
         ]},
     "photos": {                                # 0.71: photo and video passes of a sighting (many per sighting)
-        "key": "photos", "label": "Photos", "file": "photos", "number": {"column": "PhotoNo", "prefix": "PH"},
+        "key": "photos", "label": "Photos", "file": "photos", "number": {"column": "PhotoNo"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "position_hidden": True, "notes": True},
         "columns": [
@@ -470,11 +470,8 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
         files.add(file)
         num = t.get("number") if isinstance(t.get("number"), dict) else {}
         ncol = str(num.get("column") or "ID").strip()          # 0.87: ID by default (was No)
-        prefix = str(num.get("prefix") or "").strip()[:4]
         if not KEY_RE.match(ncol) or ncol in STANDARD_KEYS:
             problems.append(f"{where}: the number column “{ncol}” needs a plain name (letters, digits, _), not a standard column.")
-        if prefix and not re.fullmatch(r"[A-Za-z]{1,4}", prefix):
-            problems.append(f"{where}: the number prefix is up to 4 letters (e.g. D for D1).")
         std_in = t.get("standard") if isinstance(t.get("standard"), dict) else {}
         std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("notes", True))}
         std["heading"] = False                      # 0.88: no VesHdg in the template's tables (0.69.1–0.87: with the position)
@@ -512,7 +509,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 rc = next((x for x in cols if x["key"] == ref), None)
                 if rc is not None and rc["type"] != "time":
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a time column.")
-        out.append({"key": key, "label": label, "file": file, "number": {"column": ncol, "prefix": prefix},
+        out.append({"key": key, "label": label, "file": file, "number": {"column": ncol},          # 0.90: no prefix (0.70–0.89: D1, C2…)
                     **({"event": ev} if ev else {}),
                     "per_parent": str(t.get("per_parent") or "")[:40],         # 0.70.2: no description
                     "standard": std, "columns": cols})
@@ -742,8 +739,7 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     n = t["number"]
     fixed = {}
     cols = [col("RowID", "hidden", "RowID", hidden=True, copy=False)]
-    cols.append(col(n["column"], "seq", n["column"], width=60, copy=False, help=f"{t['label']} number" + (f" ({n['prefix']}1, {n['prefix']}2…)" if n["prefix"] else "") + "."))
-    cols[-1]["prefix"] = n["prefix"]
+    cols.append(col(n["column"], "seq", n["column"], width=60, copy=False, help=f"{t['label']} number (1, 2, 3…)."))
     if std["time"]:
         cols.append(col("DateTime", "datetime", "Time", auto=True, copy=False, help="When the row was added (it can be corrected)."))
     if std["position"]:
@@ -762,7 +758,7 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     ev = t.get("event") or {}
     tab = {"title": t["label"], "custom": True, "columns": cols, "seq": n["column"], "file": t["file"],
            "per_parent": t.get("per_parent", ""),
-           "event": dict(ev), "event_type": ev.get("type", ""), "event_column": ev.get("column", ""), "prefix": n["prefix"]}
+           "event": dict(ev), "event_type": ev.get("type", ""), "event_column": ev.get("column", "")}
     return tab, fixed
 
 

@@ -71,7 +71,7 @@ def _pdf_bytes(page: str, wait_ms: int = 3000) -> bytes:
 
 class DerivedEvents:
     """0.68: the Events tab: every row of the tables whose rows are events (schema.event_tabs()), read-only,
-    in time order. RowID "<table>:<RowID>"; EventNo the row's number with its table's prefix (E3, D1);
+    in time order. RowID "<table>:<RowID>"; EventNo the row's number in its table (0.90: no prefix);
     EventType the table's own type, or the row's (Events). Looks like a store.Table to readers."""
 
     path = None
@@ -98,7 +98,7 @@ class DerivedEvents:
             spec = schema.TABS[k]
             ecol, etype = spec.get("event_column"), spec.get("event_type")
             for r in t.rows:
-                out.append({"RowID": f"{k}:{r['RowID']}", "EventNo": f"{spec.get('prefix') or ''}{r.get(spec['seq'], '')}",
+                out.append({"RowID": f"{k}:{r['RowID']}", "EventNo": r.get(spec["seq"], ""),
                             "DateTime": r.get("DateTime", ""), "PlatformLat": r.get("PlatformLat", ""), "PlatformLon": r.get("PlatformLon", ""),
                             "EventType": r.get(ecol, "") if ecol else etype, "ID": r.get("ID", ""), "Table": spec["title"],
                             "Notes": r.get("Notes", ""), "SrcTab": k, "SrcRowID": r["RowID"], **{p: r.get(p, "") for p in pulled}})
@@ -217,8 +217,6 @@ class Recorder:
 
     def emit_tab(self, tab: str):
         t = self.tables[tab]
-        if tab == "effort":
-            self._number_segments()
         if tab in schema.voice_tabs() and tab in self.tables:
             self.voice_links()
         if schema.is_custom(tab):                                   # 0.65
@@ -432,8 +430,6 @@ class Recorder:
         if self.survey:
             self.cfg.survey_dir(self.survey["prefix"]).mkdir(parents=True, exist_ok=True)
         self.track = Track(self._file(self.survey["prefix"], "track") if self.survey else None)
-        if self.survey:
-            self._number_segments()
         self._raw_log_follow()
         self._load_instruments()
         self._load_externals()
@@ -1539,6 +1535,8 @@ class Recorder:
                                     "The animal's position wasn't calculated.")
                     return warnings
                 true_b = geo.to_true_bearing(float(b), ref, hdg, var)
+                if true_b is not None and ({"Bearing", "BrgRef"} & changed) and (w := self.cog_heading_warning(row)):
+                    warnings.append(w[0].upper() + w[1:])            # 0.90: relative bearings with the GPS course
                 if true_b is None:
                     warnings.append("Can't convert the bearing to true: " + (
                         "no magnetic variation available (set it in Settings)" if ref == "M"
@@ -1811,7 +1809,7 @@ class Recorder:
         if tab == "effort":
             return f"Effort {(row.get('DateTime') or '')[11:19]}"
         spec = schema.TABS.get(tab, {})                  # 0.68: a custom table's row: "Drones D3"
-        return f"{spec.get('title', tab)} {spec.get('prefix') or ''}{row.get(spec.get('seq') or '', '')}".strip()
+        return f"{spec.get('title', tab)} {row.get(spec.get('seq') or '', '')}".strip()
 
     def voice_links(self):
         """Keep each recording's Row and Status in step with its row: deleted (or undone) → no-row; back → saved."""
@@ -2001,25 +1999,6 @@ class Recorder:
             what = ", ".join(c["label"].split(" (")[0] for c in from_record)
             row["Notes"] = f"{row['Notes'].rstrip()} {what} from the survey's instrument record."
 
-    def _number_segments(self):
-        """Effort segments: a new number on each Effort row whose status differs from the row before;
-        rows with the same status as the row before share its number. Kept up to date after every
-        change to the Effort table (not an undo step of its own)."""
-        t = self.tables.get("effort")
-        if t is None or t.path is None:
-            return
-        seg, prev, changed = 0, None, False
-        for i, r in enumerate(t.rows):
-            st = r.get("Effort", "")
-            if i == 0 or st != prev:
-                seg += 1
-            prev = st
-            if r.get("Segment") != str(seg):
-                r["Segment"] = str(seg)
-                changed = True
-        if changed:
-            self._write(t.save)
-
     INSERT_METHODS = {"average": "averaged from the rows before and after",
                       "previous": "copied from the row before", "next": "copied from the row after",
                       "time": "at a time typed in"}
@@ -2070,6 +2049,35 @@ class Recorder:
                 f = 0.0 if t1 == t0 else (when - t0) / (t1 - t0)
                 return a0 + (a1 - a0) * f, b0 + (b1 - b0) * f
         return pts[-1][1], pts[-1][2]
+
+    COG_HEADING_MSG = ("this bearing is relative to the bow (Ref {ref}), but there's no heading sensor (NMEA HDT/HDG) at "
+                       "{when}, so it was turned into a true bearing with the GPS course over ground (COG). A slow or "
+                       "drifting vessel's course can be far from the way its bow points: check the bearing, or take "
+                       "true or magnetic bearings.")
+
+    def heading_from_sensor(self, when: datetime | None) -> bool:
+        """0.90: whether a heading sensor (gyro / compass: NMEA HDT, HDG) gave the heading at a time (within 60 s), rather
+        than the GPS course over ground. None: now."""
+        if when is None or abs(when.timestamp() - time.time()) <= 15:
+            snap = self.state.snapshot()
+            if snap.get("heading") is not None and snap.get("heading_updated") and time.time() - snap["heading_updated"] < 10:
+                return True
+            if when is None:
+                return False
+        pts = (getattr(self, "inst_hist", {}).get("heading_true") or {}).get("points") or []
+        i = bisect.bisect_left(pts, (when.timestamp(), float("-inf")))
+        return any(0 <= j < len(pts) and abs(pts[j][0] - when.timestamp()) <= 60 for j in (i - 1, i))
+
+    def cog_heading_warning(self, row: dict) -> str | None:
+        """0.90: on a shipboard survey, a sighting whose bearing is relative to the bow (Ref R or C) when the heading
+        came from the GPS course, not a heading sensor: the message, else None."""
+        ref = (row.get("BrgRef") or "").strip()
+        if ref not in ("R", "C") or not str(row.get("Bearing") or "").strip() or self.platform()[0] != "Shipboard":
+            return None
+        when = parse_time(row.get("DateTime", ""))
+        if self.heading_from_sensor(when):
+            return None
+        return self.COG_HEADING_MSG.format(ref=ref, when="that time")
 
     def heading_at(self, when: datetime) -> float | None:
         """0.84: the platform's heading at a time, for an inserted row (so relative bearings can be turned into true
@@ -2391,7 +2399,7 @@ class Recorder:
                     raise ValueErrorMsg(f"Every row of {spec['title']} is a {spec['event_type']}: its type can't change.")
                 out[spec["event_column"]] = v
             elif c == "EventNo":
-                out[spec["seq"]] = str(v).lstrip(spec.get("prefix") or "")
+                out[spec["seq"]] = str(v)
             elif schema.column(k, c) is not None:
                 out[c] = v
         return k, rid, out
@@ -2913,13 +2921,13 @@ class Recorder:
             if not ev:
                 continue
             for r in rows(d["file"]):
-                evs.append({**r, "EventNo": f"{d['number']['prefix']}{r.get(d['number']['column'], '')}",
+                evs.append({**r, "EventNo": r.get(d["number"]["column"], ""),
                             "EventType": r.get(ev["column"], "") if ev.get("column") else ev.get("type", "")})
         for r in evs:
             pos = self._marker_pos("events", r)
             if pos:
                 feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [round(pos[1], 6), round(pos[0], 6)]},
-                              "properties": {"name": f"{r.get('EventNo', '')} {r.get('EventType', '')}".strip(),
+                              "properties": {"name": f"{r.get('EventType', '')} {r.get('EventNo', '')}".strip(),   # 0.90: Drone 3
                                              "survey": prefix, "time": r.get("DateTime", ""), "ID": r.get("ID", ""),
                                              "notes": r.get("Notes", "")}})
         if not feats:
@@ -2931,7 +2939,7 @@ class Recorder:
         out = ['<?xml version="1.0" encoding="UTF-8"?>',
                '<gpx version="1.1" creator="Spyhop" xmlns="http://www.topografix.com/GPX/1/1">']
         for tab, name_fn in (("sightings", lambda r: f"S{r['SightNo']} {r['Species']}"),
-                             ("events", lambda r: f"{r['EventNo']} {r['EventType']}"),
+                             ("events", lambda r: f"{r['EventType']} {r['EventNo']}"),
                              ("marks", lambda r: r["Name"])):
             for r in self.tables[tab].rows:
                 pos = self._marker_pos(tab, r)

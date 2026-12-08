@@ -836,7 +836,7 @@ def test_past_survey_as_overlay(rec):
     assert "LineString" in kinds and kinds.count("Point") == 2
     sight = next(f for f in gj["features"] if f["properties"]["name"].startswith("S1"))
     assert sight["properties"]["number"] == "3 + 1 calves" and sight["properties"]["FieldID"] == "Eg-1"
-    ev = next(f for f in gj["features"] if f["properties"]["name"].startswith("E1"))      # 0.68: Events E1
+    ev = next(f for f in gj["features"] if f["properties"]["name"].startswith("Other 1"))      # 0.90: type and number (was E1)
     assert ev["properties"]["ID"] == "X1"
     on = [f for f in gj["features"] if f["geometry"]["type"] == "LineString" and f["properties"]["Effort"] == "ON"]
     assert on and on[0]["properties"]["dash"] is None
@@ -2346,14 +2346,13 @@ def test_effort_kinds_segments_and_insert(rec):
     rec.toggle_effort()                                           # OFF → TRANSECT (the last kind), not ON
     assert e.rows[-1]["Effort"] == "TRANSECT"
     rec.new_row("effort", {"Effort": "FOLLOW"})
-    assert [r["Segment"] for r in e.rows] == ["1", "2", "2", "3", "4", "5"]
+    # 0.90: EffNo, a number for each row that stays with it (replaces the effort segment)
+    assert [r["EffNo"] for r in e.rows] == ["1", "2", "3", "4", "5", "6"]
     assert rec._track_state(datetime.now(timezone.utc) + timedelta(seconds=5)) == "FOLLOW"
-    with pytest.raises(ValueErrorMsg, match="filled in by Spyhop"):
-        rec.edit("effort", e.rows[1]["RowID"], {"Segment": "9"})
-    rec.delete("effort", e.rows[3]["RowID"])                      # OFF gone: TRANSECT ×3 merge
-    assert [r["Segment"] for r in e.rows] == ["1", "2", "2", "2", "3"]
+    rec.delete("effort", e.rows[3]["RowID"])
+    assert [r["EffNo"] for r in e.rows] == ["1", "2", "3", "5", "6"]
     rec.undo("effort")
-    assert [r["Segment"] for r in e.rows] == ["1", "2", "2", "3", "4", "5"]
+    assert [r["EffNo"] for r in e.rows] == ["1", "2", "3", "4", "5", "6"]
     # Insert row: average of the rows either side, with a note; copies; refusals
     s1 = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1"})["row"]
     s2 = rec.new_row("sightings", {"Species": "Fin whale", "Count": "1"})["row"]
@@ -2377,7 +2376,7 @@ def test_effort_kinds_segments_and_insert(rec):
     ins = rec.insert_row("effort", e.rows[-2]["RowID"], "previous")["row"]       # fixing an ended survey is allowed
     assert e.rows[-2]["RowID"] == ins["RowID"] and e.rows[-1]["Effort"] == "End"
     head, merged = rec.merged_rows()
-    assert "Segment" in head
+    assert "EffNo" in head and "Segment" not in head
 
 
 def test_survey_notes_and_column_layout(rec):
@@ -3754,7 +3753,7 @@ def test_voice_press_makes_a_draft_row_and_a_recording(rec, monkeypatch, tmp_pat
         assert note["Status"] == "note" and not note["LinkedTab"]
         made = svc.make_row(note["RowID"], "events")
         assert made["row"]["DateTime"] == note["DateTime"] and made["row"]["Voice"] == "rec=3"
-        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "Events E1"
+        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "Events 1"
         # discard: the clip, its recording and (by default) its draft row go
         n_s = len(rec.tables["sightings"].rows)
         svc.start("sightings")
@@ -3946,7 +3945,7 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     r.edit("other_events", o["RowID"], {"DateTime": "11:05:00"})
     f = r.tables["drones"].get(f["RowID"])
     ev = r.tables["events"].rows
-    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("D1", "Drone flight", "Drones", ""), ("E1", "CTD cast", "Events", "C7")]
+    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("1", "Drone flight", "Drones", ""), ("1", "CTD cast", "Events", "C7")]
     assert ev[0]["RowID"] == f"drones:{f['RowID']}" and ev[0]["DateTime"] == f["DateTime"]
     # an edit to Events goes to the row (e.g. its marker moved); a fixed type can't change
     r.edit("events", ev[1]["RowID"], {"EventType": "Tag deployed", "PlatformLat": "42.1"})
@@ -3961,7 +3960,7 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     r.edit("other_events", o["RowID"], {"PlatformLat": "42.35", "PlatformLon": "-71.06"})       # Boston: on land
     from spyhop import qc
     land = [i for i in qc.run_qc(r)["issues"] if i["row_id"] == o["RowID"]]
-    assert land and all(i["tab"] == "other_events" for i in land) and "E1" in land[0]["label"]
+    assert land and all(i["tab"] == "other_events" for i in land) and "Events 1" in land[0]["label"]
     r.undo("other_events")
     # deleting an Events row deletes its own row (only that: nothing is paired any more)
     r.delete("events", ev[0]["RowID"])
@@ -3980,9 +3979,9 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     names = zipfile.ZipFile(z).namelist()
     assert any(n.endswith("Test_other_events.csv") for n in names) and any(n.endswith("/Test_events.csv") for n in names)
     rows = zcsv(z, "Test_events.csv".join(["/", ""]))
-    assert [x["EventNo"] for x in rows] == ["E1", "D5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Events"
+    assert [x["EventNo"] for x in rows] == ["1", "5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Events"
     m = [x for x in zcsv(z, "_merged.csv") if x["Record"] == "Event"]
-    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("E1", "Events"), ("D5", "Drones")]
+    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("1", "Events"), ("5", "Drones")]
     assert not any(n.endswith("/Test_events.csv") for n in zipfile.ZipFile(r.export(["csv"])).namelist())
     # with no Events table, an event with no table of its own has nowhere to go
     r2 = _custom_rec(tmp_path / "b", ("drones",))
@@ -4415,7 +4414,7 @@ def test_now_times_heading_and_events_id(tmp_path):
     r.edit("drones", f["RowID"], {"Launch": "12:00:00"})
     now = [i for i in qc.run_qc(r)["issues"] if i["check"] == "Now times filled"]
     assert [(i["tab"], i["column"], i["level"]) for i in now] == [("drones", "Land", "warning")]
-    assert schema.column("events", "EventNo")["label"] == "ID" and schema.column("events", "ID")["hidden"]
+    assert schema.column("events", "EventNo")["label"] == "No" and schema.column("events", "ID")["hidden"]
     assert "ID" in [c["key"] for c in R.columns("events")]
 
 
@@ -4614,7 +4613,7 @@ def test_photos_preset_and_rules_on_template_tables(tmp_path):
     assert broken() == [("sightings", "Sighting 1"), ("sightings", "Sighting 3")]
     im = r.new_row("photos", {"SigNo": s1["SightNo"], "Camera": "Camera 1", "FrameStart": "120", "FrameEnd": "100"})["row"]
     # the image for 1 covers its resight 3 too (links to resights are off); the backwards frames are an error
-    assert broken() == [("photos", "Photos PH1")]
+    assert broken() == [("photos", "Photos 1")]
     issue = next(i for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
     assert issue["level"] == "error" and issue["column"] == "FrameEnd"
     r.edit("photos", im["RowID"], {"FrameEnd": "140"})
@@ -4641,7 +4640,7 @@ def test_audio_csv_events_id_and_image_codes(tmp_path):
     assert schema.column("events", "Table")["hidden"]
     r.new_row("other_events", {"EventType": "Other"})
     rows = read_csv(r.export(["events"]))
-    assert rows[0]["Table"] == "Events" and rows[0]["EventNo"] == "E1"
+    assert rows[0]["Table"] == "Events" and rows[0]["EventNo"] == "1"
     s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
     im = r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1", "ImageCode": "Left head; Left body"})["row"]
     assert im["ImageCode"] == "Left head; Left body"
@@ -5040,7 +5039,7 @@ def test_official_templates_index(tmp_path, monkeypatch):
     from spyhop import templates
     assert templates.official_index_url() == "https://raw.githubusercontent.com/hansenjohnson/spyhop-templates/main/index.json"
     (tmp_path / "index.json").write_text(json.dumps({"format": 1, "templates": [
-        {"name": "narwc", "version": "2.1", "description": "NARWC", "min_spyhop": "0.89.0", "file": "zips/narwc.spyhop-template.zip"},
+        {"name": "narwc", "version": "2.2", "description": "NARWC", "min_spyhop": "0.90.0", "file": "zips/narwc.spyhop-template.zip"},
         {"name": "later", "version": "1.0", "min_spyhop": "99.0", "file": "zips/later.spyhop-template.zip"},
         {"name": "broken"}]}), encoding="utf-8")
     monkeypatch.setenv("SPYHOP_OFFICIAL_TEMPLATES", (tmp_path / "index.json").as_uri())
@@ -5215,3 +5214,37 @@ def test_089_crew_shown_fieldid_combined_position_at(tmp_path):
     assert d["LaunchLat"] == "41.950000" and d["LaunchLon"] == "-70.300000"
     r.edit("drones", d["RowID"], {"Launch": (t0 + timedelta(seconds=500)).isoformat()})    # far from the track: blank
     assert r.tables["drones"].get(d["RowID"])["LaunchLat"] == ""
+
+
+def test_090_effno_no_prefix_and_cog_heading_warning(tmp_path):
+    """0.90: Effort rows numbered EffNo (no effort segment); the template's tables have no number prefix; on a
+    shipboard survey, a relative bearing with no heading sensor (the GPS course stands in) is warned about."""
+    from spyhop import tables as T, qc
+    assert schema.TABS["effort"]["seq"] == "EffNo" and schema.column("effort", "Segment") is None
+    assert all("prefix" not in p["number"] for p in T.PRESETS.values())
+    r = Recorder(tmp_path)
+    r.cfg.save_tables([T.preset("drones")])
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,0.4,045.0,041126,14.5,W"))
+    r.start_survey("T90", {"platform_type": "Shipboard"})
+    assert "prefix" not in schema.TABS["drones"]
+    assert [x["EffNo"] for x in r.tables["effort"].rows] == ["1"]
+    r.new_row("effort", {"Effort": "ON"})
+    assert [x["EffNo"] for x in r.tables["effort"].rows] == ["1", "2"]
+    d = r.new_row("drones", {"Aircraft": "Other"})["row"]
+    assert d["Flight"] == "1"
+    # a relative bearing, no heading sensor: a warning as it's typed, and in the Error check
+    out = r.new_row("sightings", {"Species": "Fin whale", "Count": "1"})
+    s = out["row"]
+    res = r.edit("sightings", s["RowID"], {"Bearing": "30", "BrgRef": "R", "Distance": "1"})
+    assert any("GPS course over ground" in w for w in res.get("warnings", [])), res
+    hits = [i for i in qc.run_qc(r)["issues"] if i["check"] == "Relative bearings and the GPS course"]
+    assert hits and hits[0]["row_id"] == s["RowID"] and hits[0]["level"] == "warning"
+    # a true bearing, or a heading sensor: no warning
+    r.edit("sightings", s["RowID"], {"BrgRef": "T"})
+    assert not [i for i in qc.run_qc(r)["issues"] if i["check"] == "Relative bearings and the GPS course"]
+    r.edit("sightings", s["RowID"], {"BrgRef": "R"})
+    r.decoder.feed(with_checksum("HEHDT,047.0,T"))
+    assert r.heading_from_sensor(None)
+    import time as _t
+    r.inst_hist["heading_true"] = {"label": "Heading", "unit": "°T", "points": [(_t.time(), 47.0)]}
+    assert r.cog_heading_warning(r.tables["sightings"].get(s["RowID"])) is None

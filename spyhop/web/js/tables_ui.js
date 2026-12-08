@@ -114,7 +114,7 @@ export class TablesEditor {
     const inp = (label, value, on, attrs = {}) => el('label', { class: 'row' }, label, el('input', { type: 'text', value: value ?? '', disabled: lock, oninput: (e) => on(e.target.value), ...attrs }));
     const ets = (this.S.config.lists.event_types || []).map((r) => r.name);
     t.standard ||= { time: true, position: true, heading: false, notes: true };
-    t.number ||= { column: 'ID', prefix: '' };
+    t.number ||= { column: 'ID' };
     const std = ['time', 'position', 'position_hidden', 'notes'].map((k) => el('label', { class: 'check' },
       el('input', { type: 'checkbox', class: `tbl-std-${k}`, checked: !!t.standard[k], disabled: lock || (k === 'position_hidden' && !t.standard.position),
         onchange: (e) => { t.standard[k] = e.target.checked; this.mark(); if (k === 'position') this.render(); } }),
@@ -127,7 +127,6 @@ export class TablesEditor {
         inp('Key (no spaces)', t.key, (v) => set('key', v.toLowerCase()), { id: 'tbl-key' }),
         inp('File name part', t.file, (v) => set('file', v), { id: 'tbl-file', title: '<survey>_<this>.csv' }),
         inp('Number column', t.number.column, (v) => { t.number.column = v; this.mark(); }, { id: 'tbl-numcol' }),
-        inp('Number prefix (e.g. D → D1)', t.number.prefix, (v) => { t.number.prefix = v; this.mark(); }, { id: 'tbl-prefix' }),
         this.eventField(t, lock, ets),
         this.perParentField(t, lock)),
       el('div', { class: 'grid2 checks' }, std),
@@ -385,7 +384,7 @@ export class TablesEditor {
     this.start();
     let n = 1;
     while (this.draft.some((x) => x.key === `table${n}`)) n++;
-    this.draft.push({ key: `table${n}`, label: `Table ${n}`, file: `table${n}`, number: { column: 'ID', prefix: '' },
+    this.draft.push({ key: `table${n}`, label: `Table ${n}`, file: `table${n}`, number: { column: 'ID' },
       standard: { time: true, position: true, heading: false, notes: true }, columns: [] });
     this.sel = this.draft.length - 1;
     this.selB = null;

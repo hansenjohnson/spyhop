@@ -40,14 +40,12 @@ const { chromium } = require('playwright');
     if (r.Behaviors !== 'Logging, resting') throw new Error(JSON.stringify(r.Behaviors));
   });
 
-  await step('The number column takes the place of # (Sightings, a template table); Effort keeps #', async () => {
-    const first = (tab) => p.evaluate((t) => wsr.grids[t].wrap.querySelector('thead th')?.textContent, tab);
-    const th = await first('sightings');
-    if (th.trim() === '#' || !/Sig/.test(th)) throw new Error(th);
-    if (await p.evaluate(() => wsr.grids.sightings.wrap.querySelectorAll('td.rownum').length)) throw new Error('# still there');
-    const ev = await first('other_events');
-    if (ev.trim() === '#') throw new Error('Events: ' + ev);
-    if ((await first('effort')).trim() !== '#') throw new Error('Effort lost #');
+  await step('Every table has # (0.90; 0.87–0.89: the number column took its place), then its number column', async () => {
+    const heads = (tab) => p.evaluate((t) => [...wsr.grids[t].wrap.querySelectorAll('thead th')].slice(0, 2).map((x) => x.textContent.trim()), tab);
+    for (const [tab, no] of [['sightings', 'SigNo'], ['effort', 'EffNo'], ['other_events', 'EventNo']]) {
+      const h = await heads(tab);
+      if (h[0] !== '#' || h[1] !== no) throw new Error(`${tab}: ${h.join(' | ')}`);
+    }
   });
 
   await step('Survey → Tables: a new table’s number column is ID', async () => {

@@ -87,7 +87,7 @@ export class Grid {
   // the editing bar: the column's name, the input, ⌨ (for a drop-down) and Done, kept at the top of the visible area
   touchBar(col, r, input, list) {
     const bar = el('div', { class: 'touch-edit', role: 'group', 'aria-label': `Editing ${col.label}` },
-      el('span', { class: 'te-label' }, col.label, el('span', { class: 'hint' }, ` · ${this.spec.seq ? `${this.spec.title} ${this.spec.prefix || ''}${r[this.spec.seq] ?? ''}` : `${this.spec.title} row ${this.rows.indexOf(r) + 1}`}`)), input);
+      el('span', { class: 'te-label' }, col.label, el('span', { class: 'hint' }, ` · ${this.spec.seq ? `${this.spec.title} ${r[this.spec.seq] ?? ''}` : `${this.spec.title} row ${this.rows.indexOf(r) + 1}`}`)), input);
     if (list) {
       input.setAttribute('inputmode', 'none');       // pick from the list: no keyboard unless asked for
       bar.append(el('button', { class: 'te-kb', title: 'Type instead (shows the keyboard)', onmousedown: (e) => e.preventDefault(),
@@ -318,14 +318,12 @@ export class Grid {
     for (const s of this.app.S.config.lists.event_types || []) evColors[s.name] = s.color;
 
     this._sig = this.layoutSig();
-    // 0.87: a table whose number column (SigNo, a table's ID…) comes first shows it in place of the row position (#):
-    // the number stays with its row (links use it) and selects the row like # did
-    const merged = this.cols[0]?.type === 'seq';
-    const thead = el('thead', {}, el('tr', {}, merged ? null : el('th', { class: 'rownum' }, '#'),
-      this.cols.map((c, ci) => {
+    // 0.90: every table shows # (the row's place: count the rows) and its number column (SigNo, EffNo, a table's ID:
+    // it stays with its row) as an ordinary column (0.87–0.89: the number column took #'s place)
+    const thead = el('thead', {}, el('tr', {}, el('th', { class: 'rownum' }, '#'),
+      this.cols.map((c) => {
         const w = this.widthOf(c);
         const th = el('th', {
-          class: merged && ci === 0 ? 'rownum-id' : null,
           'data-key': c.key, title: `${c.key}${c.auto || c.readonly ? ' (filled in automatically)' : ''} · drag to move, drag the edge to resize`,
           style: w ? { width: `${w}px`, minWidth: `${w}px`, maxWidth: `${w}px` } : c.width ? { minWidth: `${c.width}px` } : null }, c.label);
         this.wireHeader(th, c);
@@ -346,9 +344,7 @@ export class Grid {
       const re = rs?.isResight(r);
       const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs)].filter(Boolean).join(' ');
       const tr = el('tr', { 'data-id': r.RowID, class: cls || null });
-      // (the number cell stays a cell: a number can be corrected, and its links follow)
-      const num = merged ? el('td', { class: `rownum-id t-seq${this.cols[0].auto || this.cols[0].readonly ? ' auto' : ''}`, 'data-key': this.cols[0].key }, this.display(this.cols[0], r[this.cols[0].key] ?? ''))
-        : el('td', { class: 'rownum', title: 'Select row' }, i + 1);
+      const num = el('td', { class: 'rownum', title: 'Select row' }, i + 1);
       const rowHit = qc?.get(`${r.RowID}|#`);
       if (rowHit) mark(num, rowHit);
       if (r.Voice && /rec=\d+/.test(r.Voice) && !this.app.S.viewer && this.app.voice?.hasRecording(/rec=(\d+)/.exec(r.Voice)[1])) {      // 0.64: made by a recording: ▶ plays it
@@ -357,7 +353,7 @@ export class Grid {
       }
       tr.append(num);
       const vf = r.Voice ? voiceFlags(r.Voice) : null;        // 0.66: cells filled from speech
-      for (const c of merged ? this.cols.slice(1) : this.cols) {
+      for (const c of this.cols) {
         const v = r[c.key] ?? '';
         const td = el('td', { 'data-key': c.key, class: `t-${c.type}${c.auto || c.readonly ? ' auto' : ''}` });
         if (c.key === 'DateTime' && v) { const p = timeParts(v, this.app.clock()); td.title = p ? `${p.date} ${p.time} ${p.abbr}` : v; }

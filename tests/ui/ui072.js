@@ -97,7 +97,7 @@ const { chromium } = require('playwright');
 
   await step('Events: the ID goes to the event’s own row', async () => {
     const chip = p.locator('#pane-events td[data-key=EventNo] .link-chip').first();
-    if ((await chip.innerText()).trim() !== 'E1') throw new Error(await chip.innerText());
+    if ((await chip.innerText()).trim() !== '1') throw new Error(await chip.innerText());
     await chip.click(); await p.waitForTimeout(500);
     if (!(await p.locator('#pane-other_events').isVisible())) throw new Error('not in Other events');
   });

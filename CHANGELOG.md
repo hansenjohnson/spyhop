@@ -6,6 +6,13 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.90.0 — 2026-12-08
+
+- **# in every table:** the row's place (it renumbers when rows are added or removed, so it counts the rows), followed by the table's own number, which stays with the row: SigNo, **EffNo**, RecNo, or a template table's number column. (0.87–0.89 showed the number column in place of #.)
+- **EffNo** numbers the Effort rows and replaces the effort segment (Seg) and its setting.
+- **No number prefix** for the template's tables (D1 → 1): the Log shows the Event and its **No**; map labels and overlays say "Drone flight 3".
+- **Relative bearings and the GPS course** (shipboard surveys): a warning as a bearing relative to the bow (Ref R or C) is entered when there's no heading sensor (VesHdg is then the GPS course, which can be far from the bow's direction when the vessel is slow or drifting), and an Error check warning for each such sighting.
+
 ## 0.89.0 — 2026-12-08
 
 - **Combining resights** (Tools → Resights): one set of rules for making one record of a sighting and its resights, the same for every sighting: Species and IDrel (by default the most reliable ID), Num and Prec (the most precise count), Calves, Behaviors (all), Photos (the highest), and Time and position (with Num). They're used by the NARWC export and the new **Merged CSV file, resights combined**, and are part of the template. The NARWC values chosen sighting by sighting (0.77–0.88) are gone.

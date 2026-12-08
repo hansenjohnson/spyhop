@@ -71,16 +71,16 @@ const { chromium } = require('playwright');
     if (!(await p.locator('#pane-other_events').isVisible())) throw new Error('not on Other events');
   });
 
-  await step('a Drones row shows in Events as D1 · Drone flight, in time order', async () => {
+  await step('a Drones row shows in Events as 1 · Drone flight, in time order', async () => {
     await p.evaluate(() => wsr.showTab('drones')); await p.waitForTimeout(300);
     if (!(await p.locator('#rec-drones').count())) throw new Error('no Record button');
     await p.click('#pane-drones .toolbar button.primary'); await p.waitForTimeout(1000);
     const ev = await rows('events');
-    if (ev.map((e) => `${e.EventNo}/${e.EventType}/${e.Table}`).join('|') !== 'E1/CTD cast/Events|D1/Drone flight/Drones') throw new Error(JSON.stringify(ev));
+    if (ev.map((e) => `${e.EventNo}/${e.EventType}/${e.Table}`).join('|') !== '1/CTD cast/Events|1/Drone flight/Drones') throw new Error(JSON.stringify(ev));
     await p.evaluate(() => wsr.showTab('events')); await p.waitForTimeout(400);
     const n = await p.locator('#pane-events tbody tr').count();
     const chips = await p.locator('#pane-events td[data-key=EventNo] .link-chip').allTextContents();   // 0.72: the ID is the link
-    if (n !== 2 || chips.map((c) => c.trim()).join('|') !== 'E1|D1') throw new Error(`${n} ${chips}`);
+    if (n !== 2 || chips.map((c) => c.trim()).join('|') !== '1|1') throw new Error(`${n} ${chips}`);
   });
 
   await step('the ID chip, Go to its row and typing all go to the event’s own row', async () => {
@@ -103,10 +103,10 @@ const { chromium } = require('playwright');
     if ((await rows('events'))[0].ID !== 'C8') throw new Error('not updated');
     await p.evaluate(() => wsr.showTab('events')); await p.waitForTimeout(300);
     const txt = await p.evaluate(() => { const r = wsr.S.tables.events.rows[1]; const w = wsr.map.popupContent ? wsr.map.popupContent('events', r.RowID) : null; return w ? w.textContent : ''; });
-    if (txt && !/Drones D1/.test(txt)) throw new Error(txt.slice(0, 200));
+    if (txt && !/Drones 1/.test(txt)) throw new Error(txt.slice(0, 200));
   });
 
-  await step('Blow → Drones: Flight picker lists the flights, chip says D1 · … · Drone flight', async () => {
+  await step('Blow → Drones: Flight picker lists the flights, chip says 1 · … · Drone flight', async () => {
     const sid = (await rows('sightings'))[0].RowID;
     await p.evaluate((id) => wsr.selectRow('sightings', id), sid); await p.waitForTimeout(300);
     await p.evaluate(() => wsr.selectRow('drones', wsr.S.tables.drones.rows[0].RowID)); await p.waitForTimeout(300);
@@ -116,11 +116,11 @@ const { chromium } = require('playwright');
     if (String(bl.SigNo) !== '1') throw new Error(JSON.stringify(bl));
     await p.click('#pane-blow tbody tr:first-child td[data-key=Flight]'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
     const opts = await p.locator('.dd-item, .dropdown li, .combo-list li').allTextContents();
-    if (!opts.length || !opts.some((o) => /D1/.test(o) && /Drone flight/.test(o))) throw new Error(opts.join(' / '));
+    if (!opts.length || !opts.some((o) => /^1\d\d:\d\d · Drone flight/.test(o))) throw new Error(opts.join(' / '));
     await p.keyboard.press('Escape'); await p.waitForTimeout(200);
     await api('/api/tab/blow/edit', { id: bl.RowID, updates: { Flight: '1' } }); await p.waitForTimeout(500);
     const chip = (await p.locator('#pane-blow td[data-key=Flight] .link-chip').textContent()).trim();
-    if (!/^D1 · \d\d:\d\d · Drone flight$/.test(chip)) throw new Error(chip);
+    if (!/^1 · \d\d:\d\d · Drone flight$/.test(chip)) throw new Error(chip);
   });
 
   await step('Links panel: a Drones row (and its Log row) shows “Linked from Blow”', async () => {
@@ -131,7 +131,7 @@ const { chromium } = require('playwright');
     if (!/Blow \(1\)/.test(t)) throw new Error(t.slice(0, 300));
     await p.evaluate(() => wsr.selectRow('events', wsr.S.tables.events.rows[1].RowID)); await p.waitForTimeout(400);
     t = await p.locator('#pane-events .links-panel').textContent();
-    if (!/Drones D1/.test(t) || !/Blow \(1\)/.test(t) || !/Its row/.test(t)) throw new Error(t.slice(0, 300));
+    if (!/Drones 1/.test(t) || !/Blow \(1\)/.test(t) || !/Its row/.test(t)) throw new Error(t.slice(0, 300));
   });
 
   await step('renumbering a flight asks, and Blow follows', async () => {
@@ -139,7 +139,7 @@ const { chromium } = require('playwright');
     await p.dblclick('#pane-drones tbody tr:first-child td[data-key=Flight]'); await p.waitForTimeout(300);
     await p.keyboard.press('Control+A'); await p.keyboard.type('4'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
     await modalClick('Change it and the links'); await p.waitForTimeout(500);
-    if (String((await rows('blow'))[0].Flight) !== '4' || (await rows('events'))[1].EventNo !== 'D4') throw new Error('not renumbered');
+    if (String((await rows('blow'))[0].Flight) !== '4' || (await rows('events'))[1].EventNo !== '4') throw new Error('not renumbered');
   });
 
   await step('deleting a flight: one plain question, Events follows, Undo in Drones', async () => {

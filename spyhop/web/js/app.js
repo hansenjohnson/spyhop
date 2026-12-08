@@ -194,7 +194,6 @@ class App {
   // an optional column (schema optional=…) is shown or not: Settings → General → Tables (Effort's Seg)
   columnShown(c) {
     if (!c.optional) return true;
-    if (c.optional === 'segment') return (this.S.config.settings.segment_column || 'show') !== 'hide';
     return true;
   }
   // the survey clock for timeParts(): 'local', 'UTC', a fixed 'UTC±hh:mm', or (from the platform's
@@ -1396,7 +1395,7 @@ class App {
     if (!r) { toast('Select a row first (click a cell).', 'warn'); return; }
     const n = this.S.tables[tab].rows.indexOf(r) + 1;
     const spec = this.S.schema.tabs[tab];
-    const what = r.SightNo ? `sighting ${r.SightNo}` : spec?.custom && spec.seq && r[spec.seq] ? `${spec.title} ${spec.prefix || ''}${r[spec.seq]}` : `row ${n}`;
+    const what = r.SightNo ? `sighting ${r.SightNo}` : spec?.custom && spec.seq && r[spec.seq] ? `${spec.title} ${r[spec.seq]}` : `row ${n}`;
     if (!await confirmBox('Delete row?', `Delete ${what}? You can undo this.`, 'Delete', true)) return;
     try { await api(`/api/tab/${tab}/delete`, { id: r.RowID }); } catch {}
     const rows = this.S.tables[tab].rows;
@@ -3010,7 +3009,7 @@ class App {
   }
 
 
-  // Settings → General → Tables: Sightings row colors, the effort segment column, column layout
+  // Settings → General → Tables: Sightings row colors, the Log tab, column layout (0.90: no effort segment column)
   tablesSection(sec, sel) {
     const d = this.S.config.display;
     const lay = this.S.config.settings.column_layout || {};
@@ -3019,9 +3018,8 @@ class App {
         el('label', { class: 'row' }, 'Sightings row colors', el('select', { id: 'row-colors', onchange: (e) => this.saveDisplay({ sightings_row_colors: e.target.value }) },
           [['none', 'None'], ['alternate', 'Alternating'], ['resights', 'Highlight resights'], ['groups', 'Group resights']]
             .map(([v, l]) => el('option', { value: v, selected: (d.sightings_row_colors || 'resights') === v }, l)))),
-        el('label', { class: 'row' }, 'Effort segment column', sel('segment_column', [['show', 'Shown'], ['hide', 'Hidden']])),
         el('label', { class: 'row' }, 'Log tab', sel('event_log', [['auto', 'Automatic'], ['show', 'Shown'], ['hide', 'Hidden']]))),
-      el('p', { class: 'hint help' }, 'Group resights gives each sighting that has resights, and its resights, a color of their own. The effort segment (Seg) is numbered by Spyhop: a new number each time the effort status changes. ',
+      el('p', { class: 'hint help' }, 'Group resights gives each sighting that has resights, and its resights, a color of their own. ',
         'The Log lists the events of all the template’s event tables together, in time order (it’s made from them: add and change events in their own tables). Automatic shows it when the template has two or more event tables; the setting travels with the template. ',
         'Drag a column header to move it, or the edge of a header to change its width; the order and widths are kept on this computer only. Double-click the bar between two panes to put it back where it started.'),
       el('div', { class: 'btnrow' },

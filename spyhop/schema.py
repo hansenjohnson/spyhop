@@ -136,16 +136,16 @@ TABS = {
     "effort": {
         "title": "Effort",
         "marker": False,
-        "seq": None,
+        "seq": "EffNo",                  # 0.90: a number for each Effort row (replaces the effort segment, Seg)
         "columns": COMMON_HEAD + [
+            col("EffNo", "seq", "EffNo", width=55, copy=False,
+                help="Effort row number, assigned automatically (1, 2, 3…). It stays with the row when rows are added or removed (# is the row's place in the table)."),
             col("DateTime", "datetime", "Time", auto=True, copy=False, help=T_HELP),
             col("PlatformLat", "lat", "PlatformLat", auto=True, copy=False, help="Platform latitude from GPS when the row was added."),
             col("PlatformLon", "lon", "PlatformLon", auto=True, copy=False, help="Platform longitude from GPS when the row was added."),
             dict(VESHDG),
             col("Effort", "choice", "Effort", list="effort", width=60,
                 help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Survey → Dropdowns → Effort."),
-            col("Segment", "int", "Seg", width=45, copy=False, skip=True, readonly=True, optional="segment",
-                help="Effort segment: numbered by Spyhop, a new number each time the effort status changes from the row before (e.g. ON → OFF). Rows with the same status in a row share it."),
             # 0.84: the observers' altitude on this stretch of effort (it sets how far they can see)
             col("Altitude", "float", "Alt", width=55, copy=False,
                 help="Observer altitude for this stretch of effort, in the altitude unit (Settings → General → Altitude and reticles): the observers’ eye height above the water, or the aircraft’s altitude. It sets how far out the observers can search. Filled in from the default observer altitude (or the GPS altitude) for each new row."),
@@ -182,7 +182,7 @@ TABS = {
         "seq": "",
         "columns": [
             col("RowID", "hidden", "RowID", hidden=True),
-            col("EventNo", "text", "ID", width=60, readonly=True, help="The event's ID: its row's number in its own table, with the table's prefix (E3, D1, C2…). Click it to go to that row."),
+            col("EventNo", "text", "No", width=50, readonly=True, help="The event's number in its own table (with Event, it says which row: Drone 3). Click it to go to that row."),
             col("DateTime", "datetime", "Time", readonly=True, help=T_HELP),
             col("PlatformLat", "lat", "PlatformLat", readonly=True, help="Where it happened (from its row)."),
             col("PlatformLon", "lon", "PlatformLon", readonly=True, help="Where it happened (from its row)."),

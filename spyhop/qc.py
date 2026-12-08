@@ -262,8 +262,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             return f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}"
         if tab in schema.CUSTOM:                     # 0.69
             sp = schema.TABS[tab]
-            return f"{sp['title']} {sp.get('prefix') or ''}{r.get(sp['seq']) or '?'}"
-        return f"Effort row {i + 1}" + (f" ({r.get('Effort')})" if r.get("Effort") else "")
+            return f"{sp['title']} {r.get(sp['seq']) or '?'}"
+        return f"Effort {r.get('EffNo') or f'row {i + 1}'}" + (f" ({r.get('Effort')})" if r.get("Effort") else "")
 
     # ---- survey details
     meta = rec.read_meta()
@@ -359,7 +359,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             last_t = t
 
     # ---- numbering
-    for tab, rows, key, word in (("sightings", S, "SightNo", "Sighting"),):      # 0.68: events are numbered in their tables
+    # 0.68: events are numbered in their tables; 0.90: Effort's EffNo too
+    for tab, rows, key, word in (("sightings", S, "SightNo", "Sighting"), ("effort", E, "EffNo", "Effort row")):
         seen = {}
         for i, r in enumerate(rows):
             n = (r.get(key) or "").strip()
@@ -697,6 +698,13 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             add("info", "Species identification", "An unidentified species with IDrel Definite — is that what you meant?",
                 "sightings", r, "IDrel", name)
 
+    # ---- 0.90: relative bearings turned into true ones with the GPS course (no heading sensor) on a shipboard survey
+    for i, r in enumerate(S):
+        w = rec.cog_heading_warning(r)
+        if w:
+            add("warning", "Relative bearings and the GPS course", f"Sighting {r.get('SightNo') or '?'}: {w}",
+                "sightings", r, "BrgRef", lab("sightings", r, i))
+
     # ---- resights: the animals' swim speed from one sighting of them to the next (as Tools → Resights)
     def animal_pos(r):
         return _pos(r, "SigLat", "SigLon") or _pos(r, "PlatformLat", "PlatformLon")
@@ -850,5 +858,8 @@ CHECKS = [
     ("Glare bearings", "With Glare None, Gstart and Gend are NA; with any other glare they're given (an error if not), with a Gref, and are 0–360° (1–12 for clock bearings)."),
     ("Resight swim speeds", f"The animals don’t swim faster than {LIMITS['max_resight_kn']:g} kn from one sighting of them to the next (warning; positions from SigLat/SigLon, else the platform’s)."),
     ("Rules", "Your team's rules (Tools → Rules, part of the template): each row that breaks one is listed with the rule's level and message. The default rule: Num is at least Calves."),
+    ("Relative bearings and the GPS course", "Shipboard surveys: a sighting's bearing relative to the bow (Ref R or C) "
+     "when there was no heading sensor (NMEA HDT/HDG), so the vessel heading is the GPS course over ground, which can be far "
+     "from the way the bow points when the vessel is slow or drifting."),
     ("No duplicate records", "A sighting with the same time, species, number and position as another (entered twice)."),
 ]

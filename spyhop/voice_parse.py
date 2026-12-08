@@ -415,7 +415,7 @@ KEYWORDS = {
         "Port": (["port"], []),
         "Recorder": (["recorder", "data", "center", "centre"], []),
         "Starboard": (["starboard", "stbd"], []),
-        "Segment": (["segment"], []),
+        "EffNo": (["effort number", "eff no"], []),
     },
     "events": {
         "ID": (["id", "number", "serial", "station"], []),
@@ -969,7 +969,7 @@ class _Parser:
 
     # -- numbers with no keyword, in the script's order
     LIMITS = {"Bearing": (0, 360), "SeaState": (0, 12), "Calves": (0, 1e9), "Count": (1, 1e9), "Distance": (0, 1e9)}
-    NO_FALLBACK = {"GlareStart", "GlareEnd", "Segment", "Altitude", "ResightOf", "VesHdg", "AnHead"}
+    NO_FALLBACK = {"GlareStart", "GlareEnd", "EffNo", "Altitude", "ResightOf", "VesHdg", "AnHead"}
 
     def order_fallback(self):
         """Numbers said with no keyword go to the script's number columns in order (the first sure, others unsure)."""

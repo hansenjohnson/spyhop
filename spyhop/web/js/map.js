@@ -1047,7 +1047,7 @@ export class MapView {
       const d = distM([e.latlng.lat, e.latlng.lng], [+p.PlatformLat, +p.PlatformLon]);
       if (d < bd) { bd = d; best = p; }
     }
-    // 0.46: the effort and segment in force at that point, from the Effort table as it is now
+    // 0.46: the effort in force at that point, from the Effort table as it is now (0.90: its EffNo, not a segment)
     const rows = this.app.S.tables.effort?.rows;
     const errRow = errorAt ? [...(rows || [])].filter((r) => r.Effort === 'ERROR' && new Date(r.DateTime) <= new Date(errorAt)).at(-1) : null;
     const er = errRow || effortRowAt(rows, best.DateTime);
@@ -1058,7 +1058,7 @@ export class MapView {
       <tr><th>Position</th><td>${fmtPos(best.PlatformLat, best.PlatformLon, fmt)}</td></tr>
       <tr><th>SOG</th><td>${esc(best.SOG)} kn</td></tr><tr><th>COG</th><td>${esc(best.COG)}°T</td></tr>
       <tr><th>Effort</th><td>${esc(st)}</td></tr>
-      <tr><th>Segment</th><td>${er?.Segment ? esc(er.Segment) : '—'}</td></tr>
+      <tr><th>Effort row</th><td>${er?.EffNo ? `EffNo ${esc(er.EffNo)}` : '—'}</td></tr>
       ${errRow?.Notes ? `<tr><th>Notes</th><td>${esc(errRow.Notes)}</td></tr>` : ''}</table>`).openOn(this.map);
   }
 
@@ -1246,7 +1246,7 @@ export class MapView {
       const parts = spec.columns.filter((c) => !['RowID', 'DateTime', 'PlatformLat', 'PlatformLon', 'VesHdg', 'Notes', 'Voice', 'ID', spec.seq, spec.event_column].includes(c.key) && o[c.key] && c.type !== 'links')
         .slice(0, 4).map((c) => (c.type === 'datetime' ? `${c.label} ${tm(o[c.key])}` : o[c.key]));
       wrap.append(el('div', { class: 'pop-owner' }, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.map.closePopup(); this.app.goToEventRow(r); } },
-        `${spec.title} ${spec.prefix || ''}${o[spec.seq]}`), parts.length ? ` · ${parts.join(' · ')}` : ''));
+        `${spec.title} ${o[spec.seq]}`), parts.length ? ` · ${parts.join(' · ')}` : ''));
     }
     const what = { sightings: 'Sightings', events: 'Events', marks: 'Waypoints' }[tab];
     wrap.append(el('div', { class: 'pop-btns' },
