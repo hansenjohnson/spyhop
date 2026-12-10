@@ -1395,7 +1395,7 @@ class App {
     if (!r) { toast('Select a row first (click a cell).', 'warn'); return; }
     const n = this.S.tables[tab].rows.indexOf(r) + 1;
     const spec = this.S.schema.tabs[tab];
-    const what = r.SightNo ? `sighting ${r.SightNo}` : spec?.custom && spec.seq && r[spec.seq] ? `${spec.title} ${r[spec.seq]}` : `row ${n}`;
+    const what = r.SightNo ? `sighting ${r.SightNo}` : spec?.custom && spec.seq && r[spec.seq] ? `${spec.title} ${spec.prefix || ''}${r[spec.seq]}` : `row ${n}`;
     if (!await confirmBox('Delete row?', `Delete ${what}? You can undo this.`, 'Delete', true)) return;
     try { await api(`/api/tab/${tab}/delete`, { id: r.RowID }); } catch {}
     const rows = this.S.tables[tab].rows;

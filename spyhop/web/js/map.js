@@ -1065,7 +1065,7 @@ export class MapView {
   // ---------------------------------------------------------------- markers
   rowPos(tab, r) {
     const pairs = { sightings: [['SigLat', 'SigLon'], ['PlatformLat', 'PlatformLon']],
-      events: [['MapLat', 'MapLon']], marks: [['Lat', 'Lon']] }[tab] || [];      // 0.92: events where their table puts them
+      events: [['PlatformLat', 'PlatformLon']], marks: [['Lat', 'Lon']] }[tab] || [];      // 0.93: events at the platform position (0.92: Map from)
     for (const [a, b] of pairs) if (r[a] !== '' && r[b] !== '' && !isNaN(+r[a]) && !isNaN(+r[b]) && r[a] !== undefined) return [+r[a], +r[b]];
     return null;
   }
@@ -1246,7 +1246,7 @@ export class MapView {
       const parts = spec.columns.filter((c) => !['RowID', 'DateTime', 'PlatformLat', 'PlatformLon', 'VesHdg', 'Notes', 'Voice', 'ID', spec.seq, spec.event_column].includes(c.key) && o[c.key] && c.type !== 'links')
         .slice(0, 4).map((c) => (c.type === 'datetime' ? `${c.label} ${tm(o[c.key])}` : o[c.key]));
       wrap.append(el('div', { class: 'pop-owner' }, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.map.closePopup(); this.app.goToEventRow(r); } },
-        `${spec.title} ${o[spec.seq]}`), parts.length ? ` · ${parts.join(' · ')}` : ''));
+        `${spec.title} ${spec.prefix || ''}${o[spec.seq]}`), parts.length ? ` · ${parts.join(' · ')}` : ''));
     }
     const what = { sightings: 'Sightings', events: 'Events', marks: 'Waypoints' }[tab];
     wrap.append(el('div', { class: 'pop-btns' },

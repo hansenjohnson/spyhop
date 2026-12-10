@@ -182,7 +182,7 @@ TABS = {
         "seq": "",
         "columns": [
             col("RowID", "hidden", "RowID", hidden=True),
-            col("EventNo", "text", "No", width=50, readonly=True, help="The event's number in its own table (with Event, it says which row: Drone 3). Click it to go to that row."),
+            col("EventNo", "text", "No", width=50, readonly=True, help="The event's number in its own table, with the table's prefix if it has one (D3: row 3 of Drones). Click it to go to that row."),
             col("DateTime", "datetime", "Time", readonly=True, help=T_HELP),
             col("PlatformLat", "lat", "PlatformLat", readonly=True, help="Where it happened (from its row)."),
             col("PlatformLon", "lon", "PlatformLon", readonly=True, help="Where it happened (from its row)."),
@@ -194,10 +194,8 @@ TABS = {
             # number), but Rules can test it (e.g. CTD casts need an ID)
             {**col("ID", "text", "ID", hidden=True, readonly=True, help="The ID column of the event's own row, if its table has one."), "rules": True},
             col("Notes", "text", "Notes", width=280, readonly=True, help="The row's notes."),
-            # 0.92: on the map or not (its row's Map; off when its table has no Map column), and where (Map from)
+            # 0.92: on the map or not (its row's Map; off when its table has no Map column), at the platform position
             col("Map", "bool", "Map", width=40, readonly=True, help="On the map: its row's Map tick (tick it in the event's own table). An event whose table has no Map column isn't on the map."),
-            col("MapLat", "lat", "MapLat", hidden=True, readonly=True),
-            col("MapLon", "lon", "MapLon", hidden=True, readonly=True),
             col("SrcTab", "hidden", "SrcTab", hidden=True),
             col("SrcRowID", "hidden", "SrcRowID", hidden=True),
         ],
@@ -253,7 +251,7 @@ TABS = {
 # Columns used to place each tab's marker on the map (lat, lon), first non-empty wins.
 MARKER_POS = {
     "sightings": [("SigLat", "SigLon"), ("PlatformLat", "PlatformLon")],
-    "events": [("MapLat", "MapLon")],             # 0.92: the position its table puts it at (Survey → Tables → Map from)
+    "events": [("PlatformLat", "PlatformLon")],   # 0.93: always the platform position (0.92: Map from)
     "marks": [("Lat", "Lon")],
     "recordings": [("PlatformLat", "PlatformLon")],
 }
@@ -396,9 +394,8 @@ def set_custom_tables(defs: list[dict]):
                 TABS[d["key"]] = tab
                 FIXED_LISTS.update(fixed)
                 CUSTOM.append(d["key"])
-                mp = tab.get("map")                 # 0.92: where its events go on the map (only with a Map column)
-                if mp:
-                    MARKER_POS[d["key"]] = [(mp["lat"], mp["lon"])]
+                if tab.get("map"):                  # 0.92: its events are on the map only with a Map column
+                    MARKER_POS[d["key"]] = [("PlatformLat", "PlatformLon")]
         TABS[k] = v
     # 0.68: recordings can be for any custom table too (For = its label)
     for k in [k for k in REC_FOR if k not in ("sightings", "effort", "note")]:

@@ -3950,7 +3950,7 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     r.edit("other_events", o["RowID"], {"DateTime": "11:05:00"})
     f = r.tables["drones"].get(f["RowID"])
     ev = r.tables["events"].rows
-    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("1", "Drone flight", "Drones", ""), ("1", "CTD cast", "Events", "C7")]
+    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("D1", "Drone flight", "Drones", ""), ("1", "CTD cast", "Events", "C7")]
     assert ev[0]["RowID"] == f"drones:{f['RowID']}" and ev[0]["DateTime"] == f["DateTime"]
     # an edit to Events goes to the row (e.g. its marker moved); a fixed type can't change
     r.edit("events", ev[1]["RowID"], {"EventType": "Tag deployed", "PlatformLat": "42.1"})
@@ -3984,9 +3984,9 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     names = zipfile.ZipFile(z).namelist()
     assert any(n.endswith("Test_other_events.csv") for n in names) and any(n.endswith("/Test_events.csv") for n in names)
     rows = zcsv(z, "Test_events.csv".join(["/", ""]))
-    assert [x["EventNo"] for x in rows] == ["1", "5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Events"
+    assert [x["EventNo"] for x in rows] == ["1", "D5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Events"
     m = [x for x in zcsv(z, "_merged.csv") if x["Record"] == "Event"]
-    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("1", "Events"), ("5", "Drones")]
+    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("1", "Events"), ("D5", "Drones")]
     assert not any(n.endswith("/Test_events.csv") for n in zipfile.ZipFile(r.export(["csv"])).namelist())
     # with no Events table, an event with no table of its own has nowhere to go
     r2 = _custom_rec(tmp_path / "b", ("drones",))
@@ -5227,12 +5227,11 @@ def test_090_effno_no_prefix_and_cog_heading_warning(tmp_path):
     shipboard survey, a relative bearing with no heading sensor (the GPS course stands in) is warned about."""
     from spyhop import tables as T, qc
     assert schema.TABS["effort"]["seq"] == "EffNo" and schema.column("effort", "Segment") is None
-    assert all("prefix" not in p["number"] for p in T.PRESETS.values())
     r = Recorder(tmp_path)
-    r.cfg.save_tables([T.preset("drones")])
+    r.cfg.save_tables([{**T.preset("drones"), "number": {"column": "Flight"}}])      # 0.93: the preset has D again
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,0.4,045.0,041126,14.5,W"))
     r.start_survey("T90", {"platform_type": "Shipboard"})
-    assert "prefix" not in schema.TABS["drones"]
+    assert not schema.TABS["drones"]["prefix"]
     assert [x["EffNo"] for x in r.tables["effort"].rows] == ["1"]
     r.new_row("effort", {"Effort": "ON"})
     assert [x["EffNo"] for x in r.tables["effort"].rows] == ["1", "2"]
@@ -5266,17 +5265,15 @@ def test_092_events_on_the_map_and_template_lock(tmp_path):
     a = App(tmp_path)
     r = a.rec
     ac = T.preset("acoustics")
-    ac["map"] = {"column": True, "default": "0", "lat": "DepLat", "lon": "DepLon"}
+    ac["map"] = {"column": True, "default": "0", "lat": "DepLat", "lon": "DepLon"}     # 0.93: lat/lon ignored
     other = T.preset("other_events") if "other_events" in T.PRESETS else None
     drones = T.preset("drones")
     drones["map"] = {"column": False}
     tabs, probs = T.clean({"tables": [ac, drones] + ([other] if other else [])})
     assert not probs, probs
-    assert tabs[0]["map"] == {"column": True, "default": "0", "lat": "DepLat", "lon": "DepLon"}
+    assert tabs[0]["map"] == {"column": True, "default": "0"}
     assert tabs[1]["map"]["column"] is False
-    # a bad Map from, and the platform position when the table doesn't record it
-    bad = dict(ac, map={"column": True, "lat": "Recorder", "lon": "DepLon"})
-    assert any("latitude and a longitude column" in p for p in T.clean({"tables": [bad]})[1])
+    # the platform position when the table doesn't record it
     nopos = dict(T.preset("casts"), standard={"time": True, "position": False, "notes": True})
     assert any("doesn't record" in p for p in T.clean({"tables": [nopos]})[1])
     # a table that isn't events has no map settings
@@ -5286,20 +5283,20 @@ def test_092_events_on_the_map_and_template_lock(tmp_path):
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
     r.start_survey("T92", {"platform_type": "Shipboard"})
     assert schema.column("acoustics", "Map")["default"] == "0" and schema.column("drones", "Map") is None
-    assert schema.MARKER_POS["acoustics"] == [("DepLat", "DepLon")] and "drones" not in schema.MARKER_POS
+    assert schema.MARKER_POS["acoustics"] == [("PlatformLat", "PlatformLon")] and "drones" not in schema.MARKER_POS
     d1 = r.new_row("acoustics", {"Recorder": "A"})["row"]
     assert d1["Map"] == "0"
     r.edit("acoustics", d1["RowID"], {"Map": "1"})
+    r.edit("acoustics", d1["RowID"], {"PlatformLat": "", "PlatformLon": ""})          # no position: not drawn
     d2 = r.new_row("acoustics", {"Recorder": "B", "DepLat": "41.5", "DepLon": "-70.5", "Map": "1"})["row"]
     r.new_row("drones", {"Aircraft": "Other"})
     log = {x["SrcRowID"]: x for x in r.tables["events"].rows}
-    assert log[d1["RowID"]]["Map"] == "1" and log[d1["RowID"]]["MapLat"] == ""            # no position: not drawn
-    assert (float(log[d2["RowID"]]["MapLat"]), float(log[d2["RowID"]]["MapLon"])) == (41.5, -70.5)
+    assert log[d1["RowID"]]["Map"] == "1" and "MapLat" not in log[d1["RowID"]]
     dr = next(x for x in r.tables["events"].rows if x["SrcTab"] == "drones")
     assert dr["Map"] == "0"
     gj = r.geojson([])
     evs = [f for f in gj["features"] if f["properties"].get("layer") == "events"]
-    assert len(evs) == 1 and evs[0]["geometry"]["coordinates"] == [-70.5, 41.5]
+    assert len(evs) == 1 and evs[0]["geometry"]["coordinates"] == [-70.333333, 41.9]          # the platform position
     assert "Acoustic drifter" in r.gpx([]) and r.gpx([]).count("<wpt") == 1
     # Gref: not filled in (0.92)
     e = r.new_row("effort", {"Effort": "ON", "Glare": "Moderate"})["row"]
@@ -5319,3 +5316,32 @@ def test_092_events_on_the_map_and_template_lock(tmp_path):
         asyncio.run(a.save_tables(Req({"tables": tabs})))
     r.close_survey()
     asyncio.run(a.save_tables(Req({"tables": tabs})))
+
+
+def test_093_number_prefix_and_no_skip(tmp_path):
+    """0.93: a table's number prefix (D → D1; saved as 1) in the Log, labels, the overlay and typed links; no Skip
+    option for a table's own columns."""
+    from spyhop import tables as T
+    from spyhop.server import App
+    r = App(tmp_path).rec
+    dr, blow = T.preset("drones"), T.preset("blow")
+    assert dr["number"] == {"column": "Flight", "prefix": "D"}
+    assert T.preset("other_events")["number"] == {"column": "EventNo"}
+    bad = dict(dr, number={"column": "Flight", "prefix": "D1"})
+    assert any("prefix" in p for p in T.clean({"tables": [bad]})[1])
+    blow["columns"][0] = dict(blow["columns"][0], skip=True)
+    tabs, probs = T.clean({"tables": [dr, blow]})
+    assert not probs, probs
+    assert tabs[0]["number"]["prefix"] == "D" and not any("skip" in c for t in tabs for c in t["columns"])
+    r.cfg.save_tables(tabs)
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    r.start_survey("T93", {"platform_type": "Shipboard"})
+    assert schema.TABS["drones"]["prefix"] == "D" and schema.column("drones", "Flight")["prefix"] == "D"
+    d = r.new_row("drones", {"Aircraft": "Other"})["row"]
+    assert d["Flight"] == "1"                                    # saved plain
+    ev = next(x for x in r.tables["events"].rows if x["SrcTab"] == "drones")
+    assert ev["EventNo"] == "D1"
+    b = r.new_row("blow", {})["row"]
+    b = r.edit("blow", b["RowID"], {"Flight": "D1"})["row"]       # a typed D1 links Drones' 1
+    assert b["Flight"] == "1"
+    assert "Drone flight D1" in r.gpx([])

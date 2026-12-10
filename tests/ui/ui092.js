@@ -2,6 +2,7 @@
 // default; new rows on or off; Map from: the platform position or the table's own latitude / longitude); the Log's
 // Map; markers only for ticked events with a position (no fallback). The template is locked while a survey is open,
 // not only while it's active.
+// 0.93: Map from removed (always the platform position); Map column and Map by default are checkboxes.
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
 (async () => {
@@ -17,26 +18,23 @@ const { chromium } = require('playwright');
   const wait = (ms) => p.waitForTimeout(ms);
   await p.goto('http://127.0.0.1:8765/'); await wait(2500);
 
-  await step('Survey → Tables: an event table’s On the map settings (Acoustics: off for new rows, from DepLat/DepLon)', async () => {
+  await step('Survey → Tables: an event table’s Map column and Map by default (Acoustics: off for new rows)', async () => {
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
     await p.selectOption('#tables-preset', 'acoustics'); await p.click('#tables-add-preset'); await wait(600);
     if (await p.locator('.modal').count()) { await p.locator('.modal button').last().click(); await wait(400); }
     await p.click('#pane-tablesconfig .tbl-item[data-key=acoustics] .tbl-name'); await wait(300);
     if (!(await p.locator('#tbl-map-col').isChecked())) throw new Error('the Map column isn’t included by default');
-    const lats = await p.locator('#tbl-map-lat option').evaluateAll((os) => os.map((o) => o.value));
-    if (lats.join(',') !== 'PlatformLat,DepLat,RecLat') throw new Error(lats.join(','));
-    await p.selectOption('#tbl-map-default', '0');
-    await p.selectOption('#tbl-map-lat', 'DepLat'); await p.selectOption('#tbl-map-lon', 'DepLon');
-    await p.locator('#tbl-map').screenshot({ path: '/tmp/ui092_map_settings.png' });
+    await p.locator('#tbl-map-default').uncheck();
+    if (await p.locator('#tbl-map-lat').count()) throw new Error('Map from still there');
     await p.click('#tables-save'); await wait(1500);
     const t = (await boot()).config.tables.find((x) => x.key === 'acoustics');
-    if (JSON.stringify(t.map) !== '{"column":true,"default":"0","lat":"DepLat","lon":"DepLon"}') throw new Error(JSON.stringify(t.map));
+    if (JSON.stringify(t.map) !== '{"column":true,"default":"0"}') throw new Error(JSON.stringify(t.map));
   });
 
   await step('Unticking the Map column: “Its events aren’t on the map”', async () => {
     await p.click('#pane-tablesconfig .tbl-item[data-key=other_events] .tbl-name'); await wait(300);
     await p.locator('#tbl-map-col').uncheck(); await wait(300);
-    if (!(await p.locator('#tbl-map-off').count())) throw new Error('no note');
+    if (!(await p.locator('#tbl-map-default').isDisabled())) throw new Error('Map by default not greyed');
     await p.click('#tables-save'); await wait(1500);
     if ((await boot()).config.tables.find((x) => x.key === 'other_events').map.column !== false) throw new Error('not saved');
   });
@@ -44,7 +42,7 @@ const { chromium } = require('playwright');
   await api('/api/survey/start', { name: 'S92', meta: { platform_type: 'Shipboard', platform_name: 'V' } });
   await wait(2500);
 
-  await step('Markers: only ticked events with a position; the Log shows Map', async () => {
+  await step('Markers: only ticked events, at the platform position; the Log shows Map', async () => {
     const a = (await api('/api/tab/acoustics/add', { prefill: { Recorder: 'A' } })).row;            // off (the default)
     const b2 = (await api('/api/tab/acoustics/add', { prefill: { Recorder: 'B', DepLat: '41.9', DepLon: '-70.3', Map: '1' } })).row;
     await api('/api/tab/acoustics/add', { prefill: { Recorder: 'C', Map: '1' } });                  // ticked, no position
@@ -52,9 +50,7 @@ const { chromium } = require('playwright');
     await wait(1200);
     if (a.Map !== '0') throw new Error('new row Map ' + a.Map);
     const n = await p.evaluate(() => { let k = 0; wsr.map.markerLayers.events.eachLayer(() => k++); return k; });
-    if (n !== 1) throw new Error(`${n} event markers`);
-    const ll = await p.evaluate(() => { let x; wsr.map.markerLayers.events.eachLayer((m) => { x = m.getLatLng(); }); return [x.lat, x.lng]; });
-    if (Math.abs(ll[0] - 41.9) > 1e-6 || Math.abs(ll[1] + 70.3) > 1e-6) throw new Error(ll.join(','));
+    if (n !== 2) throw new Error(`${n} event markers`);          // B and C (ticked), at the platform position
     await p.evaluate(() => wsr.showTab('events')); await wait(500);
     const heads = await p.evaluate(() => [...wsr.grids.events.wrap.querySelectorAll('thead th')].map((x) => x.textContent.trim()));
     if (!heads.includes('Map')) throw new Error(heads.join('|'));

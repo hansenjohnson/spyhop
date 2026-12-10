@@ -18,10 +18,12 @@ export class Links {
   custom() { return this.S.schema.custom || Object.keys(this.S.schema.tabs).filter((k) => this.S.schema.tabs[k].custom); }
 
   key(tab) { return tab === 'sightings' ? 'SightNo' : this.S.schema.tabs[tab]?.custom ? this.S.schema.tabs[tab].seq : null; }
+  // 0.93: a row's number as shown, with its table's prefix (D3; saved as 3)
+  shown(tab, no) { const p = tab === 'sightings' ? '' : this.S.schema.tabs[tab]?.prefix || ''; return no === '' || no == null ? '' : `${p}${no}`; }
   name(tab, no = '') {
     if (tab === 'sightings') return `sighting ${no}`.trim();
     const t = this.S.schema.tabs[tab];
-    return t ? `${t.title} row ${no}`.trim() : `${tab} ${no}`.trim();
+    return t ? `${t.title} row ${this.shown(tab, no)}`.trim() : `${tab} ${no}`.trim();
   }
   byNo(tab, no) { const k = this.key(tab); return k ? this.rows(tab).find((r) => String(r[k]) === String(no)) : undefined; }
   // 0.68: an Events row stands for its own row (a Drones row, an Events row)
@@ -36,14 +38,14 @@ export class Links {
     const p = timeParts(r.DateTime, this.app.clock());
     const ev = t.event_column ? r[t.event_column] : t.event_type;
     const id = t.columns.find((c) => c.key === 'ID') ? r.ID : '';
-    return [`${r[t.seq] ?? ''}`, p ? p.time.slice(0, 5) : '', ev || '', id || ''].filter(Boolean).join(' · ');
+    return [this.shown(tab, r[t.seq]), p ? p.time.slice(0, 5) : '', ev || '', id || ''].filter(Boolean).join(' · ');
   }
 
   // what a chip says: "14 · HW-07", "19 · HW-07 (resight of 18)", "D3 · 10:58 · Drone flight"
   label(tab, no) {
     const r = this.byNo(tab, no);
-    if (!r) return { text: `${no}`, broken: true, title: `There's no ${this.name(tab, no)} (it may have been deleted or renumbered)` };
-    if (tab !== 'sightings') return { text: this.rowWords(tab, r), row: r, title: `${this.S.schema.tabs[tab].title} ${no} — click to go there` };
+    if (!r) return { text: this.shown(tab, no), broken: true, title: `There's no ${this.name(tab, no)} (it may have been deleted or renumbered)` };
+    if (tab !== 'sightings') return { text: this.rowWords(tab, r), row: r, title: `${this.S.schema.tabs[tab].title} ${this.shown(tab, no)} — click to go there` };
     const sp = (this.S.config.lists.species || []).find((x) => x.name === r.Species);
     const tag = r.FieldID || sp?.code || r.Species || '';
     const re = r.ResightOf && this.byNo('sightings', r.ResightOf);
@@ -155,7 +157,7 @@ export class Links {
     if (tab === 'events') ({ tab, row } = this.source(row) || {});    // 0.68: the Events row's own row
     if (!row || !pane || !(tab === 'sightings' || this.S.schema.tabs[tab]?.custom)) return;
     const spec = this.S.schema.tabs[tab];
-    const title = tab === 'sightings' ? `Sighting ${row.SightNo}` : `${spec.title} ${row[spec.seq] ?? ''}`;
+    const title = tab === 'sightings' ? `Sighting ${row.SightNo}` : `${spec.title} ${this.shown(tab, row[spec.seq])}`;
     const to = [];
     const problems = [];
     if (spec.custom) {
@@ -181,9 +183,9 @@ export class Links {
       el('div', { class: 'lp-chips' }, xs.map((x) => {
         const t = this.S.schema.tabs[x.tab];
         const p = timeParts(x.row.DateTime, this.app.clock());
-        return el('button', { class: 'link-chip from', title: `Go to ${t.title} ${x.row[t.seq]}${x.via ? ` (linked to resight ${x.via})` : ''}`,
+        return el('button', { class: 'link-chip from', title: `Go to ${t.title} ${this.shown(x.tab, x.row[t.seq])}${x.via ? ` (linked to resight ${x.via})` : ''}`,
           onclick: () => this.app.selectRow(x.tab, x.row.RowID, null, { flash: true }) },
-        `${x.row[t.seq]}${p ? ` · ${p.time.slice(0, 5)}` : ''}${x.via ? ` (via ${x.via})` : ''}`);
+        `${this.shown(x.tab, x.row[t.seq])}${p ? ` · ${p.time.slice(0, 5)}` : ''}${x.via ? ` (via ${x.via})` : ''}`);
       }))));
     const panel = el('aside', { class: 'links-panel', 'aria-label': 'Links' },
       el('div', { class: 'lp-head' }, el('b', {}, `Links · ${title}`), el('span', { class: 'grow' }),

@@ -30,6 +30,7 @@ TYPE_LABELS = {"text": "Text", "int": "Whole number", "float": "Number", "choice
 TARGETS = {"sightings": "Sightings (SigNo)"}    # 0.68: and any table of the template (by its number)
 KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
 TABLE_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
+PREFIX_RE = re.compile(r"^[A-Za-z]{1,6}$")   # 0.93: a table's number prefix (D → D1, D2…)
 OPTION_PREFIX = "tbl:"            # inline options are registered as fixed lists "tbl:<table>.<column>"
 
 
@@ -54,7 +55,7 @@ PRESETS = {
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             _c("EventType", "choice", "Event", list="event_types", required=True, help="What happened (Survey → Dropdowns → Event types)."),
-            _c("ID", help="An ID for it if it has one: a tag, a station, a sample…", skip=True),
+            _c("ID", help="An ID for it if it has one: a tag, a station, a sample…"),
         ]},
     "follows": {
         "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "Rec"},
@@ -78,7 +79,7 @@ PRESETS = {
                help="Time since the previous row of the same follow and animal."),
         ]},
     "drones": {
-        "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "Flight"},
+        "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "Flight", "prefix": "D"},
         "event": {"type": "Drone flight"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -100,7 +101,7 @@ PRESETS = {
             _c("Calibration", "bool", "Calibration flown"),
         ]},
     "acoustics": {
-        "key": "acoustics", "label": "Acoustics", "file": "acoustics", "number": {"column": "Drifter"},
+        "key": "acoustics", "label": "Acoustics", "file": "acoustics", "number": {"column": "Drifter", "prefix": "AD"},
         "event": {"type": "Acoustic drifter"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -116,7 +117,7 @@ PRESETS = {
             _c("Status", "choice", options=["Deployed", "Recovered", "Lost", "Other"]),
         ]},
     "casts": {
-        "key": "casts", "label": "Casts", "file": "casts", "number": {"column": "Cast"},
+        "key": "casts", "label": "Casts", "file": "casts", "number": {"column": "Cast", "prefix": "C"},
         "event": {"type": "CTD cast"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -143,7 +144,7 @@ PRESETS = {
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
-            _c("SampleID", label="Sample ID", skip=True), SIG, FLIGHT,
+            _c("SampleID", label="Sample ID"), SIG, FLIGHT,
             _c("Plates", "int"), _c("Exhalations", "int"),
             _c("Quality", "choice", options=["Good", "Fair", "Poor", "None visible"]),
             _c("Storage", "choice", options=STORAGE),
@@ -154,7 +155,7 @@ PRESETS = {
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
-            _c("SampleID", label="Sample ID", skip=True), SIG, FLIGHT,
+            _c("SampleID", label="Sample ID"), SIG, FLIGHT,
             _c("Method", "choice", options=["Drone", "Net", "Hand net", "Other"]),
             _c("SinceDefecation", "int", "Time since defecation", unit="s"),
             _c("Amount", "choice", options=["Trace", "Small", "Medium", "Large"]),
@@ -170,7 +171,7 @@ PRESETS = {
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
             SIG, FLIGHT,
-            _c("SampleID", label="Sample ID", skip=True, help="Only when a sample was taken."),
+            _c("SampleID", label="Sample ID", help="Only when a sample was taken."),
             _c("Device", "choice", options=["Crossbow", "Rifle", "Pole", "Drone", "Other"]),
             _c("Result", "choice", options=["Hit, sample", "Hit, no sample", "Miss", "Not fired"]),
             _c("Region", "choice", options=["Flank", "Below dorsal", "Peduncle", "Other"]),
@@ -472,6 +473,9 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
         ncol = str(num.get("column") or "ID").strip()          # 0.87: ID by default (was No)
         if not KEY_RE.match(ncol) or ncol in STANDARD_KEYS:
             problems.append(f"{where}: the number column “{ncol}” needs a plain name (letters, digits, _), not a standard column.")
+        npre = str(num.get("prefix") or "").strip()           # 0.93: the prefix is back (0.70–0.89; none in 0.90–0.92)
+        if npre and not PREFIX_RE.match(npre):
+            problems.append(f"{where}: the number prefix “{npre}” can only be letters (up to 6), e.g. D for D1, D2…")
         std_in = t.get("standard") if isinstance(t.get("standard"), dict) else {}
         std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("notes", True))}
         std["heading"] = False                      # 0.88: no VesHdg in the template's tables (0.69.1–0.87: with the position)
@@ -509,8 +513,8 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 rc = next((x for x in cols if x["key"] == ref), None)
                 if rc is not None and rc["type"] != "time":
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a time column.")
-        mp = clean_map(t.get("map"), ev, std, cols, where, problems)
-        out.append({"key": key, "label": label, "file": file, "number": {"column": ncol},          # 0.90: no prefix (0.70–0.89: D1, C2…)
+        mp = clean_map(t.get("map"), ev, std, where, problems)
+        out.append({"key": key, "label": label, "file": file, "number": {"column": ncol, **({"prefix": npre} if npre else {})},
                     **({"event": ev} if ev else {}), **({"map": mp} if mp else {}),
                     "per_parent": str(t.get("per_parent") or "")[:40],         # 0.70.2: no description
                     "standard": std, "columns": cols})
@@ -518,38 +522,18 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
     return [b for k, b in builtins.items() if b != builtin_default(k)] + out, problems
 
 
-def map_position_columns(std: dict, cols: list[dict]) -> tuple[list[str], list[str]]:
-    """0.92: the latitude and longitude columns a table's events can be put on the map from: the platform position
-    (if the table records it), then its own Latitude / Longitude columns, typed or calculated."""
-    def kind(c):
-        if c.get("type") == "derived":
-            pa = (c.get("derive") or {}).get("position_at")
-            return pa[1] if pa and len(pa) == 2 else None
-        return c.get("type") if c.get("type") in ("lat", "lon") else None
-    lats = (["PlatformLat"] if std.get("position") else []) + [c["key"] for c in cols if kind(c) == "lat"]
-    lons = (["PlatformLon"] if std.get("position") else []) + [c["key"] for c in cols if kind(c) == "lon"]
-    return lats, lons
-
-
-def clean_map(m, ev, std, cols, where, problems) -> dict | None:
-    """0.92: how a table's events go on the map (only tables whose rows are events): {"column": a Map column (to choose
-    row by row; default on), "default": its value for new rows ("1" or "0"), "lat", "lon": the columns the marker is
-    put at (default the platform position)}. Without a Map column the table's events aren't on the map. No fallback:
-    a row whose chosen position is blank isn't drawn."""
+def clean_map(m, ev, std, where, problems) -> dict | None:
+    """0.92: whether a table's events go on the map (only tables whose rows are events): {"column": a Map column (to
+    choose row by row; default on), "default": its value for new rows ("1" or "0")}. 0.93: always at the platform
+    position (0.92: a "Map from" choice). Without a Map column the table's events aren't on the map; a row with no
+    platform position isn't drawn (no fallback)."""
     if not ev:
         return None
     m = m if isinstance(m, dict) else {}
-    lats, lons = map_position_columns(std, cols)
-    out = {"column": _bool(m.get("column"), True), "default": "0" if str(m.get("default", "1")) in ("0", "False", "false") else "1",
-           "lat": str(m.get("lat") or "PlatformLat"), "lon": str(m.get("lon") or "PlatformLon")}
-    if out["column"]:
-        if out["lat"] not in lats or out["lon"] not in lons:
-            if out["lat"] == "PlatformLat" and not std.get("position"):
-                problems.append(f"{where}: its events are put on the map at the platform position, which it doesn't record: "
-                                "choose its own latitude and longitude columns, or switch the position on.")
-            else:
-                problems.append(f"{where}: put on the map from “{out['lat']}” / “{out['lon']}”: these must be a latitude and a "
-                                "longitude column of the table (typed in, or a calculated platform position).")
+    out = {"column": _bool(m.get("column"), True), "default": "0" if str(m.get("default", "1")) in ("0", "False", "false") else "1"}
+    if out["column"] and not std.get("position"):
+        problems.append(f"{where}: its events are put on the map at the platform position, which it doesn't record: "
+                        "switch the position on, or untick Map column.")
     return out
 
 
@@ -574,7 +558,7 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
         problems.append(f"{cw}: " + (f"unknown type “{ty}”." if ty not in TYPES else f"a “{TYPE_LABELS[ty]}” column can't be added to this table."))
         return None
     d = {"key": ck, "label": cl, "type": ty}
-    for k in ("required", "copy_forward", "skip", "hidden_by_default", "now_button", "na", "from_selection"):
+    for k in ("required", "copy_forward", "hidden_by_default", "now_button", "na", "from_selection"):
         if c.get(k):
             d[k] = True
     for k in ("help", "unit", "group"):
@@ -755,7 +739,7 @@ def _schema_col(table: str, d: dict, fixed: dict) -> dict:
         lst = option_list(table, d["key"])
         fixed[lst] = list(d["options"])
     label = d["label"] + (f" ({d['unit']})" if d.get("unit") else "")
-    c = schema.col(d["key"], stype, label, list=lst, copy=bool(d.get("copy_forward")), skip=bool(d.get("skip")),
+    c = schema.col(d["key"], stype, label, list=lst, copy=bool(d.get("copy_forward")),
                    help=d.get("help", ""), readonly=ty == "derived", na=bool(d.get("na")), width=110 if ty in ("links", "multi") else None)
     for k in ("target", "where", "derive", "now_button", "required", "from_selection", "hidden_by_default", "show_in_links_panel", "group", "unit",
               "fill"):
@@ -775,7 +759,11 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     n = t["number"]
     fixed = {}
     cols = [col("RowID", "hidden", "RowID", hidden=True, copy=False)]
-    cols.append(col(n["column"], "seq", n["column"], width=60, copy=False, help=f"{t['label']} number (1, 2, 3…)."))
+    pre = n.get("prefix", "")
+    cols.append(col(n["column"], "seq", n["column"], width=60, copy=False,
+                    help=f"{t['label']} number ({pre}1, {pre}2, {pre}3…" + (f"; saved as 1, 2, 3 with {pre} shown before it" if pre else "") + ")."))
+    if pre:
+        cols[-1]["prefix"] = pre
     if std["time"]:
         cols.append(col("DateTime", "datetime", "Time", auto=True, copy=False, help="When the row was added (it can be corrected)."))
     if std["position"]:
@@ -795,9 +783,9 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     mp = t.get("map") if ev else None
     if mp and mp.get("column"):             # 0.92: a Map column chooses which of its events are on the map
         cols.append(col("Map", "bool", "Map", default=mp.get("default", "1"), width=40, copy=False,
-                        help=f"Show this row's event on the map (at {mp['lat']}, {mp['lon']}; nowhere if they're blank). "
+                        help="Show this row's event on the map (at the platform position; nowhere if it's blank). "
                              "New rows start " + ("on" if mp.get("default", "1") == "1" else "off") + " (Survey → Tables)."))
-    tab = {"title": t["label"], "custom": True, "columns": cols, "seq": n["column"], "file": t["file"],
+    tab = {"title": t["label"], "custom": True, "columns": cols, "seq": n["column"], "prefix": pre, "file": t["file"],
            "per_parent": t.get("per_parent", ""),
            "event": dict(ev), "event_type": ev.get("type", ""), "event_column": ev.get("column", ""),
            "map": dict(mp) if mp and mp.get("column") else None}

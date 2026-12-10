@@ -87,7 +87,7 @@ export class Grid {
   // the editing bar: the column's name, the input, ⌨ (for a drop-down) and Done, kept at the top of the visible area
   touchBar(col, r, input, list) {
     const bar = el('div', { class: 'touch-edit', role: 'group', 'aria-label': `Editing ${col.label}` },
-      el('span', { class: 'te-label' }, col.label, el('span', { class: 'hint' }, ` · ${this.spec.seq ? `${this.spec.title} ${r[this.spec.seq] ?? ''}` : `${this.spec.title} row ${this.rows.indexOf(r) + 1}`}`)), input);
+      el('span', { class: 'te-label' }, col.label, el('span', { class: 'hint' }, ` · ${this.spec.seq ? `${this.spec.title} ${this.spec.prefix || ''}${r[this.spec.seq] ?? ''}` : `${this.spec.title} row ${this.rows.indexOf(r) + 1}`}`)), input);
     if (list) {
       input.setAttribute('inputmode', 'none');       // pick from the list: no keyboard unless asked for
       bar.append(el('button', { class: 'te-kb', title: 'Type instead (shows the keyboard)', onmousedown: (e) => e.preventDefault(),
@@ -296,6 +296,7 @@ export class Grid {
       case 'lat': return fmtCoord(v, true, fmt);
       case 'lon': return fmtCoord(v, false, fmt);
       case 'bool': return v === '1' || v === 'yes' ? '☑' : '☐';
+      case 'seq': return col.prefix && v ? `${col.prefix}${v}` : v ?? '';      // 0.93: D3 (saved as 3)
       default: return v ?? '';
     }
   }
@@ -758,6 +759,7 @@ export class Grid {
 
   async save(id, col, value) {
     let relink = false;
+    if (col.type === 'seq' && col.prefix && String(value).toUpperCase().startsWith(col.prefix.toUpperCase())) value = String(value).slice(col.prefix.length);   // 0.93
     if (col.type === 'seq') {
       // 0.65: what links to this number (custom tables, an original's resights) can be changed with it
       let refs = [];

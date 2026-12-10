@@ -127,10 +127,12 @@ export class TablesEditor {
         inp('Key (no spaces)', t.key, (v) => set('key', v.toLowerCase()), { id: 'tbl-key' }),
         inp('File name part', t.file, (v) => set('file', v), { id: 'tbl-file', title: '<survey>_<this>.csv' }),
         inp('Number column', t.number.column, (v) => { t.number.column = v; this.mark(); }, { id: 'tbl-numcol' }),
+        // 0.93: the prefix is back (D → D1, D2…; saved as 1, 2…)
+        inp('Number prefix', t.number.prefix, (v) => { if (v.trim()) t.number.prefix = v.trim(); else delete t.number.prefix; this.mark(); },
+          { id: 'tbl-prefix', placeholder: 'e.g. D for D1, D2…', title: 'Letters shown before the number (D1, D2…), in the table, the Log, links and on the map. The CSV keeps the plain number.' }),
         this.eventField(t, lock, ets),
         this.perParentField(t, lock)),
-      el('div', { class: 'grid2 checks' }, std),
-      t.event ? this.mapField(t, lock) : null,
+      el('div', { class: 'grid2 checks' }, std, t.event ? this.mapField(t, lock) : null),
       el('h4', {}, 'Columns'),
       el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'tbl-columns' },
         el('thead', {}, el('tr', {}, ['', 'Key', 'Label', 'Type', 'Details', 'Options', ''].map((h) => el('th', {}, h)))),
@@ -138,35 +140,20 @@ export class TablesEditor {
       lock ? null : el('div', { class: 'btnrow' }, el('button', { id: 'tbl-add-col', onclick: () => { cols.push({ key: `Col${cols.length + 1}`, label: `Column ${cols.length + 1}`, type: 'text' }); this.mark(); this.render(); } }, '+ Column')));
   }
 
-  // 0.92: how a table's events go on the map: a Map column (included by default; without it they aren't on the map),
-  // its value for new rows, and the latitude / longitude it puts them at (the platform position by default, or a
-  // latitude and longitude column of the table, typed in or calculated). No fallback: a blank position isn't drawn.
+  // 0.92: whether a table's events go on the map: a Map column (included by default; without it they aren't on the
+  // map) and whether new rows are ticked. 0.93: two checkboxes with the others, always at the platform position (no
+  // "Map from"); a table without the position can't have the Map column.
   mapField(t, lock) {
-    t.map ||= { column: true, default: '1', lat: 'PlatformLat', lon: 'PlatformLon' };
-    const m = t.map;
-    const kind = (c) => c.type === 'derived' ? c.derive?.position_at?.[1] : ['lat', 'lon'].includes(c.type) ? c.type : null;
-    const opts = (which) => [...(t.standard?.position ? [[which === 'lat' ? 'PlatformLat' : 'PlatformLon', `Platform ${which === 'lat' ? 'latitude' : 'longitude'}`]] : []),
-      ...(t.columns || []).filter((c) => kind(c) === which).map((c) => [c.key, c.label && c.label !== c.key ? `${c.label} (${c.key})` : c.key])];
-    const pick = (which) => {
-      const o = opts(which), cur = m[which];
-      return el('select', { id: `tbl-map-${which}`, disabled: lock || !m.column, 'aria-label': which === 'lat' ? 'Latitude' : 'Longitude',
-        onchange: (e) => { m[which] = e.target.value; this.mark(); } },
-      o.map(([v, l]) => el('option', { value: v, selected: v === cur }, l)),
-      o.some(([v]) => v === cur) ? null : el('option', { value: cur, selected: true }, `${cur} (not a ${which === 'lat' ? 'latitude' : 'longitude'} column)`));
-    };
-    return el('div', { class: 'tbl-map', id: 'tbl-map' },
-      el('h4', {}, 'On the map'),
-      el('label', { class: 'check', title: 'A Map tick on each row says whether its event is on the map (like Sightings). Without it, the table’s events aren’t on the map.' },
-        el('input', { type: 'checkbox', id: 'tbl-map-col', checked: !!m.column, disabled: lock, onchange: (e) => { m.column = e.target.checked; this.mark(); this.render(); } }),
-        el('span', {}, 'Map column (tick which events are on the map)')),
-      m.column ? el('div', { class: 'grid2' },
-        el('label', { class: 'row' }, 'New rows',
-          el('select', { id: 'tbl-map-default', disabled: lock, onchange: (e) => { m.default = e.target.value; this.mark(); } },
-            el('option', { value: '1', selected: m.default !== '0' }, 'On the map (Map ticked)'),
-            el('option', { value: '0', selected: m.default === '0' }, 'Off the map (Map unticked)'))),
-        el('label', { class: 'row', title: 'Where its marker goes. A row whose latitude or longitude here is blank isn’t drawn (there’s no fallback to the platform position).' },
-          'Map from', el('span', { class: 'inline' }, pick('lat'), ' ', pick('lon'))))
-        : el('p', { class: 'hint', id: 'tbl-map-off' }, 'Its events aren’t on the map.'));
+    t.map ||= { column: true, default: '1' };
+    const m = t.map, pos = !!t.standard?.position;
+    if (!pos) m.column = false;
+    return [
+      el('label', { class: 'check', title: pos ? 'A Map tick on each row says whether its event is on the map, at the platform position. Without it, the table’s events aren’t on the map.' : 'Its events go on the map at the vessel position, which this table doesn’t record.' },
+        el('input', { type: 'checkbox', id: 'tbl-map-col', checked: !!m.column, disabled: lock || !pos, onchange: (e) => { m.column = e.target.checked; this.mark(); this.render(); } }),
+        el('span', {}, 'Map column')),
+      el('label', { class: 'check', title: 'New rows start with Map ticked (on the map)' },
+        el('input', { type: 'checkbox', id: 'tbl-map-default', checked: m.default !== '0', disabled: lock || !m.column, onchange: (e) => { m.default = e.target.checked ? '1' : '0'; this.mark(); } }),
+        el('span', {}, 'Map by default'))];
   }
 
   colRow(t, c, i, lock) {
@@ -218,7 +205,6 @@ export class TablesEditor {
     const opts = el('span', { class: 'inline tbl-flags' },
       blanks(),
       c.type !== 'derived' ? flag('copy_forward', 'Copy forward', 'A new row starts with the value of the row before') : null,
-      flag('skip', 'Skip', 'The cursor of a new row jumps over it'),
       c.type === 'link' || c.type === 'links' ? flag('from_selection', 'From selection', 'A new row starts with the selected row of the table it links to') : null,
       ['int', 'float'].includes(c.type) ? flag('na', 'NA', 'Also takes NA') : null,
       txt('help', 'help line', '10em'));
