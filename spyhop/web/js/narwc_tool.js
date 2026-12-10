@@ -2,8 +2,8 @@
 // database. Shown once switched on (Settings → General → Export tools) or with a template made for it (one with
 // NARWC export settings). The format, options and field mapping are the template's NARWC export settings
 // (narwc_export, part of the template's data part since 0.77); the server's spyhop/narwc does the work, the same as
-// python -m spyhop.narwc. 0.78: the open survey only; no template check here (it runs when the template is saved and
-// at Start New Survey); Error check; Export asks where to save the zip.
+// python -m spyhop.narwc. 0.78: the open survey only; 0.91: no template check anywhere (what the file
+// would miss is found by Error check and Export, on the survey's data); Export asks where to save the zip.
 import { el, api, toast } from './util.js';
 
 const LEVEL = { error: 'Error', warning: 'Warning', info: 'Note' };
@@ -20,7 +20,7 @@ export class NarwcTool {
   settingsSaved() { return JSON.stringify(this.draft) === JSON.stringify(this.info?.settings); }
 
   async saveSettings() {
-    if (this.app.S.survey?.active) { toast('The export settings are part of the template: they can’t change during a survey.', 'warn'); return; }
+    if (this.app.S.survey) { toast('The export settings are part of the template: they can’t change while a survey is open.', 'warn'); return; }
     await this.app.saveSettings({ narwc_export: this.draft }, true);
     this.info.settings = JSON.parse(JSON.stringify(this.draft));
     toast('Saved in the current template (Survey → Templates to share it).', 'info', 4000);
@@ -35,7 +35,7 @@ export class NarwcTool {
     const I = this.info, d = this.draft, app = this.app;
     const survey = app.S.survey?.prefix || '';
     const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
-    const locked = !!app.S.survey?.active;      // 0.77: part of the template's data part
+    const locked = !!app.S.survey;              // 0.77: part of the template's data part; 0.92: while a survey is open
     const set = (k, v) => { d[k] = v; this.render(); };
     const sug = I.suggested;            // 0.88: {format, why} from the open survey's data (one NARWC template for the three)
     const fmt0 = d.format || 'auto';
@@ -69,7 +69,7 @@ export class NarwcTool {
     const formatSec = sec('Format', el('div', { class: 'grid2' }, ...opts.filter(Boolean)),
       el('p', { class: 'hint' }, 'Aircraft: ALT is in the altitude unit (Settings → General → Altitude and reticles: a sighting’s own Alt, else the GPS altitude if chosen there, else the default observer altitude), and LEGTYPE says whether every species was watched for (Survey → Data collection).'),
       el('div', { class: 'btnrow' }, saveBtn, this.settingsSaved() ? null : el('span', { class: 'hint' }, ' Not saved: Error check and Export use what’s shown here.')),
-      locked ? el('p', { class: 'hint', id: 'narwc-locked' }, '🔒 These settings are part of the template, so they’re fixed during a survey (like the lists and tables). You can still try other settings for Error check and Export; they’re not saved.') : null);
+      locked ? el('p', { class: 'hint', id: 'narwc-locked' }, '🔒 These settings are part of the template, so they’re fixed while a survey is open (like the lists and tables). You can still try other settings for Error check and Export; they’re not saved.') : null);
 
     // -- field mapping
     const tabCols = (tab) => (app.S.schema.tabs[tab]?.columns || []).filter((c) => !['RowID', 'DateTime', 'Map', 'Voice'].includes(c.key));

@@ -1,5 +1,5 @@
-"""The codes the NARWC User's Guide v8 (October 2023) allows for each coded field: the template check flags a
-dropdown entry whose code isn't one of them. Made from the full lists of the NARWC templates (codes in italics in the
+"""The codes the NARWC User's Guide v8 (October 2023) allows for each coded field (0.77–0.90 the template check
+flagged a dropdown entry whose code wasn't one of them; 0.91: no template check, kept for reference and NON_ANIMAL). Made from the full lists of the NARWC templates (codes in italics in the
 guide, retired and "unavailable" codes left out); numeric codes without leading zeros, as the export writes them."""
 
 VALID = {

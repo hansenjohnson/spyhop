@@ -46,17 +46,19 @@ const D = '/tmp/wsrdata/data';
   });
 
   await step('a survey recorded with another template says so, and its template can be used again', async () => {
-    await api('/api/survey/end', {});
+    await api('/api/survey/end', {}); await api('/api/survey/close', {});   // 0.92: the template is locked while it's open
     await p.waitForTimeout(500);
     const rows = await p.evaluate(() => wsr.S.config.lists.species);
     const r = await api('/api/config/list', { list: 'species', rows: rows.filter((x) => x.name !== 'Fin whale') });
     if (!r.ok) throw new Error(JSON.stringify(r));
+    await api('/api/survey/open', { prefix: 'Survey' });
     await p.evaluate(() => wsr.reload()); await p.waitForTimeout(1200);
     await survey(); await p.waitForTimeout(300);
     const note = await p.locator('#survey-template-note').innerText();
     if (!/different template/.test(note) || !/species\.csv/.test(note)) throw new Error(note);
     if (!/Differs from the current template/.test(await p.locator('#survey-template-row').innerText())) throw new Error('row');
-    await p.click('#btn-use-survey-template'); await p.waitForTimeout(1500);
+    await p.click('#btn-use-survey-template'); await p.waitForTimeout(400);
+    await p.click('.modal button:has-text("Close and compare")'); await p.waitForTimeout(1500);   // 0.92
     if (await p.evaluate(() => wsr.utilTab) !== 'templates') throw new Error('not in Templates');
     const res = await p.locator('#tpl-result').innerText();
     if (!/recorded with/.test(res) || !/species\.csv/.test(res)) throw new Error(res.slice(0, 300));
@@ -65,6 +67,7 @@ const D = '/tmp/wsrdata/data';
     if (await p.locator('.modal button:has-text("Use it")').count()) await p.click('.modal button:has-text("Use it")');
     await p.waitForTimeout(1500);
     if (!(await p.evaluate(() => wsr.S.config.lists.species.some((x) => x.name === 'Fin whale')))) throw new Error('species not back');
+    await api('/api/survey/open', { prefix: 'Survey' }); await p.waitForTimeout(800);
     await survey(); await p.waitForTimeout(300);
     if (await p.locator('#survey-template-note').count()) throw new Error('note still there');
   });

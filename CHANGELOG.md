@@ -6,6 +6,16 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.92.0 — 2026-12-10
+
+- **Events on the map, table by table** (Survey → Tables → an event table → **On the map**): a **Map** tick column (included unless unticked; without it the table's events aren't on the map), whether **new rows** start on the map, and **Map from**: the platform position or the table's own latitude and longitude (typed in, or a calculated platform position at a time). A row with no position there isn't drawn (no fallback). The Log shows Map; the map's layers menu keeps one **Events** layer. The GeoJSON, GPX and shared overlays follow the same ticks.
+- **The template is locked while a survey is open**, not only while it's active: after End, Data collection, Dropdowns (except colors, groups and Shown), Tables, Templates and an export tool's settings stay locked until the survey is closed, since an open survey keeps the template it was recorded with and the change wouldn't show in it. **Close the survey and use its template…** closes it first.
+- **Gref isn't filled in:** it's left for the observer (0.88–0.91 filled in the default bearing reference once Gstart or Gend had a bearing).
+
+## 0.91.0 — 2026-12-08
+
+- **No NARWC template check:** starting a survey no longer lists "NARWC gaps" (e.g. a behavior with no code), and saving Survey → Tables or Dropdowns no longer warns that the template "no longer covers NARWC". The export deals with it: behaviors with no code are left out and listed in the report, and Tools → NARWC → Error check / Export list anything else the file would miss, from the survey's data. The `/api/narwc/template` route and spyhop/narwc/template_check.py are gone.
+
 ## 0.90.0 — 2026-12-08
 
 - **# in every table:** the row's place (it renumbers when rows are added or removed, so it counts the rows), followed by the table's own number, which stays with the row: SigNo, **EffNo**, RecNo, or a template table's number column. (0.87–0.89 showed the number column in place of #.)

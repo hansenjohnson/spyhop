@@ -430,6 +430,10 @@ def test_server_routes_and_settings(tmp_path):
             assert (await c.get(r["zip_url"].replace(folder.name, "nope"))).status in (400, 404)
             bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "x"}}})).json()
             assert not bad["ok"]
+            # 0.92: the export settings are the template's: locked while a survey is open, free once it's closed
+            locked = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "pop", "fix_interval": 60}}})).json()
+            assert not locked["ok"] and "survey is open" in locked["error"]
+            await c.post("/api/survey/close", json={})
             ok = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "pop", "fix_interval": 60},
                                                                          "export_tools": ["narwc", "other"]}})).json()
             assert ok["ok"] and a.rec.cfg.settings["narwc_export"]["fix_interval"] == 60 and a.rec.cfg.settings["export_tools"] == ["narwc"]
@@ -447,81 +451,16 @@ def _cfg(tmp_path, **narwc):
     return cfg
 
 
-def _levels(found, field=None):
-    return [f["level"] for f in found if field is None or f["field"] == field]
-
-
-def test_template_check_finds_gaps(tmp_path):
-    from spyhop.narwc import template_check as C
-    cfg = _cfg(tmp_path)
-    assert not [f for f in C.check_config(cfg, "Shipboard") if f["level"] != "info"]
-    # intermediate needs LEGNO from Transect, switched off in the default template
-    cfg.save_settings({"narwc_export": {"format": "intermediate"}})
-    f = C.check_config(cfg)
-    assert "error" in _levels(f, "LEGNO") and "switched off" in next(x for x in f if x["field"] == "LEGNO")["message"]
-    assert not any("shipboard POP" in x["message"] for x in f)          # 0.78: that's for the templates' README
-    cfg.save_settings({"narwc_export": {"format": "pop"}})
-    # a list entry with no code, a code not in the guide, an Effort entry with no Leg_ID, a visibility with no value
-    sp = [dict(r) for r in cfg.lists["species"]] + [{"name": "Sea serpent", "code": ""}, {"name": "Kraken", "code": "KRKN"}]
-    cfg.save_list("species", sp)
-    vis = [dict(r) for r in cfg.lists["visibility"]] + [{"name": "Good", "value": ""}]
-    cfg.save_list("visibility", vis)
-    f = C.check_config(cfg)
-    assert "error" in _levels(f, "SPECCODE") and "warning" in _levels(f, "SPECCODE")
-    assert any("Sea serpent" in x["message"] for x in f) and any("Kraken (KRKN)" in x["message"] for x in f)
-    assert "error" in _levels(f, "VISIBLTY") and any("Good" in x["message"] for x in f)
-    # renaming a label changes nothing
-    cfg.save_list("species", [dict(r) for r in cfg.lists["species"] if r["name"] not in ("Sea serpent", "Kraken")])
-    cfg.save_list("visibility", [dict(r) for r in cfg.lists["visibility"] if r["name"] != "Good"])
-    cloud = [dict(r) for r in cfg.lists["cloud"]]
-    cloud[0]["name"] = "Clear sky"
-    cfg.save_list("cloud", cloud)
-    assert not [x for x in C.check_config(cfg) if x["level"] != "info"]
-    # a required column removed from the mapping's reach: map CLOUD to a column that isn't there
-    cfg.save_settings({"narwc_export": {"format": "pop", "mapping": {"CLOUD": "effort.Sky", "SPECCODE": ""}}})
-    f = C.check_config(cfg)
-    assert "isn't in the template" in next(x for x in f if x["field"] == "CLOUD")["message"]
-    assert "isn't mapped" in next(x for x in f if x["field"] == "SPECCODE")["message"]
-    # an aircraft with no altitude anywhere
-    cfg.save_settings({"narwc_export": {"format": "pop", "mapping": {"ALT": ""}}, "observer_altitude": ""})
-    assert "error" in _levels(C.check_config(cfg, "Aerial"), "ALT")
-    assert C.summary(C.check_config(cfg, "Aerial"), "POP").startswith("This template no longer covers NARWC POP: ")
-
-
-def test_template_check_leg_ids_and_summary(tmp_path):
-    from spyhop.narwc import template_check as C
-    cfg = _cfg(tmp_path, format="line-transect")
-    eff = [dict(r) for r in cfg.lists["effort"]]
-    for r in eff:
-        if r["name"] == "TRANSECT":
-            r["code"] = "1"
-    cfg.save_list("effort", eff)
-    f = C.check_config(cfg)
-    assert any(x["field"] == "LEGTYPE" and "survey line" in x["message"] for x in f)
-    cols, _ = {"sightings": {}, "effort": {}}, None
-    # every entry off watch: nobody is ever on watch
-    f = C.check({"effort": [{"name": "OFF", "code": "0"}, {"name": "Odd", "code": ""}]}, cols, {"format": "pop"})
-    msgs = " ".join(x["message"] for x in f)
-    assert "Odd" in msgs and "puts observers on watch" in msgs
-    assert C.check({}, {}, {"format": "nope"})[0]["level"] == "error"
-    # 0.81: codes are written in: a Status that doesn't match the leg is a warning; a code that isn't a leg, an error
-    f = C.check({"effort": [{"name": "ON", "status": "off", "code": "1"}, {"name": "X", "status": "on", "code": "ON"}]}, cols, {"format": "pop"})
-    assert any(x["level"] == "warning" and "Status doesn't match" in x["message"] and "ON" in x["message"] for x in f)
-    assert any(x["level"] == "error" and "without a NARWC leg code (X)" in x["message"] for x in f)
-
-
 def test_narwc_template_files(tmp_path):
     """The public NARWC POP template (built from the Phase 0 lists): used in Spyhop, it covers NARWC POP, brings the
     rules and the export settings, and the tool shows."""
     from spyhop import templates
     from spyhop.config import Config
-    from spyhop.narwc import template_check as C
     cfg = Config(tmp_path)
     t = templates.read_template(templates.unzip((DATA / "narwc.spyhop-template.zip").read_bytes()))
     templates.apply_all(cfg, t)
     cfg.reload()
     assert cfg.settings["narwc_export"]["format"] == "auto" and templates.identity(cfg)["name"] == "narwc" and templates.identity(cfg)["description"]
-    assert not [f for f in C.check_config(cfg, "Shipboard") if f["level"] != "info"]
     assert len(cfg.rules) == 9 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
     # 0.80: the Log hidden, audio off, Photos without Cine
     assert cfg.settings["event_log"] == "hide" and cfg.settings["audio"] is False
@@ -598,12 +537,11 @@ def test_narwc_routes_0_77(tmp_path):
 
     async def go():
         async with TestClient(TestServer(a.build())) as c:
-            r = await (await c.post("/api/narwc/template", json={"settings": {"format": "intermediate"}})).json()
-            assert r["ok"] and r["format"] == "intermediate" and r["counts"]["error"] >= 1 and r["narwc_template"]
-            # saving Dropdowns with a gap: a warning comes back
+            # 0.91: no template check (route gone); saving Dropdowns with an entry with no code: no warning
+            assert (await c.post("/api/narwc/template", json={})).status == 404
             rows = [dict(x) for x in a.rec.cfg.lists["cloud"]] + [{"name": "Weird", "code": ""}]
             r = await (await c.post("/api/config/list", json={"list": "cloud", "rows": rows})).json()
-            assert r["ok"] and r["warnings"] and r["warnings"][0].startswith("This template no longer covers NARWC POP")
+            assert r["ok"] and not r.get("warnings")
             # the export settings are fixed during a survey
             _sim = __import__("spyhop.nmea", fromlist=["with_checksum"]).with_checksum
             a.rec.decoder.feed(_sim("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))

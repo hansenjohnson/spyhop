@@ -2,7 +2,7 @@
 // Save checks everything and lists every problem at once. Locked while a survey is active.
 // 0.69: Sightings and Effort too: their columns' labels, which are on, which are required, Effort's watch
 // positions and the team's own columns (tables.py: core / feature / position / own).
-import { $, el, api, toast, modal, rowHandle } from './util.js';
+import { $, el, api, toast, modal, rowHandle, templateLockText } from './util.js';
 
 // 0.67: the column types, grouped in the Type menu
 const TYPE_GROUPS = [
@@ -49,7 +49,7 @@ const BLANKS_TITLE = 'Unticked: the column must be filled in (the Error check fl
 export class TablesEditor {
   constructor(app) { this.app = app; this.draft = null; this.builtin = null; this.sel = 0; this.selB = null; this.dirty = false; }
   get S() { return this.app.S; }
-  get locked() { return !!this.S.survey?.active || !!this.S.viewer; }
+  get locked() { return !!this.S.survey || !!this.S.viewer; }      // 0.92: while a survey is open, not only active
   get B() { return this.S.config.table_builtins || {}; }
 
   start() {
@@ -97,7 +97,7 @@ export class TablesEditor {
     pane.replaceChildren(
       el('section', { class: 'settings-sec', id: 'tables-section' }, el('h3', {}, 'Tables'),
         lock ? el('p', { class: 'warnbox', id: 'tables-locked' }, this.S.viewer ? 'View only.'
-          : 'A survey is under way, so the tables can’t change until it ends: they’re part of the template’s data part, and the survey records into them.') : null,
+          : templateLockText(this.S.survey, 'the tables can’t change')) : null,
         el('p', { class: 'hint help' }, 'Sightings and Effort are standard tables: relabel their columns, switch off the default columns your team doesn’t record, say which may be left blank, set Effort’s watch positions and add custom columns (click them in the list). The tables after them are your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
         (this.S.config.table_problems || []).length ? el('div', { class: 'warnbox' }, el('b', {}, 'tables.json has problems: '), this.S.config.table_problems.join(' ')) : null,
         el('div', { class: 'tbl-layout' }, list, this.selB ? this.builtinForm(this.selB, lock)
@@ -130,11 +130,43 @@ export class TablesEditor {
         this.eventField(t, lock, ets),
         this.perParentField(t, lock)),
       el('div', { class: 'grid2 checks' }, std),
+      t.event ? this.mapField(t, lock) : null,
       el('h4', {}, 'Columns'),
       el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'tbl-columns' },
         el('thead', {}, el('tr', {}, ['', 'Key', 'Label', 'Type', 'Details', 'Options', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, cols.map((c, i) => this.colRow(t, c, i, lock))))),
       lock ? null : el('div', { class: 'btnrow' }, el('button', { id: 'tbl-add-col', onclick: () => { cols.push({ key: `Col${cols.length + 1}`, label: `Column ${cols.length + 1}`, type: 'text' }); this.mark(); this.render(); } }, '+ Column')));
+  }
+
+  // 0.92: how a table's events go on the map: a Map column (included by default; without it they aren't on the map),
+  // its value for new rows, and the latitude / longitude it puts them at (the platform position by default, or a
+  // latitude and longitude column of the table, typed in or calculated). No fallback: a blank position isn't drawn.
+  mapField(t, lock) {
+    t.map ||= { column: true, default: '1', lat: 'PlatformLat', lon: 'PlatformLon' };
+    const m = t.map;
+    const kind = (c) => c.type === 'derived' ? c.derive?.position_at?.[1] : ['lat', 'lon'].includes(c.type) ? c.type : null;
+    const opts = (which) => [...(t.standard?.position ? [[which === 'lat' ? 'PlatformLat' : 'PlatformLon', `Platform ${which === 'lat' ? 'latitude' : 'longitude'}`]] : []),
+      ...(t.columns || []).filter((c) => kind(c) === which).map((c) => [c.key, c.label && c.label !== c.key ? `${c.label} (${c.key})` : c.key])];
+    const pick = (which) => {
+      const o = opts(which), cur = m[which];
+      return el('select', { id: `tbl-map-${which}`, disabled: lock || !m.column, 'aria-label': which === 'lat' ? 'Latitude' : 'Longitude',
+        onchange: (e) => { m[which] = e.target.value; this.mark(); } },
+      o.map(([v, l]) => el('option', { value: v, selected: v === cur }, l)),
+      o.some(([v]) => v === cur) ? null : el('option', { value: cur, selected: true }, `${cur} (not a ${which === 'lat' ? 'latitude' : 'longitude'} column)`));
+    };
+    return el('div', { class: 'tbl-map', id: 'tbl-map' },
+      el('h4', {}, 'On the map'),
+      el('label', { class: 'check', title: 'A Map tick on each row says whether its event is on the map (like Sightings). Without it, the table’s events aren’t on the map.' },
+        el('input', { type: 'checkbox', id: 'tbl-map-col', checked: !!m.column, disabled: lock, onchange: (e) => { m.column = e.target.checked; this.mark(); this.render(); } }),
+        el('span', {}, 'Map column (tick which events are on the map)')),
+      m.column ? el('div', { class: 'grid2' },
+        el('label', { class: 'row' }, 'New rows',
+          el('select', { id: 'tbl-map-default', disabled: lock, onchange: (e) => { m.default = e.target.value; this.mark(); } },
+            el('option', { value: '1', selected: m.default !== '0' }, 'On the map (Map ticked)'),
+            el('option', { value: '0', selected: m.default === '0' }, 'Off the map (Map unticked)'))),
+        el('label', { class: 'row', title: 'Where its marker goes. A row whose latitude or longitude here is blank isn’t drawn (there’s no fallback to the platform position).' },
+          'Map from', el('span', { class: 'inline' }, pick('lat'), ' ', pick('lon'))))
+        : el('p', { class: 'hint', id: 'tbl-map-off' }, 'Its events aren’t on the map.'));
   }
 
   colRow(t, c, i, lock) {

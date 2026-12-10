@@ -22,7 +22,7 @@ import re
 from . import schema
 
 BUILTIN = {"sightings", "effort", "events", "marks", "recordings", "summary", "survey", "settings", "tools"}
-STANDARD_KEYS = {"RowID", "DateTime", "PlatformLat", "PlatformLon", "VesHdg", "Notes", "Event", "Voice"}
+STANDARD_KEYS = {"RowID", "DateTime", "PlatformLat", "PlatformLon", "VesHdg", "Notes", "Event", "Voice", "Map"}
 TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon", "link", "links", "derived")
 TYPE_LABELS = {"text": "Text", "int": "Whole number", "float": "Number", "choice": "One of a list", "multi": "Several of a list",
                "bool": "Yes / no", "time": "Time", "lat": "Latitude", "lon": "Longitude", "link": "Link to a row",
@@ -509,12 +509,48 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 rc = next((x for x in cols if x["key"] == ref), None)
                 if rc is not None and rc["type"] != "time":
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a time column.")
+        mp = clean_map(t.get("map"), ev, std, cols, where, problems)
         out.append({"key": key, "label": label, "file": file, "number": {"column": ncol},          # 0.90: no prefix (0.70–0.89: D1, C2…)
-                    **({"event": ev} if ev else {}),
+                    **({"event": ev} if ev else {}), **({"map": mp} if mp else {}),
                     "per_parent": str(t.get("per_parent") or "")[:40],         # 0.70.2: no description
                     "standard": std, "columns": cols})
     # 0.69: Sightings and Effort first, and only when they differ from the default
     return [b for k, b in builtins.items() if b != builtin_default(k)] + out, problems
+
+
+def map_position_columns(std: dict, cols: list[dict]) -> tuple[list[str], list[str]]:
+    """0.92: the latitude and longitude columns a table's events can be put on the map from: the platform position
+    (if the table records it), then its own Latitude / Longitude columns, typed or calculated."""
+    def kind(c):
+        if c.get("type") == "derived":
+            pa = (c.get("derive") or {}).get("position_at")
+            return pa[1] if pa and len(pa) == 2 else None
+        return c.get("type") if c.get("type") in ("lat", "lon") else None
+    lats = (["PlatformLat"] if std.get("position") else []) + [c["key"] for c in cols if kind(c) == "lat"]
+    lons = (["PlatformLon"] if std.get("position") else []) + [c["key"] for c in cols if kind(c) == "lon"]
+    return lats, lons
+
+
+def clean_map(m, ev, std, cols, where, problems) -> dict | None:
+    """0.92: how a table's events go on the map (only tables whose rows are events): {"column": a Map column (to choose
+    row by row; default on), "default": its value for new rows ("1" or "0"), "lat", "lon": the columns the marker is
+    put at (default the platform position)}. Without a Map column the table's events aren't on the map. No fallback:
+    a row whose chosen position is blank isn't drawn."""
+    if not ev:
+        return None
+    m = m if isinstance(m, dict) else {}
+    lats, lons = map_position_columns(std, cols)
+    out = {"column": _bool(m.get("column"), True), "default": "0" if str(m.get("default", "1")) in ("0", "False", "false") else "1",
+           "lat": str(m.get("lat") or "PlatformLat"), "lon": str(m.get("lon") or "PlatformLon")}
+    if out["column"]:
+        if out["lat"] not in lats or out["lon"] not in lons:
+            if out["lat"] == "PlatformLat" and not std.get("position"):
+                problems.append(f"{where}: its events are put on the map at the platform position, which it doesn't record: "
+                                "choose its own latitude and longitude columns, or switch the position on.")
+            else:
+                problems.append(f"{where}: put on the map from “{out['lat']}” / “{out['lon']}”: these must be a latitude and a "
+                                "longitude column of the table (typed in, or a calculated platform position).")
+    return out
 
 
 def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
@@ -756,9 +792,15 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     # 0.68: rows of these tables can be recorded by voice too
     cols.append(col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=schema.VOICE_HELP))
     ev = t.get("event") or {}
+    mp = t.get("map") if ev else None
+    if mp and mp.get("column"):             # 0.92: a Map column chooses which of its events are on the map
+        cols.append(col("Map", "bool", "Map", default=mp.get("default", "1"), width=40, copy=False,
+                        help=f"Show this row's event on the map (at {mp['lat']}, {mp['lon']}; nowhere if they're blank). "
+                             "New rows start " + ("on" if mp.get("default", "1") == "1" else "off") + " (Survey → Tables)."))
     tab = {"title": t["label"], "custom": True, "columns": cols, "seq": n["column"], "file": t["file"],
            "per_parent": t.get("per_parent", ""),
-           "event": dict(ev), "event_type": ev.get("type", ""), "event_column": ev.get("column", "")}
+           "event": dict(ev), "event_type": ev.get("type", ""), "event_column": ev.get("column", ""),
+           "map": dict(mp) if mp and mp.get("column") else None}
     return tab, fixed
 
 

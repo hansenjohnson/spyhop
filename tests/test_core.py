@@ -1245,6 +1245,10 @@ def test_lists_locked_during_survey(tmp_path):
     asyncio.run(app.save_shortcuts(Req({"rows": [{"combo": "Mod+1", "action": "undo"}]})))   # shortcuts aren't locked
     assert app.rec.cfg.shortcuts[0]["action"] == "undo"
     app.rec.end_survey()
+    # 0.92: still locked while the ended survey is open (it keeps its template); free once it's closed
+    with pytest.raises(ValueErrorMsg, match=r"A survey is open, so .* until it's closed"):
+        asyncio.run(app.save_list(Req({"list": "species", "rows": [{"name": "X"}]})))
+    app.rec.close_survey()
     asyncio.run(app.save_list(Req({"list": "species", "rows": [{"name": "X"}]})))
     assert [s["name"] for s in app.rec.cfg.lists["species"]] == ["X", "Other"]
 
@@ -2674,6 +2678,7 @@ def test_data_settings_are_locked_during_a_survey(tmp_path):
         asyncio.run(app.templates_save(_Req({"by": "H", "notes": "x", "name": "During"})))
     assert [x["name"] for x in cfg.lists["weather"]] == ["Sunny", "Murky"]
     app.rec.end_survey()
+    app.rec.close_survey()                      # 0.92: locked while a survey is open
     _run(app.templates_use(_Req({"token": _run(app.templates_check(_Req({"template": "Team.spyhop-template.zip"})))["token"]})))
     assert [x["name"] for x in cfg.lists["weather"]][0] == "Clear"
 
@@ -4891,6 +4896,7 @@ def test_new_survey_details_and_template_identity(tmp_path):
     assert rec.read_meta_system()["template_identity"] == "Aerial survey 1.0 (modified)"
     assert rec.template_status()["identity"] == "Aerial survey 1.0 (modified)"
     rec.end_survey()
+    rec.close_survey()                          # 0.92: templates are locked while a survey is open
     # using a template takes its identity (none: none)
     chk = _run(app.templates_check(_Req({"template": "Aerial survey.spyhop-template.zip"})))
     _run(app.templates_use(_Req({"token": chk["token"]})))
@@ -5248,3 +5254,68 @@ def test_090_effno_no_prefix_and_cog_heading_warning(tmp_path):
     import time as _t
     r.inst_hist["heading_true"] = {"label": "Heading", "unit": "°T", "points": [(_t.time(), 47.0)]}
     assert r.cog_heading_warning(r.tables["sightings"].get(s["RowID"])) is None
+
+
+def test_092_events_on_the_map_and_template_lock(tmp_path):
+    """0.92: an event table's Map column (included by default, its value for new rows, Map from: the platform position
+    or the table's own latitude / longitude); the Log and the exports follow it (no fallback position); Gref isn't
+    filled in; the template is locked while a survey is open, not only while it's active."""
+    import asyncio
+    from spyhop import tables as T
+    from spyhop.server import App
+    a = App(tmp_path)
+    r = a.rec
+    ac = T.preset("acoustics")
+    ac["map"] = {"column": True, "default": "0", "lat": "DepLat", "lon": "DepLon"}
+    other = T.preset("other_events") if "other_events" in T.PRESETS else None
+    drones = T.preset("drones")
+    drones["map"] = {"column": False}
+    tabs, probs = T.clean({"tables": [ac, drones] + ([other] if other else [])})
+    assert not probs, probs
+    assert tabs[0]["map"] == {"column": True, "default": "0", "lat": "DepLat", "lon": "DepLon"}
+    assert tabs[1]["map"]["column"] is False
+    # a bad Map from, and the platform position when the table doesn't record it
+    bad = dict(ac, map={"column": True, "lat": "Recorder", "lon": "DepLon"})
+    assert any("latitude and a longitude column" in p for p in T.clean({"tables": [bad]})[1])
+    nopos = dict(T.preset("casts"), standard={"time": True, "position": False, "notes": True})
+    assert any("doesn't record" in p for p in T.clean({"tables": [nopos]})[1])
+    # a table that isn't events has no map settings
+    plain = {k: v for k, v in T.preset("casts").items() if k != "event"}
+    assert "map" not in T.clean({"tables": [plain]})[0][0]
+    r.cfg.save_tables(tabs)
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    r.start_survey("T92", {"platform_type": "Shipboard"})
+    assert schema.column("acoustics", "Map")["default"] == "0" and schema.column("drones", "Map") is None
+    assert schema.MARKER_POS["acoustics"] == [("DepLat", "DepLon")] and "drones" not in schema.MARKER_POS
+    d1 = r.new_row("acoustics", {"Recorder": "A"})["row"]
+    assert d1["Map"] == "0"
+    r.edit("acoustics", d1["RowID"], {"Map": "1"})
+    d2 = r.new_row("acoustics", {"Recorder": "B", "DepLat": "41.5", "DepLon": "-70.5", "Map": "1"})["row"]
+    r.new_row("drones", {"Aircraft": "Other"})
+    log = {x["SrcRowID"]: x for x in r.tables["events"].rows}
+    assert log[d1["RowID"]]["Map"] == "1" and log[d1["RowID"]]["MapLat"] == ""            # no position: not drawn
+    assert (float(log[d2["RowID"]]["MapLat"]), float(log[d2["RowID"]]["MapLon"])) == (41.5, -70.5)
+    dr = next(x for x in r.tables["events"].rows if x["SrcTab"] == "drones")
+    assert dr["Map"] == "0"
+    gj = r.geojson([])
+    evs = [f for f in gj["features"] if f["properties"].get("layer") == "events"]
+    assert len(evs) == 1 and evs[0]["geometry"]["coordinates"] == [-70.5, 41.5]
+    assert "Acoustic drifter" in r.gpx([]) and r.gpx([]).count("<wpt") == 1
+    # Gref: not filled in (0.92)
+    e = r.new_row("effort", {"Effort": "ON", "Glare": "Moderate"})["row"]
+    e = r.edit("effort", e["RowID"], {"GlareStart": "100", "GlareEnd": "140"})["row"]
+    assert e["GlareRef"] == ""
+    # the template is locked while the survey is open, active or ended
+
+    class Req:
+        def __init__(self, body): self.body = body
+        can_read_body = True
+        async def json(self): return self.body
+    for rq in (lambda: a.save_tables(Req({"tables": tabs})), lambda: a.save_list(Req({"list": "species", "rows": [{"name": "X"}]}))):
+        with pytest.raises(ValueErrorMsg, match="survey is under way"):
+            asyncio.run(rq())
+    r.end_survey()
+    with pytest.raises(ValueErrorMsg, match=r"A survey is open, .*until it's closed \(Survey → Close Survey…\)"):
+        asyncio.run(a.save_tables(Req({"tables": tabs})))
+    r.close_survey()
+    asyncio.run(a.save_tables(Req({"tables": tabs})))

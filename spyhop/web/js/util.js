@@ -636,3 +636,13 @@ export function colorSelect(value, onChange, { blank = false, disabled = false, 
   });
   return btn;
 }
+
+// 0.92: why the template's data part (tables, lists, Data collection, the NARWC export settings, using a template) is
+// locked: a survey is open (active, or ended and open for corrections) and keeps the template it was recorded with,
+// so a change wouldn't show in it until it's closed (0.57–0.91: locked only while active)
+export function templateLockText(survey, what) {
+  if (!survey) return '';
+  return survey.active
+    ? `A survey is under way, so ${what} until it ends and is closed: the survey records with the template it started with.`
+    : `A survey is open, so ${what} until it’s closed (Survey → Close Survey…): an open survey keeps the template it was recorded with, so a change wouldn’t show in it.`;
+}

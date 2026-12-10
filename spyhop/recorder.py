@@ -97,8 +97,11 @@ class DerivedEvents:
                 continue
             spec = schema.TABS[k]
             ecol, etype = spec.get("event_column"), spec.get("event_type")
+            mp = spec.get("map")            # 0.92: on the map or not, and where (no Map column: not on the map)
             for r in t.rows:
                 out.append({"RowID": f"{k}:{r['RowID']}", "EventNo": r.get(spec["seq"], ""),
+                            "Map": (r.get("Map") or mp.get("default", "1")) if mp else "0",
+                            "MapLat": r.get(mp["lat"], "") if mp else "", "MapLon": r.get(mp["lon"], "") if mp else "",
                             "DateTime": r.get("DateTime", ""), "PlatformLat": r.get("PlatformLat", ""), "PlatformLon": r.get("PlatformLon", ""),
                             "EventType": r.get(ecol, "") if ecol else etype, "ID": r.get("ID", ""), "Table": spec["title"],
                             "Notes": r.get("Notes", ""), "SrcTab": k, "SrcRowID": r["RowID"], **{p: r.get(p, "") for p in pulled}})
@@ -1477,8 +1480,8 @@ class Recorder:
         if cur in guessable:
             row["DistUnit"] = g
 
-    REFS = {"sightings": (("BrgRef", ("Bearing",)), ("AnHeadRef", ("AnHead",)), ("DistUnit", ("Distance",))),
-            "effort": (("GlareRef", ("GlareStart", "GlareEnd")),)}
+    # 0.92: not Gref (0.88–0.91: filled when Gstart or Gend had a bearing): the observer chooses it
+    REFS = {"sightings": (("BrgRef", ("Bearing",)), ("AnHeadRef", ("AnHead",)), ("DistUnit", ("Distance",)))}
 
     def _fill_refs(self, tab: str, row: dict, changed: set[str]):
         """0.88: when a bearing (or distance) is given and its reference (or unit) is blank, the default goes in:
@@ -2837,8 +2840,8 @@ class Recorder:
         for tab in ("sightings", "events", "marks"):
             for r in self.tables[tab].rows:
                 pos = self._marker_pos(tab, r)
-                if pos:
-                    props = {k: v for k, v in r.items() if k != "RowID"}
+                if pos and not (tab == "events" and r.get("Map") == "0"):         # 0.92: events off the map left out
+                    props = {k: v for k, v in r.items() if k not in ("RowID", "MapLat", "MapLon")}
                     props["layer"] = tab
                     feats.append({"type": "Feature", "properties": props,
                                   "geometry": {"type": "Point", "coordinates": [pos[1], pos[0]]}})
@@ -2920,8 +2923,13 @@ class Recorder:
             ev = d.get("event") or {}
             if not ev:
                 continue
+            mp = d.get("map") or {}          # 0.92: only with a Map column, at its Map from position
+            if not mp.get("column"):
+                continue
             for r in rows(d["file"]):
-                evs.append({**r, "EventNo": r.get(d["number"]["column"], ""),
+                if (r.get("Map") or mp.get("default", "1")) == "0":
+                    continue
+                evs.append({**r, "EventNo": r.get(d["number"]["column"], ""), "MapLat": r.get(mp["lat"], ""), "MapLon": r.get(mp["lon"], ""),
                             "EventType": r.get(ev["column"], "") if ev.get("column") else ev.get("type", "")})
         for r in evs:
             pos = self._marker_pos("events", r)
@@ -2943,7 +2951,7 @@ class Recorder:
                              ("marks", lambda r: r["Name"])):
             for r in self.tables[tab].rows:
                 pos = self._marker_pos(tab, r)
-                if pos:
+                if pos and not (tab == "events" and r.get("Map") == "0"):         # 0.92: events off the map left out
                     t = ""
                     try:
                         t = datetime.fromisoformat(r["DateTime"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

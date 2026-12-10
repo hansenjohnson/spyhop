@@ -63,13 +63,14 @@ const { chromium } = require('playwright');
     await api('/api/settings', { updates: { narwc_export: await p.evaluate(() => wsr.narwcTool.draft) } }).then(() => null);
     const before = (await boot()).config.settings.narwc_export;
     if (before && before.format === 'intermediate') throw new Error('changed during the survey');
-    await api('/api/survey/end', {}); await p.waitForTimeout(800);
+    await api('/api/survey/end', {}); await p.waitForTimeout(800); await api('/api/survey/close', {}); await p.waitForTimeout(800);   // 0.92: the template is locked while it's open
     await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(500);
     await p.selectOption('#narwc-format', 'intermediate'); await p.fill('#narwc-interval', '60'); await p.locator('#narwc-interval').dispatchEvent('change'); await p.waitForTimeout(300);
     await p.click('#narwc-save'); await p.waitForTimeout(1200);
     const st = (await boot()).config.settings.narwc_export;
     if (!st || st.format !== 'intermediate' || st.fix_interval !== 60) throw new Error(JSON.stringify(st));
     await p.screenshot({ path: '/tmp/ui076_tool.png' });
+    await api('/api/survey/open', { prefix: 'Survey' }); await p.waitForTimeout(1200);   // 0.92: reopened to export it
   });
 
   await step('Export…: asks where to save (here a stand-in for the Save dialog), a copy in exports, Show the report', async () => {

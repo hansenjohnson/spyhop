@@ -67,6 +67,7 @@ const { chromium } = require('playwright');
 
   await step('after the survey, the whole template can be used', async () => {
     await api('/api/survey/end', {}); await p.waitForTimeout(1200);
+    await api("/api/survey/close", {}); await p.waitForTimeout(1200);
     await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(1000);
     await p.locator('#templates tr[data-template="Team.spyhop-template.zip"]').locator('.tpl-use').click(); await p.waitForTimeout(1500);
     if (await p.locator('table.tpl-parts tr.tpl-waits').count()) throw new Error('still waits');

@@ -102,6 +102,7 @@ const { chromium } = require('playwright');
 
   await step('after the survey ends, the templates can be used again', async () => {
     await api('/api/survey/end', {}); await p.waitForTimeout(1200);
+    await api("/api/survey/close", {}); await p.waitForTimeout(1200);
     await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(1000);
     if (await p.locator('#tpl-locked').count()) throw new Error('still locked');
     if (await p.locator('#tpl-save-new').isDisabled()) throw new Error('disabled');

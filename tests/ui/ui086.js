@@ -59,7 +59,7 @@ const path = require('path');
 
   await step('Survey → Tables offers Photos (was Imagery); Templates: one name (the file’s), saved as the template’s name', async () => {
     await p.evaluate(() => wsr.showTab('templates')); await wait(800);
-    await api('/api/survey/end', {}); await wait(1500);
+    await api('/api/survey/end', {}); await wait(1500); await api('/api/survey/close', {}); await wait(1500);   // 0.92: the template is locked while it's open
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);        // Survey → Tables: Photos (was Imagery)
     const opts = await p.locator('#tables-preset option').allTextContents();
     if (!opts.includes('Photos') || opts.includes('Imagery')) throw new Error(opts.join('|'));

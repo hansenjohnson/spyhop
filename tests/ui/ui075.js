@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
   const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
   const boot = () => api('/api/bootstrap');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
-  await api('/api/survey/end', {}); await p.waitForTimeout(800);
+  await api('/api/survey/end', {}); await p.waitForTimeout(800); await api('/api/survey/close', {}); await p.waitForTimeout(800);   // 0.92: the template is locked while it's open
 
   await step('Dropdowns: the coded lists are there; Species has Label, Code, Group, Scientific name, Shown; no database named', async () => {
     await p.evaluate(() => wsr.showTab('dropdowns')); await p.waitForTimeout(500);

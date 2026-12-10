@@ -69,7 +69,7 @@ To change the template yourself:
 - **Tools → Rules:** your team's own checks, such as "every CTD cast has an ID" (see [Rules](#rules)).
 - **Settings → General** and **Tools → Reports:** shared settings, the map display and saved reports, which travel with the template too (and can change during a survey).
 
-The lists can't be changed while a survey is under way (only their colors, groups and Shown ticks), so set them up beforehand; most lists have an **Other** entry for anything unexpected. When it's ready, **Survey → Templates → Save as a new template…** keeps it as one file to share with the team. See [Templates](#templates) for the details.
+The lists can't be changed while a survey is open (only their colors, groups and Shown ticks), so set them up beforehand; most lists have an **Other** entry for anything unexpected. When it's ready, **Survey → Templates → Save as a new template…** keeps it as one file to share with the team. See [Templates](#templates) for the details.
 
 ### d. Plan a route
 
@@ -194,7 +194,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 - **Survey:** everything about the survey and how its data are recorded:
   - **Current:** start, end, close and delete the survey; export data; save a survey package; the survey details and notes; the survey's template. With no survey open, the **Survey** tab opens here.
   - **Saved:** the surveys in the data folder, with **Open Data Folder**, **Open Survey Package…** and **Refresh**.
-  - **Data collection**, **Dropdowns**, **Tables** and **Templates** are the template: what changes how data are recorded, so they're fixed while a survey is active (a 🔒 on their tabs, and a yellow note over them; see [Templates](#templates)):
+  - **Data collection**, **Dropdowns**, **Tables** and **Templates** are the template: what changes how data are recorded, so they're fixed while a survey is open, active or ended, until it's closed (a 🔒 on their tabs, and a yellow note over them; see [Templates](#templates)):
     - **Data collection:** the track point interval (a point every second by default), the magnetic variation, the **altitude unit** (feet or meters, the unit of every Alt and of the default observer altitude) and **Survey monitored for all species listed in the species dropdown** (tick it when observers watched for and recorded every species in the list; the ? says more; exports that need to know use it).
     - **Dropdowns:** the drop-down lists of the current template.
     - **Tables:** the columns of Sightings, Effort, the Log and Audio, and your own data tables (see [Custom tables](#custom-tables)).
@@ -279,7 +279,7 @@ A resight is another sighting of animals already recorded: closing in for photos
 - A new row copies everything from the previous row except the notes. Right after the Start row, Effort is left blank for you to choose. The Toggle effort shortcut (Ctrl/⌘+Shift+F) goes OFF, then back on as the last on-effort value you were on.
 - **EffNo** numbers the Effort rows (1, 2, 3…), like SigNo for sightings: a row keeps its number when others are added or removed, and the merged CSV carries the EffNo in force onto every sighting and event. (It replaces the effort segment, Seg.)
 - **Rows: # and the number column.** Every table starts with **#**, the row's place in the table (renumbered when rows are added or removed, so the last # is how many rows there are; click it to select the row), then the table's own number, which stays with the row: **SigNo** (Sightings), **EffNo** (Effort), **RecNo** (Audio), and the number column of each of the template's tables (ID by default).
-- **Gstart**, **Gend** and **Gref** say where the glare is: from one bearing clockwise to the other, in the reference given (M, T, R, or C for clock bearings). When **Glare** is **None**, Gstart and Gend are **NA** (filled in by Spyhop); for any other glare they must be real bearings. **Gref** stays blank until Gstart or Gend has a bearing, then takes the default bearing reference unless you change it.
+- **Gstart**, **Gend** and **Gref** say where the glare is: from one bearing clockwise to the other, in the reference given (M, T, R, or C for clock bearings). When **Glare** is **None**, Gstart and Gend are **NA** (filled in by Spyhop); for any other glare they must be real bearings. **Gref** is left for the observer to choose: Spyhop doesn't fill it in.
 - **Vis**, **SeaSt**, **Cloud**, **Weather** and **Glare** come from their lists in Survey → Dropdowns. **Vis** is the clear visibility averaged across both sides, in nautical miles (each entry carries its value, which the Error check uses); **SeaSt** is the Beaufort sea state, 0 to 7+, in halves; **Cloud** is the cloud cover (Clear, Scattered, Broken, Overcast, Obscured); **Weather** is precipitation, fog or haze (Clear, Haze, Fog, Drizzle, Rain…). Sea state, cloud and glare take only values from their lists.
 - **Transect** (off to start with; switch it on in Survey → Tables): the survey line's number.
 - In the track CSV, points are labeled with the Effort value in force (Start, TRANSECT, OFF, End…).
@@ -604,7 +604,15 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 - **Yes, all of one type:** every row is that event type (Drones → Drone flight, Acoustics → Acoustic drifter, Casts → CTD cast).
 - **Yes, the type is chosen in each row:** a *One choice* column from the Event types list holds it (Events' **Event** column).
 
-Only one table can be the second kind (new events with no table of their own go there), and an event type can belong to one table only. If a preset's event type isn't in Survey → Dropdowns → Event types, Spyhop offers to add it. The Error check's event checks (on land, out of order…) point at the row in its own table.
+Only one table can be the second kind (new events with no table of their own go there), and an event type can belong to one table only.
+
+**On the map** (under it, for an event table) says which of its events are drawn on the map, and where:
+
+- **Map column** (ticked to start with) adds a **Map** tick to the table: ticked events are on the map, unticked ones aren't (they're still in the Log and the exports). Unticked, the table has no Map column and none of its events are on the map.
+- **New rows:** whether a new row starts ticked (on the map) or unticked.
+- **Map from:** the position the marker is drawn at: the platform position when the row was added (PlatformLat / PlatformLon), or a latitude and longitude of the table's own, typed in or a calculated *Platform position at the time in* (e.g. a drifter's deployment position). A row with no position there isn't drawn: there's no fallback to another position.
+
+All the events are in the one **Events** layer of the map's layers menu. The Log shows each event's **Map** tick (change it in the event's own row). If a preset's event type isn't in Survey → Dropdowns → Event types, Spyhop offers to add it. The Error check's event checks (on land, out of order…) point at the row in its own table.
 
 **Each event table is its own CSV** (`<survey>_other_events.csv`, `<survey>_drones.csv`…), with its own columns; the Log, the event markers and the merged CSV bring them together. **Export Data → All events in one CSV file** writes them as one file too.
 
@@ -892,7 +900,7 @@ Every computer has a **current template**: the one in use, kept unzipped in `tem
 - **Start**, **End** and **ERROR** in the effort list can't be renamed or removed, and at least one effort entry must be on effort.
 - **Other:** most lists have Other, the placeholder for anything missing from them (the reticles have **reticles-Other**, which keeps the reading but works out no distance). Record such a row as Other, with a note, and after the survey add the right entry and replace Other. To have the Error check list the rows that use it, add a rule (Tools → Rules), e.g. *Species is not Other*. Other can't be renamed or removed. The lists of conditions and confidence (count precision, ID reliability, photos, animal heading, visibility, sea state, cloud, weather, glare) are closed lists, with no Other.
 - **While a survey is under way only the colors, groups and Shown ticks can be changed.** End the survey to edit the rest.
-- **Your own lists:** **+ New list** (after the lists' tabs) makes a drop-down list of your team's own, e.g. cameras, image codes or tag types, with a name, an optional code and a definition for each entry (and Other, last). Choose it for a choice column of one of the template's tables (Survey → Tables → the column's **From** menu: *Dropdowns: Cameras*). **Rename** and **Delete list** sit beside its name; a list a table uses can't be deleted (it says which). Your own lists are kept in the template with its tables (`tables.json`), so they travel with it and are fixed during a survey too.
+- **Your own lists:** **+ New list** (after the lists' tabs) makes a drop-down list of your team's own, e.g. cameras, image codes or tag types, with a name, an optional code and a definition for each entry (and Other, last). Choose it for a choice column of one of the template's tables (Survey → Tables → the column's **From** menu: *Dropdowns: Cameras*). **Rename** and **Delete list** sit beside its name; a list a table uses can't be deleted (it says which). Your own lists are kept in the template with its tables (`tables.json`), so they travel with it and are fixed while a survey is open too.
 - **Many changes at once:** each list is a CSV file in the current template (`species.csv`, `behaviors.csv`, `sea_state.csv` and so on: the list's name in lower case, with _ for spaces, and `event_types.csv` for Events). **Open** opens it in your spreadsheet program; edit it, keep the header row as it is, save it, and press **Reload from the file**.
 
 ### Editing the shortcuts
@@ -919,13 +927,13 @@ In **Settings → Shortcuts**, click a shortcut's keys and press the new ones, c
 
 ### What can't change during a survey
 
-From Start until End, nothing in the template's data part can change: the drop-down lists (except their colors, groups and Shown ticks), the reticles, the custom tables, the track point interval, the magnetic variation, the altitude unit, whether all species were watched for and an export tool's settings (Survey → Data collection, Dropdowns and Tables). Their controls are greyed out, and editing their files by hand is undone when they're read again. So the copy of the template kept with each survey is exactly what its data were recorded with.
+While a survey is open (from Start until it's closed, also after its End row), nothing in the template's data part can change: the drop-down lists (except their colors, groups and Shown ticks), the reticles, the custom tables, the track point interval, the magnetic variation, the altitude unit, whether all species were watched for and an export tool's settings (Survey → Data collection, Dropdowns and Tables). Their controls are greyed out, and editing their files by hand is undone when they're read again. Close the survey (Survey → Close Survey…) to change them: an open survey keeps the template it was recorded with, so a change wouldn't show in it anyway. So the copy of the template kept with each survey is exactly what its data were recorded with.
 
-**Survey → Templates is greyed out during a survey:** no template can be used, saved, updated, got from the web or restored from a backup until the survey ends. You can still download a saved template and open the templates folders. The preferences (shortcuts, rules, saved reports, map display, the lists' colors and so on) can still be changed in their own tabs, and reports can be run during a survey.
+**Survey → Templates is greyed out while a survey is open:** no template can be used, saved, updated, got from the web or restored from a backup until the survey is closed. You can still download a saved template and open the templates folders. The preferences (shortcuts, rules, saved reports, map display, the lists' colors and so on) can still be changed in their own tabs, and reports can be run during a survey.
 
 ### A survey recorded with another template
 
-Each survey keeps a copy of the template it was started with (`<survey>_template.zip`), its custom tables included: the survey always opens with the tables it was recorded with. Survey → Current shows each survey's template, and says when its copy differs from the current template (for example, after the lists were edited, or when a survey from another team is opened). The data aren't changed either way, but the drop-downs, colors and the Error check follow the current template. **Compare and use the survey's template…** (once the survey has ended) opens it in Survey → Templates, where **Use it** makes it the current template (with a backup first).
+Each survey keeps a copy of the template it was started with (`<survey>_template.zip`), its custom tables included: the survey always opens with the tables it was recorded with. Survey → Current shows each survey's template, and says when its copy differs from the current template (for example, after the lists were edited, or when a survey from another team is opened). The data aren't changed either way, but the drop-downs, colors and the Error check follow the current template. **Close the survey and use its template…** (once the survey has ended) closes the survey and opens its template in Survey → Templates, where **Use it** makes it the current template (with a backup first).
 
 ## Your data
 
@@ -1003,7 +1011,7 @@ One format is saved and downloaded as that file; several come as **one zip**. Ev
 Teams submitting to the North Atlantic Right Whale Consortium (NARWC) Sightings and Effort database can set Spyhop up with the public **NARWC template** (narwc, in the spyhop-templates repository on GitHub), which covers all three NARWC formats (POP, intermediate and line-transect). That repository's README is the guide: the formats, using and adapting the template, the practice survey, exporting and submitting. In short:
 
 - **Use the template** from Survey → Templates. It brings the full NARWC lists, Effort entries with their leg codes, the NARWC rules and the export settings, and it shows **Tools → NARWC**. (It ticks Settings → General → Export tools → NARWC; untick it to hide the tool, or tick it to show the tool without a template.)
-- **Adapt it if you need to.** Spyhop checks that it can still produce a NARWC file when you save Survey → Tables or Dropdowns, and at Start New Survey. It warns, never blocks.
+- **Adapt it if you need to.** Spyhop doesn't check the template itself (nothing when you save Survey → Tables or Dropdowns, or start a survey): the export deals with it. Tools → NARWC → Error check and Export list what the file would miss in the survey's data.
 - **Run a practice survey before the season:** the simulator, a few Effort rows and sightings (one with a resight), then Tools → NARWC → **Error check** and **Export**. It tests the template from end to end, as you've adapted it.
 - **During the survey,** Error check runs the template's NARWC rules (the data checks), and has a **NARWC** group with the checks of turning the data into the format (the aircraft altitude, headings, a sighting in the same second as a watch change, more than 15 behaviors, resights that differ) while Tools → NARWC is shown. An entry with no NARWC code (Other, say) is found by Spyhop's own **Entries without a code** check.
 - **Resights** become one record with their sighting, combined by the rules in **Tools → Resights → Combining resights**. Behaviors with no NARWC code (your own) are left out of the file and listed in the report, without a warning.

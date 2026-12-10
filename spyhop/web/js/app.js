@@ -1,5 +1,5 @@
 // Main controller: layout, status bar, tabs, shortcuts, settings, summary, live updates.
-import { $, $$, el, esc, api, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle, helpButton, colorSelect } from './util.js';
+import { $, $$, el, esc, api, templateLockText, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle, helpButton, colorSelect } from './util.js';
 import { Grid } from './grid.js';
 import { Resights, groupCounts } from './resights.js';
 import { ResightTool } from './resight_tool.js';
@@ -1499,29 +1499,13 @@ class App {
       if (!await this.checkGpsBeforeStart()) return;
       if (!await this.checkClockBeforeStart()) return;
     }
-    if (!await this.checkNarwcTemplateBeforeStart(got.meta.platform_type)) return;     // 0.77
+    // 0.91: no NARWC template check before starting (0.77–0.90): the export deals with what it can't code
     const name = got.name;
     this.pendingTab = 'effort';
     try {
       await api('/api/survey/start', { name, meta: got.meta });
       toast(`Started survey “${name}” — tracking is on`);
     } catch { this.pendingTab = null; }
-  }
-
-  // 0.77: a NARWC template (one with NARWC export settings) with gaps: list them and ask before starting
-  async checkNarwcTemplateBeforeStart(platformType) {
-    if (!this.S.config.settings.narwc_export) return true;
-    let r;
-    try { r = await api('/api/narwc/template', { platform_type: platformType || '' }); } catch { return true; }
-    const gaps = r.findings.filter((f) => f.level !== 'info');
-    if (!gaps.length) return true;
-    const ok = await modal({ title: 'This template has NARWC gaps', width: 'min(640px, 94vw)',
-      body: el('div', { id: 'narwc-start-gaps' },
-        el('p', {}, 'The NARWC export would be missing things with this template. The lists and tables can’t change during the survey, so fix them first if you can.'),
-        el('ul', {}, gaps.map((f) => el('li', {}, el('span', { class: `qc-pill ${f.level}` }, f.level === 'error' ? 'Error' : 'Warning'), ' ', f.message,
-          f.fix ? el('div', { class: 'hint' }, f.fix) : null)))),
-      buttons: [{ label: 'Cancel', value: false }, { label: 'Start anyway', value: true, primary: true }] });
-    return !!ok;
   }
 
   async endSurvey() {
@@ -1705,11 +1689,17 @@ class App {
         `Its data part (the lists and data settings) differs from the current template in: ${t.differs.join(', ')}. The data aren’t changed either way, but the drop-downs and the Error check use the current template, so values that aren’t in its lists are flagged.`),
       el('div', { class: 'btnrow' },
         el('button', { id: 'btn-use-survey-template', disabled: !!sv.active, title: sv.active ? 'Templates can’t be changed during a survey: end it first' : '',
-          onclick: () => this.useSurveyTemplate(sv) }, 'Compare and use the survey’s template…'),
+          onclick: () => this.useSurveyTemplate(sv) }, 'Close the survey and use its template…'),
         sv.active ? el('span', { class: 'hint' }, ' (after the survey ends)') : null));
   }
 
+  // 0.92: the template is locked while a survey is open, so its own template is used after closing it
   async useSurveyTemplate(sv) {
+    if (this.S.survey) {
+      if (!await confirmBox('Close the survey first?', `The template can’t be changed while a survey is open, so “${sv.prefix}” is closed first (everything is already saved, and you can reopen it from Survey → Saved). Then its template is compared with the current one, for you to decide.`, 'Close and compare')) return;
+      try { await api('/api/survey/close', {}); } catch { return; }
+      this.S.survey = null;
+    }
     this.showTab('templates');
     await this.loadTemplates?.();
     await this.checkTemplate({ survey: sv.prefix });
@@ -2709,9 +2699,9 @@ class App {
         el('p', {}, 'Save the current template (or Update the team’s saved template with it), giving your name and what you changed: that’s added to the template’s record of changes. Then upload the file in place of the old one, keeping the same link (in Google Drive: Manage versions → Upload new version). Others press Check with that link.'),
         el('p', {}, 'Templates are ordinary zip files named .spyhop-template.zip, so they open in any zip tool: the lists and shortcuts are CSV files, and everything else is in spyhop-config.json. SharePoint and OneDrive links usually need a sign-in, so they don’t work. See docs/TEMPLATES.md.')));
     // 0.57: during a survey the templates are locked: only looking (Download, Open, Refresh) is left
-    if (S.survey?.active) {
-      kids.unshift(el('p', { class: 'warnbox', id: 'tpl-locked' }, el('b', {}, 'A survey is under way, so templates can’t be used, saved or updated. '),
-        'The survey keeps the template it started with; end it (in Survey) to change templates. The lists’ colors, shortcuts, rules and other preferences can still be changed in their own tabs.'));
+    if (S.survey) {                             // 0.92: while a survey is open (was: active)
+      kids.unshift(el('p', { class: 'warnbox', id: 'tpl-locked' }, el('b', {}, templateLockText(S.survey, 'templates can’t be used, saved or updated') + ' '),
+        'The lists’ colors, shortcuts, rules and other preferences can still be changed in their own tabs.'));
       const s = sec('Templates', ...kids);
       s.classList.add('tpl-locked');
       for (const c of s.querySelectorAll('button, input, select, textarea')) if (!c.classList.contains('tpl-free')) c.disabled = true;
@@ -3219,15 +3209,16 @@ class App {
     const num = (key, min, max, step = 1) => el('input', { type: 'number', min, max, step, value: st[key],
       onchange: (e) => { const v = +e.target.value; if (v >= min && v <= max) this.saveSettings({ [key]: v }); else { toast(`Must be ${min}–${max}`, 'warn'); e.target.value = st[key]; } } });
     // settings that change how the data are recorded or worked out can't change during an active survey
-    const lockedNow = !!this.S.survey?.active;
-    const lockNum = (k, a, b) => { const x = num(k, a, b); if (lockedNow) { x.disabled = true; x.title = 'Locked while a survey is active'; } return x; };
+    const lockedNow = !!this.S.survey;          // 0.92: while a survey is open (was: active)
+    const lockTitle = templateLockText(this.S.survey, 'this can’t change');
+    const lockNum = (k, a, b) => { const x = num(k, a, b); if (lockedNow) { x.disabled = true; x.title = lockTitle; } return x; };
     // 0.67: the Templates banner says why (0.47–0.66: a yellow box here too); the section is greyed out
-    const variation = el('input', { type: 'text', value: st.mag_variation, size: 8, disabled: lockedNow, title: lockedNow ? 'Locked while a survey is active' : '',
+    const variation = el('input', { type: 'text', value: st.mag_variation, size: 8, disabled: lockedNow, title: lockedNow ? lockTitle : '',
       onchange: (e) => { const v = e.target.value.trim(); if (v === '' || v === 'auto' || !isNaN(+v)) this.saveSettings({ mag_variation: v || 'auto' }); else toast('Use “auto” or a number of degrees (east +, west −)', 'warn'); } });
     pane.replaceChildren(
       // 0.45: everything here that changes what's recorded or how it's worked out, together; locked
       // while a survey is active (like the drop-down lists and the template's data part)
-      el('section', { class: `settings-sec${lockedNow ? ' data-locked' : ''}`, id: 'data-collection' }, el('h3', {}, 'Data collection', lockedNow ? el('span', { class: 'hint' }, ' — locked during the survey') : null),
+      el('section', { class: `settings-sec${lockedNow ? ' data-locked' : ''}`, id: 'data-collection' }, el('h3', {}, 'Data collection', lockedNow ? el('span', { class: 'hint' }, this.S.survey.active ? ' — locked during the survey' : ' — locked while a survey is open') : null),
         el('div', { class: 'grid2' },
           el('label', { class: 'row' }, 'Track point every (s)', lockNum('tracking_interval', 1, 300)),
           el('label', { class: 'row' }, 'Magnetic variation (° E+/W−, or auto)', variation,
@@ -3521,7 +3512,7 @@ class App {
     if (!lists.some(([k]) => k === cur)) cur = 'species';
     this.ddTab = cur;
     this.ddDrafts ||= {};
-    const locked = !!S.survey?.active;
+    const locked = !!S.survey;                  // 0.92: while a survey is open (was: active)
     const labels = S.config.list_labels[cur] || {};
     const fileCols = S.config.list_columns[cur] || ['name'];
     const cols = [...Object.keys(labels).filter((c) => fileCols.includes(c)), ...fileCols.filter((c) => !(c in labels))];
@@ -3602,7 +3593,7 @@ class App {
       class: `report-tab${k === cur ? ' active' : ''}${this.ddDrafts[k] ? ' has-draft' : ''}${(S.config.custom_lists || []).some((x) => x.key === k) ? ' own-list' : ''}`, 'data-list': k,
       onclick: () => { this.ddTab = k; try { localStorage.setItem('wsr.ddtab', k); } catch {} this.renderDropdowns(); } },
     l, el('span', { class: 'count' }, String((this.ddDrafts[k] || S.config.lists[k] || []).length)))),
-    el('button', { id: 'btn-dd-new-list', class: 'report-tab', disabled: locked, title: locked ? 'Lists can’t change during a survey' : 'A drop-down list of your own, for the template’s tables (e.g. cameras, image codes)',
+    el('button', { id: 'btn-dd-new-list', class: 'report-tab', disabled: locked, title: locked ? templateLockText(S.survey, 'lists can’t be added') : 'A drop-down list of your own, for the template’s tables (e.g. cameras, image codes)',
       onclick: () => this.newOwnList() }, '+ New list'));
     const what0 = {
       _own: 'A list of your team’s own, for the template’s tables: choose it in a choice column’s From menu (Survey → Tables). The code is optional; the definition is shown in the drop-down.' };
@@ -3627,8 +3618,8 @@ class App {
         own && !locked ? el('span', { class: 'own-list-btns' }, ' ', el('button', { id: 'btn-dd-rename-list', class: 'small', onclick: () => this.renameOwnList(cur) }, 'Rename'), ' ',
           el('button', { id: 'btn-dd-delete-list', class: 'small danger-outline', onclick: () => this.deleteOwnList(cur) }, 'Delete list')) : null),
       own ? el('p', { class: 'hint' }, usedBy.length ? `Used by ${usedBy.join(', ')}.` : 'Not used by a table yet: choose it in a choice column’s From menu in Survey → Tables.') : null,
-      locked ? el('p', { class: 'warnbox', id: 'dd-locked' }, el('b', {}, canDisplay ? `A survey is under way, so only ${DISPLAY.filter((c) => cols.includes(c)).map((c) => ({ color: 'the colors', group: 'the groups', shown: 'the Shown ticks' })[c]).join(', ').replace(/, ([^,]*)$/, ' and $1')} can be changed. ` : 'A survey is under way, so this list can’t be changed. '),
-        'Use Other for anything missing from a list, and fill in the right entry after the survey. End the survey (in Survey) to edit the lists.') : null,
+      locked ? el('p', { class: 'warnbox', id: 'dd-locked' }, el('b', {}, templateLockText(S.survey, canDisplay ? `only ${DISPLAY.filter((c) => cols.includes(c)).map((c) => ({ color: 'the colors', group: 'the groups', shown: 'the Shown ticks' })[c]).join(', ').replace(/, ([^,]*)$/, ' and $1')} can be changed` : 'this list can’t be changed') + ' '),
+        'Use Other for anything missing from a list, and fill in the right entry once the survey is closed.') : null,
       el('p', { class: 'hint help' }, what || (own ? what0._own : '')),
       // 0.75: long lists: find entries; show or hide the ones found
       rows.length > 15 || cols.includes('shown') ? el('div', { class: 'dd-tools' },

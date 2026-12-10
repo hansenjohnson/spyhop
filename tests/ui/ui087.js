@@ -49,7 +49,7 @@ const { chromium } = require('playwright');
   });
 
   await step('Survey → Tables: a new table’s number column is ID', async () => {
-    await api('/api/survey/end', {}); await wait(1500);
+    await api('/api/survey/end', {}); await wait(1500); await api('/api/survey/close', {}); await p.waitForTimeout(1500);   // 0.92: the template is locked while it's open
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
     await p.click('#tables-add-blank'); await wait(400);
     if (await p.locator('#tbl-numcol').inputValue() !== 'ID') throw new Error(await p.locator('#tbl-numcol').inputValue());

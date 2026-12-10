@@ -1039,23 +1039,6 @@ class App:
             return None
         return {"format": fmt, "why": why}
 
-    async def narwc_template(self, request):
-        """Tools → NARWC → Template and Start New Survey: the template check (body: settings to check instead of the
-        template's, platform_type)."""
-        from .narwc import fields, template_check
-        body = await request.json() if request.can_read_body else {}
-        cfg = self.rec.cfg
-        st = body.get("settings") if body.get("settings") is not None else cfg.settings.get("narwc_export")
-        saved = cfg.settings.get("narwc_export")
-        try:
-            cfg.settings["narwc_export"] = st
-            found = template_check.check_config(cfg, str(body.get("platform_type") or ""))
-        finally:
-            cfg.settings["narwc_export"] = saved
-        fmt = fields.clean_settings(st or {})["format"] if not any(f["message"].startswith("The NARWC export settings can't") for f in found) else "pop"
-        return json_ok(findings=found, format=fmt, narwc_template=bool(saved),
-                       counts={lv: sum(1 for f in found if f["level"] == lv) for lv in ("error", "warning", "info")})
-
     async def resights_combined(self, request):
         """0.89: Tools → Resights → Combining resights: each sighting with resights, combined by the template's rules."""
         if self.rec.survey is None:
@@ -1125,9 +1108,9 @@ class App:
         try:
             from .config import LOCKED_SETTINGS
             locked = [LOCKED_SETTINGS[k] for k in updates if k in LOCKED_SETTINGS and updates[k] != self.rec.cfg.settings.get(k)]
-            if locked and self.rec.survey_active():
-                raise ValueErrorMsg(f"A survey is under way, so {', '.join(locked)} can't be changed until it ends "
-                                    "(it changes how the data are recorded or worked out).")
+            if locked and self.rec.survey is not None:              # 0.92: while a survey is open (was: active)
+                raise ValueErrorMsg(self._template_lock_msg(f"{', '.join(locked)} can't be changed",
+                                                            "(it changes how the data are recorded or worked out)"))
             if updates.get("map_distance_unit") not in (None, "nm", "km", "m", "mi", "yd"):
                 raise ValueError("The map distance unit is nm, km, m, mi or yd.")
             if updates.get("bearing_reference") not in (None, *schema.FIXED_LISTS["brgref"]):
@@ -1183,34 +1166,30 @@ class App:
         self._broadcast_soon({"type": "display", "display": self.rec.cfg.display})
         return json_ok(display=self.rec.cfg.display)
 
-    def _narwc_warnings(self) -> list[str]:
-        """0.77: a NARWC template (one with NARWC export settings) that can no longer produce a NARWC file: one warning."""
-        st = self.rec.cfg.settings.get("narwc_export")
-        if not st:
-            return []
-        from .narwc import fields, template_check
-        try:
-            fmt = fields.format_name(fields.clean_settings(st)["format"])
-            fmt = "NARWC" if fmt.startswith("Suggested") else fmt
-            line = template_check.summary(template_check.check_config(self.rec.cfg), fmt)
-        except Exception:  # noqa: BLE001 — never stops a save
-            log.exception("template check")
-            return []
-        return [line] if line else []
+    def _template_lock_msg(self, what: str, why: str) -> str:
+        """0.92: the template's data part (tables, lists, Data collection) is locked while a survey is open, active or
+        ended: the open survey keeps the tables and lists it was recorded with, so a change wouldn't show until it's
+        closed (0.57–0.91: only while active)."""
+        aside = f" {why}" if why.startswith("(") else ""
+        more = f" {why}" if why and not why.startswith("(") else ""
+        if self.rec.survey_active():
+            return f"A survey is under way, so {what} until it ends and is closed{aside}.{more}"
+        return (f"A survey is open, so {what} until it's closed (Survey → Close Survey…){aside}.{more} "
+                "An open survey keeps the template it was recorded with.")
 
     async def save_list(self, request):
         b = await request.json()
         name = str(b.get("list", ""))
-        if self.rec.survey_active() and not (name in self.rec.cfg.lists and self.rec.cfg.colors_only_change(name, b.get("rows") or [])):
-            raise ValueErrorMsg("A survey is under way, so only the colors, groups and Shown ticks in the drop-down lists can be "
-                                "changed until it ends. Use Other for anything missing, and fill it in after the survey.")
+        if self.rec.survey is not None and not (name in self.rec.cfg.lists and self.rec.cfg.colors_only_change(name, b.get("rows") or [])):
+            raise ValueErrorMsg(self._template_lock_msg("only the colors, groups and Shown ticks in the drop-down lists can be changed",
+                                                        "Use Other for anything missing, and fill it in afterwards."))
         try:
             self.rec.cfg.save_list(name, b.get("rows") or [])
         except ValueError as e:
             raise ValueErrorMsg(str(e))
         log.info("list %s saved from Survey → Dropdowns (%d rows)", b.get("list"), len(self.rec.cfg.lists.get(b.get("list"), [])))
         self._broadcast_soon({"type": "reload"})
-        return json_ok(warnings=self._narwc_warnings())
+        return json_ok()
 
     async def save_shortcuts(self, request):
         b = await request.json()
@@ -1224,8 +1203,8 @@ class App:
 
     async def save_tables(self, request):
         """0.65: Survey → Tables (the custom tables): part of the template's data part, so not during a survey."""
-        if self.rec.survey_active():
-            raise ValueErrorMsg("A survey is under way, so the tables can't change until it ends (they're part of the data it records).")
+        if self.rec.survey is not None:
+            raise ValueErrorMsg(self._template_lock_msg("the tables can't change", "(they're part of the data it records)"))
         b = await request.json()
         try:
             self.rec.cfg.save_tables(b.get("tables") or [])
@@ -1234,12 +1213,12 @@ class App:
         self.rec.sync_tables()
         log.info("custom tables saved from Survey → Tables (%d tables)", len(self.rec.cfg.tables))
         self._broadcast_soon({"type": "reload"})
-        return json_ok(tables=self.rec.cfg.tables, warnings=self._narwc_warnings())
+        return json_ok(tables=self.rec.cfg.tables)
 
     async def save_own_lists(self, request):
         """0.73: Survey → Dropdowns → + New list: the team's own lists (all of them at once), for the template's tables."""
-        if self.rec.survey_active():
-            raise ValueErrorMsg("A survey is under way, so the lists can't change until it ends.")
+        if self.rec.survey is not None:
+            raise ValueErrorMsg(self._template_lock_msg("the lists can't change", ""))
         b = await request.json()
         try:
             self.rec.cfg.save_custom_lists(b.get("lists") or [])
@@ -1248,7 +1227,7 @@ class App:
         self.rec.sync_tables()
         log.info("own lists saved from Survey → Dropdowns (%d lists)", len(self.rec.cfg.custom_lists))
         self._broadcast_soon({"type": "reload"})
-        return json_ok(lists=self.rec.cfg.public()["custom_lists"], warnings=self._narwc_warnings())
+        return json_ok(lists=self.rec.cfg.public()["custom_lists"])
 
     async def save_rules(self, request):
         """0.52: Tools → Rules. 0.56: they only change what the Error check reports, so they can change during a survey."""
@@ -1304,7 +1283,7 @@ class App:
     async def reload_config(self, request):
         """Read templates/current (lists, shortcuts, spyhop-config.json) and spyhop-local.json again,
         e.g. after editing them by hand."""
-        snap = self.rec.cfg.locked_snapshot() if self.rec.survey_active() else None
+        snap = self.rec.cfg.locked_snapshot() if self.rec.survey is not None else None
         self.rec.cfg.load()
         self.rec.cfg.reload()
         back = self.rec.cfg.restore_locked(snap) if snap else []
@@ -2012,8 +1991,8 @@ class App:
             raise ValueErrorMsg("That check is too old. Check the template again.")
         url, t = got
         cfg = self.rec.cfg
-        if self.rec.survey_active():            # 0.57: no template changes at all during a survey (0.40–0.56: preferences only)
-            raise ValueErrorMsg("A survey is under way, so templates can't be used, saved or updated until it ends (End the survey in the Survey tab).")
+        if self.rec.survey is not None:         # 0.57: none during a survey; 0.92: none while one is open
+            raise ValueErrorMsg(self._template_lock_msg("templates can't be used, saved or updated", ""))
         during = False
         backup = bool(b.get("backup"))
         cfg.save_settings({"template_backup": backup})
@@ -2119,8 +2098,8 @@ class App:
 
     async def templates_save(self, request):
         b = await request.json() if request.can_read_body else {}
-        if self.rec.survey_active():            # 0.57: templates are locked during a survey
-            raise ValueErrorMsg("A survey is under way, so templates can't be used, saved or updated until it ends (End the survey in the Survey tab).")
+        if self.rec.survey is not None:         # 0.57: locked during a survey; 0.92: while one is open
+            raise ValueErrorMsg(self._template_lock_msg("templates can't be used, saved or updated", ""))
         by, notes, changed, name = (str(b.get(k, "") or "").strip() for k in ("by", "notes", "changed", "name"))
         overwrite = bool(b.get("overwrite"))
         if not by or not notes:
@@ -2320,7 +2299,6 @@ class App:
         r.add_get("/api/download/{name}", self.download)
         r.add_get("/api/narwc/info", self.narwc_info)                # 0.76: Tools → NARWC (not for viewers: sharing.ALLOWED)
         r.add_post("/api/narwc/check", self.narwc_check)
-        r.add_post("/api/narwc/template", self.narwc_template)
         r.add_get("/api/resights/combined", self.resights_combined)
         r.add_post("/api/narwc/export", self.narwc_export)
         r.add_get("/api/narwc/download/{survey}/{name}", self.narwc_download)

@@ -1065,7 +1065,7 @@ export class MapView {
   // ---------------------------------------------------------------- markers
   rowPos(tab, r) {
     const pairs = { sightings: [['SigLat', 'SigLon'], ['PlatformLat', 'PlatformLon']],
-      events: [['PlatformLat', 'PlatformLon']], marks: [['Lat', 'Lon']] }[tab] || [];
+      events: [['MapLat', 'MapLon']], marks: [['Lat', 'Lon']] }[tab] || [];      // 0.92: events where their table puts them
     for (const [a, b] of pairs) if (r[a] !== '' && r[b] !== '' && !isNaN(+r[a]) && !isNaN(+r[b]) && r[a] !== undefined) return [+r[a], +r[b]];
     return null;
   }

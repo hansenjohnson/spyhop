@@ -29,11 +29,9 @@ const fs = require('fs');
     if (!(await toolsTabs()).includes('narwc')) throw new Error('not shown');
     const c = (await boot()).config;
     if (c.settings.narwc_export?.format !== 'auto' || c.lists.species.length < 300) throw new Error('template not used');
-    const tc = await api('/api/narwc/template', {});            // 0.78: the tool has no Template section; the check is kept
-    if (tc.counts.error || tc.counts.warning) throw new Error(JSON.stringify(tc.findings).slice(0, 300));
   });
 
-  await step('Switching Cloud off in Survey → Tables: a warning, and the template check names CLOUD', async () => {
+  await step('Switching Cloud off in Survey → Tables: no template warning; starting a survey asks nothing about NARWC (0.91)', async () => {
     const tabs = (await boot()).config.tables;
     const items = JSON.parse(JSON.stringify(tabs));
     let eff = items.find((x) => x.key === 'effort');
@@ -41,26 +39,21 @@ const fs = require('fs');
     cloudItem = JSON.parse(JSON.stringify(items));
     eff.columns.find((c) => c.key === 'Cloud').off = true;
     const r = await api('/api/config/tables', { tables: items });
-    if (!r.ok || !(r.warnings || []).some((w) => /no longer covers NARWC/.test(w))) throw new Error(JSON.stringify(r).slice(0, 400));
-    const t = JSON.stringify((await api('/api/narwc/template', {})).findings);
-    if (!/CLOUD/.test(t) || !/switched off/.test(t)) throw new Error(t);
-  });
-
-  await step('Start New Survey with the gap: the gaps are listed before starting; Cancel', async () => {
+    if (!r.ok || (r.warnings || []).length) throw new Error(JSON.stringify(r).slice(0, 400));
     p.evaluate(() => { wsr.newSurvey(); }); await p.waitForTimeout(900);
     if (await p.locator('#tpl-start-prompt').count()) { await p.click('.modal button:has-text("Start without saving")'); await p.waitForTimeout(800); }
     await p.fill('.modal input[type=text] >> nth=0', 'Gappy');
     await p.click('.modal button:has-text("Start")'); await p.waitForTimeout(1500);
-    for (let i = 0; i < 3 && !(await p.locator('#narwc-start-gaps').count()); i++) {     // GPS / clock checks first
+    for (let i = 0; i < 3 && !(await boot()).survey; i++) {     // GPS / clock checks
       const btn = p.locator('.modal button').filter({ hasText: /Start anyway|Continue|Start without/ }).first();
       if (await btn.count()) { await btn.click(); await p.waitForTimeout(1000); } else break;
     }
-    const box = p.locator('#narwc-start-gaps');
-    if (!(await box.count()) || !/CLOUD/.test(await box.innerText())) throw new Error('no gaps listed');
-    await p.click('.modal button:has-text("Cancel")'); await p.waitForTimeout(500);
-    if ((await boot()).survey) throw new Error('started anyway');
-    const r = await api('/api/config/tables', { tables: cloudItem });
-    if (!r.ok || (r.warnings || []).length) throw new Error(JSON.stringify(r).slice(0, 300));
+    if (await p.locator('#narwc-start-gaps').count()) throw new Error('NARWC gaps listed');
+    if (!(await boot()).survey) throw new Error('not started');
+    await api('/api/survey/end', {}); await p.waitForTimeout(800);
+    await api('/api/survey/close', {}).catch(() => {}); await p.waitForTimeout(800);
+    const r2 = await api('/api/config/tables', { tables: cloudItem });
+    if (!r2.ok) throw new Error(JSON.stringify(r2).slice(0, 300));
   });
 
   await step('During a survey: the export settings are fixed (Save off, a note)', async () => {
