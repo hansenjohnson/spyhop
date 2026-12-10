@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.93.0 — 2026-12-10
+
+- **Number prefix is back** (Survey → Tables → **Number prefix**): letters shown before a table's numbers (Drones D1, D2…; Acoustics AD, Casts C), in the table, the Log's No, link chips, map labels and the GPX/overlay names. A link can be typed as D1 or 1. The CSV keeps the plain number. (0.90–0.92 had no prefix.)
+- **Events on the map, simpler:** an event table's **Map column** and **Map by default** are two checkboxes with the standard columns (no "On the map" heading), and events are always drawn at the platform position: **Map from** is gone. A Map column needs the table's vessel position.
+- **No Skip option** for a table's own columns.
+
 ## 0.92.0 — 2026-12-10
 
 - **Events on the map, table by table** (Survey → Tables → an event table → **On the map**): a **Map** tick column (included unless unticked; without it the table's events aren't on the map), whether **new rows** start on the map, and **Map from**: the platform position or the table's own latitude and longitude (typed in, or a calculated platform position at a time). A row with no position there isn't drawn (no fallback). The Log shows Map; the map's layers menu keeps one **Events** layer. The GeoJSON, GPX and shared overlays follow the same ticks.
