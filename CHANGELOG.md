@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.97.0 — 2026-12-11
+
+- **The data folder holds only the surveys** (a folder each), so deleting the folders in it wipes the surveys off a computer. Waypoints moved to `waypoints/waypoints.csv` in Spyhop's folder. Nothing is exported or logged with no survey open: **Export GPX…** in Tools → Routes downloads the file through the browser, the Summary's PDF needs an open survey, and the raw NMEA log records only while a survey is open (in its folder). (Waypoints in an old `data/waypoints.csv` aren't moved: copy the file to `waypoints/` by hand.)
+- **Editing a cell no longer resizes the table:** the editor lies over the cell, which keeps its size.
+- **Hidden to start with:** Template → Tables has a **Hidden** tick for every column (Sightings, Effort, the Log, Audio and the template's own tables): the column is still recorded but starts hidden in the table. Columns… shows it on a computer; each computer keeps only its own changes from the template's choice, so a change to the template reaches computers that haven't changed that column.
+
 ## 0.96.0 — 2026-12-11
 
 - **Template tab, reorganized:** Current · **Online** · **Configuration** · Shortcuts · Dropdowns · Tables · Rules · Resights · **Reports** · **NARWC** (when switched on). **Online** has the official templates and a template from the web (split from Current). **Configuration** (was Data collection) adds **Monitoring all species** and **Export tools** (from Exports and Settings → General). **Reports** moved from Tools. The Exports tab is now **NARWC** (the NARWC export's format and field mapping), shown only when the NARWC export is switched on.

@@ -303,7 +303,7 @@ class Recorder:
 
     def _path(self, tab: str) -> Path | None:
         if tab == "marks":
-            return self.cfg.data_dir / "waypoints.csv"
+            return self.cfg.waypoints_path
         if self.survey is None:
             return None
         return self._file(self.survey["prefix"], schema.TABS[tab].get("file") or tab)
@@ -343,9 +343,9 @@ class Recorder:
         return self.raw_log_status()
 
     def _raw_log_follow(self, force: bool = False):
-        """(Re)start the raw log so it goes to the current data folder, named after the open survey."""
-        on = bool(self.cfg.settings.get("nmea_log_enabled"))
-        stem = self.survey["prefix"] if self.survey else "no-survey"
+        """(Re)start the raw log in the open survey's folder (0.97: only while a survey is open)."""
+        on = bool(self.cfg.settings.get("nmea_log_enabled")) and self.survey is not None
+        stem = self.survey["prefix"] if self.survey else ""
         folder = self.cfg.nmea_log_dir
         ts = bool(self.cfg.settings.get("nmea_log_timestamps", True))
         cur = self.rawlog
@@ -357,7 +357,7 @@ class Recorder:
         self.decoder.raw_logger = self.rawlog.write if self.rawlog else None
 
     def raw_log_status(self) -> dict:
-        st = {"on": False, "folder": str(self.cfg.nmea_log_dir),
+        st = {"on": False, "folder": str(self.cfg.nmea_log_dir or ""), "survey": self.survey is not None,
               "timestamps": bool(self.cfg.settings.get("nmea_log_timestamps", True))}
         if self.rawlog:
             st.update(self.rawlog.status())
@@ -642,8 +642,6 @@ class Recorder:
         base.update({k: v for k, v in (self.cfg.settings.get("last_meta") or {}).items() if k in base})
         meta = self._clean_meta(meta or {}, base)        # check the details before creating anything
         survey = self._make_survey(name)
-        if survey["prefix"].lower() in self.cfg.RESERVED_NAMES:
-            raise ValueErrorMsg(f"“{survey['prefix']}” is the name of one of Spyhop's own folders: choose another name.")
         if self._survey_exists(survey["prefix"]) or self.cfg.survey_dir(survey["prefix"]).exists():
             raise ValueErrorMsg(f"A survey called “{survey['prefix']}” already exists. "
                                 "Choose another name, or open it from the list in the Survey tab.")
@@ -823,8 +821,6 @@ class Recorder:
         new = safe_name((name or "").strip()) if name else old
         if not new:
             raise ValueErrorMsg("Please give the survey a name.")
-        if new.lower() in self.cfg.RESERVED_NAMES:
-            raise ValueErrorMsg(f"“{new}” is the name of one of Spyhop's own folders: choose another name.")
         if self.cfg.survey_dir(new).exists():
             n = 2
             while self.cfg.survey_dir(f"{new} ({n})").exists():
@@ -913,7 +909,7 @@ class Recorder:
         """Surveys in the data folder (a folder each), most recently changed first."""
         found: dict[str, dict] = {}
         try:
-            folders = [d for d in self.cfg.data_dir.iterdir() if d.is_dir() and d.name not in self.cfg.RESERVED_NAMES]
+            folders = [d for d in self.cfg.data_dir.iterdir() if d.is_dir() and not d.name.startswith(".")]
         except OSError:
             folders = []
         for d in folders:

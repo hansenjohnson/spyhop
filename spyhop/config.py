@@ -923,10 +923,12 @@ class Config:
         self.charts_dir = self.root / "charts"
         self.overlays_dir = self.root / "overlays"
         self.routes_dir = self.root / "routes"          # saved routes (Tools → Routes), one GPX file each
+        self.waypoints_dir = self.root / "waypoints"    # 0.97: waypoints.csv (Tools → Waypoints), out of the data folder
         self.tile_cache_dir = self.root / "tile_cache"
         self.notices: list[str] = []
         self.root.mkdir(parents=True, exist_ok=True)
-        for d in (self.current_dir, self.saved_dir, self.backups_dir, self.charts_dir, self.overlays_dir, self.routes_dir):
+        for d in (self.current_dir, self.saved_dir, self.backups_dir, self.charts_dir, self.overlays_dir, self.routes_dir,
+                  self.waypoints_dir):
             d.mkdir(parents=True, exist_ok=True)
         self.ensure_defaults()
         self.load()
@@ -1001,7 +1003,7 @@ class Config:
         self._write_tables(T.dump(tabs, out))
         return self.custom_lists
 
-    # -- survey data folder (survey CSVs, waypoints, exports) ------------------------
+    # -- survey data folder (one folder per survey, nothing else) ------------------------
     @property
     def default_data_dir(self) -> Path:
         return self.root / "data"
@@ -1014,9 +1016,12 @@ class Config:
 
     # One folder per survey (0.36): <data folder>/<survey>/ holds <survey>_sightings.csv … _track.csv,
     # _metadata.csv, _nmea.csv, the copy of the template it was started with (<survey>_template.zip),
-    # its raw NMEA logs (nmea_logs/) and its exports (exports/). Waypoints, and NMEA logs and exports made
-    # with no survey open, stay at the top of the data folder.
-    RESERVED_NAMES = {"exports", "nmea_logs"}
+    # its raw NMEA logs (nmea_logs/) and its exports (exports/). 0.97: the data folder holds nothing else
+    # (waypoints are in waypoints/; nothing is exported or logged with no survey open), so deleting the
+    # folders in it wipes the surveys off the computer.
+    @property
+    def waypoints_path(self) -> Path:
+        return self.waypoints_dir / "waypoints.csv"
 
     def survey_dir(self, prefix: str) -> Path:
         return self.data_dir / prefix
@@ -1026,17 +1031,20 @@ class Config:
         return cur["prefix"] if cur else None
 
     @property
-    def export_dir(self) -> Path:
-        """Where exports, reports and summaries go: the open survey's exports folder, else the data folder's."""
+    def export_dir(self) -> Path | None:
+        """Where exports, reports and summaries go: the open survey's exports folder (0.97: None without one)."""
         pre = self._open_prefix()
-        d = (self.survey_dir(pre) if pre else self.data_dir) / "exports"
+        if not pre:
+            return None
+        d = self.survey_dir(pre) / "exports"
         d.mkdir(parents=True, exist_ok=True)
         return d
 
     @property
-    def nmea_log_dir(self) -> Path:
+    def nmea_log_dir(self) -> Path | None:
+        """The open survey's raw NMEA logs (0.97: the raw log is kept only while a survey is open)."""
         pre = self._open_prefix()
-        return (self.survey_dir(pre) if pre else self.data_dir) / "nmea_logs"
+        return self.survey_dir(pre) / "nmea_logs" if pre else None
 
     def ensure_defaults(self):
         for name, (hdr, rows) in DEFAULT_LISTS.items():

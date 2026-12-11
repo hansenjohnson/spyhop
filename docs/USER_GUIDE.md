@@ -309,7 +309,8 @@ A resight is another sighting of animals already recorded: closing in for photos
 - **Columns:** drag a column's header to move it, or use **Columns…**: the columns as chips; click to select one or more (Shift+click for a range) and drag them together to a new place, or move them with ← / →; **Save**, or **Reset** to the standard order. Drag the right edge of a header to change its width (double-click it for the default).
   - **#** (the row's place in the table as shown, 1, 2, 3…; click it to select the row) is in **Columns…** too: hide it, or move it like any other column (it stays at the left edge while it's first).
   - **Hiding columns:** in **Columns…**, select columns and press **Hide** (greyed there; **Show** puts selected ones back) to save screen space. Hidden columns are only left out of the table on screen: they're still recorded, in the files and in every export. While any are hidden, a **Show hidden columns** button next to Columns… brings them all back.
-  - The order, widths and hidden columns are kept on this computer only; **Settings → General → Tables** resets them all.
+  - **Hidden to start with:** a column ticked **Hidden** in Template → Tables (or VesHdg) starts hidden: **Columns…** shows it on this computer, and Show hidden columns leaves it hidden.
+  - The order, widths and hidden columns are kept on this computer only, as changes from the template's: a column the template hides or shows later follows the template unless you've hidden or shown it here. **Settings → General → Tables** resets them all.
 - **Sightings row colors** (Settings → General → Tables): **None**, **Alternating**, **Highlight resights** (the default) or **Group resights** (each sighting and its resights in a color of their own).
 
 ### Keyboard shortcuts
@@ -399,7 +400,7 @@ An AIS receiver or transponder on the boat's network sends other vessels' positi
 
 - **Instruments:** the latest reading of everything coming in, grouped as Navigation, Depth, Wind, Weather, Engine and Other transducers. Each tile shows the sentence and input it came from and how old it is, and turns gray after 15 seconds without an update.
 - **Plots:** click any numeric reading to plot it since the start of the survey, with now/min/max/mean. While a survey is active, Spyhop saves every numeric reading of every input in use every 5 seconds in `<survey>_nmea.csv` (with the input's name and role), so the history survives a restart.
-- **Raw NMEA log:** tick **Record raw NMEA to a file** to save every sentence from every input as it arrives, each line starting with the UTC time and the input name (untick that for plain NMEA). Logs go in the survey's `nmea_logs/` folder. A log can be played back as a **File** input.
+- **Raw NMEA log:** tick **Record raw NMEA to a file** to save every sentence from every input as it arrives, each line starting with the UTC time and the input name (untick that for plain NMEA). Logs go in the survey's `nmea_logs/` folder, and are kept only while a survey is open. A log can be played back as a **File** input.
 
 ## Surveys
 
@@ -587,7 +588,7 @@ A column of the type **Instrument reading** (in the Type menu under *From instru
 - **Watch position** (Effort): who's on watch where, Port, Recorder and Starboard by default. Add (**+ Watch position**), relabel or remove them: the Error check (an observer in two positions, hours on watch, a sighting's observer on watch), the Summary's *Observers on watch* and voice ("bow J S") use the template's positions.
 - **Custom** (**+ Custom column**): your team's own columns: text, numbers, choices (their own options or a Dropdowns list), yes / no, a time, a position, an instrument reading. Give each a CSV name and a label.
 
-**Status:** every column's box, ticked when it's on: untick it to switch the column off (a watch position or custom column too). A Required column's box is ticked and greyed out: it's always recorded. **Allow blanks:** every column (here and in the template's own tables) has one; untick it for a column that must be filled in. The Error check lists a blank cell in such a column (**Blank cells**), and a voice recording marks it **not heard** when it wasn't said. **Copy forward** (Effort): ticked, a new Effort row starts with that column's value from the row before (by default every column Spyhop doesn't fill itself, except Alt and Notes: Area, Vis, the observers…); untick it for a column that should start blank.
+**Status:** every column's box, ticked when it's on: untick it to switch the column off (a watch position or custom column too). A Required column's box is ticked and greyed out: it's always recorded. **Hidden:** ticked, the column is hidden in the table to start with (still recorded, in the files and exports): for columns most recorders don't need to see. Each computer can show it with Columns… (see [Insert row, columns and row colors](#insert-row-columns-and-row-colors)). The template's own tables have the same **Hidden** tick for their columns. **Allow blanks:** every column (here and in the template's own tables) has one; untick it for a column that must be filled in. The Error check lists a blank cell in such a column (**Blank cells**), and a voice recording marks it **not heard** when it wasn't said. **Copy forward** (Effort): ticked, a new Effort row starts with that column's value from the row before (by default every column Spyhop doesn't fill itself, except Alt and Notes: Area, Vis, the observers…); untick it for a column that should start blank.
 
 A **label** is only what the table shows: the CSV keeps the column's **CSV name** (Species, Count…), so scripts and pipelines that read the CSVs don't change. Drag the rows to set the order of the columns in the CSV. **Restore defaults** undoes all the changes to a table.
 
@@ -970,6 +971,7 @@ Spyhop/                                   (Spyhop's own folder)
   spyhop-local.json   this computer's own settings (never in a template)
   charts/    *.mbtiles          overlays/   imported GeoJSON/GPX/KML
   routes/    saved routes, one GPX file each
+  waypoints/ waypoints.csv (Tools → Waypoints), kept across surveys
   feeds/     the last copy of each map feed
   logs/      diagnostic logs
   data/                                   (the survey data folder)
@@ -982,10 +984,11 @@ Spyhop/                                   (Spyhop's own folder)
       <survey>_template.zip       the template the survey was started with
       exports/     exports, summaries, reports and survey packages
       nmea_logs/   raw NMEA logs
-    waypoints.csv                 kept across surveys
 ```
 
 The survey data folder is always `data/` inside Spyhop's folder, so every computer keeps its surveys in the same place; **Open Data Folder** in **Survey → Saved** opens it. To move surveys between computers, use survey packages.
+
+The data folder holds the surveys and nothing else: to wipe the surveys off a computer (after exporting or backing them up), delete the folders inside it. Waypoints, templates, routes and overlays are kept elsewhere in Spyhop's folder. Nothing is exported or logged while no survey is open: exports and raw NMEA logs always go in a survey's own folder.
 
 ### Survey files
 

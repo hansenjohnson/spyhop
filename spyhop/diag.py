@@ -190,10 +190,10 @@ SPYHOP_FOLDERS = [("templates", "the current template (current/), saved template
                   ("charts", "offline maps (.mbtiles), downloaded in Settings → Basemap or added"),
                   ("overlays", "map overlays (GeoJSON, GPX, KML) from Tools → Overlays"),
                   ("routes", "saved routes (GPX), Tools → Routes"),
+                  ("waypoints", "waypoints.csv, Tools → Waypoints"),
                   ("feeds", "online overlay feeds (GeoJSON kept for offline use)"),
                   ("tile_cache", "online map tiles kept for offline use"),
                   ("logs", "these logs")]
-DATA_FOLDERS = [("nmea_logs", "raw NMEA logs"), ("exports", "exports and reports")]
 
 
 def _size(n: int) -> str:
@@ -246,12 +246,10 @@ def folder_report(root: Path, data_dir: Path) -> str:
         lines += _tree(root / name, names=name != "tile_cache", depth=1 if name == "tile_cache" else 3)
     lines.append("")
     lines.append(f"Data folder: {data_dir}" + ("  (the default, inside the Spyhop folder)" if data_dir == root / "data" else ""))
-    for name, what in DATA_FOLDERS:
-        lines.append(f"  {name}/  — {what}")
-        lines += _tree(data_dir / name, names=False)
-    other = [p for p in sorted(data_dir.glob("*")) if p.name not in {n for n, _ in DATA_FOLDERS}] if data_dir.is_dir() else []
+    other = sorted(data_dir.glob("*")) if data_dir.is_dir() else []
     files = [p for p in other if p.is_file()]
-    lines.append(f"  files at the top (waypoints…): {len(files)}, {_size(sum(p.stat().st_size for p in files))} (names not listed)")
+    if files:                    # 0.97: the data folder should hold only survey folders
+        lines.append(f"  files at the top: {len(files)}, {_size(sum(p.stat().st_size for p in files))} (names not listed)")
     dirs = [p for p in other if p.is_dir()]
     if dirs:                     # one folder per survey (0.36): counted, not named
         n = sz = 0

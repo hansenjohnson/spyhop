@@ -810,7 +810,7 @@ export class Planner {
         el('button', { class: 'primary', disabled: n < 2 || (!!s.file && !unsaved && s.file === `${s.name}.gpx`), onclick: () => this.saveRoute(false) }, s.file ? 'Save route' : 'Save route…'),
         s.file ? el('button', { disabled: n < 2, onclick: () => this.saveRoute(true) }, 'Save as new…') : null,
         el('button', { disabled: n < 2, onclick: () => this.exportGpx() }, 'Export GPX…')),
-      el('p', { class: 'hint help' }, 'Save route keeps it in the routes folder (listed under Saved Routes); renaming it and saving renames the file. Export GPX… downloads a copy and keeps one in the exports folder, for a chart plotter or OpenCPN. A route saved or exported by Spyhop opens again exactly as designed (mode, legs, speed and appearance); any other GPX file opens as a manual route of its route points (or else its waypoints, or its track).'));
+      el('p', { class: 'hint help' }, 'Save route keeps it in the routes folder (listed under Saved Routes); renaming it and saving renames the file. Export GPX… downloads a copy, for a chart plotter or OpenCPN. A route saved or exported by Spyhop opens again exactly as designed (mode, legs, speed and appearance); any other GPX file opens as a manual route of its route points (or else its waypoints, or its track).'));
 
     if (s.active) {
       for (const box of [design, modeBox]) {
@@ -963,11 +963,12 @@ ${r.map((p, i) => '  ' + pt('rtept', p, i)).join('\n')}
   async exportGpx() {
     const r = this.requireRoute();
     if (!r) return;
-    let res;
-    try { res = await api('/api/plan/gpx', { name: this.state.name, gpx: this.gpx(r) }); } catch { return; }
-    const a = el('a', { href: res.url, download: res.name });
+    // 0.97: downloaded by the browser (no exports folder outside a survey's own)
+    const name = `${(this.state.name || 'route').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'route'}.gpx`;
+    const a = el('a', { href: URL.createObjectURL(new Blob([this.gpx(r)], { type: 'application/gpx+xml' })), download: name });
     document.body.append(a); a.click(); a.remove();
-    toast(`GPX saved: ${res.path}`, 'info', 8000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast(`GPX downloaded: ${name}`, 'info', 6000);
   }
 }
 

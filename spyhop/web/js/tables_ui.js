@@ -39,6 +39,7 @@ const BUILTINS = ['sightings', 'effort', 'events', 'recordings'];          // 0.
 const DERIVED = new Set(['events', 'recordings']);
 const OWN_TYPES = new Set(['text', 'int', 'float', 'choice', 'multi', 'bool', 'time', 'lat', 'lon', 'instrument']);
 // 0.69.1: what each column is: Required (always in the table), Default (can be switched off), a watch position, Custom
+const HIDDEN_TITLE = 'Ticked: hidden in the table to start with (still recorded). Each computer can show it with Columns…';
 const KIND_LABEL = { core: 'Required', feature: 'Default', position: 'Watch position' };
 const GROUP_SHORT = { bearing: 'Bearing group', glare: 'Glare group' };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -211,6 +212,7 @@ export class TablesEditor {
       c.type !== 'derived' ? flag('copy_forward', 'Copy forward', 'A new row starts with the value of the row before') : null,
       c.type === 'link' || c.type === 'links' ? flag('from_selection', 'From selection', 'A new row starts with the selected row of the table it links to') : null,
       ['int', 'float'].includes(c.type) ? flag('na', 'NA', 'Also takes NA') : null,
+      flag('hidden_by_default', 'Hidden', 'Hidden in the table to start with (still recorded): Columns… shows it'),
       txt('help', 'help line', '10em'));
     const move = (from, to) => { cols.splice(to, 0, cols.splice(from, 1)[0]); ch(); this.render(); setTimeout(() => document.querySelectorAll('#tbl-columns .drag-handle')[to]?.focus(), 0); };
     return el('tr', {},
@@ -298,6 +300,14 @@ export class TablesEditor {
         // 0.88: every column has a Status; a required column's is always on (greyed out)
         el('td', {}, el('label', { class: `check${kind === 'core' ? ' dim' : ''}`, title: kind === 'core' ? 'Required: always recorded' : g ? `Switched on and off together: ${groups[g] || g}` : 'Unticked (off): left out of the table and the CSV' },
           el('input', { type: 'checkbox', class: 'b-on', checked: kind === 'core' || !c.off, disabled: lock || kind === 'core', onchange: (e) => setOn(e.target.checked) }), el('span', {}, 'On'))),
+        // 0.97: hidden in the table to start with (still recorded); each computer can show it with Columns…
+        el('td', {}, (() => {
+          const dflt = !!inf?.hidden, on = c.hidden_by_default ?? dflt;
+          return el('label', { class: 'check', title: HIDDEN_TITLE },
+            el('input', { type: 'checkbox', class: 'b-hidden', checked: on, disabled: lock || c.off,
+              onchange: (e) => { if (e.target.checked === dflt) delete c.hidden_by_default; else c.hidden_by_default = e.target.checked; this.mark(); } }),
+            el('span', {}, 'Yes'));
+        })()),
         el('td', {}, DERIVED.has(tab) ? el('span', { class: 'hint' }, '—') : el('label', { class: 'check', title: BLANKS_TITLE },
           el('input', { type: 'checkbox', class: 'b-blank', checked: !c.required, disabled: lock || c.off, onchange: (e) => { c.required = !e.target.checked; this.mark(); } }), el('span', {}, 'Yes'))),
         tab === 'effort' ? el('td', {}, (() => {      // 0.84: copied to the next row
@@ -319,9 +329,9 @@ export class TablesEditor {
         : 'Audio (the voice recordings) is made by Spyhop. Its columns can be relabelled, and custom columns added for your team (e.g. a quality or review column), kept in the audio CSV and edited in the table.') : el('p', { class: 'hint' }, 'Type: ', el('b', {}, 'Required'), ' columns are always recorded and can only be relabelled. ', el('b', {}, 'Default'),
         ' columns can be relabelled or switched off (left out of the table and the CSV); a group is switched on and off together. ',
         tab === 'effort' ? [el('b', {}, 'Watch positions'), ' record who is on watch where (from the Observers list) and can be added, relabelled or removed. '] : null,
-        el('b', {}, 'Custom'), ' columns are your team’s own. ', el('b', {}, 'Status'), ': unticked is off. ', el('b', {}, 'Allow blanks'), ': unticked, the column must be filled in. ', tab === 'effort' ? [el('b', {}, 'Copy forward'), ': ticked, a new row starts with the value of the row before. '] : null, 'A label is only what the table shows: the CSV keeps the CSV name, so scripts reading the files are unaffected. Drag the rows to set the column order in the CSV.'),
+        el('b', {}, 'Custom'), ' columns are your team’s own. ', el('b', {}, 'Status'), ': unticked is off. ', el('b', {}, 'Hidden'), ': ticked, the column is hidden in the table to start with (still recorded; Columns… shows it). ', el('b', {}, 'Allow blanks'), ': unticked, the column must be filled in. ', tab === 'effort' ? [el('b', {}, 'Copy forward'), ': ticked, a new row starts with the value of the row before. '] : null, 'A label is only what the table shows: the CSV keeps the CSV name, so scripts reading the files are unaffected. Drag the rows to set the column order in the CSV.'),
       el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'tbl-builtin' },
-        el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Type', 'Status', 'Allow blanks', tab === 'effort' ? 'Copy forward' : null, 'Data type', ''].filter((h) => h !== null).map((h) => el('th', {}, h)))),
+        el('thead', {}, el('tr', {}, ['', 'CSV name', 'Label', 'Type', 'Status', 'Hidden', 'Allow blanks', tab === 'effort' ? 'Copy forward' : null, 'Data type', ''].filter((h) => h !== null).map((h) => el('th', {}, h)))),
         el('tbody', {}, rows))),
       lock ? null : el('div', { class: 'btnrow' },
         tab === 'events' ? null      // 0.88: no + Column from the event tables (a column of the event tables shows in their own tabs)

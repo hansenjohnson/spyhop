@@ -287,7 +287,8 @@ def builtin_info(tab: str) -> dict:
             out[c["key"]] = {"kind": k, "label": c["label"], "help": c.get("help", ""), "type": c["type"],
                              "group": GROUPS.get(tab, {}).get(c["key"], ""), "readonly": bool(c.get("readonly")),
                              # 0.84: Effort: copied to the next row (Template → Tables → Effort: Copy forward)
-                             "copy": bool(c.get("copy")), "copyable": tab == "effort" and copyable(c)}
+                             "copy": bool(c.get("copy")), "copyable": tab == "effort" and copyable(c),
+                             "hidden": bool(c.get("hidden_by_default"))}     # 0.97: hidden in the table to start with
     return out
 
 
@@ -322,6 +323,8 @@ def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
             sb = next(x for x in base_columns(tab) if x["key"] == k)
             if tab == "effort" and "copy" in c and copyable(sb) and bool(c["copy"]) != bool(sb.get("copy")):
                 d["copy"] = bool(c["copy"])         # 0.84: Copy forward changed from its default
+            if "hidden_by_default" in c and bool(c["hidden_by_default"]) != bool(sb.get("hidden_by_default")):
+                d["hidden_by_default"] = bool(c["hidden_by_default"])     # 0.97: Hidden changed from its default
         elif k in FIXED_COLS:
             problems.append(f"{where}: “{k}” is one of Spyhop's own columns and can't be changed.")
             continue
@@ -347,6 +350,8 @@ def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
                 continue
         if c.get("off") and k not in base:         # 0.88: any column but a required one can be switched off
             d["off"] = True
+        if c.get("hidden_by_default") and k not in base:      # 0.97: hidden in the table until Columns… shows it
+            d["hidden_by_default"] = True
         used.add(k)
         seen.add(k)
         out.append(d)
@@ -403,6 +408,8 @@ def builtin_schema(tab: str, item: dict) -> tuple[list[dict], list[str], dict]:
             c["position"] = True
         if "copy" in d and not c.get("own"):          # 0.84: Effort's Copy forward
             c["copy"] = bool(d["copy"])
+        if "hidden_by_default" in d:                  # 0.97: hidden in the table to start with (Template → Tables)
+            c["hidden_by_default"] = bool(d["hidden_by_default"])
         cols.append(c)
         if k == "PlatformLon" and "VesHdg" in base:
             cols.append(copy.deepcopy(base["VesHdg"]))

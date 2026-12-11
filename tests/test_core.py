@@ -696,8 +696,10 @@ def test_raw_nmea_log(rec):
     rec.decoder.feed(w("SDDPT,40.0,0.5,"), "udp")
     st2 = rec.raw_log_status()
     assert open(st2["path"]).read().startswith("$SDDPT")
-    rec.close_survey()                                         # follows the survey: no-survey file next
-    assert rec.raw_log_status()["name"].startswith("no-survey_nmea_")
+    rec.close_survey()                                         # 0.97: only while a survey is open
+    st3 = rec.raw_log_status()
+    assert not st3["on"] and not st3["survey"] and st3["folder"] == "" and rec.decoder.raw_logger is None
+    assert not (rec.cfg.data_dir / "nmea_logs").exists() and rec.cfg.export_dir is None
     rec.set_raw_logging(False)
     assert not rec.raw_log_status()["on"] and rec.decoder.raw_logger is None
 
@@ -2427,7 +2429,7 @@ def _sim_fix(rec):
 
 def test_one_folder_per_survey_with_its_template(tmp_path):
     """0.36: each survey has its own folder with its tables, details, the template copy, raw logs and
-    exports; reserved names are refused; Delete Survey Data removes the folder."""
+    exports; Delete Survey Data removes the folder. 0.97: the data folder holds nothing else."""
     rec = Recorder(tmp_path)
     _sim_fix(rec)
     rec.cfg.save_settings({"nmea_log_enabled": True})
@@ -2439,7 +2441,11 @@ def test_one_folder_per_survey_with_its_template(tmp_path):
         t.save()
     names = {p.name for p in d.iterdir()}
     assert {"Leg 1_sightings.csv", "Leg 1_effort.csv", "Leg 1_metadata.csv", "Leg 1_template.zip", "Leg 1_track.csv"} <= names
-    assert not any(p.suffix == ".csv" for p in rec.cfg.data_dir.iterdir() if p.is_file() and p.name != "waypoints.csv")
+    rec.new_row("marks", {"Name": "WP1"})
+    rec.tables["marks"].save()
+    # 0.97: the data folder holds only survey folders; waypoints are in <Spyhop folder>/waypoints
+    assert [p.name for p in rec.cfg.data_dir.iterdir()] == ["Leg 1"]
+    assert rec.cfg.waypoints_path == tmp_path / "waypoints" / "waypoints.csv" and rec.cfg.waypoints_path.is_file()
     assert rec.raw_log_status()["folder"] == str(d / "nmea_logs") and any((d / "nmea_logs").iterdir())
     assert rec.cfg.export_dir == d / "exports"
     st = rec.template_status()
@@ -2452,12 +2458,10 @@ def test_one_folder_per_survey_with_its_template(tmp_path):
     rows = rec.cfg.lists["species"] + [{"name": "Spyhop test whale", "color": "pink", "species_code": "SPTW"}]
     rec.cfg.save_list("species", rows)
     assert "species.csv" in rec.template_status()["differs"]
-    with pytest.raises(ValueErrorMsg, match="Spyhop's own folders"):
-        rec.start_survey("exports")
     rec.clear_survey()
     assert not d.exists() and rec.list_surveys() == []
     rec.close_survey()
-    assert rec.cfg.export_dir == rec.cfg.data_dir / "exports"
+    assert rec.cfg.export_dir is None and rec.cfg.nmea_log_dir is None
 
 
 def test_survey_package_save_and_open(tmp_path):
@@ -5338,3 +5342,49 @@ def test_094_na_in_every_cell(tmp_path):
     r.export()
     r.export(["merged", "merged_combined", "events", "gpx", "geojson"])
     narwc.check(r.cfg.survey_dir(r.survey["prefix"]))
+
+
+def test_097_hidden_by_default_folders_and_no_survey_exports(tmp_path):
+    """0.97: Template → Tables' Hidden (built-in and own columns); each computer keeps only its changes from it;
+    waypoints in waypoints/; nothing exported or logged with no survey open."""
+    import asyncio
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop import tables as T
+    from spyhop.server import App, clean_column_layout
+    rec = Recorder(tmp_path / "a")
+    sight = T.builtin_default("sightings")
+    for c in sight["columns"]:
+        if c["key"] == "Notes":
+            c["hidden_by_default"] = True
+        if c["key"] == "Count":
+            c["hidden_by_default"] = False                    # the default already: not stored
+    sight["columns"].append({"key": "Quality", "label": "Quality", "type": "text", "hidden_by_default": True})
+    drones = T.preset("drones")
+    drones["columns"][0]["hidden_by_default"] = True
+    rec.cfg.save_tables([sight, drones])
+    rec.sync_tables()
+    saved = {c["key"]: c for c in T.builtin_items(rec.cfg.tables)["sightings"]["columns"]}
+    assert saved["Notes"]["hidden_by_default"] is True and "hidden_by_default" not in saved["Count"]
+    assert saved["Quality"]["hidden_by_default"] is True
+    cols = {c["key"]: c for c in schema.TABS["sightings"]["columns"]}
+    assert cols["Notes"].get("hidden_by_default") and cols["Quality"].get("hidden_by_default") and not cols["Count"].get("hidden_by_default")
+    dk = drones["columns"][0]["key"]
+    assert next(c for c in schema.TABS["drones"]["columns"] if c["key"] == dk).get("hidden_by_default")
+    assert T.builtin_info("sightings")["Notes"]["hidden"] is False
+    # this computer's layout: hidden (also hidden here) and shown (shown here though the template hides it)
+    got = clean_column_layout({"sightings": {"hidden": ["Species"], "shown": ["Notes", "Species", "Nope"]}})
+    assert got["sightings"]["hidden"] == ["Species"] and got["sightings"]["shown"] == ["Notes"]
+    # no survey: no exports folder, no raw log, no plan GPX route, no summary PDF
+    assert rec.cfg.export_dir is None and rec.cfg.nmea_log_dir is None
+    a = App(tmp_path / "b")
+
+    async def go():
+        async with TestClient(TestServer(a.build())) as c:
+            assert (await c.post("/api/plan/gpx", json={})).status == 404
+            r = await (await c.post("/api/summary/pdf", json={"html": "<!DOCTYPE html><p>x"})).json()
+            assert not r["ok"] and "Open a survey" in r["error"]
+            r = await (await c.post("/api/open", json={"what": "exports"})).json()
+            assert not r["ok"] and "Open a survey" in r["error"]
+            assert (await c.get("/api/download/x.csv")).status == 404
+    asyncio.run(go())
+    assert not any((tmp_path / "b" / "data").iterdir()) and (tmp_path / "b" / "waypoints").is_dir()

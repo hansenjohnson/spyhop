@@ -193,7 +193,9 @@ table.grid td.sel { outline: 2px solid var(--sel-cell); outline-offset: -2px; }
 /* Error check → Show: the row flashes so it's easy to find */
 @keyframes rowflash { 0%, 40% { background: #ffd54f; } 100% { background: var(--sel); } }
 table.grid tr.selrow.flash td { animation: rowflash 1.6s ease-out; }
-table.grid td.editing { padding: 0; outline: 2px solid var(--sel-cell); outline-offset: -2px; }
+table.grid td.editing { position: relative; z-index: 1; outline: 2px solid var(--sel-cell); outline-offset: -2px; }
+table.grid td.editing > .cell-ghost { visibility: hidden; }
+table.grid td.editing > .cell-editor { position: absolute; left: 0; top: 0; height: 100%; box-sizing: border-box; box-shadow: 0 0 0 2px var(--sel-cell); }
 .cell-editor { width: 100%; min-width: 6em; border: none !important; border-radius: 0 !important; padding: 0.28em 0.45em !important; outline: none; background: var(--panel) !important; font-size: var(--grid-font); }
 .swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; margin-right: 0.4em; vertical-align: -0.05em; border: 1px solid rgba(0,0,0,.35); }
 .grid-wrap .empty { padding: 2em; text-align: center; color: var(--muted); }

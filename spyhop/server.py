@@ -208,8 +208,9 @@ def clean_pane_layout(v) -> dict:
     return out
 
 def clean_column_layout(v) -> dict:
-    """{tab: {order: [column keys], widths: {key: px}, hidden: [column keys]}}: only known tabs and columns,
-    widths 30–800 px. hidden (0.51): columns left out of the table on this computer (still in the data)."""
+    """{tab: {order: [column keys], widths: {key: px}, hidden: [column keys], shown: [column keys]}}: only known tabs
+    and columns, widths 30–800 px. hidden (0.51): columns left out of the table on this computer (still in the data);
+    shown (0.97): columns the template hides to start with, shown on this computer."""
     out = {}
     for tab, lay in (v or {}).items() if isinstance(v, dict) else []:
         if tab not in schema.TABS or not isinstance(lay, dict):
@@ -226,14 +227,16 @@ def clean_column_layout(v) -> dict:
         hidden = list(dict.fromkeys(k for k in lay.get("hidden") or [] if k in keys))
         if len(hidden) >= len([c for c in schema.TABS[tab]["columns"] if not c.get("hidden")]):
             hidden = hidden[:-1]                 # never every column
-        if order or widths or hidden:
-            out[tab] = {"order": list(dict.fromkeys(order)), "widths": widths, **({"hidden": hidden} if hidden else {})}
+        shown = list(dict.fromkeys(k for k in lay.get("shown") or [] if k in keys and k not in hidden))
+        if order or widths or hidden or shown:
+            out[tab] = {"order": list(dict.fromkeys(order)), "widths": widths, **({"hidden": hidden} if hidden else {}),
+                        **({"shown": shown} if shown else {})}
     return out
 
 def plain_file(folder: Path, name: str) -> Path | None:
     """0.61: folder/name if name is just a file name (no folders, not . or .., not hidden) of a file that's there."""
     name = str(name or "")
-    if not name or name != Path(name).name or name.startswith(".") or "\\" in name or "/" in name:
+    if folder is None or not name or name != Path(name).name or name.startswith(".") or "\\" in name or "/" in name:
         return None
     p = Path(folder) / name
     return p if p.is_file() else None
@@ -984,9 +987,9 @@ class App:
         """Show the computer's own file chooser (for a FILE input's NMEA log) and return the path (or null)."""
         b = await request.json() if request.can_read_body else {}
         cur = clean_path(str(b.get("current") or ""))
-        start = str(Path(cur).parent) if cur and Path(cur).parent.is_dir() else str(self.rec.cfg.nmea_log_dir)
-        if not Path(start).is_dir():
-            start = str(self.rec.cfg.data_dir)
+        start = str(Path(cur).parent) if cur and Path(cur).parent.is_dir() else str(self.rec.cfg.nmea_log_dir or "")
+        if not start or not Path(start).is_dir():
+            start = str(self.rec.cfg.root)
         path = await asyncio.get_running_loop().run_in_executor(
             None, choose_file_dialog, start, str(b.get("prompt") or "Choose an NMEA log to replay"))
         return json_ok(path=path)
@@ -1242,6 +1245,8 @@ class App:
                    "current": cfg.current_dir}
         if what in targets:
             p = targets[what]
+            if p is None:                                  # 0.97: exports and raw NMEA logs are the open survey's
+                raise ValueErrorMsg("Open a survey first: its exports and NMEA logs are in its own folder.")
             if what in ("backups", "templates", "current", "nmealogs", "logs"):
                 p.mkdir(parents=True, exist_ok=True)
         elif what.startswith("config:"):
@@ -1532,19 +1537,6 @@ class App:
         self._broadcast_soon({"type": "overlays"})
         return json_ok(saved=saved)
 
-    async def plan_gpx(self, request):
-        """Save a planned trackline (built in the browser) as a GPX file in the exports folder."""
-        b = await request.json()
-        gpx = b.get("gpx") or ""
-        if not gpx.startswith("<?xml") or "<gpx" not in gpx[:500]:
-            raise ValueErrorMsg("That isn't a GPX file.")
-        name = safe_name(b.get("name") or "plan") or "plan"
-        out = self.rec.cfg.export_dir
-        out.mkdir(parents=True, exist_ok=True)
-        dest = out / f"{name}_{datetime.now().strftime('%Y%m%d-%H%M%S')}.gpx"
-        dest.write_text(gpx, encoding="utf-8")
-        return json_ok(name=dest.name, path=str(dest), url=f"/api/download/{quote(dest.name)}")
-
     # ---- online overlays (map.js / online.js): AIS from Open Waters, RainViewer radar frames
     AIS_URL = os.environ.get("SPYHOP_AIS_URL", "https://ais.openwaters.io/v1/vessels")          # env: for tests
     RAINVIEWER_URL = os.environ.get("SPYHOP_RAINVIEWER_URL", "https://api.rainviewer.com/public/weather-maps.json")
@@ -1744,7 +1736,9 @@ class App:
         page = str(b.get("html") or "")
         if not page.startswith("<!DOCTYPE html>"):
             raise ValueErrorMsg("The summary page is missing.")
-        prefix = safe_name((self.rec.survey or {}).get("prefix") or "no-survey")
+        if self.rec.survey is None:
+            raise ValueErrorMsg("Open a survey first.")
+        prefix = safe_name(self.rec.survey.get("prefix") or "survey")
         dest = self.rec.cfg.export_dir / f"{prefix}_summary_{time.strftime('%Y%m%d-%H%M%S')}.pdf"
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -1758,7 +1752,7 @@ class App:
         cfg = self.rec.cfg
         saved, errors = reports.load(cfg)
         return json_ok(reports=saved, errors=errors,
-                       exports=str(cfg.export_dir), last_folder=str(self.last_reports_dir or ""),
+                       exports=str(cfg.export_dir or ""), last_folder=str(self.last_reports_dir or ""),
                        columns={t: reports.columns(t) for t in reports.TABLES}, ops=reports.OPS,
                        pdf=find_chrome() is not None)
 
@@ -1841,6 +1835,8 @@ class App:
             raise ValueErrorMsg(f"There's no saved report {', '.join(missing)}.")
         raw = str(b.get("folder") or "").strip()
         folder = Path(raw).expanduser() if raw else cfg.export_dir
+        if folder is None:
+            raise ValueErrorMsg("Open a survey first, or choose a folder.")
         if raw and not folder.is_absolute():
             raise ValueErrorMsg("Give the full path of the folder.")
         try:
@@ -2279,7 +2275,6 @@ class App:
         r.add_get("/overlays/{name}", self.overlay_get)
         r.add_post("/api/overlays", self.overlay_upload)
         r.add_delete("/api/overlays/{name}", self.overlay_delete)
-        r.add_post("/api/plan/gpx", self.plan_gpx)
         r.add_get("/api/ais", self.ais_vessels)
         r.add_get("/api/ais/local", self.ais_local)
         r.add_post("/api/nav/start", self.nav_start)

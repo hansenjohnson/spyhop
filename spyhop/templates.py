@@ -481,7 +481,7 @@ def local_reports(cfg) -> dict[str, str]:
 
 
 def local_waypoints(cfg) -> list[dict]:
-    p = cfg.data_dir / "waypoints.csv"
+    p = cfg.waypoints_path
     if not p.is_file():
         return []
     try:
@@ -1031,7 +1031,7 @@ def add_waypoints_to_file(cfg, rows: list[dict], remove_ids=()) -> list[str]:
         rid = uuid.uuid4().hex[:12]
         ids.append(rid)
         w.writerow([rid if c == "RowID" else r.get(c, "") for c in header])
-    _write(cfg.data_dir / "waypoints.csv", "﻿" + out.getvalue())
+    _write(cfg.waypoints_path, "﻿" + out.getvalue())
     return ids
 
 

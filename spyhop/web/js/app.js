@@ -578,15 +578,16 @@ class App {
           el('button', { id: 'columns-none', onclick: () => { sel.clear(); draw(); } }, 'Clear selection'),
           count)),
       buttons: [{ label: 'Reset to the standard order', value: 'reset' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', primary: true }] });
-    if (how === 'save') await g.saveLayout({ ...g.layout(), order: order.map((c) => c.key), hidden: [...hidden] });
-    else if (how === 'reset') { const { order: _o, hidden: _h, ...rest } = g.layout(); await g.saveLayout(Object.keys(rest).length ? rest : null); }
+    const dflt = new Set(g.defaultHidden());
+    if (how === 'save') await g.saveLayout({ ...g.layout(), order: order.map((c) => c.key), hidden: [...hidden].filter((k) => !dflt.has(k)), shown: [...dflt].filter((k) => !hidden.has(k)) });
+    else if (how === 'reset') { const { order: _o, hidden: _h, shown: _s, ...rest } = g.layout(); await g.saveLayout(Object.keys(rest).length ? rest : null); }
   }
 
   // 0.51: the toolbar's Show hidden columns: every column back in view (the order and widths stay)
   async showHiddenColumns(tab) {
     const g = this.grids[tab];
     if (!g) return;
-    await g.saveLayout({ ...g.layout(), hidden: [] });          // 0.71: [] (not none: none means the table's defaults)
+    await g.saveLayout({ ...g.layout(), hidden: [] });          // 0.97: the template's Hidden columns stay hidden
   }
 
   buildBottom() {
@@ -1670,7 +1671,7 @@ class App {
         el('button', { id: 'btn-open-package', title: 'Open a survey saved with Save Survey Package (a .spyhop-survey.zip file): it is added to this data folder with its template', onclick: () => this.openPackage() }, 'Open Survey Package…'),
         el('button', { id: 'btn-surveys-refresh', title: 'Read the survey data folder again (e.g. after copying survey folders into it)',
           onclick: () => this.refreshFolders() }, 'Refresh')),
-      el('p', { class: 'hint help' }, `Surveys are saved in Spyhop’s data folder (${S.config.data_dir}), a folder each, holding its tables, survey details, instrument readings, a copy of the template it was started with, its raw NMEA logs and its exports. To open a survey from another computer, use Open Survey Package…`));
+      el('p', { class: 'hint help' }, `Surveys are saved in Spyhop’s data folder (${S.config.data_dir}), a folder each, holding its tables, survey details, instrument readings, a copy of the template it was started with, its raw NMEA logs and its exports. The data folder holds nothing else (waypoints are in Spyhop’s waypoints folder), so deleting the folders in it removes the surveys from this computer. To open a survey from another computer, use Open Survey Package…`));
     pane.replaceChildren(list);       // 0.53: a viewer doesn't see the laptop's folders (no Saved tab)
   }
 
@@ -2194,9 +2195,9 @@ class App {
         ? 'Spyhop closes, downloads a clean copy of the latest version, replaces its program folder with it (Python packages are set up again when it starts) and opens again in a new window.'
         : 'Spyhop closes and removes itself from this computer. This can’t be undone.'),
       el('label', { class: 'check' }, setBox, el('span', {}, re
-        ? 'Also reset the settings, templates, offline maps, overlays, routes and feeds (Spyhop’s folder) to a fresh start'
-        : 'Also delete the settings, templates, offline maps, overlays, routes and feeds (Spyhop’s folder)')),
-      re ? null : el('label', { class: 'check' }, dataBox, el('span', {}, 'Also delete the survey data, waypoints, templates, NMEA logs and exports')),
+        ? 'Also reset the settings, templates, offline maps, overlays, routes, waypoints and feeds (Spyhop’s folder) to a fresh start'
+        : 'Also delete the settings, templates, offline maps, overlays, routes, waypoints and feeds (Spyhop’s folder)')),
+      re ? null : el('label', { class: 'check' }, dataBox, el('span', {}, 'Also delete the survey data (the data folder: a folder per survey, with its NMEA logs and exports)')),
       re ? null : el('div', { class: 'indent hint' }, 'To delete the survey data, type ', el('b', { class: 'mono' }, 'DELETE'), ': ', typed),
       planBox,
       re ? null : el('p', { class: 'hint' }, 'Export any surveys you need first (Survey tab). A data folder you chose yourself is never deleted, because it may hold other files.'));
@@ -4163,7 +4164,7 @@ class App {
         el('label', { class: 'check' }, logChk, el('span', {}, el('b', {}, 'Record raw NMEA to a file'), ' — every sentence from every input, as received')),
         el('label', { class: 'check' }, tsChk, el('span', {}, 'Start each line with the UTC time and the input name (untick for plain NMEA)'))),
       el('p', { id: 'rawlog-status', class: 'hint' }),
-      el('p', { class: 'hint help' }, 'Logs are saved in the open survey’s folder (nmea_logs), or in the data folder’s nmea_logs when no survey is open; a new file starts when you start, open or close a survey. Recording carries on after a restart until you switch it off. A log can be played back as a “file” input (Settings → Inputs). ',
+      el('p', { class: 'hint help' }, 'Logs are saved in the open survey’s folder (nmea_logs), and only while a survey is open; a new file starts when you start or open a survey. Recording carries on after a restart until you switch it off. A log can be played back as a “file” input (Settings → Inputs). ',
         el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.open('nmealogs'); } }, 'Open the log folder')));
     pane.replaceChildren(inst, raw);
     this.updateInstruments();
@@ -4338,7 +4339,7 @@ class App {
     const size = lg.bytes > 1e6 ? `${(lg.bytes / 1e6).toFixed(1)} MB` : `${Math.round((lg.bytes || 0) / 1024)} KB`;
     box.replaceChildren(lg.on
       ? el('span', {}, el('span', { class: 'rec-dot' }, '● '), 'Recording to ', el('span', { class: 'mono' }, lg.path), ` — ${lg.lines} lines, ${size}`)
-      : el('span', {}, 'Not recording.'));
+      : el('span', {}, this.S.config.settings.nmea_log_enabled && !lg.survey ? 'Not recording: no survey is open (the log starts when one is).' : 'Not recording.'));
   }
 
   updateNmeaStatus(withRaw = false) {

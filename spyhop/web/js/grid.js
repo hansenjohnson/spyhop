@@ -127,9 +127,12 @@ export class Grid {
   // column it follows in the schema
   // 0.51: hidden with Columns… (still in the data). 0.71: until then, the columns the table hides by default
   // (e.g. Photos's vessel position)
+  // 0.97: this computer keeps only its changes from the template's defaults (hidden: also hidden here; shown:
+  // a column the template hides, shown here), so a change to the template's Hidden ticks reaches every computer
+  defaultHidden() { return this.spec.columns.filter((c) => c.hidden_by_default).map((c) => c.key); }
   hiddenKeys() {
-    const l = this.layout();
-    return Array.isArray(l.hidden) ? l.hidden : this.spec.columns.filter((c) => c.hidden_by_default).map((c) => c.key);
+    const l = this.layout(), shown = new Set(l.shown || []);
+    return [...new Set([...this.defaultHidden().filter((k) => !shown.has(k)), ...(l.hidden || [])])];
   }
 
   // the data columns shown (not #); 0.94: numAt is where # goes among them (-1: hidden with Columns…)
@@ -434,7 +437,7 @@ export class Grid {
     }
     [this.wrap.scrollLeft, this.wrap.scrollTop] = scroll;
     // 0.88: only for columns hidden here (not the ones a table hides to start with, such as VesHdg)
-    const dflt = new Set(this.spec.columns.filter((c) => c.hidden_by_default).map((c) => c.key));
+    const dflt = new Set(this.defaultHidden());
     document.getElementById(`showcols-${this.tab}`)?.classList.toggle('hidden', !this.hiddenKeys().some((k) => !dflt.has(k)));
   }
 
@@ -578,7 +581,14 @@ export class Grid {
       || (this.tab === 'effort' && (col.key === 'GlareStart' || col.key === 'GlareEnd') && r.GlareRef === 'C');
     const touch = Grid.touch() && initial === undefined;
     if (touch) this.touchBar(col, r, input, col.type === 'choice' || col.type === 'link' || clock);     // 0.70.2: above the keyboard
-    else td.replaceChildren(input);
+    else {
+      // 0.97: the cell keeps its content (hidden) so its size, and so the table's column widths, don't change;
+      // the editor lies over it (an input in the cell made the browser lay the whole table out again)
+      const ghost = el('span', { class: 'cell-ghost' });
+      ghost.append(...td.childNodes);
+      if (!ghost.childNodes.length) ghost.textContent = '\u00a0';
+      td.replaceChildren(ghost, input);
+    }
     td.classList.add('editing');
     this.editing = { td, input, col, row: r, original };
     input.focus({ preventScroll: touch });

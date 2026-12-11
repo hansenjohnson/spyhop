@@ -3,8 +3,8 @@
 Where Spyhop keeps things:
   program folder   the code, the start files and its Python set-up (.venv)   updater.PROGRAM_DIR
   Spyhop's folder  the current and saved templates (templates/), this computer's settings (spyhop-local.json),
-                   maps, overlays, routes, feeds, logs                                cfg.root
-  data folder      surveys, waypoints, templates, NMEA logs, exports     cfg.data_dir (default cfg.root/data)
+                   maps, overlays, routes, waypoints, feeds, logs                     cfg.root
+  data folder      surveys only (a folder each)                          cfg.data_dir (default cfg.root/data)
   shortcuts        Spyhop.app and the Desktop link (macOS), Desktop and Start-menu shortcuts
                    (Windows), the applications-menu entry (Linux)                 shortcut.py
 
@@ -191,18 +191,18 @@ def plan(cfg, mode: str = "uninstall", delete_settings: bool = False, delete_dat
         for p in shortcut_paths():
             delete.append({"what": "Shortcut", "path": str(p)})
     if delete_settings:
-        what = "Settings, templates, offline maps, overlays, routes, feeds and logs"
+        what = "Settings, templates, offline maps, overlays, routes, waypoints, feeds and logs"
         delete.append({"what": what + (" (survey data inside it is kept)" if default_data and not delete_data else ""),
                        "path": str(root)})
     else:
-        keep.append({"what": "Settings, templates, offline maps, overlays, routes, feeds and logs", "path": str(root)})
+        keep.append({"what": "Settings, templates, offline maps, overlays, routes, waypoints, feeds and logs", "path": str(root)})
     if delete_data and default_data:
-        delete.append({"what": "Survey data, waypoints, templates, NMEA logs and exports", "path": str(data)})
+        delete.append({"what": "Survey data (a folder per survey, with its NMEA logs and exports)", "path": str(data)})
     elif delete_data:
         keep.append({"what": "Survey data — in a folder you chose, which Spyhop won't delete (it may hold other files): "
                      "delete it yourself if you want", "path": str(data)})
     else:
-        keep.append({"what": "Survey data, waypoints, templates, NMEA logs and exports", "path": str(data)})
+        keep.append({"what": "Survey data (a folder per survey, with its NMEA logs and exports)", "path": str(data)})
     for d in delete:
         try:
             d["size"] = _du(Path(d["path"])) if d["what"] != "Shortcut" else 0
