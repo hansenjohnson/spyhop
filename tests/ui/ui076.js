@@ -24,14 +24,16 @@ const { chromium } = require('playwright');
     if ((await boot()).config.settings.narwc_export !== null) throw new Error('template has settings');
   });
 
-  await step('Ticking it shows Tools → NARWC, with its help, survey, format and field mapping', async () => {
+  await step('Ticking it shows Tools → NARWC (help, survey, Error check and export) and its settings in Template → Exports (0.95)', async () => {
     await p.check('#export-tool-narwc'); await p.waitForTimeout(1500);
     if (!(await toolsTabs()).includes('narwc')) throw new Error('not shown');
     if (JSON.stringify((await boot()).config.settings.export_tools) !== '["narwc"]') throw new Error('not saved');
     await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(800);
     const t = await p.evaluate(() => { const pn = document.getElementById('pane-narwc'); return pn.textContent + [...pn.querySelectorAll('.help-btn')].map((b) => b._help?.textContent || '').join(' '); });   // the help is behind ? buttons
-    for (const s of ['NARWC export', 'leg type', 'Field mapping', 'Error check and export', 'New England Aquarium']) if (!t.includes(s)) throw new Error('missing ' + s);
+    for (const s of ['NARWC export', 'leg type', 'Template → Exports', 'Error check and export', 'New England Aquarium']) if (!t.includes(s)) throw new Error('missing ' + s);
     if (!/Survey: Survey/.test(await p.locator('#narwc-survey').innerText())) throw new Error('open survey not named');   // 0.78: the open survey only
+    await p.click('#narwc-settings-link a'); await p.waitForTimeout(800);
+    if (!(await p.locator('#pane-exports #narwc-settings-box .narwc-map').count())) throw new Error('no field mapping in Template → Exports');
     if ((await p.locator('#narwc-format').inputValue()) !== 'auto') throw new Error('format');
     const sp = await p.locator('select[data-field=SPECCODE]').inputValue();
     if (sp !== 'sightings.Species') throw new Error('species from ' + sp);
@@ -45,6 +47,7 @@ const { chromium } = require('playwright');
     const beh = (await boot()).config.lists.behaviors.map((x) => x.name).join('; ');
     await api('/api/tab/sightings/add', { prefill: { Species: 'North Atlantic right whale', Count: '2', NumConf: 'Exact', Images: 'Photos', Behaviors: beh } });
     await p.waitForTimeout(600);
+    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(500);
     await p.click('#narwc-check'); await p.waitForTimeout(1500);
     if (!/records/.test(await p.locator('#narwc-summary').innerText())) throw new Error('no summary');
     const row = p.locator('.narwc-issues tr', { hasText: 'More than 15 behaviors' }).first();
@@ -53,24 +56,18 @@ const { chromium } = require('playwright');
     if (!(await p.locator('#tabs button[data-tab=sightings].active').count())) throw new Error('not shown');
   });
 
-  await step('Format and options: intermediate shows BLOCK, STRATUM and LEGNO; fixed during a survey (0.77), saved between surveys', async () => {
-    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(500);
+  await step('Format and options (Template → Exports): intermediate shows BLOCK, STRATUM and LEGNO; saved during a survey (0.95)', async () => {
+    await p.evaluate(() => wsr.showTab('exports')); await p.waitForTimeout(500);
     await p.selectOption('#narwc-format', 'intermediate'); await p.waitForTimeout(300);
     if (!(await p.locator('.narwc-map td.mono', { hasText: 'LEGNO' }).count())) throw new Error('no LEGNO');
-    if (!/BLOCK/.test(await p.locator('#pane-narwc').innerText())) throw new Error('no BLOCK');
-    if (await p.locator('#narwc-save').isEnabled() || !(await p.locator('#narwc-locked').count())) throw new Error('not fixed during the survey');
-    await p.fill('#narwc-interval', '60'); await p.locator('#narwc-interval').dispatchEvent('change'); await p.waitForTimeout(200);
-    await api('/api/settings', { updates: { narwc_export: await p.evaluate(() => wsr.narwcTool.draft) } }).then(() => null);
-    const before = (await boot()).config.settings.narwc_export;
-    if (before && before.format === 'intermediate') throw new Error('changed during the survey');
-    await api('/api/survey/end', {}); await p.waitForTimeout(800); await api('/api/survey/close', {}); await p.waitForTimeout(800);   // 0.92: the template is locked while it's open
-    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(500);
-    await p.selectOption('#narwc-format', 'intermediate'); await p.fill('#narwc-interval', '60'); await p.locator('#narwc-interval').dispatchEvent('change'); await p.waitForTimeout(300);
+    if (!/BLOCK/.test(await p.locator('#pane-exports').innerText())) throw new Error('no BLOCK');
+    if (await p.locator('#narwc-locked').count()) throw new Error('a lock note');
+    await p.fill('#narwc-interval', '60'); await p.locator('#narwc-interval').dispatchEvent('change'); await p.waitForTimeout(300);
     await p.click('#narwc-save'); await p.waitForTimeout(1200);
     const st = (await boot()).config.settings.narwc_export;
     if (!st || st.format !== 'intermediate' || st.fix_interval !== 60) throw new Error(JSON.stringify(st));
     await p.screenshot({ path: '/tmp/ui076_tool.png' });
-    await api('/api/survey/open', { prefix: 'Survey' }); await p.waitForTimeout(1200);   // 0.92: reopened to export it
+    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(500);
   });
 
   await step('Export…: asks where to save (here a stand-in for the Save dialog), a copy in exports, Show the report', async () => {

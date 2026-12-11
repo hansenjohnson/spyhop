@@ -1,4 +1,4 @@
-// 0.79.0: columns filled from instruments. Survey → Tables: an own Effort column of the type "Instrument reading"
+// 0.79.0: columns filled from instruments. Template → Tables: an own Effort column of the type "Instrument reading"
 // (water temperature, °F); none in the default template; filled when a row is added (the simulator sends MTW and
 // MWV), marked in the grid; typed over: the mark goes; no recent reading: blank, "no reading"; a custom table too.
 // Server: bash tests/ui/restart.sh fresh   (a survey is open, the simulator on)

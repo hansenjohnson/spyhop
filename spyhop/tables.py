@@ -1,6 +1,6 @@
 """Custom linked tables (0.65): extra data tables a template defines in tables.json (its data part).
 
-Each table is a survey CSV like Sightings, with a number column (1, 2, 3…; 0.90: no prefix),
+Each table is a survey CSV like Sightings, with a number column (No: 1, 2, 3…, or typed, e.g. 1B; 0.94: shown with the table's prefix outside it, drones_1),
 standard columns (time, position, heading, notes) and its own columns. Link columns hold plain row numbers
 of Sightings (SightNo) or of another of these tables (0.68).
 
@@ -30,7 +30,7 @@ TYPE_LABELS = {"text": "Text", "int": "Whole number", "float": "Number", "choice
 TARGETS = {"sightings": "Sightings (SigNo)"}    # 0.68: and any table of the template (by its number)
 KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
 TABLE_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
-PREFIX_RE = re.compile(r"^[A-Za-z]{1,6}$")   # 0.93: a table's number prefix (D → D1, D2…)
+PREFIX_RE = re.compile(r"^[^\s;,#]{1,24}$")   # 0.94: a table's prefix outside it (drones_ → drones_1): any characters but spaces, ; , #
 OPTION_PREFIX = "tbl:"            # inline options are registered as fixed lists "tbl:<table>.<column>"
 
 
@@ -50,15 +50,15 @@ STORAGE = ["−80 °C", "LN2", "Dry ice", "Ethanol", "Other"]
 
 PRESETS = {
     "other_events": {                           # 0.68: events with no table of their own (in the default template)
-        "key": "other_events", "label": "Events", "file": "other_events", "number": {"column": "EventNo"},
+        "key": "other_events", "label": "Events", "file": "other_events", "number": {"column": "No", "prefix": "event_"},
         "event": {"column": "EventType"},
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
-            _c("EventType", "choice", "Event", list="event_types", required=True, help="What happened (Survey → Dropdowns → Event types)."),
+            _c("EventType", "choice", "Event", list="event_types", required=True, help="What happened (Template → Dropdowns → Event types)."),
             _c("ID", help="An ID for it if it has one: a tag, a station, a sample…"),
         ]},
     "follows": {
-        "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "Rec"},
+        "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "No"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -79,7 +79,7 @@ PRESETS = {
                help="Time since the previous row of the same follow and animal."),
         ]},
     "drones": {
-        "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "Flight", "prefix": "D"},
+        "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "No"},
         "event": {"type": "Drone flight"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -101,7 +101,7 @@ PRESETS = {
             _c("Calibration", "bool", "Calibration flown"),
         ]},
     "acoustics": {
-        "key": "acoustics", "label": "Acoustics", "file": "acoustics", "number": {"column": "Drifter", "prefix": "AD"},
+        "key": "acoustics", "label": "Acoustics", "file": "acoustics", "number": {"column": "No"},
         "event": {"type": "Acoustic drifter"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -117,7 +117,7 @@ PRESETS = {
             _c("Status", "choice", options=["Deployed", "Recovered", "Lost", "Other"]),
         ]},
     "casts": {
-        "key": "casts", "label": "Casts", "file": "casts", "number": {"column": "Cast", "prefix": "C"},
+        "key": "casts", "label": "Casts", "file": "casts", "number": {"column": "No"},
         "event": {"type": "CTD cast"}, "per_parent": "one per event",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -140,7 +140,7 @@ PRESETS = {
             _c("Status", "choice", options=["Complete", "Partial", "Aborted", "Other"]),
         ]},
     "blow": {
-        "key": "blow", "label": "Blow", "file": "blow", "number": {"column": "ID"},
+        "key": "blow", "label": "Blow", "file": "blow", "number": {"column": "No"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -151,7 +151,7 @@ PRESETS = {
             _c("Collector", "choice", **OBS),
         ]},
     "poop": {
-        "key": "poop", "label": "Poop", "file": "poop", "number": {"column": "ID"},
+        "key": "poop", "label": "Poop", "file": "poop", "number": {"column": "No"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -166,7 +166,7 @@ PRESETS = {
             _c("Collector", "choice", **OBS),
         ]},
     "biopsy": {
-        "key": "biopsy", "label": "Biopsy", "file": "biopsy", "number": {"column": "Attempt"},
+        "key": "biopsy", "label": "Biopsy", "file": "biopsy", "number": {"column": "No"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "heading": False, "notes": True},
         "columns": [
@@ -184,13 +184,13 @@ PRESETS = {
             _c("Frames"),
         ]},
     "photos": {                                # 0.71: photo and video passes of a sighting (many per sighting)
-        "key": "photos", "label": "Photos", "file": "photos", "number": {"column": "PhotoNo"},
+        "key": "photos", "label": "Photos", "file": "photos", "number": {"column": "No"},
         "per_parent": "many per sighting",
         "standard": {"time": True, "position": True, "position_hidden": True, "notes": True},
         "columns": [
             SIG,
             _c("Camera", "choice", "Camera", options=["Camera 1", "Camera 2", "Drone", "Phone", "Other"], copy_forward=True, required=True,
-               help="The camera or device (change the choices in Survey → Tables → Photos)."),
+               help="The camera or device (change the choices in Template → Tables → Photos)."),
             _c("FrameStart", "int", "First frame", help="The number of the pass's first frame (image or clip)."),
             _c("FrameEnd", "int", "Last frame", help="The number of its last frame."),
             _c("ImageCode", "multi", "Image code", options=["Left head", "Left body", "Right head", "Right body", "Dorsal flukes",
@@ -209,7 +209,7 @@ def preset(key: str) -> dict:
 
 
 # -------------------------------------------------------------- 0.69: Sightings and Effort
-# Their columns can be changed in Survey → Tables too, within limits:
+# Their columns can be changed in Template → Tables too, within limits:
 #   core      always there; only its label can change (the CSV name never does)
 #   feature   can be switched off (left out of the CSV), renamed (label only) or made required
 #   position  Effort's watch positions (Port, Recorder, Starboard…): a list of the template, added or removed
@@ -279,14 +279,14 @@ def builtin_default(tab: str) -> dict:
 
 
 def builtin_info(tab: str) -> dict:
-    """For Survey → Tables: each built-in column's kind, default label, help and group."""
+    """For Template → Tables: each built-in column's kind, default label, help and group."""
     out = {}
     for c in base_columns(tab):
         k = kind(tab, c["key"])
         if k != "fixed":
             out[c["key"]] = {"kind": k, "label": c["label"], "help": c.get("help", ""), "type": c["type"],
                              "group": GROUPS.get(tab, {}).get(c["key"], ""), "readonly": bool(c.get("readonly")),
-                             # 0.84: Effort: copied to the next row (Survey → Tables → Effort: Copy forward)
+                             # 0.84: Effort: copied to the next row (Template → Tables → Effort: Copy forward)
                              "copy": bool(c.get("copy")), "copyable": tab == "effort" and copyable(c)}
     return out
 
@@ -394,7 +394,7 @@ def builtin_schema(tab: str, item: dict) -> tuple[list[dict], list[str], dict]:
             c = schema.col(k, "text", d["label"], readonly=True, help=f"The {k} column of each event's own table (blank where its table has none).")
             c["pulled"] = True
         elif d.get("position"):
-            c = schema.col(k, "choice", d["label"], list="crew", help=f"Observer at the {d['label']} position. List: Survey → Dropdowns → Crew.")
+            c = schema.col(k, "choice", d["label"], list="crew", help=f"Observer at the {d['label']} position. List: Template → Dropdowns → Crew.")
         else:
             c = _schema_col(tab, d, fixed)
             c["own"] = True
@@ -470,12 +470,14 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
             problems.append(f"{where}: the file name part “{file}” is taken.")
         files.add(file)
         num = t.get("number") if isinstance(t.get("number"), dict) else {}
-        ncol = str(num.get("column") or "ID").strip()          # 0.87: ID by default (was No)
+        ncol = str(num.get("column") or "No").strip()          # 0.94: No by default (0.87–0.93: ID)
         if not KEY_RE.match(ncol) or ncol in STANDARD_KEYS:
             problems.append(f"{where}: the number column “{ncol}” needs a plain name (letters, digits, _), not a standard column.")
-        npre = str(num.get("prefix") or "").strip()           # 0.93: the prefix is back (0.70–0.89; none in 0.90–0.92)
+        # 0.94: the prefix shows where a row is referred to outside its table (links, the Log, the map): the table's
+        # key and _ unless set ("" for none). 0.93: letters, shown in the table too; 0.90–0.92: none.
+        npre = str(num["prefix"] if "prefix" in num and num["prefix"] is not None else f"{key}_").strip()
         if npre and not PREFIX_RE.match(npre):
-            problems.append(f"{where}: the number prefix “{npre}” can only be letters (up to 6), e.g. D for D1, D2…")
+            problems.append(f"{where}: the prefix “{npre}” can't have spaces, ; , or # (up to 24 characters), e.g. drone_ for drone_1.")
         std_in = t.get("standard") if isinstance(t.get("standard"), dict) else {}
         std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("notes", True))}
         std["heading"] = False                      # 0.88: no VesHdg in the template's tables (0.69.1–0.87: with the position)
@@ -495,7 +497,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 if et in owned:
                     problems.append(f"{where}: the event type “{et}” is already the type of “{owned[et]}”.")
                 elif event_types is not None and et not in event_types:
-                    problems.append(f"{where}: the event type “{et}” isn't in Survey → Dropdowns → Event types (add it there first).")
+                    problems.append(f"{where}: the event type “{et}” isn't in Template → Dropdowns → Event types (add it there first).")
                 owned[et] = label
                 ev = {"type": et}
         cols, ckeys = [], {ncol}
@@ -514,7 +516,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 if rc is not None and rc["type"] != "time":
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a time column.")
         mp = clean_map(t.get("map"), ev, std, where, problems)
-        out.append({"key": key, "label": label, "file": file, "number": {"column": ncol, **({"prefix": npre} if npre else {})},
+        out.append({"key": key, "label": label, "file": file, "number": {"column": ncol, "prefix": npre},
                     **({"event": ev} if ev else {}), **({"map": mp} if mp else {}),
                     "per_parent": str(t.get("per_parent") or "")[:40],         # 0.70.2: no description
                     "standard": std, "columns": cols})
@@ -596,13 +598,13 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
                     known = {x["key"] for x in schema.TABS[tg]["columns"]}
                 else:
                     kt = known_tables[tg]
-                    known = STANDARD_KEYS | {str((kt.get("number") or {}).get("column") or "ID")} | {
+                    known = STANDARD_KEYS | {str((kt.get("number") or {}).get("column") or "No")} | {
                         str(x.get("key")) for x in kt.get("columns") or [] if isinstance(x, dict)}
                 bad = [x["column"] for x in conds if x["column"] not in known]
                 if bad:
                     raise ValueError(f"{tg} has no column {', '.join(bad)}")
             except Exception as e:  # noqa: BLE001
-                problems.append(f"{cw}: its condition “{wh}” can't be read ({e}). Write it as in Tools → Rules, e.g. EventType is Drone flight.")
+                problems.append(f"{cw}: its condition “{wh}” can't be read ({e}). Write it as in Template → Rules, e.g. EventType is Drone flight.")
         if wh:
             d["where"] = wh
         if c.get("show_in_links_panel") is False:
@@ -638,7 +640,7 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
     return d
 
 
-# 0.73: the team's own drop-down lists (Survey → Dropdowns → + New list), kept in tables.json beside the tables
+# 0.73: the team's own drop-down lists (Template → Dropdowns → + New list), kept in tables.json beside the tables
 # ({"tables": [...], "lists": [{"key", "label", "rows": [{"name", "code", "definition"}]}]}), for the template's
 # tables' choice columns. Like every list they end with Other, the placeholder for what's missing.
 LIST_COLUMNS = ["name", "code", "definition"]
@@ -709,7 +711,7 @@ def load_lists(text: str | None) -> list[dict]:
 
 
 def load_text(text: str | None) -> list[dict]:
-    """The tables in a tables.json text (problems are left to Survey → Tables: a bad file gives no tables)."""
+    """The tables in a tables.json text (problems are left to Template → Tables: a bad file gives no tables)."""
     if not text:
         return []
     try:
@@ -760,10 +762,11 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     fixed = {}
     cols = [col("RowID", "hidden", "RowID", hidden=True, copy=False)]
     pre = n.get("prefix", "")
+    # 0.94: the row's identifier: 1, 2, 3… for new rows; it can be changed by hand (1B, 2P…). Outside the table it's
+    # shown with the prefix (drones_1).
     cols.append(col(n["column"], "seq", n["column"], width=60, copy=False,
-                    help=f"{t['label']} number ({pre}1, {pre}2, {pre}3…" + (f"; saved as 1, 2, 3 with {pre} shown before it" if pre else "") + ")."))
-    if pre:
-        cols[-1]["prefix"] = pre
+                    help="The row's number (1, 2, 3… for new rows; you can type another, e.g. 1B)"
+                         + (f". Elsewhere (links, the Log, the map) it's shown as {pre}1." if pre else ".")))
     if std["time"]:
         cols.append(col("DateTime", "datetime", "Time", auto=True, copy=False, help="When the row was added (it can be corrected)."))
     if std["position"]:
@@ -784,7 +787,7 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     if mp and mp.get("column"):             # 0.92: a Map column chooses which of its events are on the map
         cols.append(col("Map", "bool", "Map", default=mp.get("default", "1"), width=40, copy=False,
                         help="Show this row's event on the map (at the platform position; nowhere if it's blank). "
-                             "New rows start " + ("on" if mp.get("default", "1") == "1" else "off") + " (Survey → Tables)."))
+                             "New rows start " + ("on" if mp.get("default", "1") == "1" else "off") + " (Template → Tables)."))
     tab = {"title": t["label"], "custom": True, "columns": cols, "seq": n["column"], "prefix": pre, "file": t["file"],
            "per_parent": t.get("per_parent", ""),
            "event": dict(ev), "event_type": ev.get("type", ""), "event_column": ev.get("column", ""),

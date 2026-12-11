@@ -1,32 +1,31 @@
-"""Templates (Survey → Templates): a team's Spyhop settings in one small file, so every computer can
-be set up to record the same way, and a computer can switch between templates.
+"""Templates (Template → Current): a team's data collection in one small file, so every computer records the same
+way, and a computer can switch between templates. 0.95: only what defines the data and the team's protocol; settings
+(units, clock, map display, reminders, voice, inputs, map feeds, saved reports…) are each computer's own.
 
 The current template (the one in use) is kept unzipped in templates/current of Spyhop's folder:
 
-    spyhop-config.json   everything that isn't a table: the record of changes, the shared settings, the
-                         network GPS / NMEA inputs, the map feeds (addresses and how to draw them), which
-                         online overlays to switch on, the map display and the saved reports
-    species.csv, event_types.csv, crew.csv, behaviors.csv, shortcuts.csv, rules.csv
-                         the drop-down lists, keyboard shortcuts and rules (CSV, so they can be edited
-                         in a spreadsheet)
+    spyhop-config.json   the record of changes and the template's settings (config.SHARED_SETTINGS: magnetic
+                         variation, track point interval, altitude unit, links to resights; monitoring all
+                         species, combining resights, export tool settings)
+    species.csv, event_types.csv, crew.csv, behaviors.csv, …, shortcuts.csv, rules.csv, tables.json
+                         the drop-down lists, keyboard shortcuts, rules (CSV, so they can be edited in a
+                         spreadsheet) and the tables
 
 A saved template (templates/saved/<name>.spyhop-template.zip) is a zip of those files, with the
 oldest Spyhop that can use it and which optional parts it has in its spyhop-config.json, and
 optionally waypoints.csv, routes/*.gpx and overlays/*.
 
-Using a template replaces the lists, shortcuts, map display, saved reports (as a set, when the
-template has any) and shared settings; the network inputs replace this computer's network inputs,
-leaving serial ports, file replays and the simulator alone. Map feeds, waypoints, routes and overlays
-are only added: one already on the computer is kept, and nothing is removed. The data folder, survey
-data and offline charts are never in a template. A backup (itself a template) is saved in
-templates/backups first; restoring the backup made before a template was used also takes away what
-that template added.
+Using a template replaces the lists, tables, rules, shortcuts and the template's settings. Waypoints, routes and
+overlays are only added: one already on the computer is kept, and nothing is removed. An older template's other
+settings, map display, saved reports, inputs and map feeds are left out. A backup (itself a template) is saved in
+templates/backups first; restoring the backup made before a template was used also takes away what that template added.
 
-A template has a data part (the lists and the data settings: fixed during a survey, copied into each
-survey's folder) and preferences (everything else, the rules included since 0.56: may change at any time); see DATA_TABLES and part_of().
+A template has a data part (the lists, the tables and the data settings: locked while a survey is open, copied into
+each survey's folder) and the protocol ("prefs": rules, shortcuts, the other settings: may change at any time); see
+DATA_TABLES and part_of().
 
-Nothing in a template is run: CSVs are checked for their columns, saved reports like any other, and
-files Spyhop doesn't know are listed and left alone.
+Nothing in a template is run: CSVs are checked for their columns, and files Spyhop doesn't know are listed and
+left alone.
 """
 from __future__ import annotations
 
@@ -47,8 +46,8 @@ import zipfile
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 
-from . import __version__, feeds, reports, schema
-from .config import LOCKED_LISTS, LOCKED_SETTINGS, TEMPLATE_INPUTS, SHARED_SETTINGS, clean_inputs, input_definition, merge_inputs, without_colors
+from . import __version__, feeds, schema
+from .config import LOCKED_LISTS, LOCKED_SETTINGS, TEMPLATE_INPUTS, SHARED_SETTINGS, clean_inputs, input_definition, without_colors
 
 CONFIG = "spyhop-config.json"
 FORMAT = 3
@@ -76,7 +75,7 @@ TABLES = {
     "effort.csv": ["name", "status"],
     "reticles.csv": ["name", "method"],
     "shortcuts.csv": ["combo", "action"],
-    "rules.csv": ["table", "if", "then"],          # 0.52: Tools → Rules (rules.py)
+    "rules.csv": ["table", "if", "then"],          # 0.52: Template → Rules (rules.py)
 }
 JSON_FILES = ("tables.json",)        # 0.65: the custom tables (tables.py), in the data part
 OPTIONAL = ("waypoints", "routes", "overlays")
@@ -86,17 +85,18 @@ OVERLAY_EXT = (".geojson", ".json", ".gpx", ".kml")
 ONLINE_KEYS = ("ais", "radar_us", "radar_world", "feeds", "radar_opacity", "hide_stopped")
 
 # what each part is called in the check before using a template (and in "What changed")
-SETTINGS_LABEL = "Settings (clock, units, bearings, keep awake, NMEA log)"
-DATA_SETTINGS_LABEL = "Data settings (magnetic variation, track point interval, trackline breaks)"
+SETTINGS_LABEL = "Protocol settings (monitoring all species, combining resights, export tool settings)"   # 0.95: unlocked
+DATA_SETTINGS_LABEL = "Data settings (magnetic variation, track point interval, altitude unit, links to resights)"
 
 # A template has two parts (0.40). The data part says what recorded values mean, how they are worked out
-# (the lists, the custom tables and the data settings; 0.67: saved reports moved to the preferences): it is copied into each
-# survey's folder at Start, can't change during a survey, and is the only part compared with a survey's
-# copy. The preferences (shortcuts, map display, the other shared settings, network inputs, map feeds)
-# can change at any time, also during a survey.
+# (the lists, the custom tables and the data settings): it is copied into each survey's folder at Start, can't change
+# while a survey is open, and is the only part compared with a survey's copy. The protocol part (0.95; "preferences"
+# before) is the team's way of working that doesn't change the data: rules, keyboard shortcuts, monitoring all
+# species, combining resights, export tool settings; it can change at any time. 0.95: no other settings, no map
+# display, saved reports, GPS / NMEA inputs, map feeds or online overlays: they're each computer's own.
 # Waypoints, routes and overlays are extras, only ever added to a computer.
 DATA_TABLES = tuple(f"{n}.csv" for n in LOCKED_LISTS) + JSON_FILES   # 0.56: rules.csv moved to the preferences (it only changes the Error check)
-PARTS = {"data": "Data (fixed during a survey)", "prefs": "Preferences (can change at any time)",
+PARTS = {"data": "Data (fixed while a survey is open)", "prefs": "Protocol (can change at any time)",
          "extra": "Added to this computer"}
 
 
@@ -234,7 +234,7 @@ def official_index_url() -> str:
 
 def official_templates() -> dict:
     """The official templates: {repo, page, templates: [{name, version, description, min_spyhop, url, newer_spyhop}]}.
-    Each url is the template's zip (raw), which Survey → Templates checks like any web address."""
+    Each url is the template's zip (raw), which Template → Current checks like any web address."""
     index = official_index_url()
     req = urllib.request.Request(index, headers={"User-Agent": f"Spyhop/{__version__}", "Accept": "application/json"})
     try:
@@ -546,7 +546,13 @@ def identity_label(ident: dict, modified: bool = False) -> str:
     return f"{s} (modified)" if modified else s
 
 
-def config_doc(cfg, include=(), min_spyhop=None, online=None, note: str = "", backup: bool = False) -> dict:
+# 0.95: this computer's settings an export needs to read a survey (the default observer altitude for an aircraft's
+# track records, and whether Alt came from the GPS), kept with the survey's own template copy as they were at its Start
+RECORDED_WITH = ("observer_altitude", "altitude_source")
+
+
+def config_doc(cfg, include=(), min_spyhop=None, online=None, note: str = "", backup: bool = False,
+               survey_copy: bool = False) -> dict:
     """spyhop-config.json for the current template."""
     include = [k for k in OPTIONAL if k in (include or ())]
     history = local_history(cfg)
@@ -559,29 +565,21 @@ def config_doc(cfg, include=(), min_spyhop=None, online=None, note: str = "", ba
         "includes": include,
         "identity": identity(cfg),               # 0.75: the template's name and version (e.g. Aerial survey 1.0)
         "history": history,
-        "settings": shared_settings(cfg),
-        "nmea_inputs": network_inputs(cfg.settings.get("nmea_sources")),
-        "map_feeds": [{k: f[k] for k in ("id", "name", "url", "color", "refresh_min") if k in f}
-                      for f in cfg.settings.get("online_feeds") or []],
-        "map_display": dict(cfg.display),
+        "settings": shared_settings(cfg),         # 0.95: only the template's settings (config.SHARED_SETTINGS)
     }
-    o = clean_online(online)
-    if o:
-        doc["online_overlays"] = o
-    reps = dict(cfg.reports)
-    if reps or backup:            # {} in a backup: restoring it removes reports added since
-        doc["reports"] = reps
+    if survey_copy:
+        doc["recorded_with"] = {k: cfg.settings.get(k) for k in RECORDED_WITH}
     return doc
 
 
 def make_zip(cfg, note: str = "", backup: bool = False, include=(), min_spyhop: str | None = None,
-             online: dict | None = None) -> bytes:
+             online: dict | None = None, survey_copy: bool = False) -> bytes:
     """A zip of the current template: a template another computer can use, or a backup (which always
     has the waypoints, routes and overlays, and says when there were no saved reports)."""
     include = OPTIONAL if backup else include
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr(CONFIG, json.dumps(config_doc(cfg, include, min_spyhop, None if backup else online, note, backup),
+        z.writestr(CONFIG, json.dumps(config_doc(cfg, include, min_spyhop, None, note, backup, survey_copy),
                                       indent=2, ensure_ascii=False))
         for name in (*TABLES, *JSON_FILES):
             p = cfg.current_dir / name
@@ -704,30 +702,14 @@ def _read_config(t: dict, d: dict):
     t["info"] = {"format": d.get("spyhop_template"), "min_spyhop": d.get("min_spyhop"), "made_with": d.get("made_with"),
                  "includes": [k for k in d.get("includes") or [] if k in OPTIONAL], "identity": clean_identity(d.get("identity"))}
     t["history"] = [e for e in (_history_entry(x) for x in d.get("history") or []) if e]
-    if any(k in d for k in ("settings", "nmea_inputs", "map_feeds", "online_overlays")):
-        t["settings"] = _read_settings(d.get("settings"), d.get("nmea_inputs"), d.get("map_feeds"),
-                                       d.get("online_overlays"), probs, CONFIG)
-    if isinstance(d.get("map_display"), dict):
-        t["display"] = {str(k): str(v) for k, v in d["map_display"].items()}
-    if "reports" in d:
-        reps = d["reports"]
-        if not isinstance(reps, dict):
-            probs.append(f"{CONFIG}: reports should be an object of report files.")
-            return
-        t["reports"] = {} if t["reports"] is None else t["reports"]
-        for fn, spec in reps.items():
-            if not re.fullmatch(r"[^/\\]+\.json", str(fn)) or str(fn).startswith("."):
-                probs.append(f"{CONFIG}: the saved report “{fn}” needs a file name like gear.json.")
-                continue
-            why = reports.validate(spec)
-            if why:
-                probs.append(f"{CONFIG}: the saved report {fn}: {why}.")
-                continue
-            t["reports"][fn] = json.dumps(spec, indent=2, ensure_ascii=False)
+    # 0.95: only the template's settings are read; an older template's other settings, map display, saved reports,
+    # GPS / NMEA inputs, map feeds and online overlays are left out (they're each computer's own now)
+    if "settings" in d:
+        t["settings"] = _read_settings(d.get("settings"), probs, CONFIG)
 
 
-def _read_settings(settings, inputs, map_feeds, online, probs, where) -> dict:
-    out = {"settings": {}, "nmea_inputs": None, "map_feeds": [], "online": None}
+def _read_settings(settings, probs, where) -> dict:
+    out = {"settings": {}}
     for k, v in (settings or {}).items() if isinstance(settings, dict) else ():
         if k == "resight_combine" and v is not None:         # 0.89
             from .combine import clean as _cclean
@@ -745,14 +727,6 @@ def _read_settings(settings, inputs, map_feeds, online, probs, where) -> dict:
                 continue
         if k in SHARED_SETTINGS:
             out["settings"][k] = v
-    if isinstance(inputs, list):
-        out["nmea_inputs"] = network_inputs(inputs)
-    for f in map_feeds or [] if isinstance(map_feeds, list) else []:
-        try:
-            out["map_feeds"].append(feeds.clean(f))
-        except (feeds.FeedError, AttributeError) as e:
-            probs.append(f"{where}: the map feed “{(f or {}).get('name', '?') if isinstance(f, dict) else '?'}”: {e}")
-    out["online"] = clean_online(online)
     return out
 
 
@@ -780,15 +754,6 @@ def template_to_zip(t: dict) -> bytes:
     s = t.get("settings")
     if s:
         doc["settings"] = s["settings"]
-        if s["nmea_inputs"] is not None:
-            doc["nmea_inputs"] = s["nmea_inputs"]
-        doc["map_feeds"] = s["map_feeds"]
-        if s.get("online"):
-            doc["online_overlays"] = s["online"]
-    if t.get("display") is not None:
-        doc["map_display"] = t["display"]
-    if t.get("reports") is not None:
-        doc["reports"] = {fn: json.loads(text) for fn, text in t["reports"].items()}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(CONFIG, json.dumps(doc, indent=2, ensure_ascii=False))
@@ -847,20 +812,6 @@ def compare(cfg, t: dict) -> list[dict]:
         if st == "changed" and name in DATA_TABLES and without_colors(_dict_rows(here)) == without_colors(_dict_rows(text)):
             row.update(colors_only=True, detail="only colors, groups or Shown ticks differ (they may change during a survey)")
         out.append(row)
-    if t["display"] is not None:
-        here = cfg.display
-        diffs = [f"{k}: {here.get(k, '—')} → {v}" for k, v in t["display"].items() if str(here.get(k, "")) != v]
-        out.append({"file": DISPLAY_LABEL, "status": "changed" if diffs else "same", "unit": "settings",
-                    "detail": "; ".join(diffs[:6]) + (f"; and {len(diffs) - 6} more" if len(diffs) > 6 else "")})
-    if t["reports"] is not None:
-        local = local_reports(cfg)
-        for fn, text in sorted(t["reports"].items()):
-            here = local.get(fn)
-            st = "new" if here is None else ("same" if _json_eq(here, text) else "changed")
-            out.append({"file": f"Saved report: {_report_name(text, fn)}", "key": f"reports/{fn}", "status": st, "unit": "report"})
-        for fn in sorted(set(local) - set(t["reports"])):
-            out.append({"file": f"Saved report: {_report_name(local[fn], fn)}", "key": f"reports/{fn}",
-                        "status": "removed", "unit": "report"})
     s = t.get("settings")
     if s:
         here = cfg.settings
@@ -870,21 +821,10 @@ def compare(cfg, t: dict) -> list[dict]:
         if locked:
             d = diff(locked)
             out.append({"file": DATA_SETTINGS_LABEL, "status": "changed" if d else "same", "detail": "; ".join(d), "unit": "settings"})
-        d = diff([k for k in s["settings"] if k not in LOCKED_SETTINGS])
-        out.append({"file": SETTINGS_LABEL, "status": "changed" if d else "same", "detail": "; ".join(d), "unit": "settings"})
-        if s["nmea_inputs"] is not None:
-            mine = network_inputs(here.get("nmea_sources"))
-            theirs = network_inputs(s["nmea_inputs"])
-            desc = lambda L: ", ".join(x["name"] for x in L) or "none"  # noqa: E731
-            same = mine == theirs
-            out.append({"file": INPUTS_LABEL, "status": "same" if same else "changed", "unit": "settings",
-                        "detail": "" if same else f"{desc(mine)} → {desc(theirs)}; which are in use, and the primary, stay this computer’s choice"})
-        mine = {_feed_url(f): f for f in here.get("online_feeds") or []}
-        for f in s["map_feeds"]:
-            m = mine.get(_feed_url(f))
-            st = "new" if not m else "same" if (m.get("name"), m.get("color"), m.get("refresh_min")) == (f["name"], f["color"], f["refresh_min"]) else "kept"
-            out.append({"file": f"Map feed: {f['name']}", "status": st, "unit": "feed",
-                        "detail": "" if st != "kept" else f"this computer calls it “{m.get('name')}” ({m.get('color')}); kept"})
+        other = [k for k in s["settings"] if k not in LOCKED_SETTINGS]
+        if other:
+            d = diff(other)
+            out.append({"file": SETTINGS_LABEL, "status": "changed" if d else "same", "detail": "; ".join(d), "unit": "settings"})
     if t.get("waypoints") is not None:
         mine = {_wp_key(r): r for r in local_waypoints(cfg)}
         new = [r for r in t["waypoints"] if _wp_key(r) not in mine]
@@ -938,22 +878,12 @@ def undo_rows(cfg, undo: dict) -> list[dict]:
             if fn in local:
                 rows.append({"file": f"{key}/{fn}", "status": "removed", "unit": key[:-1],
                              "detail": "added by the template used after this backup"})
-    mine = {f.get("id"): f for f in cfg.settings.get("online_feeds") or []}
-    for fid in undo.get("feeds") or []:
-        if fid in mine:
-            rows.append({"file": f"Map feed: {mine[fid].get('name')}", "status": "removed", "unit": "feed",
-                         "detail": "added by the template used after this backup"})
     return rows
 
 
 def online_summary(t) -> dict | None:
-    """The template's online overlays, with the names of the map feeds it switches on (for the check)."""
-    s = t.get("settings") or {}
-    d = s.get("online")
-    if not d:
-        return None
-    names = {_feed_url(f): f["name"] for f in s.get("map_feeds") or []}
-    return {**d, "feed_names": [names.get(u, u) for u in d.get("feeds") or []]}
+    """0.95: templates no longer switch online overlays on (each computer's own); kept for the check's answer."""
+    return None
 
 
 def fingerprints(cfg) -> dict[str, str]:
@@ -962,15 +892,9 @@ def fingerprints(cfg) -> dict[str, str]:
     t = read_template(unzip(make_zip(cfg, include=OPTIONAL)))
     h = lambda o: hashlib.sha1(json.dumps(o, sort_keys=True, default=str).encode()).hexdigest()  # noqa: E731
     out = {name: h(_norm(text) if name not in JSON_FILES else json.loads(text)) for name, text in t["csv"].items()}
-    out[DISPLAY_LABEL] = h(t["display"])
-    for fn, text in (t["reports"] or {}).items():
-        out[f"Saved report: {_report_name(text, fn)}"] = h(json.loads(text))
     s = t["settings"] or {}
     out[SETTINGS_LABEL] = h({k: v for k, v in (s.get("settings") or {}).items() if k not in LOCKED_SETTINGS})
     out[DATA_SETTINGS_LABEL] = h({k: v for k, v in (s.get("settings") or {}).items() if k in LOCKED_SETTINGS})
-    out[INPUTS_LABEL] = h(s.get("nmea_inputs"))
-    for f in s.get("map_feeds") or []:
-        out[f"Map feed: {f['name']}"] = h(f)
     out[WAYPOINTS] = h(t["waypoints"])
     for key in ("routes", "overlays"):
         for fn, b in (t.get(key) or {}).items():
@@ -1002,10 +926,6 @@ def apply_all(cfg, t: dict, data: bool = True) -> tuple[list[str], dict]:
         if name in kept:
             continue
         _write(cfg.current_dir / name, text)
-    if t["display"] is not None:
-        cfg.save_display(t["display"], replace=True)
-    if t["reports"] is not None:
-        cfg.save_reports({fn: json.loads(text) for fn, text in t["reports"].items()})
     done = _apply_parts(cfg, t, data)
     done["data_kept"] = kept
     if t["history"]:
@@ -1026,32 +946,7 @@ def _apply_parts(cfg, t: dict, data: bool = True) -> dict:
     s = t.get("settings")
     if s:
         upd = {k: v for k, v in s["settings"].items() if cfg.settings.get(k) != v and (data or k not in LOCKED_SETTINGS)}
-        if s["nmea_inputs"] is not None:
-            mine = list(cfg.settings.get("nmea_sources") or [])
-            new = merge_inputs(mine, s["nmea_inputs"])
-            if new != mine:
-                upd["nmea_sources"] = new
-                done["inputs"] = True
-        feeds_now = [dict(f) for f in cfg.settings.get("online_feeds") or []]
-        urls = {_feed_url(f) for f in feeds_now}
-        for f in s["map_feeds"]:
-            if _feed_url(f) in urls:
-                continue
-            f = dict(f)
-            if any(x.get("id") == f["id"] for x in feeds_now):
-                f["id"] = feeds.clean({**f, "id": ""})["id"]
-            base, n = f["name"], 2
-            while any(x.get("name", "").lower() == f["name"].lower() for x in feeds_now):
-                f["name"] = f"{base} ({n})"
-                n += 1
-            feeds_now.append(f)
-            urls.add(_feed_url(f))
-            done["feeds"].append(f["id"])
-        if done["feeds"]:
-            upd["online_feeds"] = feeds_now
-        if s.get("online"):
-            done["online"] = upd["online_display"] = {**s["online"], "stamp": f"{time.time():.3f}"}
-        done["settings"] = bool(set(upd) - {"nmea_sources", "online_feeds", "online_display"})
+        done["settings"] = bool(upd)
         if upd:
             cfg.save_settings(upd)
     if t.get("waypoints"):
@@ -1075,11 +970,6 @@ def _apply_parts(cfg, t: dict, data: bool = True) -> dict:
                 p = d / Path(fn).name
                 if p.is_file():
                     p.unlink()
-        gone = set(undo.get("feeds") or [])
-        if gone:
-            cfg.save_settings({"online_feeds": [f for f in cfg.settings.get("online_feeds") or [] if f.get("id") not in gone]})
-            for fid in gone:
-                feeds.cache_path(cfg, fid).unlink(missing_ok=True)
     return done
 
 

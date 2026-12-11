@@ -179,6 +179,9 @@ def merge_records(effort: list[dict], sightings: list[dict], events: list[dict],
 
 MERGED_META_SKIP = {"survey_notes", "platform_lat", "platform_lon"}     # 0.88: not in the merged CSV
 
+NO_NA_TYPES = ("seq", "bool", "link", "links", "datetime", "hidden", "derived")   # 0.94: where NA isn't allowed
+NO_NA_KEYS = {"Effort", "ResightOf", "RowID"}
+
 class Recorder:
     def __init__(self, root: Path):
         self.cfg = Config(root)
@@ -572,7 +575,7 @@ class Recorder:
         return meta
 
     def alt_ft(self, alt) -> float:
-        """0.78: an altitude as recorded (Survey → Data collection → Altitude unit) in feet, for the reticles."""
+        """0.78: an altitude as recorded (Template → Data collection → Altitude unit) in feet, for the reticles."""
         v = float(alt)
         return v / 0.3048 if self.cfg.settings.get("altitude_unit") == "m" else v
 
@@ -650,13 +653,14 @@ class Recorder:
         return self._file(prefix, "template", "zip") if prefix else None
 
     def _save_template_copy(self):
-        """Keep a copy of the current template (lists, shortcuts, map display, reports, shared settings)
+        """Keep a copy of the current template (lists, tables, rules, shortcuts, the template's settings)
         in the new survey's folder, so the survey always travels with the template it was recorded with.
         Lists can't change during an active survey, so the copy stays exact."""
         from . import templates
         p = self.template_copy_path()
         try:
-            data = templates.make_zip(self.cfg, note=f"The template in use when the survey {self.survey['prefix']} started.")
+            data = templates.make_zip(self.cfg, note=f"The template in use when the survey {self.survey['prefix']} started.",
+                                      survey_copy=True)        # 0.95: with the settings an export needs (RECORDED_WITH)
             tmp = p.with_name(p.name + ".tmp")
             tmp.write_bytes(data)
             os.replace(tmp, p)
@@ -1259,6 +1263,10 @@ class Recorder:
         t = c["type"]
         if s == "":
             return "", None
+        # 0.94: NA (not applicable) is allowed in every cell a person fills in, whatever its list or type; not in
+        # row numbers, links, ticks, times or Effort's watch state, which Spyhop works from
+        if s.upper() in ("NA", "N/A") and t not in NO_NA_TYPES and key not in NO_NA_KEYS:
+            return "NA", None
         if t in ("lat", "lon"):
             try:
                 ref = self._reference_coord(tab, row, t == "lat")
@@ -1270,11 +1278,15 @@ class Recorder:
             return self._parse_resight_of(s, row)
         if c.get("na") and s.upper() in ("NA", "N/A"):
             return "NA", None
+        if t == "seq" and schema.is_custom(tab):        # 0.94: a custom table's row identifier: 1, 2… or typed (1B)
+            if not re.fullmatch(r"[^\s;,#]{1,24}", s):
+                raise ValueErrorMsg(f"{c['label']}: a number or a short identifier (e.g. 1B), without spaces, ; , or #")
+            return (str(int(s)) if s.isdigit() else s), None
         if t in ("int", "seq"):
             try:
                 v = float(s)
             except ValueError:
-                raise ValueErrorMsg(f"{c['label']} must be a whole number" + (" (or NA)" if c.get("na") else ""))
+                raise ValueErrorMsg(f"{c['label']} must be a whole number (or NA)")
             if v != int(v) or v < 0:
                 raise ValueErrorMsg(f"{c['label']} must be a whole number ≥ 0")
             return str(int(v)), None
@@ -1282,7 +1294,7 @@ class Recorder:
             try:
                 v = float(s.replace(",", "."))
             except ValueError:
-                raise ValueErrorMsg(f"{c['label']} must be a number")
+                raise ValueErrorMsg(f"{c['label']} must be a number (or NA)")
             if key in ("Bearing", "VesHdg", "AnHead"):
                 # negative bearings count back from 360 (−10 = 350), handy for relative bearings to port
                 if not -360 <= v <= 360:
@@ -1334,11 +1346,15 @@ class Recorder:
 
     def _parse_links(self, c: dict, s: str) -> tuple[str, str | None]:
         parts = [p for p in re.split(r"[;,\s]+", s.replace("#", "")) if p]
-        pre = schema.TABS.get(c.get("target"), {}).get("prefix", "")      # 0.93: D3 typed for Drones' 3
+        pre = schema.TABS.get(c.get("target"), {}).get("prefix", "")      # 0.94: drones_1 typed for Drones' 1
         if pre:
-            parts = [p[len(pre):] if p.upper().startswith(pre.upper()) else p for p in parts]
+            parts = [p[len(pre):] if p.upper().startswith(pre.upper()) and len(p) > len(pre) else p for p in parts]
         nums = []
         for p in parts:
+            if c.get("target") != "sightings" and not p.isdigit():          # 0.94: a typed identifier (1B)
+                if p not in nums:
+                    nums.append(p)
+                continue
             try:
                 v = float(p)
             except ValueError:
@@ -1365,7 +1381,7 @@ class Recorder:
             if moved:
                 nums = list(dict.fromkeys(first.get(n) or n for n in nums))
                 warns.append(f"{c['label']}: " + "; ".join(f"sighting {n} is a resight of {o}, so it links to {o}" for n, o in moved)
-                             + " (links to resights are off: Survey → Tables).")
+                             + " (links to resights are off: Template → Tables).")
         return "; ".join(nums), " ".join(warns) or None
 
     def _reference_coord(self, tab: str, row: dict, is_lat: bool):
@@ -1553,7 +1569,7 @@ class Recorder:
                 if schema.reticle_name(unit) is not None:
                     entry = self.reticle_entry(unit)
                     if entry is None:
-                        warnings.append(f"There's no reticle “{schema.reticle_name(unit)}” in Survey → Dropdowns → Reticles, so the animal's position wasn't calculated.")
+                        warnings.append(f"There's no reticle “{schema.reticle_name(unit)}” in Template → Dropdowns → Reticles, so the animal's position wasn't calculated.")
                         return warnings
                     alt = row.get("Altitude") or self.platform()[1]
                     if not alt:
@@ -1816,8 +1832,8 @@ class Recorder:
         if tab == "effort":
             return f"Effort {(row.get('DateTime') or '')[11:19]}"
         spec = schema.TABS.get(tab, {})                  # 0.68: a custom table's row: "Drones D3"
-        n = row.get(spec.get('seq') or '', '')
-        return f"{spec.get('title', tab)} {spec.get('prefix', '') if n else ''}{n}".strip()
+        n, pre = row.get(spec.get('seq') or '', ''), spec.get('prefix', '')
+        return f"{pre}{n}" if pre and n else f"{spec.get('title', tab)} {n}".strip()      # 0.94: drones_3
 
     def voice_links(self):
         """Keep each recording's Row and Status in step with its row: deleted (or undone) → no-row; back → saved."""
@@ -2223,22 +2239,25 @@ class Recorder:
         kind = next((r.get("Effort") for r in reversed(t.rows) if schema.is_on(r.get("Effort"))), first)
         return self.new_row("effort", {"Effort": kind})
 
-    # 0.45: Glare None → Gstart and Gend are NA; any other glare → they're real bearings (NA isn't allowed,
+    # 0.45: Glare None → Gstart and Gend (0.94: and Gref) are NA; any other glare → they're real bearings (NA isn't allowed,
     # and an NA left from None is cleared so they can be filled in). Error check flags them while blank.
     @staticmethod
     def _glare_rule(row: dict, changed: set[str]):
         g = (row.get("Glare") or "").strip()
+        keys = ("GlareStart", "GlareEnd", "GlareRef")          # 0.94: Gref too
         if g.lower() == "none":
-            if changed & {"GlareStart", "GlareEnd"} and "Glare" not in changed \
-                    and any((row.get(k) or "NA") != "NA" for k in ("GlareStart", "GlareEnd")):
-                raise ValueErrorMsg("Glare is None, so Gstart and Gend are NA: set Glare first.")
-            row["GlareStart"] = row["GlareEnd"] = "NA"
-        elif g:
+            if changed & set(keys) and "Glare" not in changed \
+                    and any((row.get(k) or "NA") != "NA" for k in keys):
+                raise ValueErrorMsg("Glare is None, so Gstart, Gend and Gref are NA: set Glare first.")
+            for k in keys:
+                row[k] = "NA"
+        elif g and g.upper() != "NA":
             if changed & {"GlareStart", "GlareEnd"} and any(row.get(k) == "NA" for k in changed & {"GlareStart", "GlareEnd"}):
                 raise ValueErrorMsg(f"Glare is {g}: Gstart and Gend are bearings (NA only when Glare is None).")
-            for k in ("GlareStart", "GlareEnd"):
-                if row.get(k) == "NA":
-                    row[k] = ""
+            if "Glare" in changed:                         # left from None: cleared so they can be filled in
+                for k in keys:
+                    if row.get(k) == "NA":
+                        row[k] = ""
 
     def edit(self, tab: str, row_id: str, updates: dict, relink: bool = False) -> dict:
         """relink (0.65): a changed row number also changes every cell that linked to the old one
@@ -2391,7 +2410,7 @@ class Recorder:
         k = schema.event_table()
         if k is None:
             raise ValueErrorMsg("Events are kept in the template's tables: add the Events table "
-                                "(Survey → Tables → add a preset) for events with no table of their own.")
+                                "(Template → Tables → add a preset) for events with no table of their own.")
         return k
 
     def _event_source(self, row_id: str, updates: dict | None = None):
@@ -2822,7 +2841,7 @@ class Recorder:
         header = ([k for k, _ in meta_cols] + ["Record", "DateTime", "PlatformLat", "PlatformLon", "SOG", "COG"] + m_eff
                   + m_sig + self.MERGED_EVENT + ["Notes"])
         sig_rows = self.tables["sightings"].rows
-        if combined:                    # 0.89: one Sighting record per group of animals (Tools → Resights → Combining)
+        if combined:                    # 0.89: one Sighting record per group of animals (Template → Resights → Combining)
             cs = self.combined_sightings()
             sig_rows = [dict(c, Resights="; ".join(str(g.get("SightNo", "")) for g in grp[1:])) for c, grp, _ in cs]
             header.insert(header.index("Notes"), "Resights")
@@ -2979,7 +2998,7 @@ class Recorder:
 
     # -- bootstrap ---------------------------------------------------------------------
     def bootstrap(self) -> dict:
-        from . import templates          # the template's parts, for Survey → Templates
+        from . import templates          # the template's parts, for Template → Current
         return {
             "config": self.cfg.public(),
             "schema": {"tabs": schema.TABS, "fixed_lists": schema.FIXED_LISTS, "survey_meta": schema.SURVEY_META,

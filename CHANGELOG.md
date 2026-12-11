@@ -6,6 +6,23 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.95.0 — 2026-12-11
+
+- **A template is the data and the team's protocol, nothing else.** It holds the lists, the tables, the data settings (track point interval, magnetic variation, altitude unit, links to resights), and the protocol: rules, combining resights, monitoring all species, the export tools' settings and the keyboard shortcuts. **Settings are never in a template**: units, clock, bearings, the default observer altitude, the Log tab, audio and voice, reminders, keep awake, the NMEA log, the GPS / NMEA inputs, the map display, saved reports, map feeds and online overlays are each computer's own, so changing them no longer changes (or "modifies") the template. An older template's settings are left out when it's used. (Settings changed on this computer before 0.95 that were in the template start from their defaults.)
+- **A Template tab:** Survey · **Template** · Settings · Tools. Template → **Current** (using, saving and sharing templates; was Survey → Templates), **Data collection**, **Dropdowns**, **Tables**, **Rules** (was Tools → Rules), **Resights** (Links to resights, from Settings → General, and Combining resights, from Tools → Resights), **Exports** (Monitoring all species, from Data collection, and the NARWC export's format and field mapping, from Tools → NARWC) and **Shortcuts** (from Settings). Survey has Current and Saved.
+- **Locked while a survey is open:** Current, Data collection, Dropdowns, Tables and Links to resights (now locked again: it changes what a link stores), with 🔒 on those tabs only. Rules, Combining resights, Exports (monitoring all species and the NARWC settings, locked before) and Shortcuts can change at any time.
+- The NARWC export reads the default observer altitude and the GPS-altitude choice from the survey's own template copy, as they were at its Start.
+- Templates: narwc 3.0 (no settings).
+
+## 0.94.0 — 2026-12-11
+
+- **Row identifiers in the template's tables:** the number column is **No** by default, plain in the table (1, 2, 3…, like SigNo and EffNo). Outside the table it's shown with the table's **prefix**: link chips (**drones_1 · 05:55**, without the event type), the Log's No, map labels, the GPX and the events and merged CSVs. The prefix is the table's key and an underscore unless set (any characters but spaces, `;`, `,` and `#`). Identifiers can be typed by hand, e.g. 1B, 2P, 3, 4B; new rows count on from the highest number. The Error check flags one used twice. (0.93: a letters-only prefix shown in the table too.)
+- **NA in any cell** a person fills in, whatever its list (Sea state, Glare… too); not in row numbers, links, ticks, times or Effort's watch column. The Error check doesn't flag it.
+- **Glare None → Gref NA** (with Gstart and Gend).
+- **# in Columns…:** the row's place can be hidden or moved like any other column.
+- **One template lock:** the same 🔒 note in Templates, Tables, Dropdowns, Data collection and the NARWC settings, and on the tabs, whether the survey is under way or has ended: *The template is locked while a survey is open: close the survey (Survey → Close Survey…) to change it.* The server refuses with the same words.
+- Templates: narwc 2.3 (Events: No, prefix event_).
+
 ## 0.93.0 — 2026-12-10
 
 - **Number prefix is back** (Survey → Tables → **Number prefix**): letters shown before a table's numbers (Drones D1, D2…; Acoustics AD, Casts C), in the table, the Log's No, link chips, map labels and the GPX/overlay names. A link can be typed as D1 or 1. The CSV keeps the plain number. (0.90–0.92 had no prefix.)

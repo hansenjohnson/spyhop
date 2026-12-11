@@ -430,9 +430,9 @@ def test_server_routes_and_settings(tmp_path):
             assert (await c.get(r["zip_url"].replace(folder.name, "nope"))).status in (400, 404)
             bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "x"}}})).json()
             assert not bad["ok"]
-            # 0.92: the export settings are the template's: locked while a survey is open, free once it's closed
-            locked = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "pop", "fix_interval": 60}}})).json()
-            assert not locked["ok"] and "survey is open" in locked["error"]
+            # 0.95: the export settings are the template's but unlocked: they change while a survey is open (0.77–0.94 locked)
+            free = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "pop", "fix_interval": 45}}})).json()
+            assert free["ok"] and a.rec.cfg.settings["narwc_export"]["fix_interval"] == 45
             await c.post("/api/survey/close", json={})
             ok = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "pop", "fix_interval": 60},
                                                                          "export_tools": ["narwc", "other"]}})).json()
@@ -462,8 +462,9 @@ def test_narwc_template_files(tmp_path):
     cfg.reload()
     assert cfg.settings["narwc_export"]["format"] == "auto" and templates.identity(cfg)["name"] == "narwc" and templates.identity(cfg)["description"]
     assert len(cfg.rules) == 9 and not cfg.rule_problems and all(r["message"].startswith("NARWC: ") for r in cfg.rules)
-    # 0.80: the Log hidden, audio off, Photos without Cine
-    assert cfg.settings["event_log"] == "hide" and cfg.settings["audio"] is False
+    # 0.95: a template carries no settings of this computer's (0.80–0.94: the Log hidden, audio off); Photos without Cine
+    from spyhop.config import SHARED_SETTINGS
+    assert set(t["settings"]["settings"]) <= set(SHARED_SETTINGS) and cfg.settings["event_log"] == "auto"
     assert "narwc" in cfg.settings["export_tools"]                     # 0.81: using it ticks the tool (untick to hide)
     assert "aphia_id" not in cfg.lists["species"][0] and [r["code"] for r in cfg.lists["effort"]][:3] == ["0", "1", "2"]
     assert [r["name"] for r in cfg.lists["photos"]] == ["None", "Photos", "Video", "Photos and video"]
@@ -542,12 +543,12 @@ def test_narwc_routes_0_77(tmp_path):
             rows = [dict(x) for x in a.rec.cfg.lists["cloud"]] + [{"name": "Weird", "code": ""}]
             r = await (await c.post("/api/config/list", json={"list": "cloud", "rows": rows})).json()
             assert r["ok"] and not r.get("warnings")
-            # the export settings are fixed during a survey
+            # 0.95: the export settings can change during a survey
             _sim = __import__("spyhop.nmea", fromlist=["with_checksum"]).with_checksum
             a.rec.decoder.feed(_sim("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
             await c.post("/api/survey/start", json={"name": "S", "meta": {"platform_type": "Shipboard"}})
-            bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "intermediate"}}})).json()
-            assert not bad["ok"] and "Export tool settings" in bad["error"]
+            ok = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "intermediate"}}})).json()
+            assert ok["ok"]
             # 0.89: Combining resights: each group, combined by the rules
             await c.post("/api/tab/sightings/add", json={"prefill": {"Species": "Fin whale", "Count": "1"}})
             await c.post("/api/tab/sightings/add", json={"prefill": {"Species": "Sei whale", "Count": "1", "ResightOf": "1"}})

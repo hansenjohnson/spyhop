@@ -1026,7 +1026,7 @@ export class MapView {
         const w = on ? (+disp.track_width || 3) : (+disp.track_off_width || 1.5);
         const style = (on ? disp.track_on_style : disp.track_off_style) || 'solid';
         line = L.polyline([...start, ll], {
-          color,              // the Effort value's color (Survey → Dropdowns → Effort)
+          color,              // the Effort value's color (Template → Dropdowns → Effort)
           weight: w, pane: 'tracks', dashArray: dashFor(style, w), lineCap: style === 'dotted' ? 'round' : 'butt',
           opacity: old ? 0.3 : 1 }).addTo(this.layers.track);
         line.on('click', (e) => this.trackPopup(e));
@@ -1246,7 +1246,7 @@ export class MapView {
       const parts = spec.columns.filter((c) => !['RowID', 'DateTime', 'PlatformLat', 'PlatformLon', 'VesHdg', 'Notes', 'Voice', 'ID', spec.seq, spec.event_column].includes(c.key) && o[c.key] && c.type !== 'links')
         .slice(0, 4).map((c) => (c.type === 'datetime' ? `${c.label} ${tm(o[c.key])}` : o[c.key]));
       wrap.append(el('div', { class: 'pop-owner' }, el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.map.closePopup(); this.app.goToEventRow(r); } },
-        `${spec.title} ${spec.prefix || ''}${o[spec.seq]}`), parts.length ? ` · ${parts.join(' · ')}` : ''));
+        (spec.prefix ? `${spec.prefix}${o[spec.seq]}` : `${spec.title} ${o[spec.seq]}`)), parts.length ? ` · ${parts.join(' · ')}` : ''));
     }
     const what = { sightings: 'Sightings', events: 'Events', marks: 'Waypoints' }[tab];
     wrap.append(el('div', { class: 'pop-btns' },

@@ -48,7 +48,7 @@ def track_limit_defaults(rec) -> dict:
     return {"gap_s": TRACK_GAP_S, "speed_kn": TRACK_SPEED_KN.get(ptype, TRACK_SPEED_DEFAULT), "platform_type": ptype}
 
 
-# 0.69: which columns are required is each column's own switch (Survey → Tables: c["required"]); the Events
+# 0.69: which columns are required is each column's own switch (Template → Tables: c["required"]); the Events
 # tab, made from the event tables, needs its time, position and type
 OPTIONAL = {"events": {"ID", "Notes"}}
 # survey details that may be blank
@@ -259,10 +259,10 @@ def run_qc(rec, data: tuple | None = None) -> dict:
         if tab == "sightings":
             return f"Sighting {r.get('SightNo') or '?'}"
         if tab == "events":
-            return f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}"
+            return (r.get('EventNo') if schema.TABS.get(r.get('SrcTab'), {}).get('prefix') and r.get('EventNo') else f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}")   # 0.94: drones_3
         if tab in schema.CUSTOM:                     # 0.69
             sp = schema.TABS[tab]
-            return f"{sp['title']} {r.get(sp['seq']) or '?'}"
+            return f"{sp['prefix']}{r.get(sp['seq'])}" if sp.get('prefix') and r.get(sp['seq']) else f"{sp['title']} {r.get(sp['seq']) or '?'}"
         return f"Effort {r.get('EffNo') or f'row {i + 1}'}" + (f" ({r.get('Effort')})" if r.get("Effort") else "")
 
     # ---- survey details
@@ -311,7 +311,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                 if v == "" and c.get("now_button"):          # 0.69.1: a Now button not pressed yet (a recovery…)
                     add("warning", "Now times filled", f"{c['label']} has no time yet: its Now button hasn't been pressed.", tab, r, c["key"], name)
                     continue
-                if v == "":
+                if v == "" or v == "NA":                 # 0.94: NA is allowed in every cell
                     continue
                 # values allowed by the column
                 if c["type"] in ("choice", "multi") and c["list"]:
@@ -329,7 +329,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                         # 0.89: not for several-choice columns (Behaviors): an export leaves an entry with no code out
                         elif c["type"] == "choice" and x and x in (coded := _coded(rec, c["list"])) and not coded[x]:
                             add("warning", "Entries without a code",
-                                f"{c['label']} “{x}” has no code in Survey → Dropdowns → {_list_title(rec, c['list'])}: an export "
+                                f"{c['label']} “{x}” has no code in Template → Dropdowns → {_list_title(rec, c['list'])}: an export "
                                 "that writes codes leaves it blank. Give the entry a code, or correct the row.", tab, r, c["key"], name)
                 elif c["type"] in ("lat", "lon"):
                     n = _num(v)
@@ -360,14 +360,16 @@ def run_qc(rec, data: tuple | None = None) -> dict:
 
     # ---- numbering
     # 0.68: events are numbered in their tables; 0.90: Effort's EffNo too
-    for tab, rows, key, word in (("sightings", S, "SightNo", "Sighting"), ("effort", E, "EffNo", "Effort row")):
+    # 0.94: and the template's tables' row identifiers (a link to a number used twice is ambiguous)
+    for tab, rows, key, word in (("sightings", S, "SightNo", "Sighting"), ("effort", E, "EffNo", "Effort row"),
+                                 *((k, X.get(k) or [], schema.TABS[k]["seq"], f"{schema.TABS[k]['title']} row") for k in schema.CUSTOM if schema.TABS[k].get("seq"))):
         seen = {}
         for i, r in enumerate(rows):
             n = (r.get(key) or "").strip()
             if n and n in seen:
                 add("error", "Unique numbers", f"{schema.column(tab, key)['label']} {n} is used twice (also on row {seen[n] + 1}).", tab, r, key, lab(tab, r, i))
             seen.setdefault(n, i)
-        nums = sorted(int(k) for k in seen if k.isdigit())
+        nums = sorted({int(m.group()) for k in seen if (m := re.match(r"\d+", k))})     # 0.94: 2P counts as 2
         missing = sorted(set(range(1, nums[-1] + 1)) - set(nums)) if nums else []
         if missing:
             add("info", "Unique numbers", f"{word} numbers skip {', '.join(map(str, missing[:10]))}{'…' if len(missing) > 10 else ''} "
@@ -380,8 +382,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
         name = lab("effort", r, i)
         # 0.45: Glare None → Gstart/Gend NA; any other glare → real bearings
         if glare.lower() == "none":
-            if (gs, ge) != ("NA", "NA"):
-                add("warning", "Glare bearings", "Glare is None, so Gstart and Gend should be NA.", "effort", r, "GlareStart", name)
+            if (gs, ge, gref) != ("NA", "NA", "NA"):
+                add("warning", "Glare bearings", "Glare is None, so Gstart, Gend and Gref should be NA.", "effort", r, "GlareStart", name)
             continue
         if glare and (gs in ("", "NA") or ge in ("", "NA")):
             add("error", "Glare bearings", f"Glare is {glare}: give Gstart and Gend (where the glare starts and ends).",
@@ -727,7 +729,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     # ---- events: 0.88: no duplicate check (0.40–0.87: the same event type and ID within 30 s): events of one type close
     # together are common (frames on two cameras); a team that wants one writes a rule
 
-    # ---- rules (0.52: Tools → Rules, the template's rules.csv)
+    # ---- rules (0.52: Template → Rules, the template's rules.csv)
     run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V, **X})      # 0.71: and the template's tables
     rec.__dict__.pop("_qc_coded", None)
     narwc_on = run_narwc(rec, add, lab, S, E)                                        # 0.77: the NARWC format's checks
@@ -825,22 +827,22 @@ NARWC_CHECKS = [
      "NARWC → Error check): the aircraft altitude, headings, sightings in "
      "the same second as a watch change and more than 15 behaviors (resights are combined by Tools → Resights → "
      "Combining resights). The NARWC data checks (counts and calves, conditions on watch, ID reliability…) are the template's "
-     "rules (Tools → Rules)."),
+     "rules (Template → Rules)."),
 ]
 
 
 # What is checked, for the report's "What is checked" list.
 CHECKS = [
     ("Survey details complete", "Every survey detail is filled in (platform, organization, chief scientist and email)."),
-    ("Blank cells", "Blanks in the columns that don't allow them (Allow blanks unticked in Survey → Tables; Sightings, Effort and the template's own tables; "
+    ("Blank cells", "Blanks in the columns that don't allow them (Allow blanks unticked in Template → Tables; Sightings, Effort and the template's own tables; "
      "Effort's Start and End rows: time and position only). Events: the time, position and type."),
     ("Now times filled", "A time column with a Now button (a drone's recovery, a drifter's pick-up…) still blank: it may not have been pressed yet."),
     ("Values from the lists", "Choices are in their lists (species, crew, behaviors, event types, sea state…)."),
-    ("Entries without a code", "One-choice values (Species, Effort…; not Behaviors) of a list that has codes whose entry has none (an export that writes codes, e.g. the NARWC export, leaves them blank): give the entry a code in Survey → Dropdowns."),
+    ("Entries without a code", "One-choice values (Species, Effort…; not Behaviors) of a list that has codes whose entry has none (an export that writes codes, e.g. the NARWC export, leaves them blank): give the entry a code in Template → Dropdowns."),
     ("Valid numbers, positions and times", "Numbers are numbers, positions are on the globe, times can be read."),
     ("Effort starts with Start / Survey ended", "The first Effort row is Start; the survey has an End row."),
     ("Times within the survey", "Nothing is timed before Start, after End, or in the future; rows are in time order."),
-    ("Unique numbers", "No SigNo or EventNo is used twice; gaps in the numbering are noted."),
+    ("Unique numbers", "No SigNo, EffNo or row number of a template table is used twice; gaps in the numbering are noted."),
     ("Plausible numbers", f"Num is a whole number ≥ 1 (flagged above {LIMITS['max_group']}); Calves a whole number (or NA); all of Num is noted (only calves)."),
     ("Plausible bearings and distances", f"Bearing 0–360°, Dist not negative, both or neither given, Ref/Unit set, "
      f"relative bearings have a heading, animals within {LIMITS['max_sighting_nm']:g} nm of the vessel."),
@@ -857,7 +859,7 @@ CHECKS = [
     ("Resights linked", "Each ResNo names an existing sighting, timed before the resight and of the same species."),
     ("Glare bearings", "With Glare None, Gstart and Gend are NA; with any other glare they're given (an error if not), with a Gref, and are 0–360° (1–12 for clock bearings)."),
     ("Resight swim speeds", f"The animals don’t swim faster than {LIMITS['max_resight_kn']:g} kn from one sighting of them to the next (warning; positions from SigLat/SigLon, else the platform’s)."),
-    ("Rules", "Your team's rules (Tools → Rules, part of the template): each row that breaks one is listed with the rule's level and message. The default rule: Num is at least Calves."),
+    ("Rules", "Your team's rules (Template → Rules, part of the template): each row that breaks one is listed with the rule's level and message. The default rule: Num is at least Calves."),
     ("Relative bearings and the GPS course", "Shipboard surveys: a sighting's bearing relative to the bow (Ref R or C) "
      "when there was no heading sensor (NMEA HDT/HDG), so the vessel heading is the GPS course over ground, which can be far "
      "from the way the bow points when the vessel is slow or drifting."),

@@ -158,7 +158,7 @@ def glare_sides(code: str, gs: str, ge: str, gref: str, heading: float | None, v
 
 def combined_groups(sv: Survey) -> list[tuple[dict, list[dict], dict]]:
     """0.89: (the combined row, the group's rows, how each value was chosen) for each first sighting, in table order:
-    the template's combining rules (Tools → Resights → Combining resights; spyhop/combine.py)."""
+    the template's combining rules (Template → Resights → Combining resights; spyhop/combine.py)."""
     from .. import resights as R
     from ..combine import combine
     S = sv.sightings
@@ -226,7 +226,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
     # -- the platform ----------------------------------------------------------------------------------------
     ptype = (sv.meta.get("platform_type") or "").strip()
     aerial = ptype == "Aerial"
-    # 0.78: an aerial survey that didn't watch for every species in the list is restricted (Survey → Data collection)
+    # 0.78: an aerial survey that didn't watch for every species in the list is restricted (Template → Data collection)
     pop_legtype = ("7" if sv.settings.get("all_species") else "9") if aerial else ("6" if ptype == "Stationary" else "5")
     if ptype not in ("Shipboard", "Aerial", "Stationary"):
         res.issues.append(Issue("warning", "Platform type", f"The platform type is “{ptype or 'blank'}”: exported as a ship (LEGTYPE 5)."))
@@ -244,7 +244,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         if lg not in F.LEGS:
             if v not in bad_leg:
                 bad_leg.add(v)
-                res.issues.append(Issue("error", "Leg code", f"The Effort entry “{v}” has no leg code (Survey → Dropdowns → Effort, Code): "
+                res.issues.append(Issue("error", "Leg code", f"The Effort entry “{v}” has no leg code (Template → Dropdowns → Effort, Code): "
                                         "its rows were exported as off watch.", "effort", (row or {}).get("RowID", "")))
             return "off watch"
         return lg
@@ -569,7 +569,7 @@ def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
         return f"{rec['TIME'][:2]}:{rec['TIME'][2:4]}:{rec['TIME'][4:]}"
 
     # 0.84: the data checks (conditions on watch, counts and calves, sightings' required values) are the NARWC
-    # templates' rules (Tools → Rules), run by the Error check; these are the checks of turning the data into the format
+    # templates' rules (Template → Rules), run by the Error check; these are the checks of turning the data into the format
     alt_seen = False
     for rec in res.rows:
         if aerial and not rec["ALT"] and not alt_seen:
@@ -582,7 +582,7 @@ def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
     # values with no code
     for (fld, val), times in sorted(res.unmapped.items()):
         res.issues.append(Issue("error", "No NARWC code", f"{fld}: “{val}” has no code in its list, so it's blank in the file "
-                                f"({len(times)} record{'s' if len(times) != 1 else ''}). Give the entry a code in Survey → Dropdowns, "
+                                f"({len(times)} record{'s' if len(times) != 1 else ''}). Give the entry a code in Template → Dropdowns, "
                                 "or correct the rows."))
     # sightings in the same second as a begin/end (or break-off/resume) record
     stage_secs = {}

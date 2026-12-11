@@ -19,23 +19,27 @@ export class NarwcTool {
 
   settingsSaved() { return JSON.stringify(this.draft) === JSON.stringify(this.info?.settings); }
 
-  async saveSettings() {
-    if (this.app.S.survey) { toast('The export settings are part of the template: they can’t change while a survey is open.', 'warn'); return; }
+  async saveSettings() {          // 0.95: the template's, changeable at any time (0.77–0.94: locked during a survey)
     await this.app.saveSettings({ narwc_export: this.draft }, true);
     this.info.settings = JSON.parse(JSON.stringify(this.draft));
-    toast('Saved in the current template (Survey → Templates to share it).', 'info', 4000);
+    toast('Saved in the current template (Template → Current to share it).', 'info', 4000);
     this.result = null;
     this.render();
   }
 
+  // 0.95: Tools → NARWC (what it does, Error check and Export) and, in Template → Exports, its settings (format and
+  // field mapping, the template's: 0.76–0.94 in Tools → NARWC)
   render() {
-    const pane = document.querySelector('#pane-narwc');
-    if (!pane) return;
-    if (!this.info) { pane.replaceChildren(el('p', { class: 'hint' }, 'Loading…')); if (this.info === null && !this._loading) { this._loading = true; this.load().finally(() => { this._loading = false; }); } return; }
+    const pane = document.querySelector('#pane-narwc'), box = document.querySelector('#narwc-settings-box');
+    if (!pane && !box) return;
+    if (!this.info) {
+      for (const p of [pane, box]) p?.replaceChildren(el('p', { class: 'hint' }, 'Loading…'));
+      if (this.info === null && !this._loading) { this._loading = true; this.load().finally(() => { this._loading = false; }); }
+      return;
+    }
     const I = this.info, d = this.draft, app = this.app;
     const survey = app.S.survey?.prefix || '';
     const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
-    const locked = !!app.S.survey;              // 0.77: part of the template's data part; 0.92: while a survey is open
     const set = (k, v) => { d[k] = v; this.render(); };
     const sug = I.suggested;            // 0.88: {format, why} from the open survey's data (one NARWC template for the three)
     const fmt0 = d.format || 'auto';
@@ -46,13 +50,13 @@ export class NarwcTool {
     // -- what it does
     const help = sec('NARWC export',
       el('p', { class: 'hint help' }, `Writes the open survey in the format of the North Atlantic Right Whale Consortium’s Sightings and Effort database (${I.guide}), with a report. `
-        + 'Spyhop’s labels are swapped for the codes in the survey’s dropdowns (Survey → Dropdowns, Code column), the watch stages come from each Effort entry’s code (its leg type), the track is thinned to one fix per block of the clock, '
+        + 'Spyhop’s labels are swapped for the codes in the survey’s dropdowns (Template → Dropdowns, Code column), the watch stages come from each Effort entry’s code (its leg type), the track is thinned to one fix per block of the clock, '
         + 'and resights are combined into their first sighting. Nothing in the survey is changed.'),
       el('p', { class: 'hint help' }, 'Press Error check first: it lists what the export can’t turn into the NARWC format (labels with no code, Effort entries with no leg code, a missing aircraft altitude…), with Show to go to the row (the same checks are the NARWC group of Tools → Error check). The data checks (counts and calves, conditions on watch, ID reliability…) are the template’s rules: run Tools → Error check too. Export asks where to save a zip (the CSV file and the report, as HTML and text); a copy is kept in the survey’s exports folder. '
         + 'Then fill in the Consortium’s data submission cover sheet (the report lists the survey details it asks for, with the summary of the day from Survey → Current → Survey notes: write it there before exporting) and send it with the CSV file to the database’s data manager at the New England Aquarium.'),
       el('p', { id: 'narwc-survey' }, survey ? ['Survey: ', el('b', {}, survey), app.S.survey?.active ? '' : ' (ended)'] : el('span', { class: 'hint' }, 'Open a survey (Survey → Saved) to check and export it.')));
 
-    // -- format and options (the altitude unit is in Settings → General, which species were watched for in Survey → Data collection)
+    // -- format and options (the altitude unit is in Settings → General, which species were watched for in Template → Data collection)
     const opts = [
       row('Format', el('select', { id: 'narwc-format', onchange: (e) => set('format', e.target.value) },
         el('option', { value: 'auto', selected: fmt0 === 'auto' }, sug ? `Suggested by the data: ${short(sug.format)}` : 'Suggested by the data'),
@@ -65,11 +69,11 @@ export class NarwcTool {
       fmt === 'pop' ? row('Off watch: LEGSTAGE', el('select', { onchange: (e) => set('offwatch', e.target.value) },
         [['0', '0'], ['', 'blank']].map(([v, l]) => el('option', { value: v, selected: d.offwatch === v }, l)))) : null,
     ];
-    const saveBtn = el('button', { id: 'narwc-save', class: this.settingsSaved() ? '' : 'primary', disabled: this.settingsSaved() || locked, onclick: () => this.saveSettings() }, 'Save settings');
-    const formatSec = sec('Format', el('div', { class: 'grid2' }, ...opts.filter(Boolean)),
-      el('p', { class: 'hint' }, 'Aircraft: ALT is in the altitude unit (Settings → General → Altitude and reticles: a sighting’s own Alt, else the GPS altitude if chosen there, else the default observer altitude), and LEGTYPE says whether every species was watched for (Survey → Data collection).'),
-      el('div', { class: 'btnrow' }, saveBtn, this.settingsSaved() ? null : el('span', { class: 'hint' }, ' Not saved: Error check and Export use what’s shown here.')),
-      locked ? el('p', { class: 'hint', id: 'narwc-locked' }, '🔒 These settings are part of the template, so they’re fixed while a survey is open (like the lists and tables). You can still try other settings for Error check and Export; they’re not saved.') : null);
+    const saveBtn = el('button', { id: 'narwc-save', class: this.settingsSaved() ? '' : 'primary', disabled: this.settingsSaved() || !!app.S.viewer, onclick: () => this.saveSettings() }, 'Save settings');
+    const formatSec = sec('NARWC export: format', el('div', { class: 'grid2' }, ...opts.filter(Boolean)),
+      el('p', { class: 'hint' }, 'Aircraft: ALT is in the altitude unit (Settings → General → Altitude and reticles: a sighting’s own Alt, else the GPS altitude if chosen there, else the default observer altitude), and LEGTYPE says whether every species was watched for (Template → Data collection).'),
+      el('div', { class: 'btnrow' }, saveBtn, this.settingsSaved() ? null : el('span', { class: 'hint' }, ' Not saved: Tools → NARWC’s Error check and Export use what’s shown here.')),
+      el('p', { class: 'hint' }, 'Part of the template, and can change at any time (also during a survey).'));
 
     // -- field mapping
     const tabCols = (tab) => (app.S.schema.tabs[tab]?.columns || []).filter((c) => !['RowID', 'DateTime', 'Map', 'Voice'].includes(c.key));
@@ -97,7 +101,7 @@ export class NarwcTool {
       else how = el('span', { class: 'hint' }, '');
       return el('tr', {}, el('td', { class: 'mono' }, name, req.has(f0) ? el('span', { class: 'req', title: 'Required in this format' }, ' *') : null), el('td', {}, how));
     }).filter(Boolean);
-    const mapSec = sec('Field mapping',
+    const mapSec = sec('NARWC export: field mapping',
       el('p', { class: 'hint help' }, 'The file’s columns, in the database’s order, and where each comes from. Change a column only if your template keeps that value under another name, or records one that’s blank by default (declination angles, say). * required in this format. The codes come from each column’s dropdown.'),
       el('table', { class: 'narwc-map' }, el('tbody', {}, ...mapRows)));
 
@@ -123,7 +127,10 @@ export class NarwcTool {
         el('td', {}, el('span', { class: `qc-pill ${i.level}` }, LEVEL[i.level])), el('td', {}, i.check), el('td', {}, i.message),
         el('td', {}, showable(i) ? el('button', { class: 'link', onclick: () => app.selectRow(i.tab, i.row_id, null, { flash: true }) }, 'Show') : ''))))) : (r ? el('p', {}, 'No problems found.') : null));
 
-    pane.replaceChildren(help, formatSec, mapSec, runSec);
+    const where = el('p', { id: 'narwc-settings-link' }, `Format: ${fmt0 === 'auto' ? `suggested by the data${sug ? ` (${short(sug.format)})` : ''}` : short(fmt0)}${this.settingsSaved() ? '' : ' (not saved)'}. The format and field mapping are the template’s: `,
+      el('a', { href: '#', onclick: (e) => { e.preventDefault(); app.showTab('exports'); } }, 'Template → Exports'), '.');
+    pane?.replaceChildren(help, where, runSec);
+    box?.replaceChildren(formatSec, mapSec);
   }
 
   async run(what) {

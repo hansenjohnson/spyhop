@@ -1,4 +1,4 @@
-// 0.73.0: the team's own drop-down lists (Survey → Dropdowns → + New list) used by a table's choice column;
+// 0.73.0: the team's own drop-down lists (Template → Dropdowns → + New list) used by a table's choice column;
 // Enter / Space on an empty Now cell; Links to resights in Settings → General; Rules before Error check;
 // the summary's map without OpenStreetMap or a Sighting lines layer.
 // Server: bash tests/ui/restart.sh fresh
@@ -16,11 +16,9 @@ const { chromium } = require('playwright');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
   await api('/api/survey/end', {}); await api('/api/survey/close', {}); await p.reload(); await p.waitForTimeout(2000);
 
-  await step('Tools: Rules before Error check; Links to resights in Settings → General', async () => {
-    const tools = await p.locator('#subtabs button[data-group=tools]').allTextContents();
-    if (tools.indexOf('Error check') !== tools.indexOf('Rules') + 1) throw new Error(tools.join('|'));
-    await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(400);
-    if (!(await p.locator('#settings-link-resights').count())) throw new Error('not in General');
+  await step('Links to resights in Template → Resights (0.95; 0.73–0.94 Settings → General)', async () => {
+    await p.evaluate(() => wsr.showTab('tplresights')); await p.waitForTimeout(400);
+    if (!(await p.locator('#pane-tplresights #settings-link-resights').count())) throw new Error('not in Template → Resights');
     await p.evaluate(() => wsr.showTab('tablesconfig')); await p.waitForTimeout(300);
     if (await p.locator('#tables-link-resights').count()) throw new Error('still in Tables');
   });

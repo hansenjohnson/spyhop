@@ -31,7 +31,7 @@ const fs = require('fs');
     if (c.settings.narwc_export?.format !== 'auto' || c.lists.species.length < 300) throw new Error('template not used');
   });
 
-  await step('Switching Cloud off in Survey → Tables: no template warning; starting a survey asks nothing about NARWC (0.91)', async () => {
+  await step('Switching Cloud off in Template → Tables: no template warning; starting a survey asks nothing about NARWC (0.91)', async () => {
     const tabs = (await boot()).config.tables;
     const items = JSON.parse(JSON.stringify(tabs));
     let eff = items.find((x) => x.key === 'effort');
@@ -56,17 +56,18 @@ const fs = require('fs');
     if (!r2.ok) throw new Error(JSON.stringify(r2).slice(0, 300));
   });
 
-  await step('During a survey: the export settings are fixed (Save off, a note)', async () => {
+  await step('During a survey: the export settings can change (0.95; 0.77–0.94 fixed)', async () => {
     const r = await api('/api/survey/start', { name: 'N1', meta: { platform_type: 'Shipboard', platform_name: 'P' } });
     if (!r.ok) throw new Error(JSON.stringify(r));
     await p.waitForTimeout(1500);
-    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(1200);
-    if (!(await p.locator('#narwc-locked').count())) throw new Error('no lock note');
+    await p.evaluate(() => wsr.showTab('exports')); await p.waitForTimeout(1200);
+    if (await p.locator('#narwc-locked').count()) throw new Error('a lock note');
     await p.selectOption('#narwc-format', 'intermediate'); await p.waitForTimeout(400);
-    if (await p.locator('#narwc-save').isEnabled()) throw new Error('save enabled');
-    const bad = await api('/api/settings', { updates: { narwc_export: { format: 'intermediate' } } });
-    if (bad.ok) throw new Error('changed during a survey');
+    if (!(await p.locator('#narwc-save').isEnabled())) throw new Error('save disabled');
+    const ok = await api('/api/settings', { updates: { narwc_export: { format: 'intermediate' } } });
+    if (!ok.ok) throw new Error(JSON.stringify(ok));
     await p.selectOption('#narwc-format', 'pop'); await p.waitForTimeout(400);
+    await p.click('#narwc-save'); await p.waitForTimeout(1000);
   });
 
   await step('Error check: the NARWC group (a sighting at a watch change), Show goes to it', async () => {
@@ -85,10 +86,10 @@ const fs = require('fs');
     if (!(await p.locator('#tabs button[data-tab=sightings].active').count())) throw new Error('not shown');
   });
 
-  await step('Tools → Resights → Combining resights: the rules and what they give (0.89)', async () => {
-    await p.evaluate(() => wsr.showTab('resights')); await p.waitForTimeout(1500);
+  await step('Template → Resights → Combining resights: the rules and what they give (0.89; 0.95 moved)', async () => {
+    await p.evaluate(() => wsr.showTab('tplresights')); await p.waitForTimeout(1500);
     const sel = p.locator('#rs-rule-species');
-    if (!(await sel.count())) throw new Error('no rules: ' + await p.locator('#pane-resights').innerText());
+    if (!(await sel.count())) throw new Error('no rules: ' + await p.locator('#pane-tplresights').innerText());
     const row = p.locator('#rs-combined-table tr[data-sightno="1"]');
     if (!/Humpback whale/.test(await row.innerText())) throw new Error('combined: ' + await row.innerText());
     await sel.selectOption('first'); await p.waitForTimeout(1500);

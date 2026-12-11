@@ -1,4 +1,4 @@
-// 0.89.0: the Crew list (was Observers) and Shown for events, crew and reticles; Survey → Dropdowns sorted by a
+// 0.89.0: the Crew list (was Observers) and Shown for events, crew and reticles; Template → Dropdowns sorted by a
 // column; PlatformLat/PlatformLon; a FieldID shared by a sighting and its resights; Tools → Resights → Combining
 // resights; Export Data → Merged CSV file, resights combined; a calculated platform position at a time column's time;
 // Tools → Routes: snapping points to a grid, and Systematic – area.
@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
   const wait = (ms) => p.waitForTimeout(ms);
   await p.goto('http://127.0.0.1:8765/'); await wait(2500);
 
-  await step('Survey → Dropdowns: Crew (was Observers), with Shown; Events and Reticles have Shown', async () => {
+  await step('Template → Dropdowns: Crew (was Observers), with Shown; Events and Reticles have Shown', async () => {
     await p.evaluate(() => wsr.showTab('dropdowns')); await wait(500);
     const tabs = await p.locator('#dd-tabs button[data-list]').allInnerTexts();
     if (!tabs.some((t) => /^Crew/.test(t)) || tabs.some((t) => /Observers/.test(t))) throw new Error(tabs.join(' | '));
@@ -27,7 +27,7 @@ const { chromium } = require('playwright');
     }
   });
 
-  await step('Survey → Dropdowns: a heading sorts the list (Shown: the shown ones first)', async () => {
+  await step('Template → Dropdowns: a heading sorts the list (Shown: the shown ones first)', async () => {
     await p.click('#dd-tabs button[data-list=event_types]'); await wait(300);
     const boxes = p.locator('.dd-edit input[data-col=shown]');
     await boxes.nth(0).uncheck(); await boxes.nth(2).uncheck(); await wait(200);
@@ -45,7 +45,7 @@ const { chromium } = require('playwright');
     await p.click('#btn-dd-revert');
   });
 
-  await step('Survey → Tables: a calculated platform position at a time column’s time', async () => {
+  await step('Template → Tables: a calculated platform position at a time column’s time', async () => {
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
     await p.selectOption('#tables-preset', 'drones'); await p.click('#tables-add-preset'); await wait(600);
     if (await p.locator('.modal').count()) { await p.locator('.modal button').last().click(); await wait(400); }
@@ -91,8 +91,8 @@ const { chromium } = require('playwright');
     if (ids.join('|') !== 'HW-9|HW-9|HW-9') throw new Error(ids.join('|'));
   });
 
-  await step('Tools → Resights → Combining resights: rules, and the group combined by them', async () => {
-    await p.evaluate(() => wsr.showTab('resights')); await wait(1500);
+  await step('Template → Resights → Combining resights: rules, and the group combined by them', async () => {
+    await p.evaluate(() => wsr.showTab('tplresights')); await wait(1500);
     const row = p.locator('#rs-combined-table tr[data-sightno="1"]');
     const t = await row.innerText();
     if (!/3 \/ Exact/.test(t)) throw new Error('the most precise count: ' + t);

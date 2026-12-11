@@ -1040,7 +1040,7 @@ class App:
         return {"format": fmt, "why": why}
 
     async def resights_combined(self, request):
-        """0.89: Tools → Resights → Combining resights: each sighting with resights, combined by the template's rules."""
+        """0.89: Template → Resights → Combining resights: each sighting with resights, combined by the template's rules."""
         if self.rec.survey is None:
             return json_ok(groups=[])
         out = []
@@ -1166,16 +1166,13 @@ class App:
         self._broadcast_soon({"type": "display", "display": self.rec.cfg.display})
         return json_ok(display=self.rec.cfg.display)
 
-    def _template_lock_msg(self, what: str, why: str) -> str:
-        """0.92: the template's data part (tables, lists, Data collection) is locked while a survey is open, active or
-        ended: the open survey keeps the tables and lists it was recorded with, so a change wouldn't show until it's
-        closed (0.57–0.91: only while active)."""
-        aside = f" {why}" if why.startswith("(") else ""
-        more = f" {why}" if why and not why.startswith("(") else ""
-        if self.rec.survey_active():
-            return f"A survey is under way, so {what} until it ends and is closed{aside}.{more}"
-        return (f"A survey is open, so {what} until it's closed (Survey → Close Survey…){aside}.{more} "
-                "An open survey keeps the template it was recorded with.")
+    TEMPLATE_LOCKED = "The template is locked while a survey is open: close the survey (Survey → Close Survey…) to change it."
+
+    def _template_lock_msg(self, what: str = "", why: str = "") -> str:
+        """0.92: the template's data part (tables, lists, Data collection, export settings, templates) is locked while
+        a survey is open, active or ended (the open survey keeps the template it was recorded with). 0.94: one
+        message for both (0.92–0.93 had one for each); what / why are no longer used."""
+        return self.TEMPLATE_LOCKED
 
     async def save_list(self, request):
         b = await request.json()
@@ -1187,7 +1184,7 @@ class App:
             self.rec.cfg.save_list(name, b.get("rows") or [])
         except ValueError as e:
             raise ValueErrorMsg(str(e))
-        log.info("list %s saved from Survey → Dropdowns (%d rows)", b.get("list"), len(self.rec.cfg.lists.get(b.get("list"), [])))
+        log.info("list %s saved from Template → Dropdowns (%d rows)", b.get("list"), len(self.rec.cfg.lists.get(b.get("list"), [])))
         self._broadcast_soon({"type": "reload"})
         return json_ok()
 
@@ -1202,7 +1199,7 @@ class App:
         return json_ok()
 
     async def save_tables(self, request):
-        """0.65: Survey → Tables (the custom tables): part of the template's data part, so not during a survey."""
+        """0.65: Template → Tables (the custom tables): part of the template's data part, so not during a survey."""
         if self.rec.survey is not None:
             raise ValueErrorMsg(self._template_lock_msg("the tables can't change", "(they're part of the data it records)"))
         b = await request.json()
@@ -1211,12 +1208,12 @@ class App:
         except ValueError as e:
             raise ValueErrorMsg(str(e))
         self.rec.sync_tables()
-        log.info("custom tables saved from Survey → Tables (%d tables)", len(self.rec.cfg.tables))
+        log.info("custom tables saved from Template → Tables (%d tables)", len(self.rec.cfg.tables))
         self._broadcast_soon({"type": "reload"})
         return json_ok(tables=self.rec.cfg.tables)
 
     async def save_own_lists(self, request):
-        """0.73: Survey → Dropdowns → + New list: the team's own lists (all of them at once), for the template's tables."""
+        """0.73: Template → Dropdowns → + New list: the team's own lists (all of them at once), for the template's tables."""
         if self.rec.survey is not None:
             raise ValueErrorMsg(self._template_lock_msg("the lists can't change", ""))
         b = await request.json()
@@ -1225,23 +1222,23 @@ class App:
         except ValueError as e:
             raise ValueErrorMsg(str(e))
         self.rec.sync_tables()
-        log.info("own lists saved from Survey → Dropdowns (%d lists)", len(self.rec.cfg.custom_lists))
+        log.info("own lists saved from Template → Dropdowns (%d lists)", len(self.rec.cfg.custom_lists))
         self._broadcast_soon({"type": "reload"})
         return json_ok(lists=self.rec.cfg.public()["custom_lists"])
 
     async def save_rules(self, request):
-        """0.52: Tools → Rules. 0.56: they only change what the Error check reports, so they can change during a survey."""
+        """0.52: Template → Rules. 0.56: they only change what the Error check reports, so they can change during a survey."""
         b = await request.json()
         try:
             self.rec.cfg.save_rules(b.get("rules") or [])
         except ValueError as e:
             raise ValueErrorMsg(str(e))
-        log.info("rules saved from Tools → Rules (%d rules)", len(self.rec.cfg.rules))
+        log.info("rules saved from Template → Rules (%d rules)", len(self.rec.cfg.rules))
         self._broadcast_soon({"type": "reload"})
         return json_ok(rules=self.rec.cfg.rules)
 
     async def test_rule(self, request):
-        """0.52: the rows of the open survey that break one rule (from Tools → Rules, saved or not)."""
+        """0.52: the rows of the open survey that break one rule (from Template → Rules, saved or not)."""
         from . import rules as R
         from .qc import run_rules
         b = await request.json()
@@ -1267,10 +1264,10 @@ class App:
             if tab == "sightings":
                 return f"Sighting {r.get('SightNo') or '?'}"
             if tab == "events":
-                return f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}"
+                return (r.get('EventNo') if schema.TABS.get(r.get('SrcTab'), {}).get('prefix') and r.get('EventNo') else f"{r.get('Table') or 'Event'} {r.get('EventNo') or '?'}")   # 0.94: drones_3
             if tab in schema.CUSTOM:            # 0.71
                 sp = schema.TABS[tab]
-                return f"{sp['title']} {r.get(sp['seq']) or '?'}"
+                return f"{sp['prefix']}{r.get(sp['seq'])}" if sp.get('prefix') and r.get(sp['seq']) else f"{sp['title']} {r.get(sp['seq']) or '?'}"
             return f"Effort row {i + 1}"
         run_rules(rec, add, lab, tables)
         rows = [x for x in found if x["row_id"]]
@@ -1929,7 +1926,7 @@ class App:
         self.last_reports_dir = folder
         return json_ok(folder=str(folder), files=saved)
 
-    # ---- templates (Survey → Templates; templates.py)
+    # ---- templates (Template → Current; templates.py)
     async def templates_check(self, request):
         """Check a template before using it: from a web address ({url}), a template in the templates
         folder ({template: file name}) or a backup ({backup: file name})."""
@@ -2064,7 +2061,7 @@ class App:
                        status=templates.current_status(cfg))
 
     async def templates_official(self, request):
-        """0.85: Survey → Templates → Official templates (the spyhop-templates repository's index.json)."""
+        """0.85: Template → Current → Official templates (the spyhop-templates repository's index.json)."""
         self.net_check("template")
         try:
             d = await asyncio.get_running_loop().run_in_executor(None, templates.official_templates)
@@ -2308,8 +2305,8 @@ class App:
         r.add_post("/api/config/list", self.save_list)
         r.add_post("/api/config/shortcuts", self.save_shortcuts)
         r.add_post("/api/config/rules", self.save_rules)
-        r.add_post("/api/config/tables", self.save_tables)          # 0.65: Survey → Tables
-        r.add_post("/api/config/own-lists", self.save_own_lists)    # 0.73: Survey → Dropdowns → + New list
+        r.add_post("/api/config/tables", self.save_tables)          # 0.65: Template → Tables
+        r.add_post("/api/config/own-lists", self.save_own_lists)    # 0.73: Template → Dropdowns → + New list
         r.add_post("/api/rules/test", self.test_rule)
         r.add_get("/api/templates", self.templates_list)
         r.add_get("/api/templates/status", self.templates_status)

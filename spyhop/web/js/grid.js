@@ -9,6 +9,9 @@ const GRID_BOTTOM_GAP = 22;     // px kept clear under a selected row (0.56)
 const CLOCK_ITEMS = Array.from({ length: 12 }, (_, i) => i + 1).map((h) => ({ name: String(h),
   extra: `${h} o’clock · ${h * 30 % 360}° ${h === 12 ? '(dead ahead)' : h === 3 ? '(starboard beam)' : h === 6 ? '(astern)' : h === 9 ? '(port beam)' : h < 6 ? 'to starboard' : 'to port'}` }));
 
+// 0.94: # (the row's place, 1, 2, 3… as shown) as a column of Columns… (shown, hidden or moved like the others)
+export const ROWNUM = { key: '#', label: '#', type: 'rownum', help: 'The row’s place in the table as shown (1, 2, 3…): it changes as rows are added or deleted. Click it to select the row.' };
+
 export class Grid {
   constructor(app, tab, container) {
     this.app = app;
@@ -87,7 +90,7 @@ export class Grid {
   // the editing bar: the column's name, the input, ⌨ (for a drop-down) and Done, kept at the top of the visible area
   touchBar(col, r, input, list) {
     const bar = el('div', { class: 'touch-edit', role: 'group', 'aria-label': `Editing ${col.label}` },
-      el('span', { class: 'te-label' }, col.label, el('span', { class: 'hint' }, ` · ${this.spec.seq ? `${this.spec.title} ${this.spec.prefix || ''}${r[this.spec.seq] ?? ''}` : `${this.spec.title} row ${this.rows.indexOf(r) + 1}`}`)), input);
+      el('span', { class: 'te-label' }, col.label, el('span', { class: 'hint' }, ` · ${this.spec.seq ? (this.spec.prefix ? `${this.spec.prefix}${r[this.spec.seq] ?? ''}` : `${this.spec.title} ${r[this.spec.seq] ?? ''}`) : `${this.spec.title} row ${this.rows.indexOf(r) + 1}`}`)), input);
     if (list) {
       input.setAttribute('inputmode', 'none');       // pick from the list: no keyboard unless asked for
       bar.append(el('button', { class: 'te-kb', title: 'Type instead (shows the keyboard)', onmousedown: (e) => e.preventDefault(),
@@ -129,14 +132,18 @@ export class Grid {
     return Array.isArray(l.hidden) ? l.hidden : this.spec.columns.filter((c) => c.hidden_by_default).map((c) => c.key);
   }
 
+  // the data columns shown (not #); 0.94: numAt is where # goes among them (-1: hidden with Columns…)
   visibleCols() {
     const hide = new Set(this.hiddenKeys());
-    const out = this.orderedCols().filter((c) => !hide.has(c.key));
-    return out.length ? out : this.orderedCols();
+    let all = this.orderedCols().filter((c) => !hide.has(c.key));
+    if (!all.some((c) => c !== ROWNUM)) all = this.orderedCols();
+    this.numAt = all.indexOf(ROWNUM);
+    return all.filter((c) => c !== ROWNUM);
   }
-  // every column that can be shown, in this computer's order, hidden ones (Columns…) included
+  // every column that can be shown, in this computer's order, hidden ones (Columns…) included; 0.94: with # (the
+  // row's place), first unless moved
   orderedCols() {
-    const cols = this.spec.columns.filter((c) => !c.hidden && this.app.columnShown(c));
+    const cols = [ROWNUM, ...this.spec.columns.filter((c) => !c.hidden && this.app.columnShown(c))];
     const order = this.layout().order || [];
     if (!order.length) return cols;
     const out = order.map((k) => cols.find((c) => c.key === k)).filter(Boolean);
@@ -149,7 +156,7 @@ export class Grid {
   }
   layout() { return (this.app.S.config.settings.column_layout || {})[this.tab] || {}; }
   widthOf(c) { return +(this.layout().widths || {})[c.key] || 0; }
-  layoutSig() { return JSON.stringify([this.visibleCols().map((c) => c.key), this.layout().widths || {}]); }
+  layoutSig() { return JSON.stringify([this.visibleCols().map((c) => c.key), this.numAt, this.layout().widths || {}]); }
   refreshColumns() {
     if (this.layoutSig() === this._sig) return;
     this.cols = this.visibleCols();
@@ -296,7 +303,6 @@ export class Grid {
       case 'lat': return fmtCoord(v, true, fmt);
       case 'lon': return fmtCoord(v, false, fmt);
       case 'bool': return v === '1' || v === 'yes' ? '☑' : '☐';
-      case 'seq': return col.prefix && v ? `${col.prefix}${v}` : v ?? '';      // 0.93: D3 (saved as 3)
       default: return v ?? '';
     }
   }
@@ -321,15 +327,18 @@ export class Grid {
     this._sig = this.layoutSig();
     // 0.90: every table shows # (the row's place: count the rows) and its number column (SigNo, EffNo, a table's ID:
     // it stays with its row) as an ordinary column (0.87–0.89: the number column took #'s place)
-    const thead = el('thead', {}, el('tr', {}, el('th', { class: 'rownum' }, '#'),
-      this.cols.map((c) => {
-        const w = this.widthOf(c);
-        const th = el('th', {
-          'data-key': c.key, title: `${c.key}${c.auto || c.readonly ? ' (filled in automatically)' : ''} · drag to move, drag the edge to resize`,
-          style: w ? { width: `${w}px`, minWidth: `${w}px`, maxWidth: `${w}px` } : c.width ? { minWidth: `${c.width}px` } : null }, c.label);
-        this.wireHeader(th, c);
-        return th;
-      })));
+    // 0.94: # can be moved or hidden with Columns… (numAt); it stays at the left edge only while it's first
+    const numCls = `rownum${this.numAt === 0 ? ' sticky' : ''}`;
+    const ths = this.cols.map((c) => {
+      const w = this.widthOf(c);
+      const th = el('th', {
+        'data-key': c.key, title: `${c.key}${c.auto || c.readonly ? ' (filled in automatically)' : ''} · drag to move, drag the edge to resize`,
+        style: w ? { width: `${w}px`, minWidth: `${w}px`, maxWidth: `${w}px` } : c.width ? { minWidth: `${c.width}px` } : null }, c.label);
+      this.wireHeader(th, c);
+      return th;
+    });
+    if (this.numAt >= 0) ths.splice(this.numAt, 0, el('th', { class: numCls, title: ROWNUM.help }, '#'));
+    const thead = el('thead', {}, el('tr', {}, ths));
     const tbody = el('tbody');
     const { rows, rs } = this.shownRows();
     const nested = rows !== this.rows;
@@ -345,14 +354,14 @@ export class Grid {
       const re = rs?.isResight(r);
       const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs)].filter(Boolean).join(' ');
       const tr = el('tr', { 'data-id': r.RowID, class: cls || null });
-      const num = el('td', { class: 'rownum', title: 'Select row' }, i + 1);
+      const num = el('td', { class: numCls, title: 'Select row' }, i + 1);
       const rowHit = qc?.get(`${r.RowID}|#`);
       if (rowHit) mark(num, rowHit);
       if (r.Voice && /rec=\d+/.test(r.Voice) && !this.app.S.viewer && this.app.voice?.hasRecording(/rec=(\d+)/.exec(r.Voice)[1])) {      // 0.64: made by a recording: ▶ plays it
         num.append(el('button', { class: 'voice-play', title: `Play its recording (${/rec=(\d+)/.exec(r.Voice)[0].replace('rec=', 'recording ')})`,
           onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.voice?.playRow(this.tab, r); } }, '▶'));
       }
-      tr.append(num);
+      const cells = [];
       const vf = r.Voice ? voiceFlags(r.Voice) : null;        // 0.66: cells filled from speech
       for (const c of this.cols) {
         const v = r[c.key] ?? '';
@@ -402,13 +411,16 @@ export class Grid {
           if (ins === 'n' && !v) td.append(el('span', { class: 'if-none' }, 'no reading'));
           td.title = ins === 'i' ? `From the instrument: ${src}, when the row was added. Type a value to replace it.`
             : altGps ? `No recent GPS altitude when the row was added (none in the 60 s before, or near the row’s time)${v ? ': this is the default observer altitude' : ''}. Type the value if you have it.`
-            : `No recent reading of ${src} when the row was added (none in the 60 s before, or near the row’s time). Type the value if you have it. If this vessel’s network never has it, make it an ordinary number column (Survey → Tables).`;
+            : `No recent reading of ${src} when the row was added (none in the 60 s before, or near the row’s time). Type the value if you have it. If this vessel’s network never has it, make it an ordinary number column (Template → Tables).`;
         }
         const hit = qc?.get(`${r.RowID}|${c.key}`);
         if (hit) mark(td, hit);
         if (this.sel && this.sel.id === r.RowID && this.sel.key === c.key) td.classList.add('sel');
-        tr.append(td);
+        cells.push(td);
       }
+      if (this.numAt >= 0) cells.splice(this.numAt, 0, num);
+      else { const pb = num.querySelector('.voice-play'); if (pb && cells[0]) cells[0].prepend(pb); }   // # hidden: ▶ in the first cell
+      tr.append(...cells);
       tbody.append(tr);
     });
     const table = el('table', { class: 'grid' }, thead, tbody);
@@ -461,7 +473,7 @@ export class Grid {
     if (center && (r.top < top || r.bottom > bottom)) w.scrollTop += r.top - (top + bottom) / 2 + r.height / 2;
     else if (r.top < top) w.scrollTop -= top - r.top;
     else if (r.bottom > bottom) w.scrollTop += r.bottom - bottom;
-    const left = b.left + (w.querySelector('td.rownum')?.getBoundingClientRect().width || 0), right = b.left + w.clientWidth;
+    const left = b.left + (w.querySelector('td.rownum.sticky')?.getBoundingClientRect().width || 0), right = b.left + w.clientWidth;
     if (r.left < left) w.scrollLeft -= left - r.left;
     else if (r.right > right) w.scrollLeft += Math.min(r.right - right, r.left - left);
   }
@@ -759,7 +771,6 @@ export class Grid {
 
   async save(id, col, value) {
     let relink = false;
-    if (col.type === 'seq' && col.prefix && String(value).toUpperCase().startsWith(col.prefix.toUpperCase())) value = String(value).slice(col.prefix.length);   // 0.93
     if (col.type === 'seq') {
       // 0.65: what links to this number (custom tables, an original's resights) can be changed with it
       let refs = [];
@@ -797,8 +808,8 @@ export class Grid {
     const current = new Set((r[col.key] || '').split(';').map((s) => s.trim()).filter(Boolean));
     const extra = [...current].filter((v) => !items.some((it) => it.name === v));
     const everything = [...items, ...extra.map((n) => ({ name: n, code: col.type === 'links' ? 'missing' : 'not in list',
-      definition: col.type === 'links' ? 'There’s no such row (deleted?).' : 'Not in the list (Survey → Dropdowns).' }))];
-    // 0.75: entries not shown (Survey → Dropdowns → Shown) only when ticked, or after “Show all”; groups as headings
+      definition: col.type === 'links' ? 'There’s no such row (deleted?).' : 'Not in the list (Template → Dropdowns).' }))];
+    // 0.75: entries not shown (Template → Dropdowns → Shown) only when ticked, or after “Show all”; groups as headings
     const ticked = new Set(current);
     const nHidden = everything.filter((it) => it.hidden && !current.has(it.name)).length;
     let all = [], rows = [];
@@ -827,7 +838,7 @@ export class Grid {
       rows.forEach((n, j) => n.classList.toggle('hi', j === hi));
       if (scroll) rows[hi].scrollIntoView({ block: 'nearest' });
       const it = all[hi];
-      def.replaceChildren(el('b', {}, it.name), it.definition ? ` — ${it.definition}` : el('span', { class: 'hint' }, ' — no definition (add one in Survey → Dropdowns)'));
+      def.replaceChildren(el('b', {}, it.name), it.definition ? ` — ${it.definition}` : el('span', { class: 'hint' }, ' — no definition (add one in Template → Dropdowns)'));
     };
     const toggle = (i) => { const cb = rows[i].querySelector('input'); cb.checked = !cb.checked; if (cb.checked) ticked.add(cb.value); else ticked.delete(cb.value); };
     let typed = '', typedAt = 0;

@@ -23,7 +23,7 @@ const { chromium } = require('playwright');
     if (await p.locator('#templates button:text-is("Refresh")').isDisabled()) throw new Error('Refresh disabled');
     const r = await api('/api/templates/save', { by: 'H', notes: 'x', name: 'During' });
     if (r.ok !== false && !r.error) throw new Error(JSON.stringify(r));
-    if (!/survey is under way/.test(r.error)) throw new Error(r.error);
+    if (!/locked while a survey is open/.test(r.error)) throw new Error(r.error);
   });
 
   await step('navigate to a waypoint from the Waypoints tab: the box, the arrival circle and the line to it', async () => {

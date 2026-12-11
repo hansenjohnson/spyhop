@@ -437,7 +437,7 @@ export class VoiceUI {
       // 0.86: the Entry tab (off by default): big record buttons, for a touch screen
       view ? null : el('section', { class: 'settings-sec', id: 'voice-entry-tab-sec' }, el('h3', {}, 'Entry tab'),
         el('div', { class: 'grid2 checks' }, chk('entry_tab', 'Show the Entry tab (Entry → Audio: a big record button for each table, and the microphone’s level)', 'voice-entry-tab')),
-        el('p', { class: 'hint help' }, 'Recording works without it, with the record keys and the ● Record buttons beside Add row; the Entry tab is handy on a touch screen. It travels with the template.')),
+        el('p', { class: 'hint help' }, 'Recording works without it, with the record keys and the ● Record buttons beside Add row; the Entry tab is handy on a touch screen. It’s this computer’s own setting.')),
       el('section', { class: 'settings-sec', id: 'voice-mic' }, el('h3', {}, 'Microphone'),
         this.statusLines(),
         el('div', { class: 'grid2' },
@@ -473,7 +473,7 @@ export class VoiceUI {
       el('section', { class: 'settings-sec', id: 'voice-keys' }, el('h3', {}, 'Keys'),
         keys.length ? el('table', { class: 'kv' }, keys.map((k) => el('tr', {}, el('th', {}, this.forLabel(k.action.split(':')[1]) || k.action), el('td', { class: 'mono' }, k.combo))))
           : el('p', { class: 'hint' }, 'No record keys yet.'),
-        el('p', {}, 'Change them in ', el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.app.showTab('shortcuts'); } }, 'Settings → Shortcuts'),
+        el('p', {}, 'Change them in ', el('a', { href: '#', onclick: (e) => { e.preventDefault(); this.app.showTab('shortcuts'); } }, 'Template → Shortcuts'),
           ' (actions record:sightings, record:effort, record:events, record:note).'),
         view || keys.length ? null : el('button', { id: 'voice-add-keys', onclick: () => this.addDefaultKeys() }, 'Add the usual keys (F9, F10, Shift+F9, Shift+F10)'),
         el('p', { class: 'hint help' }, 'A USB foot pedal or a presenter clicker that sends one of these keys works as a record button. On a Mac, F9 and F10 may need the fn key (or System Settings → Keyboard → Use F1, F2, etc. keys as standard function keys).')),
@@ -585,7 +585,7 @@ export class VoiceUI {
     const want = [['F9', 'record:sightings'], ['F10', 'record:effort'], ['Shift+F9', 'record:events'], ['Shift+F10', 'record:note']];
     const used = new Set(this.S.config.shortcuts.map((x) => x.combo.toLowerCase()));
     const add = want.filter(([c]) => !used.has(c.toLowerCase())).map(([combo, action]) => ({ combo, action, prefill: '', focus: '' }));
-    if (!add.length) { toast('Those keys are taken: set the record keys in Settings → Shortcuts.', 'warn'); return; }
+    if (!add.length) { toast('Those keys are taken: set the record keys in Template → Shortcuts.', 'warn'); return; }
     try {
       await api('/api/config/shortcuts', { rows: [...this.S.config.shortcuts, ...add] });
       toast(`Added ${add.map((a) => a.combo).join(', ')}.`, 'info');

@@ -1,4 +1,4 @@
-// 0.88.0: Survey → Tables: a Status box on every column (Required ones greyed); the Log (was Event log) and no
+// 0.88.0: Template → Tables: a Status box on every column (Required ones greyed); the Log (was Event log) and no
 // "+ Column from the event tables"; references blank until a value; VesHdg hidden in Sightings and Effort, not in the
 // template's tables; yes/no columns hold yes/no; rules can be dragged; Entries without a code; NARWC: the format
 // suggested by the data.
@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
   const wait = (ms) => p.waitForTimeout(ms);
   await p.goto('http://127.0.0.1:8765/'); await wait(2500);
 
-  await step('Survey → Tables: every column has a Status box; Required ones ticked and greyed', async () => {
+  await step('Template → Tables: every column has a Status box; Required ones ticked and greyed', async () => {
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(600);
     await p.click('.tbl-item.builtin-tab[data-key=sightings] .tbl-name'); await wait(400);
     const boxes = await p.locator('#pane-tablesconfig input.b-on').evaluateAll((xs) => xs.map((x) => [x.checked, x.disabled, x.closest('label').classList.contains('dim')]));
@@ -27,7 +27,7 @@ const { chromium } = require('playwright');
     await p.locator('#pane-tablesconfig .tbl-form, #pane-tablesconfig').first().screenshot({ path: '/tmp/ui088_status.png' });
   });
 
-  await step('The Log (was Event log): its name in Survey → Tables, no "+ Column from the event tables"', async () => {
+  await step('The Log (was Event log): its name in Template → Tables, no "+ Column from the event tables"', async () => {
     const names = await p.locator('#pane-tablesconfig .tbl-item .tbl-name').allInnerTexts();
     if (!names.some((n) => /^Log\b/.test(n)) || names.some((n) => /Event log/.test(n))) throw new Error(names.join(' | '));
     await p.click('.tbl-item.builtin-tab[data-key=events] .tbl-name'); await wait(400);
@@ -74,7 +74,7 @@ const { chromium } = require('playwright');
     const r = (await boot()).tables.sightings.rows.find((x) => x.RowID === s.RowID);
     if (!r.BrgRef || r.DistUnit !== 'nm') throw new Error(JSON.stringify([r.BrgRef, r.DistUnit]));
     const e = (await api('/api/tab/effort/add', { prefill: { Effort: 'ON', Glare: 'None' } })).row;
-    if (e.GlareRef !== '') throw new Error('Gref ' + e.GlareRef);
+    if (e.GlareRef !== 'NA') throw new Error('Gref ' + e.GlareRef);      // 0.94: Glare None → Gref NA
     if (e.VesHdg === undefined) throw new Error('Effort has no VesHdg');
   });
 
@@ -106,12 +106,12 @@ const { chromium } = require('playwright');
 
   await step('NARWC: the format suggested by the data, with why', async () => {
     await p.evaluate(() => wsr.saveSettings({ export_tools: ['narwc'] })); await wait(1500);
-    await p.evaluate(() => wsr.showTab('narwc')); await wait(1200);
+    await p.evaluate(() => wsr.showTab('exports')); await wait(1200);
     if ((await p.locator('#narwc-format').inputValue()) !== 'auto') throw new Error('not auto');
     const opt = await p.locator('#narwc-format option[value=auto]').innerText();
     if (!/Suggested by the data: POP/.test(opt)) throw new Error(opt);
     if (!/no Effort entry is on a survey line/.test(await p.locator('#narwc-suggested').innerText())) throw new Error('no reason');
-    await p.locator('#pane-narwc section').nth(1).screenshot({ path: '/tmp/ui088_narwc.png' });
+    await p.locator('#narwc-settings-box section').first().screenshot({ path: '/tmp/ui088_narwc.png' });
   });
 
   if (errs.length) { console.log('console errors:', errs.slice(0, 5)); fails++; }

@@ -828,7 +828,7 @@ class VoiceService:
         for prompt in voice_scripts(self.st).get(tab) or []:
             for col in prompt.get("columns") or []:
                 c = schema.column(tab, col)
-                required = bool(c.get("required"))          # 0.69: each column's switch (Survey → Tables)
+                required = bool(c.get("required"))          # 0.69: each column's switch (Template → Tables)
                 if c and not c.get("hidden") and required and col not in need:
                     need.append(col)
         for col in need:

@@ -1,4 +1,4 @@
-// 0.75.0: NARWC-coded lists in Survey → Dropdowns (label, code, definition, value; groups, Shown, find), the
+// 0.75.0: NARWC-coded lists in Template → Dropdowns (label, code, definition, value; groups, Shown, find), the
 // Leg_ID of Effort entries, long-list drop-downs (group headings, hidden entries found by typing their code), the
 // Behaviors picker's groups and Show all, Cloud and Animal heading columns (Transect off), the new survey details,
 // and a template's name and version with the "modified" mark.
@@ -122,7 +122,7 @@ const { chromium } = require('playwright');
   await step('During a survey: Shown can change, codes can’t', async () => {
     await p.evaluate(() => wsr.showTab('dropdowns')); await p.waitForTimeout(400);
     await p.click('#dd-tabs [data-list=behaviors]'); await p.waitForTimeout(300);
-    if (!/only the groups and the Shown ticks can be changed/.test(await p.locator('#dd-locked').innerText())) throw new Error(await p.locator('#dd-locked').innerText());
+    if (!/Only the groups and the Shown ticks can be changed/.test(await p.locator('#dd-locked').innerText())) throw new Error(await p.locator('#dd-locked').innerText());
     if (await p.locator('#pane-dropdowns tbody input[data-col=code]').first().isEnabled()) throw new Error('code editable');
     const row = p.locator('#pane-dropdowns tbody tr').filter({ has: p.locator('input[data-col=name][value="Skim feed"]') });
     await row.locator('input[data-col=shown]').uncheck();

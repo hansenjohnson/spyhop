@@ -330,7 +330,7 @@ export function renderMarkdown(md, docBase = DOC_BASE) {
   return out;
 }
 
-// The Effort values come from the effort list (Survey → Dropdowns → Effort, 0.39): each has a
+// The Effort values come from the effort list (Template → Dropdowns → Effort, 0.39): each has a
 // status (on or off effort), a definition and a color (its track color). setEffortList is called when
 // the app loads; schema.set_effort_list does the same on the server.
 export const EFFORT_REQUIRED = ['Start', 'End', 'ERROR'];
@@ -557,7 +557,7 @@ export function voiceFlags(v) {
 }
 
 
-// the CSS color names (CSS Color Module 4): what a color box in Survey → Dropdowns understands, besides #rrggbb
+// the CSS color names (CSS Color Module 4): what a color box in Template → Dropdowns understands, besides #rrggbb
 export const CSS_COLOR_NAMES = ['aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque', 'black', 'blanchedalmond', 'blue',
   'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse', 'chocolate', 'coral', 'cornflowerblue', 'cornsilk', 'crimson', 'cyan',
   'darkblue', 'darkcyan', 'darkgoldenrod', 'darkgray', 'darkgreen', 'darkkhaki', 'darkmagenta', 'darkolivegreen', 'darkorange', 'darkorchid',
@@ -640,9 +640,10 @@ export function colorSelect(value, onChange, { blank = false, disabled = false, 
 // 0.92: why the template's data part (tables, lists, Data collection, the NARWC export settings, using a template) is
 // locked: a survey is open (active, or ended and open for corrections) and keeps the template it was recorded with,
 // so a change wouldn't show in it until it's closed (0.57–0.91: locked only while active)
-export function templateLockText(survey, what) {
-  if (!survey) return '';
-  return survey.active
-    ? `A survey is under way, so ${what} until it ends and is closed: the survey records with the template it started with.`
-    : `A survey is open, so ${what} until it’s closed (Survey → Close Survey…): an open survey keeps the template it was recorded with, so a change wouldn’t show in it.`;
+// 0.92: the template's data part is locked while a survey is open; 0.94: one message and one look, whether the
+// survey is active or has ended (0.92–0.93: two)
+export const TEMPLATE_LOCKED = 'The template is locked while a survey is open: close the survey (Survey → Close Survey…) to change it.';
+export function templateLockText(survey) { return survey ? TEMPLATE_LOCKED : ''; }
+export function templateLockNote(id, extra = '') {
+  return el('p', { class: 'warnbox tpl-lock', id }, el('b', {}, '🔒︎ ', TEMPLATE_LOCKED), extra ? ` ${extra}` : '');
 }

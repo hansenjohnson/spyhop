@@ -69,7 +69,7 @@ def conversions(res: Result) -> list[str]:
            f"Effort rows: {s['effort']}; sightings: {s['sightings']}"
            + (f" ({s['resights']} resight row(s) combined into their first sighting)." if s["resights"] else "."),
            "Times are UTC; positions are decimal degrees to 5 places (west and south negative).",
-           "Labels were swapped for the codes in the survey's template copy (Survey → Dropdowns, Code column)."]
+           "Labels were swapped for the codes in the survey's template copy (Template → Dropdowns, Code column)."]
     if s["heading_360"]:
         out.append(f"Headings of 360° written as 0 ({s['heading_360']} record(s)).")
     if s.get("idrel_9"):

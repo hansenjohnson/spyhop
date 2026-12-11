@@ -161,9 +161,10 @@ table.grid td[data-key="Visibility"] { white-space: nowrap; }
 table.grid td.t-datetime, table.grid td.t-lat, table.grid td.t-lon { white-space: nowrap; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.95em; }
 table.grid td.t-bool { text-align: center; font-size: 1.15em; cursor: pointer; }
 table.grid td.auto { color: var(--muted); }
-table.grid td.rownum, table.grid th.rownum { position: sticky; left: 0; z-index: 1; background: var(--panel2); color: var(--muted); text-align: right; width: 2.6em; cursor: pointer; }
+table.grid td.rownum, table.grid th.rownum { background: var(--panel2); color: var(--muted); text-align: right; width: 2.6em; cursor: pointer; }
 /* 0.87: the number column in place of #: kept in view at the left like # */
-table.grid th.rownum { z-index: 3; }
+table.grid td.rownum.sticky, table.grid th.rownum.sticky { position: sticky; left: 0; z-index: 1; }   /* 0.94: only while # is first */
+table.grid th.rownum.sticky { z-index: 3; }
 /* resights: a light tint; nested under their sighting, the SightNo cell is indented */
 /* Sightings row colors (Settings → General → Tables) */
 table.grid tr.resight-tint td { background: #eef3f8; }
@@ -480,7 +481,7 @@ td.tpl-actions button, td.tpl-actions a.button { font-size: 0.9em; text-align: c
 a.button { display: inline-block; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 0.3em 0.75em; color: inherit; text-decoration: none; font: inherit; }
 a.button:hover { border-color: var(--accent); }
 
-/* Survey → Shortcuts and Survey → Dropdowns editors */
+/* Survey → Shortcuts and Template → Dropdowns editors */
 table.edit-table td { vertical-align: middle; padding: 0.2em 0.4em; }
 table.edit-table input[type=text] { width: 100%; box-sizing: border-box; min-width: 6em; }
 table.edit-table select { max-width: 22em; }
@@ -751,7 +752,7 @@ h2.route-group { font-size: 1.15em; margin: 0.2em 0 0.5em; }
 
 .hidden { display: none !important; }
 
-/* 0.52: Tools → Rules */
+/* 0.52: Template → Rules */
 .rule-card { border: 1px solid var(--line); border-radius: 6px; padding: 0.35em 0.7em; margin: 0.4em 0; background: var(--panel2); }
 .rule-card.rule-off .rule-desc, .rule-card.rule-off .rule-num { opacity: 0.55; }
 /* 0.86: a rule's head (its summary): number, switch, level, table, what it checks; open for the details */
@@ -977,7 +978,7 @@ label.row.block textarea { display: block; width: 100%; box-sizing: border-box; 
 #tabs button.tab-g-rec.active { background: var(--panel); border-color: var(--line); box-shadow: inset 0 3px 0 #8a5cc7; }
 #tabs button.tab-g-core:hover:not(.active), #tabs button.tab-g-custom:hover:not(.active), #tabs button.tab-g-rec:hover:not(.active) { filter: brightness(0.96); color: var(--text); }
 .tbl-item.sel .hint { color: rgba(255,255,255,0.85); }
-/* 0.69: Sightings and Effort in Survey → Tables */
+/* 0.69: Sightings and Effort in Template → Tables */
 .tbl-item.builtin-tab .tbl-name { font-weight: 600; }
 .tbl-item.builtin-tab:nth-child(2) { margin-bottom: 0.5em; padding-bottom: 0.5em; border-bottom: 1px solid var(--line, #ddd); }
 #tbl-builtin tr.col-off td { opacity: 0.55; }
@@ -1043,7 +1044,7 @@ td.if-i { background-image: linear-gradient(90deg, rgba(42, 120, 196, 0.10), rgb
 td.if-i::after { content: '⚙'; font-size: 0.7em; color: #2a78c4; margin-left: 0.3em; vertical-align: super; }
 td.if-n .if-none { color: #999; font-style: italic; font-size: 0.85em; }
 .check.dim { opacity: 0.5; }   /* 0.88: a required column's Status */
-/* 0.89: Survey → Dropdowns: sortable headings */
+/* 0.89: Template → Dropdowns: sortable headings */
 .dd-edit th button.dd-sort { background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
 .dd-edit th button.dd-sort:hover { text-decoration: underline; }
 /* 0.89: Tools → Routes → Systematic – area: the area's corners */

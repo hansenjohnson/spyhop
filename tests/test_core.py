@@ -162,7 +162,7 @@ def test_validation(rec):
 
 def test_time_edit_keeps_date(rec):
     row = rec.new_row("events", {"EventType": "ctd cast"})["row"]          # 0.68: goes to Events
-    assert row["EventType"] == "CTD cast" and row["EventNo"] == "1"
+    assert row["EventType"] == "CTD cast" and row["No"] == "1"          # 0.94: the Events table's No
     r = rec.edit("other_events", row["RowID"], {"DateTime": "07:05"})["row"]
     assert r["DateTime"][:10] == row["DateTime"][:10]
     assert r["DateTime"][11:19] == "07:05:00"
@@ -291,14 +291,16 @@ def test_config_files_created(tmp_path):
     for n in ("species", "event_types", "crew", "behaviors", "shortcuts"):
         assert (cur / f"{n}.csv").exists() and not (tmp_path / f"{n}.csv").exists()
     doc = json.loads((cur / "spyhop-config.json").read_text(encoding="utf-8"))
-    assert sorted(doc["reports"]) == ["blue_whales.json", "dead_birds.json", "gear.json", "right_whales.json"]
+    assert "reports" not in doc                     # 0.95: saved reports are this computer's
+    assert sorted(rec.cfg.reports) == ["blue_whales.json", "dead_birds.json", "gear.json", "right_whales.json"]
     assert (tmp_path / "templates" / "saved").is_dir() and (tmp_path / "templates" / "backups").is_dir()
     for gone in ("settings", "reports", "display.csv"):
         assert not (tmp_path / gone).exists()
-    rec.cfg.save_settings({"latlon_format": "DD", "follow_vessel": False})
-    assert json.loads((cur / "spyhop-config.json").read_text(encoding="utf-8"))["settings"]["latlon_format"] == "DD"
+    rec.cfg.save_settings({"latlon_format": "DD", "follow_vessel": False, "mag_variation": "-14"})
+    shared = json.loads((cur / "spyhop-config.json").read_text(encoding="utf-8"))["settings"]
+    assert shared["mag_variation"] == "-14" and "latlon_format" not in shared      # 0.95: only the template's settings
     loc = json.loads((tmp_path / "spyhop-local.json").read_text(encoding="utf-8"))
-    assert loc["settings"]["follow_vessel"] is False and "latlon_format" not in loc["settings"]
+    assert loc["settings"]["follow_vessel"] is False and loc["settings"]["latlon_format"] == "DD" and "mag_variation" not in loc["settings"]
     names = [s["name"] for s in rec.cfg.tile_sources]
     assert names[:2] == ["Seascape depths (feet)", "Esri Ocean"] and rec.cfg.tile_sources[0]["kind"] == "style"
     assert not any("OpenSeaMap" in n or "tiled" in n for n in names)
@@ -836,7 +838,7 @@ def test_past_survey_as_overlay(rec):
     assert "LineString" in kinds and kinds.count("Point") == 2
     sight = next(f for f in gj["features"] if f["properties"]["name"].startswith("S1"))
     assert sight["properties"]["number"] == "3 + 1 calves" and sight["properties"]["FieldID"] == "Eg-1"
-    ev = next(f for f in gj["features"] if f["properties"]["name"].startswith("Other 1"))      # 0.90: type and number (was E1)
+    ev = next(f for f in gj["features"] if f["properties"]["name"].startswith("Other event_1"))      # 0.90: type and number (was E1); 0.94: with the prefix
     assert ev["properties"]["ID"] == "X1"
     on = [f for f in gj["features"] if f["geometry"]["type"] == "LineString" and f["properties"]["Effort"] == "ON"]
     assert on and on[0]["properties"]["dash"] is None
@@ -1240,13 +1242,13 @@ def test_lists_locked_during_survey(tmp_path):
     class Req:
         def __init__(self, body): self.body = body
         async def json(self): return self.body
-    with pytest.raises(ValueErrorMsg, match="survey is under way"):
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
         asyncio.run(app.save_list(Req({"list": "species", "rows": [{"name": "X"}]})))
     asyncio.run(app.save_shortcuts(Req({"rows": [{"combo": "Mod+1", "action": "undo"}]})))   # shortcuts aren't locked
     assert app.rec.cfg.shortcuts[0]["action"] == "undo"
     app.rec.end_survey()
     # 0.92: still locked while the ended survey is open (it keeps its template); free once it's closed
-    with pytest.raises(ValueErrorMsg, match=r"A survey is open, so .* until it's closed"):
+    with pytest.raises(ValueErrorMsg, match=r"locked while a survey is open: close the survey"):
         asyncio.run(app.save_list(Req({"list": "species", "rows": [{"name": "X"}]})))
     app.rec.close_survey()
     asyncio.run(app.save_list(Req({"list": "species", "rows": [{"name": "X"}]})))
@@ -1613,7 +1615,7 @@ def test_online_feeds_fetch_and_cache(tmp_path):
 
 
 
-# ---------------------------------------------------------------- templates (Survey → Templates)
+# ---------------------------------------------------------------- templates (Template → Current)
 class _Req:
     def __init__(self, body=None, query=None, match=None):
         self.body, self.query, self.match_info = body or {}, query or {}, match or {}
@@ -1677,12 +1679,11 @@ def test_template_check_use_backup(tmp_path):
         t = templates.read_template(files)
         assert not t["problems"] and t["ignored"] == ["notes.txt"]
         assert [m["notes"] for m in t["history"]] == ["Added test whale", "First version"]    # newest first
-        assert t["history"][0]["changed"] == "species.csv" and t["display"] == {"marker_radius": "11"}
+        assert t["history"][0]["changed"] == "species.csv" and t["display"] is None and t["reports"] is None   # 0.95: ignored
         plan = {r["file"]: r for r in templates.compare(cfg, t)}
         assert plan["species.csv"]["status"] == "changed" and plan["species.csv"]["in_template"] == 4   # with Other (0.40)
         assert plan["crew.csv"]["status"] == "changed"
-        assert plan["Map display"]["status"] == "changed" and "marker_radius: 8 → 11" in plan["Map display"]["detail"]
-        assert plan["Saved report: Gear (team)"]["status"] == "new" and plan["Saved report: Mine"]["status"] == "removed"
+        assert "Map display" not in plan and not any(k.startswith("Saved report") for k in plan)
 
         backup = templates.save_backup(cfg)
         assert backup.parent == cfg.backups_dir and backup.name.startswith("spyhop-backup-") and backup.name.endswith(".spyhop-template.zip")
@@ -1692,29 +1693,17 @@ def test_template_check_use_backup(tmp_path):
             doc = _json.loads(z.read("spyhop-config.json"))
         assert {"species.csv", "shortcuts.csv", "spyhop-config.json", "waypoints.csv"} <= names
         assert not any(n.startswith(("reports/", "feeds/")) or n in ("display.csv", "spyhop-config.csv") for n in names)
-        assert "mine.json" in doc["reports"] and doc["map_display"]["marker_radius"] == "8"
+        assert "reports" not in doc and "map_display" not in doc
         assert "Backup" in doc["history"][-1]["notes"] and doc["includes"] == ["waypoints", "routes", "overlays"]
 
         changed = templates.apply(cfg, t)
-        assert "species.csv" in changed and "Saved report: Mine" in changed and "Map display" in changed
+        assert "species.csv" in changed and "Map display" not in changed
         assert [s["name"] for s in cfg.lists["species"]] == ["North Atlantic right whale", "Humpback whale", "Spyhop test whale", "Other"]
-        assert sorted(cfg.reports) == ["team_gear.json"]                     # replaced as a set
-        assert cfg.display["marker_radius"] == "11" and cfg.display["label_size"] == "12"      # missing keys come back
+        assert sorted(cfg.reports) == ["mine.json"]                          # 0.95: this computer's, untouched
+        assert cfg.display["marker_radius"] == "8"
         assert [e["notes"] for e in templates.local_history(cfg)] == ["First version", "Added test whale"]
         assert cfg.shortcuts                                    # tables not in the template are untouched
         assert all(r["status"] == "same" for r in templates.compare(cfg, templates.read_template(files)))
-
-        # a computer with no saved reports: its templates leave reports alone, its backups remove them
-        cfg2 = Config(tmp_path / "app2")
-        cfg2.save_reports({})
-        assert templates.read_template(templates.unzip(templates.make_zip(cfg2)))["reports"] is None
-        empty = templates.read_template(templates.unzip(templates.make_zip(cfg2, "none", backup=True)))
-        assert empty["reports"] == {}
-        templates.apply(cfg2, t)
-        assert "team_gear.json" in cfg2.reports
-        assert "team_gear.json" in json.loads(cfg2.config_path.read_text(encoding="utf-8"))["reports"]
-        templates.apply(cfg2, empty)
-        assert not cfg2.reports
 
         # the backup is itself a template: using it puts things back
         restore = templates.read_template(templates.fetch(str(backup))[0])
@@ -1722,7 +1711,6 @@ def test_template_check_use_backup(tmp_path):
         templates.apply(cfg, restore)
         assert (cur / "species.csv").read_text(encoding="utf-8-sig").replace("\r\n", "\n") == old_species.replace("\r\n", "\n").lstrip("﻿")
         assert sorted(cfg.reports) == ["mine.json"]
-        assert cfg.display["marker_radius"] == "8"
 
         badt = templates.read_template(templates.fetch(base + "/bad.zip")[0])
         assert any("species.csv needs the column name" in p for p in badt["problems"])
@@ -1752,7 +1740,7 @@ def test_template_check_use_backup(tmp_path):
         bj = templates.read_template({"spyhop-config.json": b"{not json", "species.csv": species.encode()})
         assert any("spyhop-config.json isn't valid JSON" in p for p in bj["problems"])
         br = templates.read_template({"spyhop-config.json": _json.dumps({"reports": {"x.json": {"table": "boats"}}}).encode()})
-        assert any("the saved report x.json" in p for p in br["problems"])
+        assert not br["problems"] and br["reports"] is None          # 0.95: an older template's reports are left out
     finally:
         stop()
 
@@ -1849,59 +1837,32 @@ def test_templates_folder(tmp_path):
     assert templates._download_name("https://api.github.com/repos/team/spyhop-config/zipball", {}) == "spyhop-config"
 
 
-def test_reports_travel_in_templates(tmp_path):
-    import json as _json, zipfile as _zf, io as _io
-    from spyhop import templates, reports
-    from spyhop.config import Config
-    cfg = Config(tmp_path / "app")
-    with _zf.ZipFile(_io.BytesIO(templates.make_zip(cfg))) as z:
-        files = {n: z.read(n) for n in z.namelist()}
-    doc = _json.loads(files["spyhop-config.json"])
-    assert "right_whales.json" in doc["reports"]                 # the starting reports are in a template
-    doc["reports"]["sea_state.json"] = {"name": "Rough", "table": "effort", "columns": ["time", "SeaState"],
-                                        "rules": [{"column": "SeaState", "op": "gt", "value": "3"}]}
-    del doc["reports"]["gear.json"]
-    files["spyhop-config.json"] = _json.dumps(doc).encode()
-    t = templates.read_template(files)
-    assert not t["problems"]
-    plan = {r["file"]: r["status"] for r in templates.compare(cfg, t)}
-    assert plan["Saved report: Rough"] == "new" and plan["Saved report: Gear"] == "removed"
-    templates.apply(cfg, t)
-    assert sorted(f["name"] for f in reports.load(cfg)[0]) == ["Blue whales", "Dead birds", "Right whales", "Rough"]
-    assert sorted(_json.loads(cfg.config_path.read_text(encoding="utf-8"))["reports"]) == ["blue_whales.json", "dead_birds.json",
-                                                                         "right_whales.json", "sea_state.json"]
-    # a template without reports leaves the saved reports alone
-    no_reps = {k: v for k, v in files.items() if k != "spyhop-config.json"}
-    assert templates.read_template(no_reps)["reports"] is None
-
-
-def test_template_carries_settings_feeds_waypoints_routes_overlays(tmp_path):
-    """Shared settings are replaced; feeds, waypoints, routes and overlays are only added; serial inputs and
-    the data folder stay; feeds travel as addresses only; a minimum Spyhop version is checked; restoring the
-    backup takes away what the template added."""
+def test_095_reports_and_settings_stay_on_the_computer(tmp_path):
+    """0.95: saved reports, settings, map display, GPS / NMEA inputs, map feeds and online overlays are each computer's:
+    not in a template, and an older template's are left out. Data and protocol settings travel; waypoints, routes
+    and overlays are still only added; restoring the backup takes away what the template added."""
     import asyncio, zipfile as _zf
     from spyhop import templates, feeds, __version__
     from spyhop.server import App
 
     a, b = App(tmp_path / "a"), App(tmp_path / "b")
     ca, cb = a.rec.cfg, b.rec.cfg
-    ca.save_settings({"timezone": "UTC", "reminders": [{"id": "weather", "every": 20}, {"name": "Watch change", "every": 60, "sync": True}],
-                      "nmea_sources": [{"type": "serial", "port": "COM4", "baud": 4800}, {"type": "udp", "port": 2000}],
+    ca.save_settings({"timezone": "UTC", "reminders": [{"id": "weather", "every": 20}],
+                      "nmea_sources": [{"type": "serial", "port": "COM4", "baud": 4800}],
                       "online_feeds": [{"id": "abc12345", "name": "SMAs", "url": "https://example.org/FeatureServer/3",
-                                        "color": "#ff0000", "refresh_min": 60}]})
-    feeds.save_cache(ca, "abc12345", [{"type": "Feature", "properties": {"big": "x" * 1000}, "geometry": None}])
+                                        "color": "#ff0000", "refresh_min": 60}],
+                      "mag_variation": "-14.5", "link_resights": True, "all_species": True})
+    feeds.save_cache(ca, "abc12345", [{"type": "Feature", "properties": {}, "geometry": None}])
     for n, lat in (("Buoy A", "41.5"), ("Harbor", "41.9")):
         a.rec.tables["marks"].add({"Name": n, "Lat": lat, "Lon": "-70.1", "Shape": "Circle", "Color": "red"})
     (ca.routes_dir / "Line 1.gpx").write_text('<?xml version="1.0"?><gpx><rte><rtept lat="41" lon="-70"/></rte></gpx>', encoding="utf-8")
     (ca.overlays_dir / "zones.geojson").write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
-    (ca.overlays_dir / "Survey - old.geojson").write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
 
     info = _run(a.templates_changes(_Req()))
     assert (info["waypoints"], info["routes"], info["overlays"]) == (2, 1, 1) and info["min_default"] == "0.28.0"
     with pytest.raises(ValueErrorMsg, match="can't be newer"):
         asyncio.run(a.templates_save(_Req({"by": "H", "notes": "x", "name": "t", "min_spyhop": "99.0.0"})))
-    r = _run(a.templates_save(_Req({"by": "H", "notes": "Team setup", "name": "team", "include": ["waypoints", "routes", "overlays"],
-                                    "online": {"ais": True, "radar_us": False, "feeds": ["https://example.org/FeatureServer/3"]}})))
+    r = _run(a.templates_save(_Req({"by": "H", "notes": "Team setup", "name": "team", "include": ["waypoints", "routes", "overlays"]})))
     tf = ca.saved_dir / r["name"]
     with _zf.ZipFile(tf) as z:
         names = set(z.namelist())
@@ -1909,75 +1870,54 @@ def test_template_carries_settings_feeds_waypoints_routes_overlays(tmp_path):
     assert names == {"spyhop-config.json", "species.csv", "event_types.csv", "crew.csv", "behaviors.csv", "shortcuts.csv",
                      "visibility.csv", "weather.csv", "cues.csv", "reticles.csv", "effort.csv", "rules.csv", "tables.json",
                      "cloud.csv", "sea_state.csv", "glare.csv", "count_precision.csv", "id_reliability.csv", "photos.csv",
-                     # 0.75: the coded lists (0.78: no animal_heading.csv: AnHead is a bearing)
-                     "waypoints.csv", "routes/Line 1.gpx", "overlays/zones.geojson"}      # no feed data, no display.csv
+                     "waypoints.csv", "routes/Line 1.gpx", "overlays/zones.geojson"}
     assert doc["min_spyhop"] == "0.28.0" and doc["includes"] == ["waypoints", "routes", "overlays"] and doc["made_with"] == __version__
-    # 0.41: serial inputs are in templates too, named; which are in use stays with each computer
-    assert doc["nmea_inputs"] == [{"type": "serial", "port": "COM4", "baud": 4800, "name": "Serial COM4 @ 4800"},
-                                  {"type": "udp", "port": 2000, "name": "UDP port 2000"}] and "data_dir" not in doc["settings"]
-    assert doc["settings"]["timezone"] == "UTC" and doc["online_overlays"]["ais"] is True
-    assert doc["map_feeds"] == [{"id": "abc12345", "name": "SMAs", "url": "https://example.org/FeatureServer/3",
-                                 "color": "#ff0000", "refresh_min": 60}]
-    assert set(doc) >= {"history", "map_display", "reports"}
-    assert _run(a.templates_changes(_Req(query={"name": r["name"]})))["includes"] == ["waypoints", "routes", "overlays"]
-    _run(a.templates_save(_Req({"by": "H", "notes": "lists only", "name": "lists"})))
-    with _zf.ZipFile(ca.saved_dir / "lists.spyhop-template.zip") as z:
-        assert "waypoints.csv" not in z.namelist() and not any(n.startswith("routes/") for n in z.namelist())
+    assert not {"nmea_inputs", "map_feeds", "online_overlays", "map_display", "reports"} & set(doc)
+    assert set(doc["settings"]) == set(templates.SHARED_SETTINGS) and doc["settings"]["mag_variation"] == "-14.5"
+    assert doc["settings"]["all_species"] is True and doc["settings"]["link_resights"] is True
 
-    # computer B: its own serial port, a waypoint called Harbor somewhere else, its own route of the same name
-    cb.save_settings({"nmea_sources": [{"type": "serial", "port": "/dev/ttyUSB0"}, {"type": "udp", "port": 10110}]})
+    # computer B: a waypoint called Harbor somewhere else, its own route of the same name, its own settings
+    cb.save_settings({"nmea_sources": [{"type": "udp", "port": 10110}], "timezone": "local"})
     b.rec.tables["marks"].add({"Name": "Harbor", "Lat": "42.0", "Lon": "-70.5"})
     (cb.routes_dir / "Line 1.gpx").write_text('<?xml version="1.0"?><gpx><rte/></gpx>', encoding="utf-8")
     chk = _run(b.templates_check(_Req({"url": str(tf)})))
     st = {f["file"]: f for f in chk["files"]}
-    assert st["waypoints.csv"]["status"] == "new" and st["waypoints.csv"]["add"] == 1 and "kept" in st["waypoints.csv"]["detail"]
+    assert st["waypoints.csv"]["status"] == "new" and st["waypoints.csv"]["add"] == 1
     assert st["routes/Line 1.gpx"]["status"] == "kept" and st["overlays/zones.geojson"]["status"] == "new"
-    assert st["Map feed: SMAs"]["status"] == "new" and "UTC" in st[templates.SETTINGS_LABEL]["detail"]
-    assert "Watch change every 60 min on the clock" in st[templates.SETTINGS_LABEL]["detail"]
-    assert chk["info"]["min_spyhop"] == "0.28.0" and chk["online"]["ais"] is True and chk["online"]["feed_names"] == ["SMAs"]
+    assert "Magnetic variation" in st[templates.DATA_SETTINGS_LABEL]["detail"] and st[templates.DATA_SETTINGS_LABEL]["part"] == "data"
+    assert "every species" in st[templates.SETTINGS_LABEL]["detail"] and st[templates.SETTINGS_LABEL]["part"] == "prefs"
+    assert not any(k.startswith(("Map feed", "GPS / NMEA", "Map display", "Saved report")) for k in st) and chk["online"] is None
     res = _run(b.templates_use(_Req({"token": chk["token"], "backup": True})))
-    assert res["added"] == {"waypoints": 1, "routes": 0, "overlays": 1, "feeds": 1}
-    assert cb.settings["timezone"] == "UTC" and [(r["name"], r["every"], r["sync"]) for r in cb.settings["reminders"]] == [
-        ("Weather", 20, False), ("Watch change", 60, True)]        # 0.63: Tools → Reminders travel with templates
-    pick = lambda L: [(x["name"], x["enabled"], x["role"] == "primary") for x in L]  # noqa: E731
-    # none of B's inputs has those names, so the first is put in use, as the primary
-    assert pick(cb.settings["nmea_sources"]) == [("Serial COM4 @ 4800", True, True), ("UDP port 2000", False, False)]
-    assert cb.settings["online_feeds"][0]["name"] == "SMAs" and not feeds.cache_path(cb, "abc12345").exists()
-    assert cb.settings["online_display"]["stamp"] and cb.settings["online_display"]["ais"] is True
-    assert {(m["Name"], m["Lat"]) for m in b.rec.tables["marks"].rows} == {("Harbor", "42.0"), ("Buoy A", "41.5")}
-    assert "<rte/>" in (cb.routes_dir / "Line 1.gpx").read_text(encoding="utf-8") and (cb.overlays_dir / "zones.geojson").is_file()
-    chk2 = _run(b.templates_check(_Req({"template": r["name"]})))
-    assert all(f["status"] in ("same", "kept") for f in chk2["files"])
-    # restoring the backup takes away what the template added, and the settings go back
-    bk = Path(res["backup"]).name
-    chk3 = _run(b.templates_check(_Req({"backup": bk})))
-    removed = {f["file"] for f in chk3["files"] if f["status"] == "removed"}
-    assert {"waypoints.csv", "overlays/zones.geojson", "Map feed: SMAs"} <= removed
+    assert res["added"]["waypoints"] == 1 and res["added"]["overlays"] == 1 and res["added"]["feeds"] == 0
+    assert cb.settings["mag_variation"] == "-14.5" and cb.settings["all_species"] is True
+    assert cb.settings["timezone"] == "local" and cb.settings["online_feeds"] == []            # this computer's, untouched
+    assert [x["name"] for x in cb.settings["nmea_sources"]] == ["UDP port 10110"]
+    # restoring the backup takes away what the template added, and the template's settings go back
+    chk3 = _run(b.templates_check(_Req({"backup": Path(res["backup"]).name})))
+    assert {"waypoints.csv", "overlays/zones.geojson"} <= {f["file"] for f in chk3["files"] if f["status"] == "removed"}
     _run(b.templates_use(_Req({"token": chk3["token"], "backup": False})))
-    assert cb.settings["timezone"] == "local" and cb.settings["online_feeds"] == []
-    assert {m["Name"] for m in b.rec.tables["marks"].rows} == {"Harbor"} and not (cb.overlays_dir / "zones.geojson").exists()
-    assert [x["name"] for x in cb.settings["nmea_sources"]] == ["Serial /dev/ttyUSB0 @ 4800", "UDP port 10110"]
+    assert cb.settings["mag_variation"] != "-14.5" and not (cb.overlays_dir / "zones.geojson").exists()
 
-    # a template that needs a newer Spyhop can't be used
+    # an older template's settings, display, reports, inputs and feeds are left out
     with _zf.ZipFile(tf) as z:
         files = {n: z.read(n) for n in z.namelist()}
+    files["spyhop-config.json"] = json.dumps({**doc, "settings": {**doc["settings"], "timezone": "UTC"},
+                                              "map_display": {"marker_radius": "11"}, "reports": {"x.json": {"name": "X", "table": "events"}},
+                                              "nmea_inputs": [{"type": "udp", "port": 1}], "map_feeds": []}).encode()
+    t = templates.read_template(files)
+    assert not t["problems"] and "timezone" not in t["settings"]["settings"] and t["display"] is None and t["reports"] is None
+    # a template that needs a newer Spyhop can't be used
     files["spyhop-config.json"] = json.dumps({**doc, "min_spyhop": "9.0.0"}).encode()
     t = templates.read_template(files)
     assert any("needs Spyhop 9.0.0" in x and __version__ in x for x in t["problems"])
     with pytest.raises(templates.TemplateError):
         templates.apply(cb, t)
-    assert templates.clean_min_version("") == "0.28.0"
-    with pytest.raises(templates.TemplateError):
-        templates.clean_min_version("0.27.0")
 
-    # the inputs are part of the setup in use: in templates/current/spyhop-config.json (without this
-    # computer's choices), and in spyhop-local.json with them
+    # the current template keeps only the template's settings; the rest are in spyhop-local.json
     cur = json.loads(cb.config_path.read_text(encoding="utf-8"))
     loc = json.loads(cb.local_path.read_text(encoding="utf-8"))
-    assert cur["nmea_inputs"] == [{"type": "serial", "port": "/dev/ttyUSB0", "name": "Serial /dev/ttyUSB0 @ 4800"},
-                                  {"type": "udp", "port": 10110, "name": "UDP port 10110"}]
-    assert loc["settings"]["nmea_sources"][0]["role"] == "primary"
-    assert "timezone" not in loc["settings"] and "online_feeds" not in loc["settings"]
+    assert set(cur["settings"]) == set(templates.SHARED_SETTINGS) and "nmea_inputs" not in cur and "reports" not in cur
+    assert loc["settings"]["timezone"] == "local" and loc["settings"]["nmea_sources"] and "reports" in loc and "map_display" in loc
 
 
 def test_prefetch_estimate_counts_without_listing(tmp_path):
@@ -2064,9 +2004,9 @@ def test_diagnostics_bundle_lists_folders_without_data(tmp_path):
     f = zz.read("folders.txt").decode()
     assert "Leg A.gpx" in f and "Ship.spyhop-template.zip" in f and "routes/" in f and "current/" in f
     assert "SecretSurvey" not in f and "survey folders: 1, 1 files" in f
-    s = zz.read("current/spyhop-config.json").decode()
+    s = zz.read("spyhop-local.json").decode()            # 0.95: map feeds are this computer's
     assert "SECRET" not in s and "https://x.org/f.json?…" in s
-    assert "Dr Secret" not in zz.read("spyhop-local.json").decode()
+    assert "Dr Secret" not in s
     assert not any("SecretSurvey" in n for n in names)
 
 
@@ -2656,11 +2596,11 @@ def test_data_settings_are_locked_during_a_survey(tmp_path):
     _sim_fix(app.rec)
     app.rec.start_survey("L", meta={"platform_type": "Shipboard"})
     for list_name in ("weather", "reticles", "visibility"):
-        with pytest.raises(ValueErrorMsg, match="survey is under way"):
+        with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
             asyncio.run(app.save_list(_Req({"list": list_name, "rows": [{"name": "x", "method": "inclinometer"}]})))
-    with pytest.raises(ValueErrorMsg, match="Magnetic variation can't be changed"):
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
         asyncio.run(app.settings(_Req({"updates": {"mag_variation": "-14"}})))
-    with pytest.raises(ValueErrorMsg, match="Track point every"):
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
         asyncio.run(app.settings(_Req({"updates": {"tracking_interval": 99}})))
     _run(app.settings(_Req({"updates": {"latlon_format": "DD", "tracking_interval": cfg.settings["tracking_interval"]}})))  # display: fine
     # reading the files again puts a hand-edited locked list back, but takes the shortcuts
@@ -2672,9 +2612,9 @@ def test_data_settings_are_locked_during_a_survey(tmp_path):
     assert any(s["combo"] == "Mod+Shift+J" for s in cfg.shortcuts)
     # 0.57: no template can be used or saved during a survey (0.40–0.56 took its preferences)
     chk = _run(app.templates_check(_Req({"template": "Team.spyhop-template.zip"})))
-    with pytest.raises(ValueErrorMsg, match="templates can't be used, saved or updated"):
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
         asyncio.run(app.templates_use(_Req({"token": chk["token"]})))
-    with pytest.raises(ValueErrorMsg, match="templates can't be used, saved or updated"):
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
         asyncio.run(app.templates_save(_Req({"by": "H", "notes": "x", "name": "During"})))
     assert [x["name"] for x in cfg.lists["weather"]] == ["Sunny", "Murky"]
     app.rec.end_survey()
@@ -2695,8 +2635,7 @@ def test_calves_na_reports_without_resights_and_undo_keys(tmp_path):
     assert next(r for r in rec.tables["sightings"].rows if r["RowID"] == g["RowID"])["Calves"] == "NA"
     with pytest.raises(ValueErrorMsg, match=r"whole number \(or NA\)"):
         rec.new_row("sightings", {"Species": "Fin whale", "Count": "1", "Calves": "some"})
-    with pytest.raises(ValueErrorMsg, match="whole number"):
-        rec.new_row("sightings", {"Species": "Fin whale", "Count": "NA"})              # only Calves takes NA
+    assert rec.parse_value("sightings", "Count", "na", {})[0] == "NA"          # 0.94: NA in any cell (was only Calves)
     issues = [i for i in qc.run_qc(rec)["issues"] if i["row_id"] == g["RowID"] and i["column"] == "Calves"]
     assert issues == []
     # reports: resights are left out
@@ -2765,7 +2704,7 @@ def test_template_parts_colors_and_other(tmp_path):
     _run(app.templates_save(_Req({"by": "HJ", "notes": "first", "name": "Team"})))
     cfg.save_list("weather", [{"name": "Sunny"}, {"name": "Fog"}, {"name": "other"}])
     cfg.save_shortcuts([{"combo": "Alt+9", "action": "undo", "prefill": ""}])
-    _run(app.settings(_Req({"updates": {"bearing_reference": "M", "distance_unit": "km"}})))
+    _run(app.settings(_Req({"updates": {"all_species": True}})))          # 0.95: a protocol setting
     _sim_fix(rec)
     rec.start_survey("P", meta={"platform_type": "Shipboard"})
     t = templates.read_template_file(cfg, "Team.spyhop-template.zip")
@@ -2782,11 +2721,11 @@ def test_template_parts_colors_and_other(tmp_path):
     _run(app.save_list(_Req({"list": "species", "rows": rows})))
     assert cfg.lists["species"][1]["shown"] == "no"
     rows[0]["code"] = "ZZZZ"
-    with pytest.raises(ValueErrorMsg, match="only the colors"):
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
         asyncio.run(app.save_list(_Req({"list": "species", "rows": rows})))
     assert rec.template_status()["differs"] == []                         # colors don't count
     # templates can't be used during a survey (0.57)
-    with pytest.raises(ValueErrorMsg, match="survey is under way"):
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
         asyncio.run(app.templates_use(_Req({"token": _run(app.templates_check(_Req({"template": "Team.spyhop-template.zip"})))["token"]})))
     # Other is a placeholder (0.84: no longer listed by a check of its own)
     rec.new_row("effort", {"Effort": "ON", "Port": "Other", "Starboard": "Other"})
@@ -2814,7 +2753,7 @@ def test_reports_are_preferences_and_work_during_a_survey(tmp_path):
     plan = templates.compare(cfg, t)
     assert all(r["part"] == "prefs" for r in plan if r["file"].startswith("Saved report: "))
     assert "Saved report: Mine" not in templates.data_differs(cfg, t, plan)
-    with pytest.raises(ValueErrorMsg, match="survey is under way"):                     # 0.57: not during a survey
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):                     # 0.57: not during a survey
         asyncio.run(app.templates_use(_Req({"token": _run(app.templates_check(_Req({"template": "Team.spyhop-template.zip"})))["token"]})))
     assert "mine.json" in cfg.reports
     snap = cfg.locked_snapshot()
@@ -3048,10 +2987,11 @@ def test_shortcut_focus_hidden_columns_and_template_units(tmp_path):
     assert lay["sightings"] == {"order": [], "widths": {}, "hidden": ["Images", "FieldID"]} and "hidden" not in lay["effort"]
     every = [c["key"] for c in schema.TABS["events"]["columns"] if not c.get("hidden")]
     assert len(clean_column_layout({"events": {"hidden": every}})["events"]["hidden"]) == len(every) - 1
-    # the template's distance unit takes effect for new rows (templates can only be used between surveys since 0.57)
+    # 0.95: the distance unit is this computer's: a template doesn't carry it
     b = App(tmp_path / "b")
+    b.rec.cfg.save_settings({"distance_unit": "km"})
     for during in (False,):
-        cfg.save_settings({"distance_unit": "km" if not during else "reticles-incl"})
+        cfg.save_settings({"distance_unit": "m"})
         r = _run(a.templates_save(_Req({"by": "H", "notes": "x", "name": f"u{int(during)}"})))
         b.rec.cfg.saved_dir.mkdir(parents=True, exist_ok=True)
         (b.rec.cfg.saved_dir / r["name"]).write_bytes((cfg.saved_dir / r["name"]).read_bytes())
@@ -3601,15 +3541,15 @@ def test_reminders_settings_and_weather_interval(tmp_path):
     assert clean_reminders([{"name": "Weather", "every": 20}])[0]["id"] == "weather"       # added again: the conditions check
     with pytest.raises(ValueError, match="1–95"):
         cfg.save_settings({"battery_warn_pct": 0})
-    # reminders are shared (the template's preferences); when each was done is this computer's
+    # 0.95: reminders are this computer's (0.63–0.94: the template's), with when each was done
     shared = json.loads(cfg.config_path.read_text(encoding="utf-8"))["settings"]
     local = json.loads(cfg.local_path.read_text(encoding="utf-8"))["settings"]
-    assert shared["reminders"][0]["name"] == "Watch change" and "reminder_done" not in shared
-    assert local["reminder_done"] == {"watch-change": "2026-11-28T10:00:00Z"} and "reminders" not in local
-    # a broken list in the config file comes back as the default
-    doc = json.loads(cfg.config_path.read_text(encoding="utf-8"))
+    assert "reminders" not in shared and "reminder_done" not in shared
+    assert local["reminder_done"] == {"watch-change": "2026-11-28T10:00:00Z"} and local["reminders"][0]["name"] == "Watch change"
+    # a broken list in the settings file comes back as the default
+    doc = json.loads(cfg.local_path.read_text(encoding="utf-8"))
     doc["settings"]["reminders"] = "garbage"
-    cfg.config_path.write_text(json.dumps(doc), encoding="utf-8")
+    cfg.local_path.write_text(json.dumps(doc), encoding="utf-8")
     assert Config(tmp_path).settings["reminders"] == DEFAULT_SETTINGS["reminders"]
 
 
@@ -3710,7 +3650,7 @@ def test_audio_off_records_nothing(rec, monkeypatch, tmp_path):
             svc.start("sightings", "JS")
         assert not rec.tables["recordings"].rows
         from spyhop.config import SHARED_SETTINGS
-        assert "audio" in SHARED_SETTINGS and "event_log" in SHARED_SETTINGS
+        assert "audio" not in SHARED_SETTINGS and "event_log" not in SHARED_SETTINGS     # 0.95: this computer's
     finally:
         svc.engine.close()
 
@@ -3758,7 +3698,7 @@ def test_voice_press_makes_a_draft_row_and_a_recording(rec, monkeypatch, tmp_pat
         assert note["Status"] == "note" and not note["LinkedTab"]
         made = svc.make_row(note["RowID"], "events")
         assert made["row"]["DateTime"] == note["DateTime"] and made["row"]["Voice"] == "rec=3"
-        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "Events 1"
+        assert rec.tables["recordings"].rows[2]["Status"] == "saved" and rec.tables["recordings"].rows[2]["Row"] == "event_1"
         # discard: the clip, its recording and (by default) its draft row go
         n_s = len(rec.tables["sightings"].rows)
         svc.start("sightings")
@@ -3843,7 +3783,7 @@ def test_voice_settings_and_libraries(tmp_path, monkeypatch):
         with pytest.raises(ValueError):
             cfg.save_settings(bad)
     shared = json.loads(cfg.config_path.read_text(encoding="utf-8"))["settings"]
-    assert shared["voice_mode"] == "hold" and "voice_device" not in shared and "voice_on" not in shared
+    assert "voice_mode" not in shared and json.loads(cfg.local_path.read_text(encoding="utf-8"))["settings"]["voice_mode"] == "hold"   # 0.95
     # the resampler keeps the length (48 kHz → 16 kHz)
     import numpy as np
     rs = voice.Resampler(48000, 16000)
@@ -3902,7 +3842,7 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     assert list(schema.TABS)[2:8] == ["other_events", "drones", "blow", "follows", "events", "recordings"]
     s1 = r.new_row("sightings", {"Species": "Humpback whale"})["row"]
     b = r.new_row("blow", {"SigNo": s1["SightNo"], "Plates": "3"})["row"]
-    assert b["ID"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["PlatformLat"]
+    assert b["No"] == "1" and b["SigNo"] == "1" and b["DateTime"] and b["PlatformLat"]
     p = r.cfg.survey_dir("Test") / "Test_blow.csv"
     assert p.exists() and read_csv(p)[0]["Plates"] == "3"
     d = r.cfg.survey_dir("Test")                        # 0.67: the tables are in the survey's template copy only
@@ -3950,7 +3890,7 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     r.edit("other_events", o["RowID"], {"DateTime": "11:05:00"})
     f = r.tables["drones"].get(f["RowID"])
     ev = r.tables["events"].rows
-    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("D1", "Drone flight", "Drones", ""), ("1", "CTD cast", "Events", "C7")]
+    assert [(e["EventNo"], e["EventType"], e["Table"], e["ID"]) for e in ev] == [("drones_1", "Drone flight", "Drones", ""), ("event_1", "CTD cast", "Events", "C7")]
     assert ev[0]["RowID"] == f"drones:{f['RowID']}" and ev[0]["DateTime"] == f["DateTime"]
     # an edit to Events goes to the row (e.g. its marker moved); a fixed type can't change
     r.edit("events", ev[1]["RowID"], {"EventType": "Tag deployed", "PlatformLat": "42.1"})
@@ -3965,7 +3905,7 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     r.edit("other_events", o["RowID"], {"PlatformLat": "42.35", "PlatformLon": "-71.06"})       # Boston: on land
     from spyhop import qc
     land = [i for i in qc.run_qc(r)["issues"] if i["row_id"] == o["RowID"]]
-    assert land and all(i["tab"] == "other_events" for i in land) and "Events 1" in land[0]["label"]
+    assert land and all(i["tab"] == "other_events" for i in land) and "event_1" in land[0]["label"]
     r.undo("other_events")
     # deleting an Events row deletes its own row (only that: nothing is paired any more)
     r.delete("events", ev[0]["RowID"])
@@ -3973,20 +3913,20 @@ def test_events_are_made_from_the_event_tables(tmp_path):
     # links point at any table: Blow's Flight at a Drones row
     f2 = r.new_row("drones")["row"]
     r.edit("drones", f2["RowID"], {"DateTime": "11:10:00"})            # after E1 (11:05), whatever the time now
-    b = r.new_row("blow", {"Flight": f2["Flight"]})["row"]
-    assert r.tables["blow"].get(b["RowID"])["Flight"] == f2["Flight"]
+    b = r.new_row("blow", {"Flight": f2["No"]})["row"]
+    assert r.tables["blow"].get(b["RowID"])["Flight"] == f2["No"]
     assert any("no Drones row 9" in w for w in r.edit("blow", b["RowID"], {"Flight": "9"})["warnings"])
     r.undo("blow")
-    r.edit("drones", f2["RowID"], {"Flight": "5"}, relink=True)            # renumbering follows the links
+    r.edit("drones", f2["RowID"], {"No": "5"}, relink=True)            # renumbering follows the links
     assert r.tables["blow"].get(b["RowID"])["Flight"] == "5"
     # the separate CSVs have each table; the optional events CSV is the Events tab
     z = r.export(["csv", "events", "merged"])
     names = zipfile.ZipFile(z).namelist()
     assert any(n.endswith("Test_other_events.csv") for n in names) and any(n.endswith("/Test_events.csv") for n in names)
     rows = zcsv(z, "Test_events.csv".join(["/", ""]))
-    assert [x["EventNo"] for x in rows] == ["1", "D5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Events"
+    assert [x["EventNo"] for x in rows] == ["event_1", "drones_5"] and "SrcTab" not in rows[0] and rows[0]["Table"] == "Events"
     m = [x for x in zcsv(z, "_merged.csv") if x["Record"] == "Event"]
-    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("1", "Events"), ("D5", "Drones")]
+    assert [(x["EventNo"], x["EventTable"]) for x in m] == [("event_1", "Events"), ("drones_5", "Drones")]
     assert not any(n.endswith("/Test_events.csv") for n in zipfile.ZipFile(r.export(["csv"])).namelist())
     # with no Events table, an event with no table of its own has nowhere to go
     r2 = _custom_rec(tmp_path / "b", ("drones",))
@@ -4033,7 +3973,7 @@ def test_custom_tables_in_templates_and_locked(tmp_path):
     assert [x["key"] for x in b.rec.cfg.tables] == ["casts"]
     # locked during a survey; a hand edit is put back on reload
     a.rec.start_survey("T")
-    with pytest.raises(ValueErrorMsg, match="under way"):
+    with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
         _run(a.save_tables(_Req({"tables": []})))
     a.rec.cfg.tables_path.write_text('{"tables": []}', encoding="utf-8")
     k = _run(a.reload_config(_Req()))
@@ -4228,7 +4168,7 @@ def test_speech_to_text_settings_models_and_lock(rec, tmp_path, monkeypatch):
     rec.cfg.save_settings({"voice_model": "small.en", "voice_stt_power": "plugged", "voice_words": "  Stellwagen   Bank "})
     assert rec.cfg.settings["voice_words"] == "Stellwagen Bank"
     from spyhop import config
-    assert "voice_model" not in config.SHARED_SETTINGS and "voice_unsure" in config.SHARED_SETTINGS
+    assert "voice_model" not in config.SHARED_SETTINGS and "voice_unsure" not in config.SHARED_SETTINGS     # 0.95
     # the lock
     names = {n.lower() for n, _ in voice_stt.lock_packages()}
     assert "faster-whisper" in names and "ctranslate2" in names and "onnxruntime" not in names
@@ -4336,7 +4276,7 @@ def test_deleted_recording_unlinks_its_row(rec):
     assert rec.tables["sightings"].get(row["RowID"])["Voice"] == ""
 
 
-# ---------------------------------------------------------------- 0.69: Sightings and Effort in Survey → Tables
+# ---------------------------------------------------------------- 0.69: Sightings and Effort in Template → Tables
 def test_sightings_and_effort_columns_from_the_template(tmp_path):
     """Core columns: label only; features: off (left out of the CSV), renamed, required or not; watch positions
     a list of the template; the team's own columns; Required used by the Error check; the survey keeps its copy."""
@@ -4618,7 +4558,7 @@ def test_photos_preset_and_rules_on_template_tables(tmp_path):
     assert broken() == [("sightings", "Sighting 1"), ("sightings", "Sighting 3")]
     im = r.new_row("photos", {"SigNo": s1["SightNo"], "Camera": "Camera 1", "FrameStart": "120", "FrameEnd": "100"})["row"]
     # the image for 1 covers its resight 3 too (links to resights are off); the backwards frames are an error
-    assert broken() == [("photos", "Photos 1")]
+    assert broken() == [("photos", "photos_1")]
     issue = next(i for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
     assert issue["level"] == "error" and issue["column"] == "FrameEnd"
     r.edit("photos", im["RowID"], {"FrameEnd": "140"})
@@ -4626,7 +4566,7 @@ def test_photos_preset_and_rules_on_template_tables(tmp_path):
     r.edit("sightings", s2["RowID"], {"Images": "Video"})
     v = next(i for i in qc.run_qc(r)["issues"] if i["check"] == "Rules")
     assert v["label"] == "Sighting 2" and v["column"] == "SightNo" and "no Photos row" in v["message"]
-    # the rule's test in Tools → Rules counts too
+    # the rule's test in Template → Rules counts too
     st = R.LinkCounter({"sightings": r.tables["sightings"].rows, "photos": r.tables["photos"].rows})
     assert [st.count("sightings", x, "photos") for x in r.tables["sightings"].rows] == [1, 0, 1]
 
@@ -4645,7 +4585,7 @@ def test_audio_csv_events_id_and_image_codes(tmp_path):
     assert schema.column("events", "Table")["hidden"]
     r.new_row("other_events", {"EventType": "Other"})
     rows = read_csv(r.export(["events"]))
-    assert rows[0]["Table"] == "Events" and rows[0]["EventNo"] == "1"
+    assert rows[0]["Table"] == "Events" and rows[0]["EventNo"] == "event_1"
     s = r.new_row("sightings", {"Species": "Humpback whale", "Count": "1"})["row"]
     im = r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1", "ImageCode": "Left head; Left body"})["row"]
     assert im["ImageCode"] == "Left head; Left body"
@@ -4676,7 +4616,7 @@ def test_own_lists_metadata_and_link_resights_setting(tmp_path):
     assert r.cfg.custom_lists and r.cfg.lists["cameras"][0]["name"] == "Nikon D850"      # kept by a tables save
     with pytest.raises(ValueError, match="cameras"):
         r.cfg.save_custom_lists([])                                                     # Photos's Camera uses it
-    r.cfg.save_list("cameras", [{"name": "Nikon D850"}, {"name": "Sony A1"}])            # Survey → Dropdowns → Save
+    r.cfg.save_list("cameras", [{"name": "Nikon D850"}, {"name": "Sony A1"}])            # Template → Dropdowns → Save
     assert [x["name"] for x in r.cfg.lists["cameras"]] == ["Nikon D850", "Sony A1", "Other"]
     t = TP.read_template(TP.unzip(TP.make_zip(r.cfg)))                                 # in the template
     assert "cameras" in t["csv"]["tables.json"] and not t["problems"]
@@ -4689,8 +4629,8 @@ def test_own_lists_metadata_and_link_resights_setting(tmp_path):
     assert not any(i["tab"] == "photos" and i["column"] == "Camera" and i["check"] == "Values from the lists" for i in issues)
     r.edit("photos", row["RowID"], {"Camera": "Leica"})
     assert any(i["tab"] == "photos" and i["column"] == "Camera" and i["check"] == "Values from the lists" for i in qc.run_qc(r)["issues"])
-    assert "link_resights" not in C.LOCKED_SETTINGS
-    r.cfg.save_settings({"link_resights": True})                                        # during the survey
+    assert "link_resights" in C.LOCKED_SETTINGS                                       # 0.95: locked again
+    r.cfg.save_settings({"link_resights": True})                                        # (the server refuses it during a survey)
     import zipfile
 
     def meta_fields():
@@ -4976,7 +4916,7 @@ def test_instrument_columns(tmp_path):
 
 
 def test_effort_alt_copy_forward_rules_effort_and_inserted_heading(tmp_path):
-    """0.84: Effort has Alt (filled from the default observer altitude, not copied); Survey → Tables → Effort: Copy
+    """0.84: Effort has Alt (filled from the default observer altitude, not copied); Template → Tables → Effort: Copy
     forward per column; a rule on Sightings can test @effort, the effort in force; an inserted row gets a heading;
     the Alt column has no Settings choice any more; Other isn't flagged by a check of its own."""
     from spyhop import qc, rules as R, tables as T
@@ -5041,11 +4981,11 @@ def test_web_copy_of_a_template_keeps_everything():
 
 
 def test_official_templates_index(tmp_path, monkeypatch):
-    """0.85: Survey → Templates → Official templates reads the spyhop-templates repository's index.json."""
+    """0.85: Template → Current → Official templates reads the spyhop-templates repository's index.json."""
     from spyhop import templates
     assert templates.official_index_url() == "https://raw.githubusercontent.com/hansenjohnson/spyhop-templates/main/index.json"
     (tmp_path / "index.json").write_text(json.dumps({"format": 1, "templates": [
-        {"name": "narwc", "version": "2.2", "description": "NARWC", "min_spyhop": "0.90.0", "file": "zips/narwc.spyhop-template.zip"},
+        {"name": "narwc", "version": "3.0", "description": "NARWC", "min_spyhop": "0.95.0", "file": "zips/narwc.spyhop-template.zip"},
         {"name": "later", "version": "1.0", "min_spyhop": "99.0", "file": "zips/later.spyhop-template.zip"},
         {"name": "broken"}]}), encoding="utf-8")
     monkeypatch.setenv("SPYHOP_OFFICIAL_TEMPLATES", (tmp_path / "index.json").as_uri())
@@ -5139,7 +5079,7 @@ def test_088_refs_veshdg_yesno_merged_codes_and_events(tmp_path):
     s = r.edit("sightings", s["RowID"], {"AnHead": "90"})["row"]
     assert s["AnHeadRef"] == r.cfg.settings.get("bearing_reference", "M")
     e = r.new_row("effort", {"Effort": "ON", "Glare": "None"})["row"]
-    assert e["GlareRef"] == "" and e["VesHdg"] == "45"
+    assert e["GlareRef"] == "NA" and e["VesHdg"] == "45"            # 0.94: Glare None → Gref NA
     # VesHdg
     for tab in ("sightings", "effort"):
         c = schema.column(tab, "VesHdg")
@@ -5228,7 +5168,7 @@ def test_090_effno_no_prefix_and_cog_heading_warning(tmp_path):
     from spyhop import tables as T, qc
     assert schema.TABS["effort"]["seq"] == "EffNo" and schema.column("effort", "Segment") is None
     r = Recorder(tmp_path)
-    r.cfg.save_tables([{**T.preset("drones"), "number": {"column": "Flight"}}])      # 0.93: the preset has D again
+    r.cfg.save_tables([{**T.preset("drones"), "number": {"column": "Flight", "prefix": ""}}])      # 0.94: none
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,0.4,045.0,041126,14.5,W"))
     r.start_survey("T90", {"platform_type": "Shipboard"})
     assert not schema.TABS["drones"]["prefix"]
@@ -5309,39 +5249,91 @@ def test_092_events_on_the_map_and_template_lock(tmp_path):
         can_read_body = True
         async def json(self): return self.body
     for rq in (lambda: a.save_tables(Req({"tables": tabs})), lambda: a.save_list(Req({"list": "species", "rows": [{"name": "X"}]}))):
-        with pytest.raises(ValueErrorMsg, match="survey is under way"):
+        with pytest.raises(ValueErrorMsg, match="locked while a survey is open"):
             asyncio.run(rq())
     r.end_survey()
-    with pytest.raises(ValueErrorMsg, match=r"A survey is open, .*until it's closed \(Survey → Close Survey…\)"):
+    with pytest.raises(ValueErrorMsg, match=r"close the survey \(Survey → Close Survey…\)"):
         asyncio.run(a.save_tables(Req({"tables": tabs})))
     r.close_survey()
     asyncio.run(a.save_tables(Req({"tables": tabs})))
 
 
-def test_093_number_prefix_and_no_skip(tmp_path):
-    """0.93: a table's number prefix (D → D1; saved as 1) in the Log, labels, the overlay and typed links; no Skip
-    option for a table's own columns."""
-    from spyhop import tables as T
+def test_093_094_row_identifiers_and_no_skip(tmp_path):
+    """0.94: a table's rows are No 1, 2, 3… (typed ones like 1B allowed), shown with the table's prefix (its key and _
+    unless set; any characters but spaces ; , #) outside the table: the Log, labels, the overlay, typed links.
+    0.93: no Skip option for a table's own columns."""
+    from spyhop import tables as T, qc
     from spyhop.server import App
     r = App(tmp_path).rec
     dr, blow = T.preset("drones"), T.preset("blow")
-    assert dr["number"] == {"column": "Flight", "prefix": "D"}
-    assert T.preset("other_events")["number"] == {"column": "EventNo"}
-    bad = dict(dr, number={"column": "Flight", "prefix": "D1"})
-    assert any("prefix" in p for p in T.clean({"tables": [bad]})[1])
+    assert dr["number"] == {"column": "No"} and T.preset("other_events")["number"] == {"column": "No", "prefix": "event_"}
+    assert any("prefix" in p for p in T.clean({"tables": [dict(dr, number={"column": "No", "prefix": "a b"})]})[1])
+    assert not T.clean({"tables": [dict(dr, number={"column": "No", "prefix": "UAS-flight.2026_"})]})[1]
     blow["columns"][0] = dict(blow["columns"][0], skip=True)
     tabs, probs = T.clean({"tables": [dr, blow]})
     assert not probs, probs
-    assert tabs[0]["number"]["prefix"] == "D" and not any("skip" in c for t in tabs for c in t["columns"])
+    assert tabs[0]["number"] == {"column": "No", "prefix": "drones_"} and not any("skip" in c for t in tabs for c in t["columns"])
     r.cfg.save_tables(tabs)
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
-    r.start_survey("T93", {"platform_type": "Shipboard"})
-    assert schema.TABS["drones"]["prefix"] == "D" and schema.column("drones", "Flight")["prefix"] == "D"
+    r.start_survey("T94", {"platform_type": "Shipboard"})
+    assert schema.TABS["drones"]["prefix"] == "drones_" and "prefix" not in schema.column("drones", "No")
     d = r.new_row("drones", {"Aircraft": "Other"})["row"]
-    assert d["Flight"] == "1"                                    # saved plain
+    assert d["No"] == "1"                                        # plain in the table
     ev = next(x for x in r.tables["events"].rows if x["SrcTab"] == "drones")
-    assert ev["EventNo"] == "D1"
+    assert ev["EventNo"] == "drones_1"                           # with the prefix outside it
     b = r.new_row("blow", {})["row"]
-    b = r.edit("blow", b["RowID"], {"Flight": "D1"})["row"]       # a typed D1 links Drones' 1
+    b = r.edit("blow", b["RowID"], {"Flight": "drones_1"})["row"]       # a typed drones_1 links Drones' 1
     assert b["Flight"] == "1"
-    assert "Drone flight D1" in r.gpx([])
+    assert "Drone flight drones_1" in r.gpx([])
+    # typed identifiers: 1B, 2P…; new rows count on from the highest number
+    r.edit("drones", d["RowID"], {"No": "1B"})
+    d2 = r.new_row("drones", {"Aircraft": "Other"})["row"]
+    assert d2["No"] == "2"
+    r.edit("drones", d2["RowID"], {"No": "2P"})
+    assert r.new_row("drones", {"Aircraft": "Other"})["row"]["No"] == "3"
+    with pytest.raises(ValueErrorMsg, match="without spaces"):
+        r.edit("drones", d2["RowID"], {"No": "2 P"})
+    b = r.edit("blow", b["RowID"], {"Flight": "drones_2P"})["row"]
+    assert b["Flight"] == "2P" and not r.parse_value("blow", "Flight", "2P", b)[1]      # found: no warning
+    issues = [i for i in qc.run_qc(r)["issues"] if i["tab"] == "drones" and i["check"] in ("Unique numbers", "Valid numbers")]
+    assert not issues, issues
+    r.edit("drones", d2["RowID"], {"No": "1B"})
+    assert any(i["check"] == "Unique numbers" and "1B" in i["message"] for i in qc.run_qc(r)["issues"])
+
+
+def test_094_na_in_every_cell(tmp_path):
+    """0.94: NA is allowed in every cell a person fills in (whatever its list), and everything downstream copes:
+    sighting positions, the Error check, the exports, the NARWC check. Glare None → Gref NA too."""
+    from spyhop import tables as T, narwc, qc
+    from spyhop.recorder import NO_NA_TYPES, NO_NA_KEYS
+    r = Recorder(tmp_path)
+    r.cfg.save_tables([T.preset("drones"), T.preset("blow"), T.preset("acoustics")])
+    r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    r.start_survey("NA", {"platform_type": "Shipboard"})
+    r.new_row("effort", {"Effort": "ON"})
+    r.new_row("sightings", {"Species": "Humpback whale", "Bearing": "10", "Distance": "1"})
+    for k in schema.CUSTOM:
+        r.new_row(k, {})
+    for tab in ("sightings", "effort", *schema.CUSTOM):
+        row = r.tables[tab].rows[-1]
+        for c in schema.TABS[tab]["columns"]:
+            if c.get("readonly") or c["type"] in NO_NA_TYPES or c["key"] in NO_NA_KEYS or c["key"] == "Glare":
+                continue
+            if tab == "effort" and c["key"] in ("GlareStart", "GlareEnd", "GlareRef"):
+                continue
+            res = r.edit(tab, row["RowID"], {c["key"]: "na"})
+            assert res["row"][c["key"]] == "NA", (tab, c["key"], res["row"][c["key"]])
+    e = r.tables["effort"].rows[-1]
+    e = r.edit("effort", e["RowID"], {"Glare": "None"})["row"]
+    assert (e["GlareStart"], e["GlareEnd"], e["GlareRef"]) == ("NA", "NA", "NA")
+    e = r.edit("effort", e["RowID"], {"Glare": "NA"})["row"]
+    assert e["Glare"] == "NA"
+    sp = r.edit("effort", e["RowID"], {"Glare": "Severe"}) if "Severe" in (r.list_values("glare") or []) else None
+    if sp:
+        assert sp["row"]["GlareRef"] == ""
+    res = qc.run_qc(r)
+    na = [i for i in res["issues"] if "“NA”" in i.get("message", "") or "'NA'" in i.get("message", "")]
+    assert not na, na[:3]
+    r.export()
+    r.export(["merged", "merged_combined", "events", "gpx", "geojson"])
+    narwc.check(r.cfg.survey_dir(r.survey["prefix"]))

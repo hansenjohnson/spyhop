@@ -16,14 +16,16 @@ const { chromium } = require('playwright');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
   await api('/api/survey/end', {}); await api('/api/survey/close', {}); await p.reload(); await p.waitForTimeout(2000);
 
-  await step('Survey: Current, Saved, Data collection, Dropdowns, Tables, Templates; Rules in Tools', async () => {
+  await step('Survey: Current, Saved; Template: the template’s tabs (0.95)', async () => {
     const top = await p.locator('#util-tabs button').allTextContents();
-    if (top.join('|') !== 'Survey|Settings|Tools') throw new Error(top.join('|'));
+    if (top.join('|') !== 'Survey|Template|Settings|Tools') throw new Error(top.join('|'));
     const srv = await p.locator('#subtabs button[data-group=srv]').allTextContents();
-    if (srv.join('|') !== 'Current|Saved|Data collection|Dropdowns|Tables|Templates') throw new Error(srv.join('|'));
+    if (srv.join('|') !== 'Current|Saved') throw new Error(srv.join('|'));
+    const tpl = await p.locator('#subtabs button[data-group=tpl]').allTextContents();
+    if (tpl.join('|') !== 'Current|Data collection|Dropdowns|Tables|Rules|Resights|Exports|Shortcuts') throw new Error(tpl.join('|'));
     const tools = await p.locator('#subtabs button[data-group=tools]').allTextContents();
-    if (tools.indexOf('Error check') !== tools.indexOf('Rules') + 1) throw new Error(tools.join('|'));   // 0.73: Rules first
-    if ((await p.locator('#subtabs button[data-group=config]').allTextContents()).includes('Rules')) throw new Error('Rules in Settings');
+    if (tools.includes('Rules')) throw new Error(tools.join('|'));
+    if ((await p.locator('#subtabs button[data-group=config]').allTextContents()).includes('Shortcuts')) throw new Error('Shortcuts in Settings');
     await p.evaluate(() => wsr.showTab('reminders'));
     await p.click('#util-tabs button[data-group=srv]'); await p.waitForTimeout(300);
     if (!(await p.locator('#pane-survey.active').count())) throw new Error('Survey (no survey open) should open Current');
@@ -81,10 +83,10 @@ const { chromium } = require('playwright');
     await p.reload(); await p.waitForTimeout(2500);
     await p.evaluate(() => wsr.showTab('dropdowns')); await p.waitForTimeout(300);
     const locked = await p.locator('#subtabs button.tpl-tab.locked').evaluateAll((bs) => bs.map((x) => x.dataset.tab));
-    if (locked.join('|') !== 'datacollection|dropdowns|tablesconfig|templates') throw new Error(locked.join('|'));
-    if (!(await p.isVisible('#tpl-banner'))) throw new Error('no banner');
+    if (locked.join('|') !== 'templates|datacollection|dropdowns|tablesconfig') throw new Error(locked.join('|'));
+    if (!(await p.isVisible('#dd-locked'))) throw new Error('no lock note');      // 0.94: the note in each tab (no banner)
     await p.evaluate(() => wsr.showTab('survey')); await p.waitForTimeout(200);
-    if (await p.isVisible('#tpl-banner')) throw new Error('banner over Current');
+    if (await p.locator('#tpl-banner').count()) throw new Error('the old banner');
     await p.evaluate(() => wsr.runQc()); await p.waitForTimeout(1500);
     const head = (await p.locator('#sf-qc').innerText()).trim();
     if (!/^Check\b/.test(head)) throw new Error(head);
@@ -97,7 +99,7 @@ const { chromium } = require('playwright');
 
   await step('Events: the ID goes to the event’s own row', async () => {
     const chip = p.locator('#pane-events td[data-key=EventNo] .link-chip').first();
-    if ((await chip.innerText()).trim() !== '1') throw new Error(await chip.innerText());
+    if ((await chip.innerText()).trim() !== 'event_1') throw new Error(await chip.innerText());     // 0.94: the prefix
     await chip.click(); await p.waitForTimeout(500);
     if (!(await p.locator('#pane-other_events').isVisible())) throw new Error('not in Other events');
   });

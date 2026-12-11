@@ -44,7 +44,7 @@ const path = require('path');
     if (!(await p.locator('#tabs button[data-tab=recordings]').isVisible()) || !(await p.locator('#subtabs button[data-tab=voicesettings]').count())) throw new Error('not back');
   });
 
-  await step('The NARWC template: Log hidden, audio off, Photos without Cine; the Description wraps', async () => {
+  await step('The NARWC template: Photos without Cine, its rules; this computer’s settings untouched; the Description wraps', async () => {
     await api('/api/survey/end', {}); await api('/api/survey/close', {}); await p.reload(); await p.waitForTimeout(2500);
     fs.mkdirSync('/tmp/wsrdata/templates/saved', { recursive: true });
     fs.copyFileSync(path.join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc.spyhop-template.zip');
@@ -60,9 +60,9 @@ const path = require('path');
     await api('/api/templates/use', { token: chk.token });
     await p.reload(); await p.waitForTimeout(2500);
     const s = (await boot()).config;
-    if (s.settings.event_log !== 'hide' || s.settings.audio !== false) throw new Error(JSON.stringify([s.settings.event_log, s.settings.audio]));
+    // 0.95: a template no longer sets this computer's Log tab or audio (0.80–0.94 it hid the Log and switched audio off)
+    if (s.settings.event_log !== 'auto' || s.settings.audio !== true) throw new Error(JSON.stringify([s.settings.event_log, s.settings.audio]));
     if (s.lists.photos.map((r) => r.name).join('|') !== 'None|Photos|Video|Photos and video') throw new Error(s.lists.photos.map((r) => r.name).join('|'));
-    if (await p.locator('#tabs button[data-tab=events]').isVisible() || await p.locator('#tabs button[data-tab=recordings]').isVisible()) throw new Error('Log or Audio shown');
     if ((s.rules || []).length !== 9) throw new Error('rules ' + (s.rules || []).length);
   });
 

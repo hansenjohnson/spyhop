@@ -86,7 +86,7 @@ DEFAULT_LISTS: dict[str, tuple[list[str], list[list[str]]]] = {
         ["CTD cast", "CTD", "blue", "yes"],
         ["Drifter deployed", "DRFD", "deepskyblue", "yes"],
         ["Drifter recovered", "DRFR", "deepskyblue", "yes"],
-        ["Drone flight", "UAS", "darkviolet", "yes"],          # 0.65: one per flight (Survey → Tables → Drones)
+        ["Drone flight", "UAS", "darkviolet", "yes"],          # 0.65: one per flight (Template → Tables → Drones)
         ["Acoustic drifter", "ACDR", "deepskyblue", "yes"],   # 0.65: one per deployment (Tables → Acoustics)
         ["Tag deployed", "TAG", "crimson", "yes"],
         ["Tagging attempt", "TAGA", "lightcoral", "yes"],
@@ -293,7 +293,7 @@ DEFAULT_SHORTCUTS = ["combo", "action", "prefill", "focus"], [
 ]
 RECORD_TARGETS = ("sightings", "effort", "events", "note")      # 0.64: record:<target> (0.68: events → Events; also any custom table)
 
-# what each list's columns are called in Survey → Dropdowns, and which must be unique
+# what each list's columns are called in Template → Dropdowns, and which must be unique
 LIST_COLUMNS = {
     "species": {"name": "Label", "code": "Code", "definition": "Definition", "group": "Group", "scientific_name": "Scientific name",
                 "shown": "Shown", "color": "Color"},
@@ -320,10 +320,10 @@ LOCKED_LISTS = ("species", "event_types", "crew", "behaviors", "cues", "effort",
                 "glare", "count_precision", "id_reliability", "photos", "reticles")
 # settings that change recorded or calculated data: locked during an active survey too
 # (0.45: the trackline-break settings are gone: the trackline breaks only at ERROR rows in the Effort table)
+# 0.95: links to resights locked again (it changes what a link stores; 0.73–0.94 a preference); Monitoring all species and
+# the export tool settings are in the template but unlocked (Template → Exports; 0.77–0.94 locked)
 LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)",
-                   "altitude_unit": "Altitude unit", "all_species": "Survey watched for every species in the list",
-                   "narwc_export": "Export tool settings"}     # 0.77: an export tool's format and field mapping (template data part)
-# (0.73: link_resights is a preference in Settings → General → Resights, no longer locked)
+                   "altitude_unit": "Altitude unit", "link_resights": "Links to resights"}
 UNIQUE_COLUMNS = {"name"}           # 0.75: codes may repeat (several labels can export as one code)
 # 0.40: lists with Other, the placeholder for an entry missing from the list. 0.75: the coded lists of conditions and
 # confidence (visibility, weather, cloud, sea state, glare, count precision, ID reliability, photos, animal heading)
@@ -451,7 +451,8 @@ DEFAULT_DISPLAY = {
 }
 
 DEFAULT_SETTINGS = {
-    # --- shared: kept in templates/current/spyhop-config.json and carried by templates (SHARED_SETTINGS)
+    # --- 0.95: only SHARED_SETTINGS are kept in templates/current/spyhop-config.json and carried by templates; the rest
+    # are this computer's (spyhop-local.json)
     "latlon_format": "DDM",
     "timezone": "local",            # local | UTC | auto (from the position) | UTC±hh:mm
     "bearing_reference": "M",
@@ -559,55 +560,16 @@ DEFAULT_SETTINGS = {
 }
 
 # settings a team shares, with their names in the check before using a template
+# 0.95: what a template carries is only what defines the data and the team's protocol (0.40–0.94: most settings, the
+# map display, saved reports, GPS / NMEA inputs and map feeds too; those are now this computer's own, in
+# spyhop-local.json). Locked while a survey is open: LOCKED_SETTINGS; the rest of these can change at any time.
 SHARED_SETTINGS = {
-    "latlon_format": "Lat/lon format",
-    "timezone": "Clock",
-    "bearing_reference": "Bearing reference",
-    "distance_unit": "Distance unit",
-    "map_distance_unit": "Map distance unit",
-    "unit_guess": "Guess the distance unit",
-    "unit_guess_below": "Guess: below (Dist)", "unit_guess_small": "Guess: unit below",
-    "unit_guess_above": "Guess: above (Dist)", "unit_guess_large": "Guess: unit above",
     "mag_variation": "Magnetic variation",
     "tracking_interval": "Track point every (s)",
     "altitude_unit": "Altitude unit",
-    "all_species": "Survey watched for every species in the list",
     "link_resights": "Links to resights",
+    "all_species": "Survey watched for every species in the list",
     "resight_combine": "Combining resights",
-    "reminders": "Reminders",
-    "voice_mode": "Voice: start and stop",
-    "voice_quiet_s": "Voice: stop after quiet (s)",
-    "voice_preroll_s": "Voice: pre-roll (s)",
-    "voice_max_s": "Voice: longest recording (s)",
-    "voice_format": "Voice: file format",
-    "voice_beeps": "Voice: beeps",
-    "voice_backup": "Voice: record the whole survey",
-    "voice_backup_format": "Voice: backup format",
-    "voice_scripts": "Voice: scripts",
-    "voice_unsure": "Voice: unsure values",
-    "voice_words": "Voice: extra words",
-    "voice_highpass": "Voice: cut low rumble for speech to text",
-    "reminder_sound": "Reminder sound",
-    "battery_warn": "Battery warning",
-    "battery_warn_pct": "Battery warning below (%)",
-    "battery_warn_unplug": "Battery warning when unplugged",
-    "keep_awake": "Keep the computer awake",
-    "keep_screen_on": "Keep the screen on",
-    "nmea_log_enabled": "Raw NMEA log",
-    "nmea_log_timestamps": "Raw NMEA log time stamps",
-    "observer_altitude": "Default observer altitude",
-    "altitude_source": "New rows' Alt",
-    "event_log": "Log tab",
-    "audio": "Audio recording",
-    "entry_tab": "Entry tab",
-    "qc_auto_minutes": "Error check automatically (min)",
-    "tracker_stale_min": "Trackers greyed out after (min)",
-    "nav_arrival_nm": "Navigation: arrival distance (nm)",
-    "nav_auto_advance": "Navigation: go on to the next waypoint",
-    "nav_average_s": "Navigation: average speeds over (s)",
-    "nav_eta_mode": "Navigation: ETAs from",
-    "nav_eta_speed_kn": "Navigation: fixed speed (kn)",
-    "nav_show_box": "Navigation: box on the map",
     "narwc_export": "Export tool settings",
 }
 EXPORT_TOOLS = ("narwc",)          # 0.76: the export tools Settings → General can show (spyhop/narwc)
@@ -1000,7 +962,7 @@ class Config:
             return ""
 
     def save_tables(self, items) -> list[dict]:
-        """Replace the custom tables (Survey → Tables). Raises ValueError listing every problem."""
+        """Replace the custom tables (Template → Tables). Raises ValueError listing every problem."""
         from . import tables as T
         tabs, problems = T.clean({"tables": items, "lists": self.custom_lists}, lists=set(DEFAULT_LISTS),
                                  event_types=[r["name"] for r in self.lists.get("event_types", [])])
@@ -1087,13 +1049,16 @@ class Config:
             self.tables_path.parent.mkdir(parents=True, exist_ok=True)
             self.tables_path.write_text(T.dump(T.clean([T.preset("other_events")])[0]), encoding="utf-8")
         if not self.config_path.exists():
+            _write_json(self.config_path, {"spyhop_template": TEMPLATE_FORMAT, "history": []})
+        local = _read_json(self.local_path)
+        if "reports" not in local:                        # 0.95: the starting reports are this computer's (were the template's)
             reps = {}
-            for p in sorted((Path(__file__).parent / "report_defs").glob("*.json")):     # the starting reports
+            for p in sorted((Path(__file__).parent / "report_defs").glob("*.json")):
                 try:
                     reps[p.name] = json.loads(p.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     pass
-            _write_json(self.config_path, {"spyhop_template": TEMPLATE_FORMAT, "history": [], "reports": reps})
+            _write_json(self.local_path, {**local, "reports": reps})
         readme = self.charts_dir / "README.txt"
         if not readme.exists():
             self.charts_dir.mkdir(parents=True, exist_ok=True)
@@ -1160,7 +1125,7 @@ class Config:
         return without_colors(new) == without_colors(old)
 
     def save_list(self, name: str, rows: list[dict]) -> list[dict]:
-        """Replace a drop-down list (Survey → Dropdowns). Raises ValueError listing the problems."""
+        """Replace a drop-down list (Template → Dropdowns). Raises ValueError listing the problems."""
         if name not in DEFAULT_LISTS:
             mine = [dict(x) for x in self.custom_lists]           # 0.73: one of the team's own lists
             for x in mine:
@@ -1240,7 +1205,7 @@ class Config:
         return out
 
     def save_shortcuts(self, rows: list[dict], tabs: dict | None = None) -> list[dict]:
-        """Replace the keyboard shortcuts (Settings → Shortcuts). `tabs` maps data tabs to their column keys,
+        """Replace the keyboard shortcuts (Template → Shortcuts). `tabs` maps data tabs to their column keys,
         to check pre-fills. Raises ValueError listing the problems."""
         out, problems, seen = [], [], {}
         for i, r in enumerate(rows or [], 1):
@@ -1300,7 +1265,7 @@ class Config:
             self.rules, self.rule_problems = [], []
 
     def save_rules(self, rows: list[dict]) -> list[dict]:
-        """Replace the rules (Tools → Rules). Raises ValueError listing the problems."""
+        """Replace the rules (Template → Rules). Raises ValueError listing the problems."""
         from . import rules as R
         problems, out = [], []
         for i, r in enumerate(rows or [], 1):
@@ -1373,12 +1338,11 @@ class Config:
         self.doc = doc
         shared = doc.get("settings") if isinstance(doc.get("settings"), dict) else {}
         s.update({k: v for k, v in shared.items() if k in SHARED_SETTINGS})
-        if isinstance(doc.get("map_feeds"), list):
-            s["online_feeds"] = [f for f in doc["map_feeds"] if isinstance(f, dict)]
-        if isinstance(doc.get("online_overlays"), dict):
-            s["online_display"] = doc["online_overlays"]
-        if isinstance(doc.get("nmea_inputs"), list):
-            s["nmea_sources"] = merge_inputs(s.get("nmea_sources") or [], doc["nmea_inputs"])
+        # 0.95: map feeds, online overlays, map display and saved reports are this computer's (were in the template)
+        if isinstance(local.get("map_feeds"), list):
+            s["online_feeds"] = [f for f in local["map_feeds"] if isinstance(f, dict)]
+        if isinstance(local.get("online_overlays"), dict):
+            s["online_display"] = local["online_overlays"]
         s["nmea_sources"] = clean_inputs(s.get("nmea_sources"))
         s["timezone"] = clean_timezone(s.get("timezone"))
         try:
@@ -1387,10 +1351,10 @@ class Config:
             s["reminders"] = [dict(r) for r in DEFAULT_SETTINGS["reminders"]]
         self.settings = s
         display = dict(DEFAULT_DISPLAY)
-        if isinstance(doc.get("map_display"), dict):
-            display.update({str(k): str(v) for k, v in doc["map_display"].items()})
+        if isinstance(local.get("map_display"), dict):
+            display.update({str(k): str(v) for k, v in local["map_display"].items()})
         self.display = display
-        self.reports = {str(k): v for k, v in doc["reports"].items()} if isinstance(doc.get("reports"), dict) else {}
+        self.reports = {str(k): v for k, v in local["reports"].items()} if isinstance(local.get("reports"), dict) else {}
         self.history = [e for e in doc.get("history") or [] if isinstance(e, dict)]
 
     def _config_doc(self) -> dict:
@@ -1402,13 +1366,7 @@ class Config:
             "spyhop_template": TEMPLATE_FORMAT,
             "history": self.history,
             "settings": {k: s.get(k) for k in SHARED_SETTINGS},
-            "nmea_inputs": [input_definition(x) for x in s.get("nmea_sources") or [] if isinstance(x, dict) and x.get("type") in TEMPLATE_INPUTS],
-            "map_feeds": s.get("online_feeds") or [],
-            "map_display": dict(self.display),
-            "reports": self.reports,
         })
-        if s.get("online_display"):
-            doc["online_overlays"] = s["online_display"]
         return doc
 
     def save(self):
@@ -1417,7 +1375,11 @@ class Config:
         _write_json(self.config_path, self.doc)
         local = {k: v for k, v in self.settings.items() if k not in SHARED_SETTINGS
                  and k not in ("online_feeds", "online_display")}
-        _write_json(self.local_path, {"settings": local, "current_survey": self.survey_record})
+        out = {"settings": local, "current_survey": self.survey_record, "map_display": dict(self.display),
+               "reports": self.reports, "map_feeds": self.settings.get("online_feeds") or []}     # 0.95: this computer's
+        if self.settings.get("online_display"):
+            out["online_overlays"] = self.settings["online_display"]
+        _write_json(self.local_path, out)
 
     def save_settings(self, updates: dict | None = None):
         if updates and "reminders" in updates:

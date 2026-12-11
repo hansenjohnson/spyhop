@@ -1,6 +1,6 @@
 """0.89: combining a sighting and its resights into one record (one row per group of animals).
 
-The rules are the template's (setting `resight_combine`, Tools → Resights → Combining resights), the same for every
+The rules are the template's (setting `resight_combine`, Template → Resights → Combining resights), the same for every
 sighting: no value is chosen sighting by sighting. Used by the NARWC export (each group is one record) and by Export
 Data → Merged CSV file, resights combined.
 
@@ -13,7 +13,7 @@ Each rule picks one row of the group for a set of columns, or (Behaviors) combin
   position   Time and position: Time, the platform position and heading, Bearing, Ref, Dist, Unit, Alt, SigLat, SigLon
 Every other column is the first sighting's (blank: the first resight's that has one); SightNo is the first sighting's,
 ResightOf is blank, and Notes are the first sighting's followed by "[Combined with N resights.]" and theirs.
-"Highest" and "most precise" go by the order of the column's drop-down list (Survey → Dropdowns): the first entry of
+"Highest" and "most precise" go by the order of the column's drop-down list (Template → Dropdowns): the first entry of
 ID reliability (Definite) is the most reliable, the first of Count precision (Exact) the most precise, and the last of
 Photos (Photos and video) the highest.
 """

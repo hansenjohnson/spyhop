@@ -255,11 +255,10 @@ class Table:
 
     def next_seq(self, key: str) -> int:
         n = 0
-        for r in self.rows:
-            try:
-                n = max(n, int(float(r.get(key) or 0)))
-            except ValueError:
-                pass
+        for r in self.rows:                    # 0.94: a typed identifier counts by its leading number (2P → 2)
+            m = re.match(r"\d+", str(r.get(key) or ""))
+            if m:
+                n = max(n, int(m.group()))
         return n + 1
 
     def clear(self):

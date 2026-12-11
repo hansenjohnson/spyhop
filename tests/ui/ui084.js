@@ -1,7 +1,7 @@
 // 0.84.0: Settings one setting a line; Guess the distance unit on by default (below 5 → nm, above 5 → m) and its row
 // no longer grey once ticked; the altitude unit says why it's fixed during a survey; Alt in Sightings and Effort (no
 // Altitude column setting); Survey start and end in the layers menu, in step with Settings; no Instrument columns in
-// Settings → Inputs; Survey → Tables → Effort: Copy forward; Effort colors as color names; short cue names; Other not
+// Settings → Inputs; Template → Tables → Effort: Copy forward; Effort colors as color names; short cue names; Other not
 // flagged by the Error check; an inserted sighting gets the vessel heading.
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh   (no survey, the simulator on)
 const { chromium } = require('playwright');
@@ -55,7 +55,7 @@ const { chromium } = require('playwright');
     if (!(await p.evaluate(() => wsr.map.map.hasLayer(wsr.map.layers.surveyLabels)))) throw new Error('the layer is not back on');
   });
 
-  await step('Survey → Tables → Effort: Copy forward, saved where it differs from the default', async () => {
+  await step('Template → Tables → Effort: Copy forward, saved where it differs from the default', async () => {
     await p.evaluate(() => wsr.showTab('tablesconfig')); await p.waitForTimeout(400);
     await p.click('#pane-tablesconfig .tbl-item.builtin-tab[data-key=effort] .tbl-name'); await p.waitForTimeout(300);
     const heads = await p.locator('#tbl-builtin thead th').allInnerTexts();

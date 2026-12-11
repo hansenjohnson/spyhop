@@ -1,5 +1,5 @@
 // 0.81.0: Effort codes written in; no AphiaID in Species; (0.82: the altitude settings went back to Settings → General: ui082);
-// Effort's Area (was Block) in Survey → Tables; Settings → General stays where it was scrolled after a change; unticking
+// Effort's Area (was Block) in Template → Tables; Settings → General stays where it was scrolled after a change; unticking
 // Export tools → NARWC hides Tools → NARWC (even after using the NARWC template, which ticks it).
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
@@ -32,7 +32,7 @@ const fs = require('fs');
     if (photos !== 'None|Photos|Video|Photos and video') throw new Error(photos);
   });
 
-  await step('Effort has Area (exported as BLOCK) and Stratum in Survey → Tables, no Block', async () => {
+  await step('Effort has Area (exported as BLOCK) and Stratum in Template → Tables, no Block', async () => {
     const eff = (await boot()).config.table_builtins?.effort;
     await p.evaluate(() => wsr.showTab('tablesconfig')); await p.waitForTimeout(400);
     await p.click('#pane-tablesconfig .tbl-item.builtin-tab[data-key=effort] .tbl-name'); await p.waitForTimeout(300);

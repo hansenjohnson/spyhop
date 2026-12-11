@@ -78,7 +78,7 @@ export class ResightTool {
     const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
 
     const setup = sec('Dive and surfacing behaviors',
-      el('p', { class: 'hint help' }, 'A dive time runs from a resight with a dive behavior to the next resight with the first-surfacing behavior (the latest dive, if several come first). The behaviors come from Survey → Dropdowns → Behaviors.'),
+      el('p', { class: 'hint help' }, 'A dive time runs from a resight with a dive behavior to the next resight with the first-surfacing behavior (the latest dive, if several come first). The behaviors come from Template → Dropdowns → Behaviors.'),
       el('div', { class: 'grid2' },
         el('label', { class: 'row' }, 'First surfacing behavior', el('select', { id: 'rs-surface', onchange: (e) => app.saveDisplay({ resight_surface_behavior: e.target.value }) },
           ['', ...beh].map((b) => el('option', { value: b, selected: b === surface }, b || '—'))))),
@@ -129,15 +129,15 @@ export class ResightTool {
         `${res.length} sighting${res.length === 1 ? '' : 's'} with resights. `,
         allDives.length ? `${allDives.length} dive${allDives.length === 1 ? '' : 's'}, mean ${fmtDuration(mean(allDives))} (${fmtDuration(Math.min(...allDives))}–${fmtDuration(Math.max(...allDives))}). ` : 'No dives found yet. ',
         'Speeds use the animals’ positions (SigLat/SigLon, worked out from the bearing and distance; the platform’s position when there was none), so errors in the distance estimates show up as speed, most of all over short intervals. Average swim speed follows the resights in turn; net speed is the straight line from the first sighting to the last resight.') : null,
-      el('div', { id: 'rs-combined' }),
       setup);
-    this.loadCombined();
   }
 
   // 0.89: Combining resights: the template's rules for making one record of a sighting and its resights (the NARWC
   // export, Export Data → Merged CSV file, resights combined), the same for every sighting (0.77–0.88: a value chosen
   // per sighting, NARWC only), and what they give for this survey's sightings with resights
+  // 0.95: shown in Template → Resights (0.89–0.94: Tools → Resights); the list only with a survey open
   async loadCombined() {
+    if (!this.app.S.survey) { this.combined = 'none'; this.renderCombined(); return; }
     if (this._combinedBusy) return;
     this._combinedBusy = true;
     try { this.combined = (await api('/api/resights/combined')).groups; } catch { this.combined = null; }
@@ -158,12 +158,13 @@ export class ResightTool {
     const info = this.app.S.config.combine_info || {};
     const rules = this.app.S.config.settings.resight_combine || {};
     const sec = (title, ...kids) => el('section', { class: 'settings-sec' }, el('h3', {}, title), ...kids);
-    const help = el('p', { class: 'hint help' }, 'A sighting and its resights become one record in the NARWC export and in Export Data → Merged CSV file, resights combined. These rules say which row each value comes from, the same for every sighting; the sightings themselves aren’t changed. “Most reliable”, “most precise” and “highest” go by the order of the column’s list in Survey → Dropdowns (ID reliability’s first entry is the most reliable, Count precision’s first the most precise, Photos’ last the highest). Every other column is the first sighting’s (or, where it’s blank, the first resight’s that has one), and the notes are combined. The rules are part of the template.');
+    const help = el('p', { class: 'hint help' }, 'A sighting and its resights become one record in the NARWC export and in Export Data → Merged CSV file, resights combined. These rules say which row each value comes from, the same for every sighting; the sightings themselves aren’t changed. “Most reliable”, “most precise” and “highest” go by the order of the column’s list in Template → Dropdowns (ID reliability’s first entry is the most reliable, Count precision’s first the most precise, Photos’ last the highest). Every other column is the first sighting’s (or, where it’s blank, the first resight’s that has one), and the notes are combined. The rules are part of the template, and can change at any time (also during a survey): try them, then export again.');
     const rows = Object.entries(info).map(([k, r]) => el('label', { class: 'row' }, el('span', { class: 'lbl' }, r.label),
       el('select', { 'data-rule': k, id: `rs-rule-${k}`, onchange: (e) => this.setRule(k, e.target.value) },
         Object.entries(r.choices).map(([v, l]) => el('option', { value: v, selected: (rules[k] || r.default) === v }, l)))));
     const G = this.combined;
-    const list = !G ? el('p', { class: 'hint' }, 'Loading…') : !G.length ? el('p', { class: 'hint', id: 'rs-combined-none' }, 'No sightings with resights yet.')
+    const list = G === 'none' ? el('p', { class: 'hint', id: 'rs-combined-none' }, 'Open a survey to see its sightings with resights, combined.')
+      : !G ? el('p', { class: 'hint' }, 'Loading…') : !G.length ? el('p', { class: 'hint', id: 'rs-combined-none' }, 'No sightings with resights yet.')
       : el('div', { class: 'table-scroll' }, el('table', { class: 'summary rs-combined-table', id: 'rs-combined-table' },
         el('thead', {}, el('tr', {}, ['Sighting', 'Resights', ...Object.values(info).map((r) => r.label)].map((h) => el('th', {}, h)))),
         el('tbody', {}, G.map((g) => {

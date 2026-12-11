@@ -1,8 +1,8 @@
-// Survey → Tables (0.65): the template's own data tables (tables.json, its data part). Edited as a draft;
+// Template → Tables (0.65): the template's own data tables (tables.json, its data part). Edited as a draft;
 // Save checks everything and lists every problem at once. Locked while a survey is active.
 // 0.69: Sightings and Effort too: their columns' labels, which are on, which are required, Effort's watch
 // positions and the team's own columns (tables.py: core / feature / position / own).
-import { $, el, api, toast, modal, rowHandle, templateLockText } from './util.js';
+import { $, el, api, toast, modal, rowHandle, templateLockNote } from './util.js';
 
 // 0.67: the column types, grouped in the Type menu
 const TYPE_GROUPS = [
@@ -96,9 +96,8 @@ export class TablesEditor {
         el('button', { id: 'tables-add-blank', onclick: () => this.addBlank() }, '+ Blank table')));
     pane.replaceChildren(
       el('section', { class: 'settings-sec', id: 'tables-section' }, el('h3', {}, 'Tables'),
-        lock ? el('p', { class: 'warnbox', id: 'tables-locked' }, this.S.viewer ? 'View only.'
-          : templateLockText(this.S.survey, 'the tables can’t change')) : null,
-        el('p', { class: 'hint help' }, 'Sightings and Effort are standard tables: relabel their columns, switch off the default columns your team doesn’t record, say which may be left blank, set Effort’s watch positions and add custom columns (click them in the list). The tables after them are your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones’ Flight), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
+        lock ? (this.S.viewer ? el('p', { class: 'warnbox', id: 'tables-locked' }, 'View only.') : templateLockNote('tables-locked')) : null,
+        el('p', { class: 'hint help' }, 'Sightings and Effort are standard tables: relabel their columns, switch off the default columns your team doesn’t record, say which may be left blank, set Effort’s watch positions and add custom columns (click them in the list). The tables after them are your template’s own data tables, after Sightings and Effort in the data pane: e.g. other events, drone flights, CTD casts or samples, each saved as its own CSV in the survey folder. A table’s rows can be events (Drones: each row is a Drone flight; Events: the type is chosen in each row): the Events tab shows every event of these tables in time order, and the map shows them. Link columns hold a sighting’s SigNo or another table’s number (Blow → Drones, shown as drones_1), shown as chips you can click; the Links panel shows what links to the selected row. Tables are part of the template, set up before a survey and fixed during it; each survey keeps a copy of the tables it was recorded with.'),
         (this.S.config.table_problems || []).length ? el('div', { class: 'warnbox' }, el('b', {}, 'tables.json has problems: '), this.S.config.table_problems.join(' ')) : null,
         el('div', { class: 'tbl-layout' }, list, this.selB ? this.builtinForm(this.selB, lock)
           : t ? this.tableForm(t, lock) : el('p', { class: 'hint' }, 'No custom tables yet: add one from a preset, or a blank one.')),
@@ -114,7 +113,8 @@ export class TablesEditor {
     const inp = (label, value, on, attrs = {}) => el('label', { class: 'row' }, label, el('input', { type: 'text', value: value ?? '', disabled: lock, oninput: (e) => on(e.target.value), ...attrs }));
     const ets = (this.S.config.lists.event_types || []).map((r) => r.name);
     t.standard ||= { time: true, position: true, heading: false, notes: true };
-    t.number ||= { column: 'ID' };
+    t.number ||= { column: 'No' };
+    if (t.number.prefix == null) t.number.prefix = `${t.key}_`;     // 0.94: the key and _ by default
     const std = ['time', 'position', 'position_hidden', 'notes'].map((k) => el('label', { class: 'check' },
       el('input', { type: 'checkbox', class: `tbl-std-${k}`, checked: !!t.standard[k], disabled: lock || (k === 'position_hidden' && !t.standard.position),
         onchange: (e) => { t.standard[k] = e.target.checked; this.mark(); if (k === 'position') this.render(); } }),
@@ -124,12 +124,16 @@ export class TablesEditor {
     return el('div', { class: 'tbl-form', 'data-key': t.key },
       el('div', { class: 'grid2' },
         inp('Tab name', t.label, (v) => set('label', v), { id: 'tbl-label' }),
-        inp('Key (no spaces)', t.key, (v) => set('key', v.toLowerCase()), { id: 'tbl-key' }),
+        inp('Key (no spaces)', t.key, (v) => {          // 0.94: a default prefix (key_) follows the key
+          const pf = document.querySelector('#tbl-prefix');
+          if (t.number.prefix === `${t.key}_`) { t.number.prefix = `${v.toLowerCase()}_`; if (pf) pf.value = t.number.prefix; }
+          set('key', v.toLowerCase());
+        }, { id: 'tbl-key' }),
         inp('File name part', t.file, (v) => set('file', v), { id: 'tbl-file', title: '<survey>_<this>.csv' }),
         inp('Number column', t.number.column, (v) => { t.number.column = v; this.mark(); }, { id: 'tbl-numcol' }),
         // 0.93: the prefix is back (D → D1, D2…; saved as 1, 2…)
-        inp('Number prefix', t.number.prefix, (v) => { if (v.trim()) t.number.prefix = v.trim(); else delete t.number.prefix; this.mark(); },
-          { id: 'tbl-prefix', placeholder: 'e.g. D for D1, D2…', title: 'Letters shown before the number (D1, D2…), in the table, the Log, links and on the map. The CSV keeps the plain number.' }),
+        inp('Prefix', t.number.prefix, (v) => { t.number.prefix = v.trim(); this.mark(); },
+          { id: 'tbl-prefix', placeholder: 'none', title: `Shown before a row’s number where it’s referred to outside the table (links, the Log, the map): ${t.number.prefix || 'drone_'}1. The table itself and its CSV show the plain number. Any characters but spaces, ; , or #.` }),
         this.eventField(t, lock, ets),
         this.perParentField(t, lock)),
       el('div', { class: 'grid2 checks' }, std, t.event ? this.mapField(t, lock) : null),
@@ -175,7 +179,7 @@ export class TablesEditor {
     } else if (c.type === 'link' || c.type === 'links') {
       details = el('span', { class: 'inline' },
         el('select', { 'aria-label': 'Links to', disabled: lock, onchange: (e) => { c.target = e.target.value; ch(); } },
-          [['sightings', 'Sightings (SigNo)'], ...this.draft.filter((x) => x !== t).map((x) => [x.key, `${x.label || x.key} (${x.number?.column || 'ID'})`])]
+          [['sightings', 'Sightings (SigNo)'], ...this.draft.filter((x) => x !== t).map((x) => [x.key, `${x.label || x.key} (${x.number?.column || 'No'})`])]
             .map(([v, l]) => el('option', { value: v, selected: (c.target || 'sightings') === v }, l)),
           c.target && c.target !== 'sightings' && !this.draft.some((x) => x.key === c.target) ? el('option', { value: c.target, selected: true }, `${c.target} (not in this template)`) : null),
         txt('where', c.target && c.target !== 'sightings' ? 'only where… e.g. Aircraft is M3T' : 'only where… e.g. Species is Humpback', '15em'));
@@ -384,7 +388,7 @@ export class TablesEditor {
     const need = [...new Set(add.map((x) => x.event?.type).filter((et) => et && !ets.some((r) => r.name === et)))];
     if (need.length) {
       const ok = await modal({ title: `Add ${need.map((x) => `“${x}”`).join(' and ')} to Event types?`,
-        body: el('p', {}, `Each row of ${add.filter((x) => need.includes(x.event?.type)).map((x) => x.label).join(' and ')} is a ${need.join(' / ')} event, so it needs that event type in Survey → Dropdowns → Event types.`),
+        body: el('p', {}, `Each row of ${add.filter((x) => need.includes(x.event?.type)).map((x) => x.label).join(' and ')} is a ${need.join(' / ')} event, so it needs that event type in Template → Dropdowns → Event types.`),
         buttons: [{ label: 'Cancel', value: false }, { label: 'Add', primary: true, value: true }] });
       if (!ok) return;
       const extra = need.map((et) => { const info = (this.S.config.table_event_types || {})[et] || ['', '']; return { name: et, color: info[0], code: info[1] }; });
@@ -402,7 +406,7 @@ export class TablesEditor {
     this.start();
     let n = 1;
     while (this.draft.some((x) => x.key === `table${n}`)) n++;
-    this.draft.push({ key: `table${n}`, label: `Table ${n}`, file: `table${n}`, number: { column: 'ID' },
+    this.draft.push({ key: `table${n}`, label: `Table ${n}`, file: `table${n}`, number: { column: 'No' },
       standard: { time: true, position: true, heading: false, notes: true }, columns: [] });
     this.sel = this.draft.length - 1;
     this.selB = null;
@@ -434,12 +438,12 @@ export class TablesEditor {
     if (!(this.S.schema.tabs.sightings?.columns || []).some((c) => c.key === 'Images')) return;
     try { if (localStorage.getItem('wsr.photosRuleAsked')) return; localStorage.setItem('wsr.photosRuleAsked', '1'); } catch {}
     const ok = await modal({ title: 'Add a rule for Photos?', width: '32em',
-      body: el('div', {}, el('p', {}, 'Add a rule to Tools → Rules: when a sighting’s Images isn’t None, at least one Photos row must link to it. The Error check then lists sightings with images but no Photos rows.'),
-        el('p', { class: 'hint' }, 'You can change it or switch it off in Tools → Rules.')),
+      body: el('div', {}, el('p', {}, 'Add a rule to Template → Rules: when a sighting’s Images isn’t None, at least one Photos row must link to it. The Error check then lists sightings with images but no Photos rows.'),
+        el('p', { class: 'hint' }, 'You can change it or switch it off in Template → Rules.')),
       buttons: [{ label: 'No thanks', value: false }, { label: 'Add the rule', primary: true, value: true }] });
     if (!ok) return;
     const rule = { on: true, table: 'sightings', level: 'warning', if: [{ column: 'Images', test: 'is not', value: 'None' }],
       then: [{ column: '@photos', test: '>=', value: '1' }], message: 'Images were taken but no Photos row links to this sighting.', resights: 'include' };
-    try { await api('/api/config/rules', { rules: [...rules, rule] }); toast('Rule added (Tools → Rules).', 'info'); } catch {}
+    try { await api('/api/config/rules', { rules: [...rules, rule] }); toast('Rule added (Template → Rules).', 'info'); } catch {}
   }
 }

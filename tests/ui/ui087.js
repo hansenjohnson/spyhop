@@ -42,21 +42,21 @@ const { chromium } = require('playwright');
 
   await step('Every table has # (0.90; 0.87–0.89: the number column took its place), then its number column', async () => {
     const heads = (tab) => p.evaluate((t) => [...wsr.grids[t].wrap.querySelectorAll('thead th')].slice(0, 2).map((x) => x.textContent.trim()), tab);
-    for (const [tab, no] of [['sightings', 'SigNo'], ['effort', 'EffNo'], ['other_events', 'EventNo']]) {
+    for (const [tab, no] of [['sightings', 'SigNo'], ['effort', 'EffNo'], ['other_events', 'No']]) {
       const h = await heads(tab);
       if (h[0] !== '#' || h[1] !== no) throw new Error(`${tab}: ${h.join(' | ')}`);
     }
   });
 
-  await step('Survey → Tables: a new table’s number column is ID', async () => {
+  await step('Template → Tables: a new table’s number column is No (0.94; 0.87–0.93: ID)', async () => {
     await api('/api/survey/end', {}); await wait(1500); await api('/api/survey/close', {}); await p.waitForTimeout(1500);   // 0.92: the template is locked while it's open
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
     await p.click('#tables-add-blank'); await wait(400);
-    if (await p.locator('#tbl-numcol').inputValue() !== 'ID') throw new Error(await p.locator('#tbl-numcol').inputValue());
+    if (await p.locator('#tbl-numcol').inputValue() !== 'No') throw new Error(await p.locator('#tbl-numcol').inputValue());
     await p.click('#pane-tablesconfig button:has-text("Revert")').catch(() => {});
   });
 
-  await step('Survey → Templates: no Download; Select lines up in every row', async () => {
+  await step('Template → Current: no Download; Select lines up in every row', async () => {
     await api('/api/templates/save', { name: 'One', by: 'T', notes: 'x', identity: { version: '1.0' } });
     await api('/api/templates/save', { name: 'Two', by: 'T', notes: 'x', identity: { version: '1.0' } });
     await p.evaluate(() => { wsr.showTab('templates'); wsr.loadTemplates(); }); await wait(1200);

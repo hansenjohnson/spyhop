@@ -21,7 +21,7 @@ def col(key, type="text", label=None, list=None, auto=False, width=None, hidden=
     optional: the name of a Settings → General choice that shows or hides the column (it's always in the CSV).
     readonly: worked out by Spyhop, not typed (e.g. the effort segment).
     na: a number column that also takes NA (not applicable, e.g. calves of fishing gear).
-    off: a feature column switched off in the default template (0.75: Transect); Survey → Tables switches it on."""
+    off: a feature column switched off in the default template (0.75: Transect); Template → Tables switches it on."""
     d = {"key": key, "type": type, "label": label or key, "list": list, "auto": auto,
          "width": width, "hidden": hidden, "default": default, "copy": copy, "skip": skip,
          "help": help, "optional": optional, "readonly": readonly, "na": na}
@@ -31,9 +31,9 @@ def col(key, type="text", label=None, list=None, auto=False, width=None, hidden=
 
 
 FIXED_LISTS = {
-    # (0.75: count precision, ID reliability, sea state, glare and photos are drop-down lists, Survey → Dropdowns)
+    # (0.75: count precision, ID reliability, sea state, glare and photos are drop-down lists, Template → Dropdowns)
     "brgref": ["M", "T", "R", "C"],              # C: clock bearing (1–12) relative to the heading
-    # plus one "reticles-<name>" for each entry of the reticles list (Survey → Dropdowns → Reticles)
+    # plus one "reticles-<name>" for each entry of the reticles list (Template → Dropdowns → Reticles)
     "distunit": ["m", "km", "nm", "mi", "yd"],
     "shapes": ["Circle", "Diamond", "Square", "Triangle", "Star"],
     "colors": ["red", "orange", "gold", "yellow", "green", "darkgreen", "teal", "cyan", "blue", "navy",
@@ -92,29 +92,29 @@ TABS = {
             # 0.88: shown with Columns… (hidden by default; was never shown): needed for bearings relative to the bow
             dict(VESHDG),
             col("Species", "choice", "Species", list="species", width=170,
-                help="Species seen. Type part of the name or its code (e.g. HUWH) to filter: entries not shown in the drop-down are found this way too. List: Survey → Dropdowns → Species."),
+                help="Species seen. Type part of the name or its code (e.g. HUWH) to filter: entries not shown in the drop-down are found this way too. List: Template → Dropdowns → Species."),
             col("Count", "int", "Num", width=50, help="Best estimate of the number of animals."),
             col("Calves", "int", "Calves", width=55, na=True,
                 help="Number of calves, or NA where calves don't apply (dead birds, fishing gear, vessels…)."),
             col("ResightOf", "int", "ResNo", width=60, skip=True,
                 help="Resight number: for a resight of animals already recorded (an approach, a focal follow), the SigNo of their first sighting. Blank for a new sighting. Resights aren’t counted again in the summary. “Add resight” fills it in."),
             col("NumConf", "choice", "Prec", list="count_precision", width=70,
-                help="How precise Num is: Exact, ±1 … ±1000, At least (Num is a minimum), Estimated or Number unknown. List: Survey → Dropdowns → Count precision."),
+                help="How precise Num is: Exact, ±1 … ±1000, At least (Num is a minimum), Estimated or Number unknown. List: Template → Dropdowns → Count precision."),
             col("IDrel", "choice", "IDrel", list="id_reliability", width=80,
-                help="Confidence in the species identification: Definite, Probable, Possible (or Not recorded, for vessels, gear and debris). List: Survey → Dropdowns → ID reliability."),
+                help="Confidence in the species identification: Definite, Probable, Possible (or Not recorded, for vessels, gear and debris). List: Template → Dropdowns → ID reliability."),
             col("Behaviors", "multi", "Behaviors", list="behaviors", width=160,
-                help="Behaviors seen. Press Enter or double-click, then ↑/↓ and Space to tick several (each one’s definition is shown). Entries not shown in the list: Show all. List: Survey → Dropdowns → Behaviors."),
+                help="Behaviors seen. Press Enter or double-click, then ↑/↓ and Space to tick several (each one’s definition is shown). Entries not shown in the list: Show all. List: Template → Dropdowns → Behaviors."),
             col("Cue", "choice", "Cue", list="cues", width=110,
-                help="The sighting cue: what first drew the observer’s eye to the animals (blow, body at surface, breach…). List: Survey → Dropdowns → Cues."),
-            col("Observer", "choice", "Obs", list="crew", width=60, help="Who made the sighting. List: Survey → Dropdowns → Crew."),
+                help="The sighting cue: what first drew the observer’s eye to the animals (blow, body at surface, breach…). List: Template → Dropdowns → Cues."),
+            col("Observer", "choice", "Obs", list="crew", width=60, help="Who made the sighting. List: Template → Dropdowns → Crew."),
             col("Bearing", "float", "Bearing", width=65,
                 help="Bearing from the vessel to the animals, 0–360°; negative counts back from 360 (−10 = 350, e.g. 10° to port for a relative bearing). With Ref C, a clock bearing 1–12 (picked from a list; 3 = 90° to starboard, 12 = dead ahead). Its reference is in Ref."),
             col("BrgRef", "choice", "Ref", list="brgref", width=45,
                 help="Bearing reference: M = magnetic (compass), T = true, R = relative to the bow (000 = dead ahead), C = clock bearing relative to the bow (each hour 30°: 12 = dead ahead, 3 = starboard beam, 6 = astern, 9 = port beam)."),
             col("Distance", "float", "Dist", width=55,
-                help="Distance from the platform to the animals, in Unit. With a reticles-… Unit: the reading (reticles below the horizon, a calibrated mark, or degrees below the horizontal, as that entry of Survey → Dropdowns → Reticles says)."),
+                help="Distance from the platform to the animals, in Unit. With a reticles-… Unit: the reading (reticles below the horizon, a calibrated mark, or degrees below the horizontal, as that entry of Template → Dropdowns → Reticles says)."),
             col("DistUnit", "choice", "Unit", list="distunit", width=60,
-                help="Unit of Dist: m, km, nm, mi, yd, or reticles-<name> (a reading taken the way that entry of Survey → Dropdowns → Reticles says, turned into a distance with the platform altitude)."),
+                help="Unit of Dist: m, km, nm, mi, yd, or reticles-<name> (a reading taken the way that entry of Template → Dropdowns → Reticles says, turned into a distance with the platform altitude)."),
             col("Altitude", "float", "Alt", width=60,
                 help="Observer altitude for this sighting, in the altitude unit (Settings → General → Altitude and reticles): the observers’ eye height above the water, or the aircraft’s altitude. Filled in from the default observer altitude (or the GPS altitude); used to turn reticle readings into distances. Hide it with Columns… if you don’t use it."),
             col("SigLat", "lat", "SigLat",
@@ -125,7 +125,7 @@ TABS = {
                 help="Animal heading: the direction the animals were heading, 0–360° (negative counts back from 360). Its reference is in AnHRef. With AnHRef C, a clock bearing 1–12 relative to the bow."),
             col("AnHeadRef", "choice", "AnHRef", list="brgref", width=50,
                 help="Animal heading reference: M = magnetic, T = true, R = relative to the bow (000 = the way the vessel is heading), C = clock relative to the bow (12 = the same way as the vessel)."),
-            col("Images", "choice", "Photos", list="photos", help="Photos or video taken of this sighting. List: Survey → Dropdowns → Photos."),
+            col("Images", "choice", "Photos", list="photos", help="Photos or video taken of this sighting. List: Template → Dropdowns → Photos."),
             col("FieldID", "text", "FieldID", width=80, skip=True,
                 help="Your own ID for this sighting or animal (photo-ID, catalog number…). Added to the map label after the species code."),
             col("Notes", "text", "Notes", width=220, help="Free-text notes."),
@@ -145,30 +145,30 @@ TABS = {
             col("PlatformLon", "lon", "PlatformLon", auto=True, copy=False, help="Platform longitude from GPS when the row was added."),
             dict(VESHDG),
             col("Effort", "choice", "Effort", list="effort", width=60,
-                help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Survey → Dropdowns → Effort."),
+                help="The effort status. Start = survey began (first row only) · End = survey ended (last row only; use End survey in the Survey tab) · the others, and whether each counts as on or off effort: Template → Dropdowns → Effort."),
             # 0.84: the observers' altitude on this stretch of effort (it sets how far they can see)
             col("Altitude", "float", "Alt", width=55, copy=False,
                 help="Observer altitude for this stretch of effort, in the altitude unit (Settings → General → Altitude and reticles): the observers’ eye height above the water, or the aircraft’s altitude. It sets how far out the observers can search. Filled in from the default observer altitude (or the GPS altitude) for each new row."),
             col("Transect", "int", "Transect", width=65, off=True,
-                help="The survey line (transect) number. Switched on in Survey → Tables."),
+                help="The survey line (transect) number. Switched on in Template → Tables."),
             col("Area", "text", "Area", width=60, off=True,             # 0.78: survey design (0.81: Area, was Block)
-                help="The survey area (block) the platform is in, as the survey design names it. Switched on in Survey → Tables."),
+                help="The survey area (block) the platform is in, as the survey design names it. Switched on in Template → Tables."),
             col("Stratum", "text", "Stratum", width=60, off=True,
-                help="The survey design's stratum the platform is in: a part of the area surveyed with its own line spacing or effort. Switched on in Survey → Tables."),
-            col("Visibility", "choice", "Vis", list="visibility", help="Estimated clear visibility, averaged across both sides. List: Survey → Dropdowns → Visibility (each entry's value in nm)."),
-            col("SeaState", "choice", "SeaSt", list="sea_state", width=55, help="Sea state (Beaufort), 0 to 7+, halves allowed. List: Survey → Dropdowns → Sea state."),
-            col("Cloud", "choice", "Cloud", list="cloud", help="Cloud cover. List: Survey → Dropdowns → Cloud."),
-            col("Weather", "choice", "Weather", list="weather", help="Weather: precipitation, fog or haze (cloud cover is in Cloud). List: Survey → Dropdowns → Weather."),
-            col("Glare", "choice", "Glare", list="glare", help="Sun glare on the search area. List: Survey → Dropdowns → Glare."),
+                help="The survey design's stratum the platform is in: a part of the area surveyed with its own line spacing or effort. Switched on in Template → Tables."),
+            col("Visibility", "choice", "Vis", list="visibility", help="Estimated clear visibility, averaged across both sides. List: Template → Dropdowns → Visibility (each entry's value in nm)."),
+            col("SeaState", "choice", "SeaSt", list="sea_state", width=55, help="Sea state (Beaufort), 0 to 7+, halves allowed. List: Template → Dropdowns → Sea state."),
+            col("Cloud", "choice", "Cloud", list="cloud", help="Cloud cover. List: Template → Dropdowns → Cloud."),
+            col("Weather", "choice", "Weather", list="weather", help="Weather: precipitation, fog or haze (cloud cover is in Cloud). List: Template → Dropdowns → Weather."),
+            col("Glare", "choice", "Glare", list="glare", help="Sun glare on the search area. List: Template → Dropdowns → Glare."),
             col("GlareStart", "float", "Gstart", width=55, na=True,
                 help="Glare start: where the glare starts, a bearing in Gref (0–360°, or 1–12 o'clock with C), going clockwise to Gend. NA when Glare is None (filled in by Spyhop); needed for any other glare."),
             col("GlareEnd", "float", "Gend", width=55, na=True,
                 help="Glare end: where the glare ends, a bearing in Gref (0–360°, or 1–12 o'clock with C), clockwise from Gstart. NA when Glare is None; needed for any other glare."),
             col("GlareRef", "choice", "Gref", list="brgref", width=50,
                 help="Glare reference, for Gstart and Gend: M = magnetic, T = true, R = relative to the bow, C = clock bearing (12 = dead ahead)."),
-            col("Port", "choice", "Port", list="crew", help="Observer on the port side. List: Survey → Dropdowns → Crew."),
-            col("Recorder", "choice", "Recorder", list="crew", help="Data recorder. List: Survey → Dropdowns → Crew."),
-            col("Starboard", "choice", "Stbd", list="crew", help="Observer on the starboard side. List: Survey → Dropdowns → Crew."),
+            col("Port", "choice", "Port", list="crew", help="Observer on the port side. List: Template → Dropdowns → Crew."),
+            col("Recorder", "choice", "Recorder", list="crew", help="Data recorder. List: Template → Dropdowns → Crew."),
+            col("Starboard", "choice", "Stbd", list="crew", help="Observer on the starboard side. List: Template → Dropdowns → Crew."),
             col("Notes", "text", "Notes", width=240, copy=False, help="Free-text notes (not copied to the next row)."),
             col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=VOICE_HELP),   # 0.64
         ],
@@ -214,7 +214,7 @@ TABS = {
             col("PlatformLon", "lon", "PlatformLon", readonly=True, help="Platform longitude at the press."),
             col("Alt", "float", "Alt", readonly=True, width=55, help="Platform altitude (ft) at the press, when the survey has one."),
             col("Len", "float", "Len (s)", readonly=True, width=60, help="Length of the recording in seconds (without the pre-roll)."),
-            col("Obs", "choice", "Obs", list="crew", width=70, help="Who spoke. List: Survey → Dropdowns → Crew."),
+            col("Obs", "choice", "Obs", list="crew", width=70, help="Who spoke. List: Template → Dropdowns → Crew."),
             col("For", "choice", "For", list="rec_for", readonly=True, width=75, help="What it was recorded for: a Sighting, Effort or Event row, or a Note only."),
             col("Status", "text", "Status", readonly=True, width=80, help="recording · saved (not transcribed) · waiting / transcribing · filled (values in its row to check) · checked · transcribed (a note, or no row) · no-speech · note (no row) · no-row (its row was deleted) · failed (see Notes)."),
             col("Row", "text", "Row", readonly=True, width=110, help="The row it made (e.g. Sighting 12). Select the recording to go to it."),
@@ -272,7 +272,7 @@ def event_table() -> str | None:
     """0.68: where an event with no table of its own goes (Events): the first table that takes its type from a column."""
     return next((k for k in CUSTOM if TABS[k].get("event_column")), None)
 
-# The Effort values come from the effort list (Survey → Dropdowns → Effort, 0.39): each is on or off
+# The Effort values come from the effort list (Template → Dropdowns → Effort, 0.39): each is on or off
 # effort. Config sets these from the list whenever it is read (set_effort_list).
 EFFORT_REQUIRED = ("Start", "End", "ERROR")      # Start/End: first/last row; ERROR: added by Error check → Fix
 DEFAULT_ON_EFFORT = ("ON", "TRANSECT", "DIRECTED", "PHOTO-ID", "FOLLOW")

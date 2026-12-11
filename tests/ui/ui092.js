@@ -1,4 +1,4 @@
-// 0.92.0: events on the map. An event table's "On the map" settings in Survey → Tables (a Map column, included by
+// 0.92.0: events on the map. An event table's "On the map" settings in Template → Tables (a Map column, included by
 // default; new rows on or off; Map from: the platform position or the table's own latitude / longitude); the Log's
 // Map; markers only for ticked events with a position (no fallback). The template is locked while a survey is open,
 // not only while it's active.
@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
   const wait = (ms) => p.waitForTimeout(ms);
   await p.goto('http://127.0.0.1:8765/'); await wait(2500);
 
-  await step('Survey → Tables: an event table’s Map column and Map by default (Acoustics: off for new rows)', async () => {
+  await step('Template → Tables: an event table’s Map column and Map by default (Acoustics: off for new rows)', async () => {
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
     await p.selectOption('#tables-preset', 'acoustics'); await p.click('#tables-add-preset'); await wait(600);
     if (await p.locator('.modal').count()) { await p.locator('.modal button').last().click(); await wait(400); }
@@ -61,11 +61,11 @@ const { chromium } = require('playwright');
     await api('/api/survey/end', {}); await wait(1200);
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(600);
     const txt = await p.locator('#tables-locked').innerText();
-    if (!/A survey is open/.test(txt) || !/Close Survey/.test(txt)) throw new Error(txt);
+    if (!/locked while a survey is open/.test(txt) || !/Close Survey/.test(txt)) throw new Error(txt);
     const r = await api('/api/config/tables', { tables: (await boot()).config.tables });
     if (r.ok || !/survey is open/.test(r.error)) throw new Error(JSON.stringify(r).slice(0, 200));
     await p.evaluate(() => wsr.showTab('dropdowns')); await wait(400);
-    if (!/A survey is open/.test(await p.locator('#dd-locked').innerText())) throw new Error('dropdowns not locked');
+    if (!/locked while a survey is open/.test(await p.locator('#dd-locked').innerText())) throw new Error('dropdowns not locked');
     await api('/api/survey/close', {}); await wait(1500);
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
     if (await p.locator('#tables-locked').count()) throw new Error('still locked');

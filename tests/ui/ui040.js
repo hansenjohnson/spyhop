@@ -37,7 +37,7 @@ const { chromium } = require('playwright');
   await step('during a survey only colors can change in Dropdowns', async () => {
     await api('/api/survey/start', { name: 'Parts', meta: {} }); await p.waitForTimeout(1500);
     await dd('species');
-    if (!/A survey is under way/.test(await p.locator('#dd-locked').innerText())) throw new Error('banner');
+    if (!/locked while a survey is open/.test(await p.locator('#dd-locked').innerText())) throw new Error('banner');
     const first = p.locator('#pane-dropdowns table.dd-edit tbody tr').first();
     if (await first.locator('input[data-col=name]').isEnabled()) throw new Error('name editable');
     const cs = first.locator('.color-cell .color-select');          // 0.86: the color chooser
@@ -47,7 +47,7 @@ const { chromium } = require('playwright');
     const c = await p.evaluate(() => wsr.S.config.lists.species[0].color);
     if (c !== 'olive') throw new Error(c);
     const bad = await api('/api/config/list', { list: 'species', rows: [{ name: 'New whale' }, ...await p.evaluate(() => wsr.S.config.lists.species)] });
-    if (!/only the colors/.test(JSON.stringify(bad))) throw new Error(JSON.stringify(bad));
+    if (!/locked while a survey is open/.test(JSON.stringify(bad))) throw new Error(JSON.stringify(bad));
   });
 
   await step('the Survey tab doesn’t call the template different for preferences or colors', async () => {

@@ -44,7 +44,7 @@ class Survey:
     effort: list[dict]
     track: list[dict]
     lists: dict[str, list[dict]]     # the template copy's lists (name → rows)
-    settings: dict                   # the template copy's shared settings
+    settings: dict                   # the template copy's settings (and 0.95: recorded_with)
     columns: dict[str, dict[str, dict]] = field(default_factory=dict)   # table → key → schema column
     problems: list[str] = field(default_factory=list)
     gps_alt: list = field(default_factory=list)      # 0.82: [(epoch s, metres)] from <survey>_nmea.csv, the platform's GPS altitude
@@ -104,6 +104,9 @@ def load(folder: Path | str, prefix: str | None = None) -> Survey:
                 elif name == "tables.json":
                     ttext = text
             settings = dict(((t.get("settings") or {}).get("settings")) or {})
+            # 0.95: the computer's settings the export needs, as they were at the survey's Start
+            raw = json.loads(templates.unzip(zp.read_bytes()).get("spyhop-config.json") or b"{}")
+            settings.update(raw.get("recorded_with") or {})
         except Exception as e:  # noqa: BLE001 — reported, the export carries on with the defaults
             problems.append(f"The survey's template copy ({zp.name}) couldn't be read: {e}. The default lists were used.")
     else:

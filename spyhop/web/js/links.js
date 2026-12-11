@@ -18,12 +18,12 @@ export class Links {
   custom() { return this.S.schema.custom || Object.keys(this.S.schema.tabs).filter((k) => this.S.schema.tabs[k].custom); }
 
   key(tab) { return tab === 'sightings' ? 'SightNo' : this.S.schema.tabs[tab]?.custom ? this.S.schema.tabs[tab].seq : null; }
-  // 0.93: a row's number as shown, with its table's prefix (D3; saved as 3)
+  // 0.94: a row's number as shown outside its table, with the table's prefix (drones_3; saved as 3)
   shown(tab, no) { const p = tab === 'sightings' ? '' : this.S.schema.tabs[tab]?.prefix || ''; return no === '' || no == null ? '' : `${p}${no}`; }
   name(tab, no = '') {
     if (tab === 'sightings') return `sighting ${no}`.trim();
     const t = this.S.schema.tabs[tab];
-    return t ? `${t.title} row ${this.shown(tab, no)}`.trim() : `${tab} ${no}`.trim();
+    return t ? (t.prefix ? this.shown(tab, no) : `${t.title} row ${no}`.trim()) : `${tab} ${no}`.trim();
   }
   byNo(tab, no) { const k = this.key(tab); return k ? this.rows(tab).find((r) => String(r[k]) === String(no)) : undefined; }
   // 0.68: an Events row stands for its own row (a Drones row, an Events row)
@@ -32,20 +32,25 @@ export class Links {
     const r = this.rows(row.SrcTab).find((x) => x.RowID === row.SrcRowID);
     return r ? { tab: row.SrcTab, row: r } : null;
   }
-  // a custom row in a few words: "D3 · 10:58 · Drone flight"
+  // a custom row in a few words: "drones_3 · 10:58" (0.94; 0.68–0.93 added the event type and ID)
   rowWords(tab, r) {
     const t = this.S.schema.tabs[tab];
     const p = timeParts(r.DateTime, this.app.clock());
+    return [this.shown(tab, r[t.seq]), p ? p.time.slice(0, 5) : ''].filter(Boolean).join(' · ');
+  }
+  // its event type and ID, for a chip's title
+  rowMore(tab, r) {
+    const t = this.S.schema.tabs[tab];
     const ev = t.event_column ? r[t.event_column] : t.event_type;
     const id = t.columns.find((c) => c.key === 'ID') ? r.ID : '';
-    return [this.shown(tab, r[t.seq]), p ? p.time.slice(0, 5) : '', ev || '', id || ''].filter(Boolean).join(' · ');
+    return [ev, id].filter(Boolean).join(', ');
   }
 
-  // what a chip says: "14 · HW-07", "19 · HW-07 (resight of 18)", "D3 · 10:58 · Drone flight"
+  // what a chip says: "14 · HW-07", "19 · HW-07 (resight of 18)", "drones_3 · 10:58"
   label(tab, no) {
     const r = this.byNo(tab, no);
     if (!r) return { text: this.shown(tab, no), broken: true, title: `There's no ${this.name(tab, no)} (it may have been deleted or renumbered)` };
-    if (tab !== 'sightings') return { text: this.rowWords(tab, r), row: r, title: `${this.S.schema.tabs[tab].title} ${this.shown(tab, no)} — click to go there` };
+    if (tab !== 'sightings') { const more = this.rowMore(tab, r); return { text: this.rowWords(tab, r), row: r, title: `${this.S.schema.tabs[tab].title} ${no}${more ? ` (${more})` : ''} — click to go there` }; }
     const sp = (this.S.config.lists.species || []).find((x) => x.name === r.Species);
     const tag = r.FieldID || sp?.code || r.Species || '';
     const re = r.ResightOf && this.byNo('sightings', r.ResightOf);
@@ -83,7 +88,8 @@ export class Links {
       const t = this.S.schema.tabs[tab];
       if (!t) return [];
       return rows.map((r) => { const w = this.rowWords(tab, r);
-        return { name: String(r[t.seq] ?? ''), code: '', extra: w.split(' · ').slice(1).join(' · '), definition: w }; });
+        const more = this.rowMore(tab, r);
+        return { name: String(r[t.seq] ?? ''), code: '', extra: [w.split(' · ').slice(1).join(' · '), more].filter(Boolean).join(' · '), definition: [w, more].filter(Boolean).join(' · ') }; });
     }
     const out = [];
     const orig = rows.filter((r) => !(r.ResightOf && this.byNo('sightings', r.ResightOf)));
@@ -157,7 +163,7 @@ export class Links {
     if (tab === 'events') ({ tab, row } = this.source(row) || {});    // 0.68: the Events row's own row
     if (!row || !pane || !(tab === 'sightings' || this.S.schema.tabs[tab]?.custom)) return;
     const spec = this.S.schema.tabs[tab];
-    const title = tab === 'sightings' ? `Sighting ${row.SightNo}` : `${spec.title} ${this.shown(tab, row[spec.seq])}`;
+    const title = tab === 'sightings' ? `Sighting ${row.SightNo}` : `${spec.title} ${row[spec.seq] ?? ''}`;
     const to = [];
     const problems = [];
     if (spec.custom) {

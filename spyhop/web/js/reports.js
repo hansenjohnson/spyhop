@@ -220,7 +220,7 @@ export class ReportsTool {
     }
     this.$result.replaceChildren(head, body, saveRow,
       el('p', { class: 'hint' }, survey && r?.rows?.length ? 'Click a row to show it in its table. Number columns get a total. Exports are saved in the exports folder. ' : '',
-        'Saved reports are part of the current template, so they travel with it (Survey → Templates).'));
+        'Saved reports are this computer’s own (not part of the template).'));
   }
 
   // ---------------------------------------------------------------- server

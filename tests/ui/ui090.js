@@ -37,15 +37,15 @@ const { chromium } = require('playwright');
     if (h[0] !== '#' || h[1] !== 'SigNo') throw new Error(h.join(' | '));
   });
 
-  await step('Template tables: Events has no number prefix; the Log shows Event and No', async () => {
+  await step('Template tables: the Log shows Event and No (0.94: event_1)', async () => {
     await api('/api/tab/other_events/add', { prefill: { EventType: 'CTD cast' } }); await wait(600);
     const ev = (await boot()).tables.events.rows;
-    if (ev.at(-1).EventNo !== '1') throw new Error(JSON.stringify(ev.at(-1)));
+    if (ev.at(-1).EventNo !== 'event_1') throw new Error(JSON.stringify(ev.at(-1)));
     const h = await heads('events');
     if (!h.includes('No') || h.includes('ID') && h.indexOf('ID') < h.indexOf('No')) throw new Error(h.join(' | '));
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
     await p.click('#pane-tablesconfig .tbl-item[data-key=other_events] .tbl-name').catch(() => {}); await wait(300);
-    if (await p.locator('#tbl-prefix').inputValue() !== '') throw new Error('Events has a prefix');   // 0.93: the field is back; Events has none
+    if (await p.locator('#tbl-prefix').inputValue() !== 'event_') throw new Error('Events prefix');   // 0.94: event_
   });
 
   await step('Error check lists Relative bearings and the GPS course; nothing with a heading sensor', async () => {
