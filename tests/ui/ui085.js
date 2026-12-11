@@ -1,4 +1,4 @@
-// 0.85.0: the altitude unit in Template → Data collection (locked during a survey); Template → Current in three parts:
+// 0.85.0: the altitude unit in Template → Configuration (locked during a survey); Template → Current in three parts:
 // on this computer, the official templates (here a stand-in for the spyhop-templates repository's index.json, served
 // by this script) and a template from the web; saving a changed template raises its version (editable).
 // Server: SPYHOP_OFFICIAL_TEMPLATES=http://127.0.0.1:8798/index.json NOSURVEY=1 bash tests/ui/restart.sh fresh
@@ -10,7 +10,7 @@ const http = require('http');
   // the stand-in repository: index.json and the NARWC POP template's zip
   const zip = fs.readFileSync(path.join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'));
   const index = { format: 1, templates: [
-    { name: 'narwc', version: '3.0', description: 'NARWC formats.', min_spyhop: '0.95.0', file: 'zips/narwc.spyhop-template.zip' },
+    { name: 'narwc', version: '3.1', description: 'NARWC formats.', min_spyhop: '0.96.0', file: 'zips/narwc.spyhop-template.zip' },
     { name: 'future', version: '1.0', description: 'Needs a newer Spyhop.', min_spyhop: '9.0.0', file: 'zips/future.spyhop-template.zip' }] };
   const srv = http.createServer((req, res) => {
     if (req.url === '/index.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(index)); return; }
@@ -30,7 +30,7 @@ const http = require('http');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(3000);
   await p.click('.modal button:has-text("Not now"), .modal button:has-text("Close")').catch(() => {});
 
-  await step('Template → Data collection has the altitude unit; Settings → General shows it with a link', async () => {
+  await step('Template → Configuration has the altitude unit; Settings → General shows it with a link', async () => {
     await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(400);
     await p.locator('#pane-datacollection #altitude-unit').selectOption('m'); await p.waitForTimeout(1000);
     if ((await boot()).config.settings.altitude_unit !== 'm') throw new Error('not saved');
@@ -41,33 +41,35 @@ const http = require('http');
     if (!(await p.locator('#pane-datacollection #altitude-unit').isVisible())) throw new Error('the link went nowhere');
   });
 
-  await step('Template → Current: three parts; the official list, with Check; a newer-Spyhop template can’t be checked', async () => {
-    await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(2000);
-    const heads = await p.locator('#pane-templates h4').allInnerTexts();
-    const i = (t) => heads.findIndex((h) => h.startsWith(t));
-    if (!(i('1. Templates on this computer') >= 0 && i('1.') < i('2. Official templates') && i('2.') < i('3. A template from the web'))) throw new Error(heads.join('|'));
+  await step('Template → Online: the official list, with Check (the result in Current); a newer-Spyhop template can’t be checked (0.96)', async () => {
+    await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(1500);
+    const cur = await p.locator('#pane-templates h4').allInnerTexts();
+    if (cur[0] !== 'Templates on this computer' || cur.some((h) => /Official|from the web/.test(h))) throw new Error(cur.join('|'));
+    await p.evaluate(() => wsr.showTab('tplonline')); await p.waitForTimeout(2000);
+    const heads = await p.locator('#pane-tplonline h4').allInnerTexts();
+    if (heads.join('|') !== 'Official templates|A template from the web') throw new Error(heads.join('|'));
     const rows = p.locator('#tpl-official tr[data-official]');
     if (await rows.count() !== 2) throw new Error('rows: ' + await rows.count());
     if (await p.locator('#tpl-official tr[data-official=future] .tpl-official-check').count()) throw new Error('future can be checked');
     await p.locator('#tpl-official tr[data-official=narwc] .tpl-official-check').click(); await p.waitForTimeout(2500);
-    if (!(await p.locator('#tpl-result').count())) throw new Error('no result');
+    if (!(await p.locator('#pane-templates.active #tpl-result').count())) throw new Error('no result in Current');
     await p.click('#btn-tpl-use'); await p.waitForTimeout(400);
     await p.click('.modal button:has-text("Use it")'); await p.waitForTimeout(2500);
     const st = (await boot()).config;
     if (!st.settings.narwc_export) throw new Error('not used');
-    await p.waitForTimeout(500);
+    await p.evaluate(() => wsr.showTab('tplonline')); await p.waitForTimeout(800);
     const state = await p.locator('#tpl-official tr[data-official=narwc] td').nth(2).innerText();
-    if (!/narwc 3\.0/.test(state) || !/in use/.test(state)) throw new Error(state);
+    if (!/narwc 3\.1/.test(state) || !/in use/.test(state)) throw new Error(state);
     await p.locator('#tpl-official').screenshot({ path: '/tmp/ui085_official.png' });
   });
 
   await step('Saving a changed template raises its version, which can be edited', async () => {
     await api('/api/settings', { updates: { all_species: true } });      // 0.95: a template setting (the altitude is this computer's)
-    await p.evaluate(() => wsr.loadTemplates()); await p.waitForTimeout(800);
+    await p.evaluate(() => { wsr.loadTemplates(); wsr.showTab('templates'); }); await p.waitForTimeout(800);
     await p.click('#tpl-save-new'); await p.waitForTimeout(800);
     const v = await p.locator('#tpl-id-version').inputValue();
-    if (v !== '3.1') throw new Error('version ' + v);
-    if (!/went up from 3\.0/.test(await p.locator('#tpl-version-hint').innerText())) throw new Error('no hint');
+    if (v !== '3.2') throw new Error('version ' + v);
+    if (!/went up from 3\.1/.test(await p.locator('#tpl-version-hint').innerText())) throw new Error('no hint');
     await p.fill('#tpl-id-version', '3.0');
     await p.fill('#tpl-name', 'mine'); await p.fill('#tpl-by', 'Tester'); await p.fill('#tpl-notes', 'altitude');
     await p.click('.modal button:has-text("Save the template")'); await p.waitForTimeout(1500);

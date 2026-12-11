@@ -105,13 +105,18 @@ const { chromium } = require('playwright');
   });
 
   await step('NARWC: the format suggested by the data, with why', async () => {
-    await p.evaluate(() => wsr.saveSettings({ export_tools: ['narwc'] })); await wait(1500);
-    await p.evaluate(() => wsr.showTab('exports')); await wait(1200);
+    // 0.96: the export tools are the template's (Configuration, locked while a survey is open): close, switch on, reopen
+    const sv = (await p.evaluate(() => wsr.S.survey.prefix));
+    await p.evaluate(() => fetch('/api/survey/close', { method: 'POST', body: '{}' })); await wait(1000);
+    await p.evaluate(() => fetch('/api/settings', { method: 'POST', body: JSON.stringify({ updates: { export_tools: ['narwc'] } }) })); await wait(500);
+    await p.evaluate((x) => fetch('/api/survey/open', { method: 'POST', body: JSON.stringify({ prefix: x }) }), sv);
+    await p.reload(); await wait(2500);
+    await p.evaluate(() => wsr.showTab('narwc')); await wait(1200);
     if ((await p.locator('#narwc-format').inputValue()) !== 'auto') throw new Error('not auto');
     const opt = await p.locator('#narwc-format option[value=auto]').innerText();
     if (!/Suggested by the data: POP/.test(opt)) throw new Error(opt);
     if (!/no Effort entry is on a survey line/.test(await p.locator('#narwc-suggested').innerText())) throw new Error('no reason');
-    await p.locator('#narwc-settings-box section').first().screenshot({ path: '/tmp/ui088_narwc.png' });
+    await p.locator('#pane-narwc section').first().screenshot({ path: '/tmp/ui088_narwc.png' });
   });
 
   if (errs.length) { console.log('console errors:', errs.slice(0, 5)); fails++; }

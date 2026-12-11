@@ -22,8 +22,8 @@ const { chromium } = require('playwright');
     if (top.join('|') !== 'Survey|Template|Settings|Tools') throw new Error(top.join('|'));
     if ((await texts('srv')).join('|') !== 'Current|Saved') throw new Error((await texts('srv')).join('|'));
     const tpl = (await texts('tpl')).join('|');
-    if (tpl !== 'Current|Data collection|Dropdowns|Tables|Rules|Resights|Exports|Shortcuts') throw new Error(tpl);
-    if ((await texts('config')).includes('Shortcuts') || (await texts('tools')).includes('Rules')) throw new Error('left behind');
+    if (tpl !== 'Current|Online|Configuration|Shortcuts|Dropdowns|Tables|Rules|Resights|Reports') throw new Error(tpl);      // 0.96
+    if ((await texts('config')).includes('Shortcuts') || (await texts('tools')).includes('Rules') || (await texts('tools')).includes('Reports')) throw new Error('left behind');
     await p.click('#util-tabs button[data-group=tpl]'); await wait(500);
     if (!(await p.locator('#pane-templates.active').count())) throw new Error('Template opens Current');
     await p.locator('#util-pane').screenshot({ path: '/tmp/ui095_template_tab.png' });
@@ -38,7 +38,7 @@ const { chromium } = require('playwright');
     await api('/api/display', { updates: { marker_radius: '12' } }).catch(() => null);
     const a = await st();
     if (!a.saved || a.modified) throw new Error('settings changed the template: ' + JSON.stringify(a));
-    await api('/api/settings', { updates: { all_species: true } });
+    await api('/api/settings', { updates: { resight_combine: { species: 'first' } } });
     const c = await st();
     if (c.saved || !c.modified) throw new Error('a template setting didn’t: ' + JSON.stringify(c));
   });
@@ -46,18 +46,17 @@ const { chromium } = require('playwright');
   await api('/api/survey/start', { name: 'S95', meta: { platform_type: 'Shipboard', platform_name: 'V' } });
   await wait(2500);
 
-  await step('While a survey is open: 🔒 only on the data tabs; Rules, Resights’ combining rules, Exports and Shortcuts change', async () => {
+  await step('While a survey is open: 🔒 only on the data tabs; Rules, Resights’ combining rules, Reports and Shortcuts change', async () => {
     const locked = await p.locator('#subtabs button.locked').evaluateAll((bs) => bs.map((x) => x.dataset.tab));
-    if (locked.join('|') !== 'templates|datacollection|dropdowns|tablesconfig') throw new Error(locked.join('|'));
+    if (locked.join('|') !== 'templates|tplonline|datacollection|dropdowns|tablesconfig') throw new Error(locked.join('|'));
     if (await p.locator('#util-tabs button.locked').count()) throw new Error('the Template tab is marked');
     await p.evaluate(() => wsr.showTab('tplresights')); await wait(800);
     if (!(await p.locator('#settings-link-resights').isDisabled()) || !(await p.locator('#links-resights-locked').count())) throw new Error('links not locked');
-    await p.selectOption('#rs-rule-species', 'first'); await wait(1000);
-    if ((await boot()).config.settings.resight_combine?.species !== 'first') throw new Error('combining rules not saved');
+    await p.selectOption('#rs-rule-species', 'latest'); await wait(1000);
+    if ((await boot()).config.settings.resight_combine?.species !== 'latest') throw new Error('combining rules not saved');
     await p.locator('#pane-tplresights').screenshot({ path: '/tmp/ui095_resights.png' });
-    await p.evaluate(() => wsr.showTab('exports')); await wait(500);
-    await p.uncheck('#all-species'); await wait(800);
-    if ((await boot()).config.settings.all_species !== false) throw new Error('all species not saved');
+    await p.evaluate(() => wsr.showTab('datacollection')); await wait(500);       // 0.96: Configuration, locked
+    if (!(await p.locator('#all-species').isDisabled()) || !(await p.locator('#export-tool-narwc').isDisabled())) throw new Error('Configuration not locked');
     const bad = await api('/api/settings', { updates: { link_resights: true } });
     if (bad.ok || !/locked while a survey is open/.test(bad.error)) throw new Error(JSON.stringify(bad));
     await p.evaluate(() => wsr.showTab('rules')); await wait(400);
@@ -66,12 +65,11 @@ const { chromium } = require('playwright');
     if (!(await p.locator('#pane-shortcuts').isVisible())) throw new Error('no Shortcuts');
   });
 
-  await step('Settings → General: no links to resights (a pointer to Template → Resights); Data collection: no monitoring all species', async () => {
+  await step('Settings → General: no links to resights (a pointer to Template → Resights), no export tools', async () => {
     await p.evaluate(() => wsr.showTab('settings')); await wait(500);
     if (await p.locator('#pane-settings #settings-link-resights').count()) throw new Error('still in General');
     if (!/Template → Resights/.test(await p.locator('#pane-settings').innerText())) throw new Error('no pointer');
-    await p.evaluate(() => wsr.showTab('datacollection')); await wait(400);
-    if (await p.locator('#pane-datacollection #all-species').count()) throw new Error('still in Data collection');
+    if (await p.locator('#pane-settings #export-tool-narwc').count()) throw new Error('export tools in General');
   });
 
   if (errs.length) { console.log('console errors:', errs.slice(0, 5)); fails++; }

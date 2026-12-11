@@ -1,4 +1,4 @@
-"""Reports (Tools → Reports): pick rows of the Sightings, Events or Effort table and some of its
+"""Reports (Template → Reports): pick rows of the Sightings, Events or Effort table and some of its
 columns, see the result, and save it as CSV, HTML or PDF. 
 
 A report is a small JSON object:

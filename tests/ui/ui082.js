@@ -1,4 +1,4 @@
-// 0.82.0: the altitude settings back in Settings → General → Altitude and reticles (0.85: the unit in Template → Data collection, fixed during a survey; the
+// 0.82.0: the altitude settings back in Settings → General → Altitude and reticles (0.85: the unit in Template → Configuration, fixed during a survey; the
 // default observer altitude changeable); New sightings' Alt from the GPS altitude (the simulator's GGA: 5 m), marked.
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh   (no survey, the simulator on)
 const { chromium } = require('playwright');

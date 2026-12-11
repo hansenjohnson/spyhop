@@ -65,8 +65,8 @@ const { chromium } = require('playwright');
     if (await p.isEnabled('#btn-check-update') || !(await p.locator('#updates-section .net-note').count())) throw new Error('updates');
     await p.evaluate(() => wsr.showTab('basemap')); await p.waitForTimeout(500);
     if ((await p.locator('#btn-dl').count()) && (await p.isEnabled('#btn-dl') || !(await p.locator('#pane-basemap .net-note').count()))) throw new Error('area download');
-    await p.evaluate(() => wsr.showTab('templates')); await p.waitForTimeout(400);
-    if (!(await p.locator('#pane-templates .net-note').count())) throw new Error('templates');
+    await p.evaluate(() => wsr.showTab('tplonline')); await p.waitForTimeout(400);      // 0.96: Template → Online
+    if (!(await p.locator('#pane-tplonline .net-note').count())) throw new Error('templates');
     const r = await api('/api/update/check', {});
     if (r.ok !== false && !/No data/.test(JSON.stringify(r))) throw new Error(JSON.stringify(r));
   });

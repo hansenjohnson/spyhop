@@ -215,7 +215,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
         fmt, reason = suggested, f"suggested by the data: {why}"
     else:
         fmt = st["format"]
-        reason = "chosen in Tools → NARWC" + ("" if fmt == suggested else f" (the data suggest {F.FORMATS[suggested].split(' (')[0]}: {why})")
+        reason = "chosen in Template → NARWC" + ("" if fmt == suggested else f" (the data suggest {F.FORMATS[suggested].split(' (')[0]}: {why})")
     st = dict(st, format=fmt)
     header = F.COLUMNS[fmt]
     res = Result(format=fmt, settings=st, header=header, rows=[], survey=sv, format_reason=reason, suggested=suggested)
@@ -226,7 +226,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
     # -- the platform ----------------------------------------------------------------------------------------
     ptype = (sv.meta.get("platform_type") or "").strip()
     aerial = ptype == "Aerial"
-    # 0.78: an aerial survey that didn't watch for every species in the list is restricted (Template → Data collection)
+    # 0.78: an aerial survey that didn't watch for every species in the list is restricted (Template → Configuration)
     pop_legtype = ("7" if sv.settings.get("all_species") else "9") if aerial else ("6" if ptype == "Stationary" else "5")
     if ptype not in ("Shipboard", "Aerial", "Stationary"):
         res.issues.append(Issue("warning", "Platform type", f"The platform type is “{ptype or 'blank'}”: exported as a ship (LEGTYPE 5)."))
@@ -557,7 +557,7 @@ def build(sv: Survey, settings: dict | None = None) -> Result:
 
 
 def _checks(res: Result, sv: Survey, st: dict, aerial: bool):
-    """The checks of Tools → NARWC → Error check (and the export report): turning the data into the format."""
+    """The checks of Tools → Error check (NARWC group) (and the export report): turning the data into the format."""
 
     def add(level, check, msg, rec=None):
         src = (rec or {}).get("_src") or {}

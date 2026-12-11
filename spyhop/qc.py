@@ -793,10 +793,15 @@ def run_narwc(rec, add, lab, S, E) -> bool:
     Check) as the NARWC group (checks named "NARWC: …"), and resight groups whose values differ. Reads the survey
     folder's files, as the export does (the tables are saved after every change)."""
     sets = getattr(rec.cfg, "settings", {}) or {}
-    st = sets.get("narwc_export")
-    # 0.84: only with Tools → NARWC shown (Settings → General → Export tools)
-    if not st or rec.survey is None or "narwc" not in (sets.get("export_tools") or []):
+    # 0.96: for a survey recorded with a template that has the NARWC export switched on (the one Export Data offers the
+    # NARWC file for), with the NARWC settings in force (0.84–0.95: with Tools → NARWC shown)
+    if rec.survey is None or not getattr(rec, "narwc_available", lambda: False)():
         return False
+    from .narwc.fields import clean_settings
+    try:
+        st = clean_settings(sets.get("narwc_export") or {})
+    except ValueError:
+        st = clean_settings({})
     from .narwc import convert, source
     prefix = rec.survey["prefix"]
     try:
@@ -823,8 +828,8 @@ def run_narwc(rec, add, lab, S, E) -> bool:
 
 
 NARWC_CHECKS = [
-    ("NARWC", "With a NARWC template and Tools → NARWC shown: the checks of turning the data into the NARWC format (Tools → "
-     "NARWC → Error check): the aircraft altitude, headings, sightings in "
+    ("NARWC", "For a survey recorded with a template that has the NARWC export: the checks of turning the data into the NARWC "
+     "format (the same as the export's report): the aircraft altitude, headings, sightings in "
      "the same second as a watch change and more than 15 behaviors (resights are combined by Tools → Resights → "
      "Combining resights). The NARWC data checks (counts and calves, conditions on watch, ID reliability…) are the template's "
      "rules (Template → Rules)."),

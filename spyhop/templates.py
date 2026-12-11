@@ -46,7 +46,7 @@ import zipfile
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 
-from . import __version__, feeds, schema
+from . import __version__, feeds, reports, schema
 from .config import LOCKED_LISTS, LOCKED_SETTINGS, TEMPLATE_INPUTS, SHARED_SETTINGS, clean_inputs, input_definition, without_colors
 
 CONFIG = "spyhop-config.json"
@@ -85,8 +85,8 @@ OVERLAY_EXT = (".geojson", ".json", ".gpx", ".kml")
 ONLINE_KEYS = ("ais", "radar_us", "radar_world", "feeds", "radar_opacity", "hide_stopped")
 
 # what each part is called in the check before using a template (and in "What changed")
-SETTINGS_LABEL = "Protocol settings (monitoring all species, combining resights, export tool settings)"   # 0.95: unlocked
-DATA_SETTINGS_LABEL = "Data settings (magnetic variation, track point interval, altitude unit, links to resights)"
+SETTINGS_LABEL = "Protocol settings (combining resights, export tool settings)"   # 0.95: unlocked
+DATA_SETTINGS_LABEL = "Data settings (Configuration: track point interval, magnetic variation, altitude unit, monitoring all species, export tools; links to resights)"
 
 # A template has two parts (0.40). The data part says what recorded values mean, how they are worked out
 # (the lists, the custom tables and the data settings): it is copied into each survey's folder at Start, can't change
@@ -567,6 +567,9 @@ def config_doc(cfg, include=(), min_spyhop=None, online=None, note: str = "", ba
         "history": history,
         "settings": shared_settings(cfg),         # 0.95: only the template's settings (config.SHARED_SETTINGS)
     }
+    reps = dict(cfg.reports)                     # 0.96: saved reports are the template's again (0.95: the computer's)
+    if reps or backup:            # {} in a backup: restoring it removes reports added since
+        doc["reports"] = reps
     if survey_copy:
         doc["recorded_with"] = {k: cfg.settings.get(k) for k in RECORDED_WITH}
     return doc
@@ -702,10 +705,25 @@ def _read_config(t: dict, d: dict):
     t["info"] = {"format": d.get("spyhop_template"), "min_spyhop": d.get("min_spyhop"), "made_with": d.get("made_with"),
                  "includes": [k for k in d.get("includes") or [] if k in OPTIONAL], "identity": clean_identity(d.get("identity"))}
     t["history"] = [e for e in (_history_entry(x) for x in d.get("history") or []) if e]
-    # 0.95: only the template's settings are read; an older template's other settings, map display, saved reports,
-    # GPS / NMEA inputs, map feeds and online overlays are left out (they're each computer's own now)
+    # 0.95: only the template's settings are read; an older template's other settings, map display, GPS / NMEA
+    # inputs, map feeds and online overlays are left out (they're each computer's own now). 0.96: saved reports are read.
     if "settings" in d:
         t["settings"] = _read_settings(d.get("settings"), probs, CONFIG)
+    if "reports" in d:
+        reps = d["reports"]
+        if not isinstance(reps, dict):
+            probs.append(f"{CONFIG}: reports should be an object of report files.")
+            return
+        t["reports"] = {} if t["reports"] is None else t["reports"]
+        for fn, spec in reps.items():
+            if not re.fullmatch(r"[^/\\]+\.json", str(fn)) or str(fn).startswith("."):
+                probs.append(f"{CONFIG}: the saved report “{fn}” needs a file name like gear.json.")
+                continue
+            why = reports.validate(spec)
+            if why:
+                probs.append(f"{CONFIG}: the saved report {fn}: {why}.")
+                continue
+            t["reports"][fn] = json.dumps(spec, indent=2, ensure_ascii=False)
 
 
 def _read_settings(settings, probs, where) -> dict:
@@ -754,6 +772,8 @@ def template_to_zip(t: dict) -> bytes:
     s = t.get("settings")
     if s:
         doc["settings"] = s["settings"]
+    if t.get("reports") is not None:
+        doc["reports"] = {fn: json.loads(text) for fn, text in t["reports"].items()}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(CONFIG, json.dumps(doc, indent=2, ensure_ascii=False))
@@ -812,6 +832,15 @@ def compare(cfg, t: dict) -> list[dict]:
         if st == "changed" and name in DATA_TABLES and without_colors(_dict_rows(here)) == without_colors(_dict_rows(text)):
             row.update(colors_only=True, detail="only colors, groups or Shown ticks differ (they may change during a survey)")
         out.append(row)
+    if t["reports"] is not None:                          # 0.96: back in the template (protocol)
+        local = local_reports(cfg)
+        for fn, text in sorted(t["reports"].items()):
+            here = local.get(fn)
+            st = "new" if here is None else ("same" if _json_eq(here, text) else "changed")
+            out.append({"file": f"Saved report: {_report_name(text, fn)}", "key": f"reports/{fn}", "status": st, "unit": "report"})
+        for fn in sorted(set(local) - set(t["reports"])):
+            out.append({"file": f"Saved report: {_report_name(local[fn], fn)}", "key": f"reports/{fn}",
+                        "status": "removed", "unit": "report"})
     s = t.get("settings")
     if s:
         here = cfg.settings
@@ -892,6 +921,8 @@ def fingerprints(cfg) -> dict[str, str]:
     t = read_template(unzip(make_zip(cfg, include=OPTIONAL)))
     h = lambda o: hashlib.sha1(json.dumps(o, sort_keys=True, default=str).encode()).hexdigest()  # noqa: E731
     out = {name: h(_norm(text) if name not in JSON_FILES else json.loads(text)) for name, text in t["csv"].items()}
+    for fn, text in (t["reports"] or {}).items():
+        out[f"Saved report: {_report_name(text, fn)}"] = h(json.loads(text))
     s = t["settings"] or {}
     out[SETTINGS_LABEL] = h({k: v for k, v in (s.get("settings") or {}).items() if k not in LOCKED_SETTINGS})
     out[DATA_SETTINGS_LABEL] = h({k: v for k, v in (s.get("settings") or {}).items() if k in LOCKED_SETTINGS})
@@ -926,14 +957,18 @@ def apply_all(cfg, t: dict, data: bool = True) -> tuple[list[str], dict]:
         if name in kept:
             continue
         _write(cfg.current_dir / name, text)
+    if t["reports"] is not None:                          # 0.96: replaced as a set
+        cfg.save_reports({fn: json.loads(text) for fn, text in t["reports"].items()})
     done = _apply_parts(cfg, t, data)
     done["data_kept"] = kept
     if t["history"]:
         save_local_history(cfg, list(reversed(t["history"])))
     if data:                                      # 0.75: the template's identity comes with its data part
         cfg.save_settings({"template_identity": (t.get("info") or {}).get("identity") or {}})
-    # 0.81: a template made for an export tool switches its tool on (Settings → General → Export tools can switch it off)
-    if cfg.settings.get("narwc_export") and "narwc" not in (cfg.settings.get("export_tools") or []):
+    # 0.81: a template made for an export tool switches its tool on (Template → Configuration → Export tools can switch it off)
+    # 0.96: unless the template says which tools are on (export_tools is the template's since 0.96)
+    if "export_tools" not in ((t.get("settings") or {}).get("settings") or {}) \
+            and cfg.settings.get("narwc_export") and "narwc" not in (cfg.settings.get("export_tools") or []):
         cfg.save_settings({"export_tools": [*(cfg.settings.get("export_tools") or []), "narwc"]})
     cfg.ensure_defaults()          # a list the template doesn't have keeps the one in use (or the default)
     cfg.reload()

@@ -739,6 +739,7 @@ h2.route-group { font-size: 1.15em; margin: 0.2em 0 0.5em; }
 /* 0.47: Settings → General → Data collection while a survey is active */
 #data-collection.data-locked .grid2 { opacity: 0.5; pointer-events: none; }
 #templates.tpl-locked > :not(#tpl-locked):not(h3) { opacity: 0.55; }
+#templates-online.tpl-locked > :not(#tpl-online-locked):not(h3) { opacity: 0.55; }
 #templates.tpl-locked a.button { pointer-events: auto; }
 #data-collection.data-locked input:disabled { background: var(--panel2, #eee); }
 /* 0.47: the survey's Start / End labels on the map */

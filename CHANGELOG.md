@@ -6,6 +6,15 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.96.0 — 2026-12-11
+
+- **Template tab, reorganized:** Current · **Online** · **Configuration** · Shortcuts · Dropdowns · Tables · Rules · Resights · **Reports** · **NARWC** (when switched on). **Online** has the official templates and a template from the web (split from Current). **Configuration** (was Data collection) adds **Monitoring all species** and **Export tools** (from Exports and Settings → General). **Reports** moved from Tools. The Exports tab is now **NARWC** (the NARWC export's format and field mapping), shown only when the NARWC export is switched on.
+- **Saved reports are in the template again** (its protocol, changeable at any time). 0.95 kept them on the computer.
+- **Locked during a survey:** Configuration in full, now including monitoring all species and the export tools switch (both part of the template's data settings).
+- **The NARWC file is made with Survey → Current → Export Data…** (**NARWC database file**), offered when the survey was recorded with a template that had the NARWC export switched on; it uses the current Template → NARWC settings and combining rules. Tools → NARWC is gone; Error check's NARWC group follows the same test.
+- Section descriptions in Template → Current and Online are behind **?** buttons.
+- Templates: narwc 3.1 (the NARWC export switched on in its settings; the starting saved reports).
+
 ## 0.95.0 — 2026-12-11
 
 - **A template is the data and the team's protocol, nothing else.** It holds the lists, the tables, the data settings (track point interval, magnetic variation, altitude unit, links to resights), and the protocol: rules, combining resights, monitoring all species, the export tools' settings and the keyboard shortcuts. **Settings are never in a template**: units, clock, bearings, the default observer altitude, the Log tab, audio and voice, reminders, keep awake, the NMEA log, the GPS / NMEA inputs, the map display, saved reports, map feeds and online overlays are each computer's own, so changing them no longer changes (or "modifies") the template. An older template's settings are left out when it's used. (Settings changed on this computer before 0.95 that were in the template start from their defaults.)

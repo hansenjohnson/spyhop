@@ -320,10 +320,12 @@ LOCKED_LISTS = ("species", "event_types", "crew", "behaviors", "cues", "effort",
                 "glare", "count_precision", "id_reliability", "photos", "reticles")
 # settings that change recorded or calculated data: locked during an active survey too
 # (0.45: the trackline-break settings are gone: the trackline breaks only at ERROR rows in the Effort table)
-# 0.95: links to resights locked again (it changes what a link stores; 0.73–0.94 a preference); Monitoring all species and
-# the export tool settings are in the template but unlocked (Template → Exports; 0.77–0.94 locked)
+# 0.95: links to resights locked again (it changes what a link stores; 0.73–0.94 a preference). 0.96: Template →
+# Configuration is locked as a whole: Monitoring all species (0.95 unlocked) and the export tools switched on too.
+# The export tool settings (Template → NARWC) stay unlocked.
 LOCKED_SETTINGS = {"mag_variation": "Magnetic variation", "tracking_interval": "Track point every (s)",
-                   "altitude_unit": "Altitude unit", "link_resights": "Links to resights"}
+                   "altitude_unit": "Altitude unit", "link_resights": "Links to resights",
+                   "all_species": "Survey watched for every species in the list", "export_tools": "Export tools"}
 UNIQUE_COLUMNS = {"name"}           # 0.75: codes may repeat (several labels can export as one code)
 # 0.40: lists with Other, the placeholder for an entry missing from the list. 0.75: the coded lists of conditions and
 # confidence (visibility, weather, cloud, sea state, glare, count precision, ID reliability, photos, animal heading)
@@ -510,7 +512,7 @@ DEFAULT_SETTINGS = {
     "nav_eta_mode": "measured",     # ETAs from the measured VMG / average speed, or "fixed": at nav_eta_speed_kn
     "nav_eta_speed_kn": 10,
     "nav_show_box": True,           # the navigation box on the map
-    "narwc_export": None,           # 0.76: a template's NARWC export settings (narwc/fields.py; Tools → NARWC); set: a NARWC template
+    "narwc_export": None,           # 0.76: a template's NARWC export settings (narwc/fields.py; Template → NARWC); set: a NARWC template
     "column_layout": {},            # this computer's column order and widths: {tab: {order: [keys], widths: {key: px}}}
     # --- also in spyhop-config.json, under their own keys (see CONFIG_KEYS)
     "online_feeds": [],             # map feeds (Tools → Overlays → Online overlays; feeds.py) → map_feeds
@@ -538,7 +540,7 @@ DEFAULT_SETTINGS = {
     "viewer_port": 8766,            # … on this port (0.0.0.0); Spyhop itself stays on 127.0.0.1:8765
     "viewer_pin": "",               # … with this PIN (blank: anyone on the network)
     "trusted_devices": [],          # 0.70: devices approved for data entry: [{id, name, access, hash, browser, added, seen}]
-    "export_tools": [],             # 0.76: export tools shown in Tools on this computer (Settings → General → Export tools): ["narwc"]
+    "export_tools": [],             # 0.76: export tools shown in Tools on this computer (Template → Configuration → Export tools): ["narwc"]
     "internet_use": "full",         # 0.74: full | low | none (net.py; Settings → General → Internet use). 0.74 also
                                     # dropped the update check at start-up: updates are checked from Settings → About
     "pane_layout": {},              # this computer's panes: {fx, fy, min: {map, util, data}, max} (app.js)
@@ -569,6 +571,7 @@ SHARED_SETTINGS = {
     "altitude_unit": "Altitude unit",
     "link_resights": "Links to resights",
     "all_species": "Survey watched for every species in the list",
+    "export_tools": "Export tools",                 # 0.96: the template's (Template → Configuration; was this computer's)
     "resight_combine": "Combining resights",
     "narwc_export": "Export tool settings",
 }
@@ -1048,17 +1051,14 @@ class Config:
             from . import tables as T
             self.tables_path.parent.mkdir(parents=True, exist_ok=True)
             self.tables_path.write_text(T.dump(T.clean([T.preset("other_events")])[0]), encoding="utf-8")
-        if not self.config_path.exists():
-            _write_json(self.config_path, {"spyhop_template": TEMPLATE_FORMAT, "history": []})
-        local = _read_json(self.local_path)
-        if "reports" not in local:                        # 0.95: the starting reports are this computer's (were the template's)
+        if not self.config_path.exists():               # 0.96: saved reports are the template's again (0.95 the computer's)
             reps = {}
-            for p in sorted((Path(__file__).parent / "report_defs").glob("*.json")):
+            for p in sorted((Path(__file__).parent / "report_defs").glob("*.json")):     # the starting reports
                 try:
                     reps[p.name] = json.loads(p.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     pass
-            _write_json(self.local_path, {**local, "reports": reps})
+            _write_json(self.config_path, {"spyhop_template": TEMPLATE_FORMAT, "history": [], "reports": reps})
         readme = self.charts_dir / "README.txt"
         if not readme.exists():
             self.charts_dir.mkdir(parents=True, exist_ok=True)
@@ -1338,7 +1338,7 @@ class Config:
         self.doc = doc
         shared = doc.get("settings") if isinstance(doc.get("settings"), dict) else {}
         s.update({k: v for k, v in shared.items() if k in SHARED_SETTINGS})
-        # 0.95: map feeds, online overlays, map display and saved reports are this computer's (were in the template)
+        # 0.95: map feeds, online overlays and the map display are this computer's (were in the template)
         if isinstance(local.get("map_feeds"), list):
             s["online_feeds"] = [f for f in local["map_feeds"] if isinstance(f, dict)]
         if isinstance(local.get("online_overlays"), dict):
@@ -1354,7 +1354,7 @@ class Config:
         if isinstance(local.get("map_display"), dict):
             display.update({str(k): str(v) for k, v in local["map_display"].items()})
         self.display = display
-        self.reports = {str(k): v for k, v in local["reports"].items()} if isinstance(local.get("reports"), dict) else {}
+        self.reports = {str(k): v for k, v in doc["reports"].items()} if isinstance(doc.get("reports"), dict) else {}
         self.history = [e for e in doc.get("history") or [] if isinstance(e, dict)]
 
     def _config_doc(self) -> dict:
@@ -1366,6 +1366,7 @@ class Config:
             "spyhop_template": TEMPLATE_FORMAT,
             "history": self.history,
             "settings": {k: s.get(k) for k in SHARED_SETTINGS},
+            "reports": self.reports,                  # 0.96: the template's again
         })
         return doc
 
@@ -1376,7 +1377,7 @@ class Config:
         local = {k: v for k, v in self.settings.items() if k not in SHARED_SETTINGS
                  and k not in ("online_feeds", "online_display")}
         out = {"settings": local, "current_survey": self.survey_record, "map_display": dict(self.display),
-               "reports": self.reports, "map_feeds": self.settings.get("online_feeds") or []}     # 0.95: this computer's
+               "map_feeds": self.settings.get("online_feeds") or []}     # 0.95: this computer's
         if self.settings.get("online_display"):
             out["online_overlays"] = self.settings["online_display"]
         _write_json(self.local_path, out)

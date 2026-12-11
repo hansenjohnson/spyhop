@@ -16,13 +16,13 @@ const { chromium } = require('playwright');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
   await api('/api/survey/end', {}); await api('/api/survey/close', {}); await p.reload(); await p.waitForTimeout(2000);
 
-  await step('Survey: Current, Saved; Template: the template’s tabs (0.95)', async () => {
+  await step('Survey: Current, Saved; Template: the template’s tabs (0.96)', async () => {
     const top = await p.locator('#util-tabs button').allTextContents();
     if (top.join('|') !== 'Survey|Template|Settings|Tools') throw new Error(top.join('|'));
     const srv = await p.locator('#subtabs button[data-group=srv]').allTextContents();
     if (srv.join('|') !== 'Current|Saved') throw new Error(srv.join('|'));
     const tpl = await p.locator('#subtabs button[data-group=tpl]').allTextContents();
-    if (tpl.join('|') !== 'Current|Data collection|Dropdowns|Tables|Rules|Resights|Exports|Shortcuts') throw new Error(tpl.join('|'));
+    if (tpl.join('|') !== 'Current|Online|Configuration|Shortcuts|Dropdowns|Tables|Rules|Resights|Reports') throw new Error(tpl.join('|'));
     const tools = await p.locator('#subtabs button[data-group=tools]').allTextContents();
     if (tools.includes('Rules')) throw new Error(tools.join('|'));
     if ((await p.locator('#subtabs button[data-group=config]').allTextContents()).includes('Shortcuts')) throw new Error('Shortcuts in Settings');
@@ -83,7 +83,7 @@ const { chromium } = require('playwright');
     await p.reload(); await p.waitForTimeout(2500);
     await p.evaluate(() => wsr.showTab('dropdowns')); await p.waitForTimeout(300);
     const locked = await p.locator('#subtabs button.tpl-tab.locked').evaluateAll((bs) => bs.map((x) => x.dataset.tab));
-    if (locked.join('|') !== 'templates|datacollection|dropdowns|tablesconfig') throw new Error(locked.join('|'));
+    if (locked.join('|') !== 'templates|tplonline|datacollection|dropdowns|tablesconfig') throw new Error(locked.join('|'));
     if (!(await p.isVisible('#dd-locked'))) throw new Error('no lock note');      // 0.94: the note in each tab (no banner)
     await p.evaluate(() => wsr.showTab('survey')); await p.waitForTimeout(200);
     if (await p.locator('#tpl-banner').count()) throw new Error('the old banner');

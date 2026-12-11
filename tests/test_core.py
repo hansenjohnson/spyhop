@@ -291,7 +291,7 @@ def test_config_files_created(tmp_path):
     for n in ("species", "event_types", "crew", "behaviors", "shortcuts"):
         assert (cur / f"{n}.csv").exists() and not (tmp_path / f"{n}.csv").exists()
     doc = json.loads((cur / "spyhop-config.json").read_text(encoding="utf-8"))
-    assert "reports" not in doc                     # 0.95: saved reports are this computer's
+    assert sorted(doc["reports"]) == ["blue_whales.json", "dead_birds.json", "gear.json", "right_whales.json"]   # 0.96: the template's again
     assert sorted(rec.cfg.reports) == ["blue_whales.json", "dead_birds.json", "gear.json", "right_whales.json"]
     assert (tmp_path / "templates" / "saved").is_dir() and (tmp_path / "templates" / "backups").is_dir()
     for gone in ("settings", "reports", "display.csv"):
@@ -1679,11 +1679,12 @@ def test_template_check_use_backup(tmp_path):
         t = templates.read_template(files)
         assert not t["problems"] and t["ignored"] == ["notes.txt"]
         assert [m["notes"] for m in t["history"]] == ["Added test whale", "First version"]    # newest first
-        assert t["history"][0]["changed"] == "species.csv" and t["display"] is None and t["reports"] is None   # 0.95: ignored
+        assert t["history"][0]["changed"] == "species.csv" and t["display"] is None and "team_gear.json" in t["reports"]   # 0.95: display ignored
         plan = {r["file"]: r for r in templates.compare(cfg, t)}
         assert plan["species.csv"]["status"] == "changed" and plan["species.csv"]["in_template"] == 4   # with Other (0.40)
         assert plan["crew.csv"]["status"] == "changed"
-        assert "Map display" not in plan and not any(k.startswith("Saved report") for k in plan)
+        assert "Map display" not in plan
+        assert plan["Saved report: Gear (team)"]["status"] == "new" and plan["Saved report: Mine"]["status"] == "removed"
 
         backup = templates.save_backup(cfg)
         assert backup.parent == cfg.backups_dir and backup.name.startswith("spyhop-backup-") and backup.name.endswith(".spyhop-template.zip")
@@ -1693,14 +1694,14 @@ def test_template_check_use_backup(tmp_path):
             doc = _json.loads(z.read("spyhop-config.json"))
         assert {"species.csv", "shortcuts.csv", "spyhop-config.json", "waypoints.csv"} <= names
         assert not any(n.startswith(("reports/", "feeds/")) or n in ("display.csv", "spyhop-config.csv") for n in names)
-        assert "reports" not in doc and "map_display" not in doc
+        assert "mine.json" in doc["reports"] and "map_display" not in doc
         assert "Backup" in doc["history"][-1]["notes"] and doc["includes"] == ["waypoints", "routes", "overlays"]
 
         changed = templates.apply(cfg, t)
-        assert "species.csv" in changed and "Map display" not in changed
+        assert "species.csv" in changed and "Saved report: Mine" in changed and "Map display" not in changed
         assert [s["name"] for s in cfg.lists["species"]] == ["North Atlantic right whale", "Humpback whale", "Spyhop test whale", "Other"]
-        assert sorted(cfg.reports) == ["mine.json"]                          # 0.95: this computer's, untouched
-        assert cfg.display["marker_radius"] == "8"
+        assert sorted(cfg.reports) == ["team_gear.json"]                     # replaced as a set (0.96: the template's again)
+        assert cfg.display["marker_radius"] == "8"                           # 0.95: this computer's
         assert [e["notes"] for e in templates.local_history(cfg)] == ["First version", "Added test whale"]
         assert cfg.shortcuts                                    # tables not in the template are untouched
         assert all(r["status"] == "same" for r in templates.compare(cfg, templates.read_template(files)))
@@ -1740,7 +1741,7 @@ def test_template_check_use_backup(tmp_path):
         bj = templates.read_template({"spyhop-config.json": b"{not json", "species.csv": species.encode()})
         assert any("spyhop-config.json isn't valid JSON" in p for p in bj["problems"])
         br = templates.read_template({"spyhop-config.json": _json.dumps({"reports": {"x.json": {"table": "boats"}}}).encode()})
-        assert not br["problems"] and br["reports"] is None          # 0.95: an older template's reports are left out
+        assert any("the saved report x.json" in p for p in br["problems"])
     finally:
         stop()
 
@@ -1838,7 +1839,7 @@ def test_templates_folder(tmp_path):
 
 
 def test_095_reports_and_settings_stay_on_the_computer(tmp_path):
-    """0.95: saved reports, settings, map display, GPS / NMEA inputs, map feeds and online overlays are each computer's:
+    """0.95 (0.96: saved reports are the template's again): settings, map display, GPS / NMEA inputs, map feeds and online overlays are each computer's:
     not in a template, and an older template's are left out. Data and protocol settings travel; waypoints, routes
     and overlays are still only added; restoring the backup takes away what the template added."""
     import asyncio, zipfile as _zf
@@ -1872,7 +1873,7 @@ def test_095_reports_and_settings_stay_on_the_computer(tmp_path):
                      "cloud.csv", "sea_state.csv", "glare.csv", "count_precision.csv", "id_reliability.csv", "photos.csv",
                      "waypoints.csv", "routes/Line 1.gpx", "overlays/zones.geojson"}
     assert doc["min_spyhop"] == "0.28.0" and doc["includes"] == ["waypoints", "routes", "overlays"] and doc["made_with"] == __version__
-    assert not {"nmea_inputs", "map_feeds", "online_overlays", "map_display", "reports"} & set(doc)
+    assert not {"nmea_inputs", "map_feeds", "online_overlays", "map_display"} & set(doc) and "reports" in doc
     assert set(doc["settings"]) == set(templates.SHARED_SETTINGS) and doc["settings"]["mag_variation"] == "-14.5"
     assert doc["settings"]["all_species"] is True and doc["settings"]["link_resights"] is True
 
@@ -1885,8 +1886,8 @@ def test_095_reports_and_settings_stay_on_the_computer(tmp_path):
     assert st["waypoints.csv"]["status"] == "new" and st["waypoints.csv"]["add"] == 1
     assert st["routes/Line 1.gpx"]["status"] == "kept" and st["overlays/zones.geojson"]["status"] == "new"
     assert "Magnetic variation" in st[templates.DATA_SETTINGS_LABEL]["detail"] and st[templates.DATA_SETTINGS_LABEL]["part"] == "data"
-    assert "every species" in st[templates.SETTINGS_LABEL]["detail"] and st[templates.SETTINGS_LABEL]["part"] == "prefs"
-    assert not any(k.startswith(("Map feed", "GPS / NMEA", "Map display", "Saved report")) for k in st) and chk["online"] is None
+    assert "every species" in st[templates.DATA_SETTINGS_LABEL]["detail"]          # 0.96: Configuration, locked
+    assert not any(k.startswith(("Map feed", "GPS / NMEA", "Map display")) for k in st) and chk["online"] is None
     res = _run(b.templates_use(_Req({"token": chk["token"], "backup": True})))
     assert res["added"]["waypoints"] == 1 and res["added"]["overlays"] == 1 and res["added"]["feeds"] == 0
     assert cb.settings["mag_variation"] == "-14.5" and cb.settings["all_species"] is True
@@ -1898,14 +1899,14 @@ def test_095_reports_and_settings_stay_on_the_computer(tmp_path):
     _run(b.templates_use(_Req({"token": chk3["token"], "backup": False})))
     assert cb.settings["mag_variation"] != "-14.5" and not (cb.overlays_dir / "zones.geojson").exists()
 
-    # an older template's settings, display, reports, inputs and feeds are left out
+    # an older template's settings, display, inputs and feeds are left out
     with _zf.ZipFile(tf) as z:
         files = {n: z.read(n) for n in z.namelist()}
     files["spyhop-config.json"] = json.dumps({**doc, "settings": {**doc["settings"], "timezone": "UTC"},
-                                              "map_display": {"marker_radius": "11"}, "reports": {"x.json": {"name": "X", "table": "events"}},
+                                              "map_display": {"marker_radius": "11"},
                                               "nmea_inputs": [{"type": "udp", "port": 1}], "map_feeds": []}).encode()
     t = templates.read_template(files)
-    assert not t["problems"] and "timezone" not in t["settings"]["settings"] and t["display"] is None and t["reports"] is None
+    assert not t["problems"] and "timezone" not in t["settings"]["settings"] and t["display"] is None
     # a template that needs a newer Spyhop can't be used
     files["spyhop-config.json"] = json.dumps({**doc, "min_spyhop": "9.0.0"}).encode()
     t = templates.read_template(files)
@@ -1916,8 +1917,8 @@ def test_095_reports_and_settings_stay_on_the_computer(tmp_path):
     # the current template keeps only the template's settings; the rest are in spyhop-local.json
     cur = json.loads(cb.config_path.read_text(encoding="utf-8"))
     loc = json.loads(cb.local_path.read_text(encoding="utf-8"))
-    assert set(cur["settings"]) == set(templates.SHARED_SETTINGS) and "nmea_inputs" not in cur and "reports" not in cur
-    assert loc["settings"]["timezone"] == "local" and loc["settings"]["nmea_sources"] and "reports" in loc and "map_display" in loc
+    assert set(cur["settings"]) == set(templates.SHARED_SETTINGS) and "nmea_inputs" not in cur and "reports" in cur
+    assert loc["settings"]["timezone"] == "local" and loc["settings"]["nmea_sources"] and "reports" not in loc and "map_display" in loc
 
 
 def test_prefetch_estimate_counts_without_listing(tmp_path):
@@ -2704,7 +2705,7 @@ def test_template_parts_colors_and_other(tmp_path):
     _run(app.templates_save(_Req({"by": "HJ", "notes": "first", "name": "Team"})))
     cfg.save_list("weather", [{"name": "Sunny"}, {"name": "Fog"}, {"name": "other"}])
     cfg.save_shortcuts([{"combo": "Alt+9", "action": "undo", "prefill": ""}])
-    _run(app.settings(_Req({"updates": {"all_species": True}})))          # 0.95: a protocol setting
+    _run(app.settings(_Req({"updates": {"resight_combine": {"species": "first"}}})))          # 0.95: a protocol setting
     _sim_fix(rec)
     rec.start_survey("P", meta={"platform_type": "Shipboard"})
     t = templates.read_template_file(cfg, "Team.spyhop-template.zip")
@@ -4985,7 +4986,7 @@ def test_official_templates_index(tmp_path, monkeypatch):
     from spyhop import templates
     assert templates.official_index_url() == "https://raw.githubusercontent.com/hansenjohnson/spyhop-templates/main/index.json"
     (tmp_path / "index.json").write_text(json.dumps({"format": 1, "templates": [
-        {"name": "narwc", "version": "3.0", "description": "NARWC", "min_spyhop": "0.95.0", "file": "zips/narwc.spyhop-template.zip"},
+        {"name": "narwc", "version": "3.1", "description": "NARWC", "min_spyhop": "0.96.0", "file": "zips/narwc.spyhop-template.zip"},
         {"name": "later", "version": "1.0", "min_spyhop": "99.0", "file": "zips/later.spyhop-template.zip"},
         {"name": "broken"}]}), encoding="utf-8")
     monkeypatch.setenv("SPYHOP_OFFICIAL_TEMPLATES", (tmp_path / "index.json").as_uri())

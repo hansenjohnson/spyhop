@@ -99,7 +99,7 @@ const { chromium } = require('playwright');
     for (const x of [...during, ...after]) if (!x.startsWith('🔒') || !x.includes(LOCK)) throw new Error(x);
     if (during.join('|') !== after.join('|')) throw new Error('differs: ' + during.join('|') + ' / ' + after.join('|'));
     const locks = await p.locator('#subtabs button.tpl-tab.locked').count();
-    if (locks !== 4) throw new Error(`${locks} locked tabs`);
+    if (locks !== 5) throw new Error(`${locks} locked tabs`);      // 0.96: + Online
     if (await p.locator('#tpl-banner').count()) throw new Error('the old banner');
     await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(300);
     await p.locator('#pane-tablesconfig').screenshot({ path: '/tmp/ui094_lock.png' });

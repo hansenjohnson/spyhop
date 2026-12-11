@@ -1,5 +1,4 @@
-// 0.77.0: the NARWC template, the template check (save, Start New Survey, Tools → NARWC → Template), the export
-// settings fixed during a survey, Error check's NARWC group, Tools → Resights → Combining resights, the export.
+// 0.77.0: the NARWC template (0.96: Template → NARWC, export from Export Data), the export settings (changeable), Error check's NARWC group, Tools → Resights → Combining resights, the export.
 // Server: NOSURVEY=1 bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -13,13 +12,13 @@ const fs = require('fs');
   const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui077_fail${fails}.png` }).catch(() => {}); } };
   const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
   const boot = () => api('/api/bootstrap');
-  const toolsTabs = () => p.locator('#subtabs button[data-group=tools]').evaluateAll((a) => a.map((x) => x.dataset.tab));
+  const toolsTabs = () => p.locator('#subtabs button[data-group=tpl]').evaluateAll((a) => a.map((x) => x.dataset.tab));
   fs.mkdirSync('/tmp/wsrdata/templates/saved', { recursive: true });
   fs.copyFileSync(require('path').join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc.spyhop-template.zip');
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
   let cloudItem;
 
-  await step('Using the NARWC template shows Tools → NARWC; its template check is clean', async () => {
+  await step('Using the NARWC template shows Template → NARWC (0.96)', async () => {
     if ((await toolsTabs()).includes('narwc')) throw new Error('shown before');
     const chk = await api('/api/templates/check', { template: 'narwc.spyhop-template.zip' });
     if (!chk.ok) throw new Error(JSON.stringify(chk).slice(0, 300));
@@ -60,7 +59,7 @@ const fs = require('fs');
     const r = await api('/api/survey/start', { name: 'N1', meta: { platform_type: 'Shipboard', platform_name: 'P' } });
     if (!r.ok) throw new Error(JSON.stringify(r));
     await p.waitForTimeout(1500);
-    await p.evaluate(() => wsr.showTab('exports')); await p.waitForTimeout(1200);
+    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(1200);
     if (await p.locator('#narwc-locked').count()) throw new Error('a lock note');
     await p.selectOption('#narwc-format', 'intermediate'); await p.waitForTimeout(400);
     if (!(await p.locator('#narwc-save').isEnabled())) throw new Error('save disabled');
@@ -98,18 +97,11 @@ const fs = require('fs');
     await p.screenshot({ path: '/tmp/ui077_combined.png' });
   });
 
-  await step('Export: the combined values in the report', async () => {
-    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(1200);
-    await p.evaluate(() => { delete window.showSaveFilePicker; });      // a plain download
-    await p.click('#narwc-export'); await p.waitForTimeout(2500);
-    const box = p.locator('#narwc-exported');
-    if (!(await box.count())) throw new Error('not exported');
-    const [w] = await Promise.all([p.context().waitForEvent('page'), box.locator('button', { hasText: 'Show the report' }).click()]);
-    await w.waitForLoadState();
-    const html = await w.content();
+  await step('Export Data → NARWC database file: the combined values in the report (0.96)', async () => {
+    const r = await api('/api/export', { formats: ['narwc'] });
+    if (!r.ok) throw new Error(JSON.stringify(r).slice(0, 300));
+    const html = require('child_process').execSync(`unzip -p "${r.path}" "*narwc_report.html"`).toString();
     if (!/Resights combined/.test(html) || !/the first sighting/.test(html)) throw new Error('report');
-    await w.close();
-    await p.screenshot({ path: '/tmp/ui077_tool.png' });
   });
 
   if (errs.length) { fails++; console.log('FAIL  page errors', errs.slice(0, 5).join(' | ')); }

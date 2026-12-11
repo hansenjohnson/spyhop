@@ -1,6 +1,6 @@
 """A survey as the NARWC export reads it: the survey folder's own files (sightings, effort, track, details) and the
 template copy kept with it (its lists, tables and settings). It needs no running Spyhop, so the command line
-and Tools → NARWC read the same thing."""
+and Export Data read the same thing."""
 from __future__ import annotations
 
 import csv

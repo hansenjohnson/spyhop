@@ -417,17 +417,9 @@ def test_server_routes_and_settings(tmp_path):
         async with TestClient(TestServer(a.build())) as c:
             info = await (await c.get("/api/narwc/info")).json()
             assert info["ok"] and info["settings"]["format"] == "auto"
-            bad = await (await c.post("/api/narwc/check", json={})).json()          # 0.78: the open survey only
-            assert not bad["ok"] and "Open a survey" in bad["error"]
+            for gone in ("check", "export"):                                         # 0.96: the file comes from Export Data
+                assert (await c.post(f"/api/narwc/{gone}", json={})).status == 404
             assert (await (await c.post("/api/survey/open", json={"prefix": folder.name})).json())["ok"]
-            r = await (await c.post("/api/narwc/check", json={"survey": "ignored", "settings": {"format": "intermediate"}})).json()
-            assert r["ok"] and r["format"] == "intermediate" and r["records"] > 50
-            r = await (await c.post("/api/narwc/export", json={})).json()
-            assert r["ok"] and (folder / "exports" / r["zip"]).is_file() and "cover" not in r
-            dl = await c.get(r["zip_url"])
-            assert dl.status == 200 and (await dl.read())[:2] == b"PK"
-            assert (await c.get(f"/api/narwc/download/{folder.name}/..%2Fx")).status in (404, 400)
-            assert (await c.get(r["zip_url"].replace(folder.name, "nope"))).status in (400, 404)
             bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "x"}}})).json()
             assert not bad["ok"]
             # 0.95: the export settings are the template's but unlocked: they change while a survey is open (0.77–0.94 locked)
@@ -438,7 +430,6 @@ def test_server_routes_and_settings(tmp_path):
                                                                          "export_tools": ["narwc", "other"]}})).json()
             assert ok["ok"] and a.rec.cfg.settings["narwc_export"]["fix_interval"] == 60 and a.rec.cfg.settings["export_tools"] == ["narwc"]
         async with TestClient(TestServer(a.build(viewer=True))) as c:     # not for viewers
-            assert (await c.post("/api/narwc/export", json={"survey": folder.name})).status in (401, 403)
             assert (await c.get("/api/narwc/info")).status in (401, 403)
     asyncio.run(go())
 
@@ -495,6 +486,28 @@ def _narwc_rec(tmp_path, fmt="pop"):
     return rec
 
 
+def test_096_narwc_in_export_data(tmp_path):
+    """0.96: Export Data offers the NARWC file (CSV and report) for a survey whose template copy had the NARWC export on,
+    with the NARWC settings in force; not for one recorded without it."""
+    import zipfile
+    from spyhop.recorder import ValueErrorMsg
+    rec = _narwc_rec(tmp_path)
+    assert rec.survey_info()["narwc"] is True
+    rec.new_row("effort", {"Effort": "ON", "SeaState": "2", "Visibility": "5 nm", "Cloud": "Clear", "Weather": "Clear"})
+    rec.cfg.save_settings({"narwc_export": {"format": "intermediate"}})            # changed during the survey: used
+    z = zipfile.ZipFile(rec.export(["narwc", "merged"]))
+    names = [n.split("/", 1)[1] for n in z.namelist()]
+    assert any(n.endswith(".csv") and "merged" not in n for n in names) and "N_narwc_report.html" in names and "N_narwc_report.txt" in names
+    assert "intermediate" in z.read(next(n for n in z.namelist() if n.endswith("narwc_report.txt"))).decode().lower()
+    rec2 = Recorder(tmp_path / "plain")
+    rec2.decoder.feed(__import__("spyhop.nmea", fromlist=["with_checksum"]).with_checksum(
+        "GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
+    rec2.start_survey("P", meta={"platform_type": "Shipboard"})
+    assert rec2.survey_info()["narwc"] is False
+    with pytest.raises(ValueErrorMsg, match="NARWC export switched on"):
+        rec2.export(["narwc"])
+
+
 def test_error_check_narwc_group_and_combining(tmp_path):
     from spyhop import qc
     rec = _narwc_rec(tmp_path)
@@ -507,9 +520,9 @@ def test_error_check_narwc_group_and_combining(tmp_path):
     assert any(i["check"] == "Blank cells" and i["column"] == "IDrel" and i["row_id"] == s1["RowID"] for i in rep["issues"])
     assert any(c[0] == "NARWC" for c in rep["checks"])
     rec.edit("sightings", s1["RowID"], {"IDrel": "Definite"})
-    # 0.84: with Tools → NARWC hidden (Settings → General → Export tools), no NARWC group
+    # 0.96: the group follows the template the survey was recorded with (its copy), not the current template
     rec.cfg.settings["export_tools"] = []
-    assert not [i for i in qc.run_qc(rec)["issues"] if i["check"].startswith("NARWC")]
+    assert any(c[0] == "NARWC" for c in qc.run_qc(rec)["checks"])
     rec.cfg.settings["export_tools"] = ["narwc"]
     # a resight that differs: combined by the template's rules (0.89; no per-sighting choices, no info issue)
     r1 = rec.new_row("sightings", {"Species": "Sei whale", "Count": "3", "NumConf": "±1", "IDrel": "Definite", "Images": "Photos",
@@ -523,8 +536,8 @@ def test_error_check_narwc_group_and_combining(tmp_path):
     rec.cfg.save_settings({"resight_combine": {"count": "largest"}})
     res = narwc.check(folder, combine=rec.cfg.settings["resight_combine"])
     assert next(r for r in res.rows if r["SIGHTNO"] == "1")["NUMBER"] == "3"
-    # no NARWC template: no NARWC group
-    rec.cfg.settings["narwc_export"] = None
+    # a survey recorded without the NARWC export: no NARWC group (0.96: by its template copy)
+    rec._narwc_avail = (rec._narwc_avail[0], False)
     assert not [i for i in qc.run_qc(rec)["issues"] if i["check"].startswith("NARWC")]
     assert r1
 

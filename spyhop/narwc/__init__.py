@@ -1,7 +1,7 @@
 """Export a survey for the North Atlantic Right Whale Consortium's Sightings and Effort database.
 
 Hidden unless switched on (Settings → Export tools) or the template carries NARWC export settings. Reads the
-survey folder's own files, so Tools → NARWC and the command line (python -m spyhop.narwc) give the same file.
+survey folder's own files, so Export Data (NARWC database file) and the command line (python -m spyhop.narwc) give the same file.
 
     from spyhop import narwc
     res = narwc.check(folder)                  # the records and the issues, nothing written

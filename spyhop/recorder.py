@@ -575,7 +575,7 @@ class Recorder:
         return meta
 
     def alt_ft(self, alt) -> float:
-        """0.78: an altitude as recorded (Template → Data collection → Altitude unit) in feet, for the reticles."""
+        """0.78: an altitude as recorded (Template → Configuration → Altitude unit) in feet, for the reticles."""
         v = float(alt)
         return v / 0.3048 if self.cfg.settings.get("altitude_unit") == "m" else v
 
@@ -593,7 +593,24 @@ class Recorder:
         end = rows[-1]["DateTime"] if self.survey_ended() else ""
         return {**self.survey, "active": self.survey_active(), "ended": self.survey_ended(),
                 "start_time": start, "end_time": end, "tracking": self.tracking_on(),
-                "meta": self.read_meta(), "template": self.template_status()}
+                "meta": self.read_meta(), "template": self.template_status(), "narwc": self.narwc_available()}
+
+    def narwc_available(self, prefix: str | None = None) -> bool:
+        """0.96: Export Data offers the NARWC file when the template the survey was recorded with (its own copy) had the
+        NARWC export switched on (Template → Configuration → Export tools; before 0.96, when it had NARWC settings)."""
+        p = self.template_copy_path(prefix)
+        if not p or not p.is_file():
+            return False
+        key = (str(p), p.stat().st_mtime)
+        if getattr(self, "_narwc_avail", (None, None))[0] != key:
+            from . import templates
+            try:
+                st = (templates.read_template(templates.unzip(p.read_bytes())).get("settings") or {}).get("settings") or {}
+                on = "narwc" in (st.get("export_tools") or []) if "export_tools" in st else bool(st.get("narwc_export"))
+            except Exception:  # noqa: BLE001 — an unreadable copy: no NARWC
+                on = False
+            self._narwc_avail = (key, on)
+        return self._narwc_avail[1]
 
     def _activate(self, prefix: str, meta: dict | None = None):
         """Make an existing survey on disk the open survey (tracking is left off)."""
@@ -2635,6 +2652,7 @@ class Recorder:
         "html": "Summary report",
         "audio": "Voice recordings (audio)",            # 0.64: the survey's audio folder
         "audio_backup": "Whole-survey audio backup",    # 0.64: audio/continuous
+        "narwc": "NARWC database file",                # 0.96: from Tools → NARWC (0.76–0.95)
     }
     REPORT_AS = ("html", "pdf")
 
@@ -2665,7 +2683,7 @@ class Recorder:
 
         One file comes back as itself; several files come back as one zip.
         formats: any of EXPORT_FORMATS (default: all but the summary, which the browser builds),
-        plus "report:<file>" for each saved report in Tools → Reports (saved as CSV).
+        plus "report:<file>" for each saved report in Template → Reports (saved as CSV).
         report_as: how the summary is saved: "html", "pdf" or both.
         html_pdf: the summary page made for printing (map fitted to the survey, a legend);
         the PDF of the summary uses it when given.
@@ -2685,6 +2703,8 @@ class Recorder:
             raise ValueErrorMsg("Choose at least one format to export.")
         if "html" in formats and not (html or "").startswith("<!DOCTYPE html>"):
             raise ValueErrorMsg("The HTML summary is missing.")
+        if "narwc" in formats and not self.narwc_available():
+            raise ValueErrorMsg("The NARWC file is only for a survey recorded with a template that has the NARWC export switched on.")
         prefix = self.survey["prefix"]
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         out = self.cfg.export_dir
@@ -2740,6 +2760,15 @@ class Recorder:
             if f.startswith("report:"):
                 fd = report_defs[f.split(":", 1)[1]]
                 files[f"{prefix}_report_{fd['file'][:-5]}.csv"] = _reports.to_csv(_reports.run(self, fd)).encode("utf-8")
+        if "narwc" in formats:                          # 0.96: the CSV and its report, with the NARWC settings in force
+            from . import narwc
+            from .combine import clean as _combine
+            from .narwc import fields as _nf
+            res = narwc.export(self.cfg.survey_dir(prefix), _nf.clean_settings(self.cfg.settings.get("narwc_export") or {}),
+                               prefix=prefix, combine=_combine(self.cfg.settings.get("resight_combine")))
+            with zipfile.ZipFile(io.BytesIO(res["zip"])) as nz:
+                for n in nz.namelist():                 # the CSV keeps the database's name; the report gets the survey's
+                    files[f"{prefix}_{n}" if n.startswith("narwc_report") else n] = nz.read(n)
         audio = self.cfg.survey_dir(prefix) / "audio"
         if "audio" in formats and audio.is_dir():          # 0.64: as they are, under audio/ (Paths: not read into memory)
             for f in sorted(audio.iterdir()):

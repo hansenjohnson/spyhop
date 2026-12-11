@@ -1,4 +1,4 @@
-// Tools → Reports: pick rows of Sightings, Events or Effort and some of their columns, see the
+// Template → Reports: pick rows of Sightings, Events or Effort and some of their columns, see the
 // result as you go, and save it (CSV, HTML, PDF). Reports are saved by name in the current template
 // (templates/current/spyhop-config.json; the server's reports.py runs them).
 // Run Reports saves several saved reports at once.
@@ -220,7 +220,7 @@ export class ReportsTool {
     }
     this.$result.replaceChildren(head, body, saveRow,
       el('p', { class: 'hint' }, survey && r?.rows?.length ? 'Click a row to show it in its table. Number columns get a total. Exports are saved in the exports folder. ' : '',
-        'Saved reports are this computer’s own (not part of the template).'));
+        'Saved reports are part of the template (Template → Current to share them), and can change at any time.'));
   }
 
   // ---------------------------------------------------------------- server

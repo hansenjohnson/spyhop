@@ -23,7 +23,7 @@ import { qrcode } from '../vendor/qrcode/qrcode.js';
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = IS_MAC ? '⌘' : 'Ctrl';
-const TPL_TABS = ['datacollection', 'dropdowns', 'tablesconfig', 'templates'];     // 0.72: the template's data part, in Survey
+const TPL_TABS = ['datacollection', 'dropdowns', 'tablesconfig', 'templates', 'tplonline'];     // 0.96: + Online     // 0.72: the template's data part, in Survey
 
 class App {
   constructor() {
@@ -251,15 +251,17 @@ class App {
     // exports, shortcuts: changeable at any time). Survey keeps the survey; Settings only this computer's choices.
     return [
       ['srv', 'Survey', [['survey', 'Current'], ...(this.S?.viewer ? [] : [['saved', 'Saved']])]],
-      ['tpl', 'Template', [['templates', 'Current'], ['datacollection', 'Data collection'], ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'],
-        ['rules', 'Rules'], ['tplresights', 'Resights'], ['exports', 'Exports'], ['shortcuts', 'Shortcuts']]],
+      // 0.96: Online (the official templates and web addresses, from Current), Configuration (was Data collection),
+      // Reports (from Tools), NARWC (from Tools → NARWC and 0.95's Exports; shown when the template has the NARWC export)
+      ['tpl', 'Template', [['templates', 'Current'], ...(this.S?.viewer ? [] : [['tplonline', 'Online']]), ['datacollection', 'Configuration'], ['shortcuts', 'Shortcuts'],
+        ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['rules', 'Rules'], ['tplresights', 'Resights'], ['reports', 'Reports'],
+        ...(this.narwcShown() ? [['narwc', 'NARWC']] : [])]],
       ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ...(this.audioOn() ? [['voicesettings', 'Audio']] : []),
         ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['backups', 'Backups'], ['guide', 'Guide'], ['about', 'About']]],
-      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary'], ['reports', 'Reports'],
-        ...(this.narwcShown() ? [['narwc', 'NARWC']] : [])]],
+      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary']]],
       ...(this.entryOn() ? [['entry', 'Entry', [['voice', 'Audio']]]] : [])];          // 0.64: ways of entering data (Focal follow, Scan later)
   }
-  // 0.76: Tools → NARWC, once switched on (Settings → General → Export tools) or with a template made for it
+  // 0.96: Template → NARWC, once switched on (Template → Configuration → Export tools; 0.76–0.95 Tools → NARWC)
   // 0.81: only the switch (a template made for it switches it on when used), so unticking it hides the tool
   narwcShown() { const st = this.S?.config?.settings || {}; return !this.S?.viewer && (st.export_tools || []).includes('narwc'); }
   groupTabs() { return this.tabGroups().flatMap(([g, , tabs]) => tabs.map(([k, l]) => [k, l, g])); }
@@ -813,7 +815,7 @@ class App {
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
       voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(),
       tablesconfig: () => this.tablesEditor?.render(), backups: () => this.backupsUI.render(),
-      tplresights: this.renderTplResights, exports: this.renderExports }[tab];
+      tplresights: this.renderTplResights, tplonline: this.renderTemplates }[tab];
     if (f) this.keepScroll($(`#pane-${tab}`), () => f.call(this));
   }
 
@@ -1775,6 +1777,8 @@ class App {
     const mbs = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
     if ((this.S.tables.recordings?.rows || []).length) FORMATS.push(['audio', 'Voice recordings (audio)', `The recordings’ audio files and their details, in an audio folder${vb.clip_bytes ? ` (about ${mbs(vb.clip_bytes)})` : ''}.`]);
     if (vb.bytes) FORMATS.push(['audio_backup', 'Whole-survey audio backup', `The backup’s 10-minute files and continuous.csv (about ${mbs(vb.bytes)}).`]);
+    // 0.96: the NARWC database file (0.76–0.95 Tools → NARWC), for a survey recorded with a template that has the NARWC export
+    if (sv.narwc) FORMATS.push(['narwc', 'NARWC database file', `The survey in the North Atlantic Right Whale Consortium’s format (${(this.S.config.settings.narwc_export?.format || 'auto') === 'auto' ? 'the format the data suggest' : this.S.config.settings.narwc_export.format}), with its report (HTML and text), by the settings in Template → NARWC. Run Tools → Error check first: its NARWC group lists what the file would miss.`]);
     const REPORTS = (await this.reportsTool.loadDefs(true))
       .map((f) => [`report:${f.file}`, `Report: ${f.name}`, `${this.reportsTool.describe(f)} Saved as CSV.`]);
     const pdfOk = !!this.reportsTool.defs?.pdf;
@@ -1793,7 +1797,7 @@ class App {
       const n = Object.values(boxes).filter((b) => b.checked).length;
       const both = asSel.value === 'both' && boxes.html.checked;
       note.textContent = !n ? 'Choose at least one format.'
-        : n > 1 || boxes.csv.checked || boxes.audio?.checked || boxes.audio_backup?.checked || both ? 'The files are saved together in one zip file.' : 'Saved as a single file.';
+        : n > 1 || boxes.csv.checked || boxes.narwc?.checked || boxes.audio?.checked || boxes.audio_backup?.checked || both ? 'The files are saved together in one zip file.' : 'Saved as a single file.';
       const b = okBtn(); if (b) b.disabled = !n;
     };
     const body = el('div', { class: 'export-choices' },
@@ -1802,7 +1806,7 @@ class App {
         boxes[k] = el('input', { type: 'checkbox', id: `export-${k}`, checked: chosen.includes(k), onchange: update });
         return el('label', { class: 'check' }, boxes[k], el('span', {}, el('b', {}, label), el('br'), el('span', { class: 'hint' }, hint)));
       }),
-      REPORTS.length ? el('h4', {}, 'Saved reports (Tools → Reports)') : null,
+      REPORTS.length ? el('h4', {}, 'Saved reports (Template → Reports)') : null,
       ...REPORTS.map(([k, label, hint]) => {
         boxes[k] = el('input', { type: 'checkbox', checked: chosen.includes(k), onchange: update });
         return el('label', { class: 'check' }, boxes[k], el('span', {}, el('b', {}, label), el('br'), el('span', { class: 'hint' }, hint)));
@@ -1886,7 +1890,7 @@ class App {
           el('thead', {}, el('tr', {}, ['', 'Where', 'Time', 'Problem', ''].map((h) => el('th', {}, h)))),
           el('tbody', {}, shown.map((x) => el('tr', { class: `qc-${x.level}` },
             el('td', {}, el('span', { class: `qc-pill ${x.level}` }, LEVEL[x.level])),
-            el('td', {}, x.check.startsWith('NARWC: ') ? el('span', { class: 'qc-group', title: 'The NARWC group: the NARWC export’s checks (Tools → NARWC)' }, 'NARWC') : null, x.label || x.tab),
+            el('td', {}, x.check.startsWith('NARWC: ') ? el('span', { class: 'qc-group', title: 'The NARWC group: the checks of the NARWC export (Survey → Current → Export Data…; settings in Template → NARWC)' }, 'NARWC') : null, x.label || x.tab),
             el('td', { class: 'mono' }, when(x.time)),
             el('td', { title: `Check: ${x.check}` }, x.message),
             el('td', { class: 'nowrap' }, x.row_id || x.tab === 'survey' ? el('button', { onclick: () => this.showQcIssue(x) }, 'Show') : null,
@@ -2586,11 +2590,14 @@ class App {
   // Template → Current: the current template (templates/current) and the saved templates (templates/saved)
   renderTemplates() {
     const pane = $('#pane-templates');
-    if (!pane) return;
-    pane.replaceChildren(this.templatesSection());
+    if (pane) pane.replaceChildren(this.templatesSection('current'));
+    const on = $('#pane-tplonline');           // 0.96: Template → Online (the official templates and web addresses)
+    if (on) on.replaceChildren(this.templatesSection('online'));
   }
 
-  templatesSection() {
+  // 0.96: part 'current' (Template → Current: this computer's templates, what one did or would change, backups) or
+  // 'online' (Template → Online: the official templates and a template from a web address; 0.85–0.95 in Current)
+  templatesSection(part = 'current') {
     const S = this.S, st = S.config.settings, tp = (this.tpl ||= {});
     const sec = (title, ...kids) => el('section', { class: 'settings-sec', id: 'templates' }, el('h3', {}, title), ...kids);
     const when = (iso) => { const p = iso && timeParts(iso, this.clock()); return p ? `${p.date} ${p.time.slice(0, 5)} ${p.abbr}` : ''; };
@@ -2603,10 +2610,36 @@ class App {
 
     // ---- the current template and the saved templates
     // 0.85: three parts: on this computer, the official templates (spyhop-templates on GitHub), any other from the web
-    const kids = [
-      el('p', {}, 'A template is your team’s data collection in one small file, so every computer records the same way: what the Template tab holds. Its data part (Data collection, Dropdowns, Tables, and links to resights) says what is recorded and what the values mean, so it’s locked while a survey is open; its protocol (Rules, combining resights, Exports, Shortcuts) can change at any time. If you choose, waypoints, routes and overlays come with it. Settings are each computer’s own and never in a template, so anyone can change them (units, clock, map display, reminders, voice, inputs, saved reports…) without changing the data or the template. Update the template and use it again whenever the team changes something. The current template is the one in use, kept unzipped in templates/current of Spyhop’s folder; saved templates are zip files in templates/saved. Share one by uploading it (or copying it to a USB stick).'),
-    ];
-    kids.push(el('h4', { id: 'tpl-local-head' }, '1. Templates on this computer'));
+    const kids = [];
+    const locked = (title, help) => {            // 0.57: while a survey is open only looking (Open, Refresh) is left
+      if (S.survey) kids.unshift(templateLockNote(part === 'online' ? 'tpl-online-locked' : 'tpl-locked', 'The lists’ colors, groups and Shown ticks, the rules, combining resights, reports, the NARWC settings and the shortcuts can still be changed in their own tabs.'));
+      kids.unshift(el('p', { class: 'hint help' }, help));
+      const s = sec(title, ...kids);
+      if (part === 'online') s.id = 'templates-online';
+      if (S.survey) {
+        s.classList.add('tpl-locked');
+        for (const c of s.querySelectorAll('button, input, select, textarea')) if (!c.classList.contains('tpl-free')) c.disabled = true;
+      }
+      return s;
+    };
+    if (part === 'online') {
+      if (!tp.list && !tp.loading) this.loadTemplates();
+      kids.push(...this.officialTemplates(L, btn));
+      const urlBox = el('input', { type: 'text', id: 'tpl-url', placeholder: 'https://drive.google.com/file/d/…', value: tp.url ?? st.template_url ?? '',
+        style: { flex: '1', minWidth: '22em' }, oninput: (e) => { tp.url = e.target.value; },
+        onkeydown: (e) => { if (e.key === 'Enter') this.checkTemplate(); } });
+      const last = st.template_last || {};
+      kids.push(el('h4', { id: 'tpl-web-head' }, 'A template from the web'),
+        el('p', {}, 'Paste the link to the team’s template (Google Drive, Dropbox, GitHub or a website, shared so anyone with the link can open it). Nothing is downloaded until you press Check; a copy is then kept in the templates folder, so it can be used again without internet.'),
+        el('div', { class: 'btnrow' }, el('label', { class: 'inline', style: { flex: '1' } }, 'Web address of the template:', urlBox),
+          el('button', { id: 'btn-tpl-check', onclick: () => this.checkTemplate() }, tp.busy === 'check' ? 'Checking…' : 'Check')),
+        this.netPolicy('template') ? null : this.netNote('template', 'A template from a web address needs the internet; a template file on this computer still works.'),
+        last.pulled ? el('p', { id: 'tpl-last', class: 'hint' }, `Last got from the web ${when(last.pulled)}`,
+          last.latest ? ` — the template’s latest change: ${[last.latest.date, last.latest.by, last.latest.notes].filter(Boolean).join(' · ')}` : '',
+          last.url && last.url !== (tp.url ?? st.template_url) ? ` (from ${last.url})` : '') : null);
+      return locked('Online templates', 'Templates published with Spyhop (the official templates), and your team’s own template at a web address. Check one to see what it would change (shown in Template → Current), then decide; a copy is kept in the templates folder, so it can be used again without internet.');
+    }
+    kids.push(el('h4', { id: 'tpl-local-head' }, 'Templates on this computer'));
     if (!L) kids.push(el('p', { class: 'hint' }, tp.loading ? 'Reading the templates folder…' : ''));
     else {
       let curText;
@@ -2625,7 +2658,7 @@ class App {
           L.status.modified ? el('span', { class: 'pill warn', id: 'tpl-modified', title: `Changed since it was saved: ${(L.status.changed || []).join(', ') || 'see Update'}` }, 'modified') : null));
       }
       kids.push(el('p', { class: 'hint' }, 'Templates in ', el('span', { class: 'mono' }, L.folder)));
-      if (!L.templates.length) kids.push(el('p', { class: 'hint', id: 'tpl-none' }, 'No saved templates yet. Save the current template, or get an official one or one from a web address below.'));
+      if (!L.templates.length) kids.push(el('p', { class: 'hint', id: 'tpl-none' }, 'No saved templates yet. Save the current template, or get an official one or one from a web address in Template → Online.'));
       else {
         kids.push(el('table', { class: 'summary tpl-list', id: 'tpl-list' },
           // 0.78: a description instead of "Compared with here" (the comparison is shown when one is selected)
@@ -2669,23 +2702,6 @@ class App {
     }
     if (tp.result) kids.push(this.templateResult(tp.result));
 
-    // ---- 0.85: the official templates
-    kids.push(...this.officialTemplates(L, btn));
-
-    // ---- from the web
-    const urlBox = el('input', { type: 'text', id: 'tpl-url', placeholder: 'https://drive.google.com/file/d/…', value: tp.url ?? st.template_url ?? '',
-      style: { flex: '1', minWidth: '22em' }, oninput: (e) => { tp.url = e.target.value; },
-      onkeydown: (e) => { if (e.key === 'Enter') this.checkTemplate(); } });
-    const last = st.template_last || {};
-    kids.push(el('h4', { id: 'tpl-web-head' }, '3. A template from the web'),
-      el('p', {}, 'Paste the link to the team’s template (Google Drive, Dropbox, GitHub or a website, shared so anyone with the link can open it). Nothing is downloaded until you press Check; a copy is then kept in the templates folder, so it can be used again without internet.'),
-      el('div', { class: 'btnrow' }, el('label', { class: 'inline', style: { flex: '1' } }, 'Web address of the template:', urlBox),
-        el('button', { id: 'btn-tpl-check', onclick: () => this.checkTemplate() }, tp.busy === 'check' ? 'Checking…' : 'Check')),
-      this.netPolicy('template') ? null : this.netNote('template', 'A template from a web address needs the internet; a template file on this computer still works.'),
-      last.pulled ? el('p', { id: 'tpl-last', class: 'hint' }, `Last got from the web ${when(last.pulled)}`,
-        last.latest ? ` — the template’s latest change: ${[last.latest.date, last.latest.by, last.latest.notes].filter(Boolean).join(' · ')}` : '',
-        last.url && last.url !== (tp.url ?? st.template_url) ? ` (from ${last.url})` : '') : null);
-
     // ---- backups
     const bk = L?.backups || [];
     kids.push(el('h4', {}, 'Backups'),
@@ -2700,15 +2716,7 @@ class App {
       el('details', { class: 'hint' }, el('summary', {}, 'How to share a template with the team'),
         el('p', {}, 'Save the current template (or Update the team’s saved template with it), giving your name and what you changed: that’s added to the template’s record of changes. Then upload the file in place of the old one, keeping the same link (in Google Drive: Manage versions → Upload new version). Others press Check with that link.'),
         el('p', {}, 'Templates are ordinary zip files named .spyhop-template.zip, so they open in any zip tool: the lists and shortcuts are CSV files, and everything else is in spyhop-config.json. SharePoint and OneDrive links usually need a sign-in, so they don’t work. See docs/TEMPLATES.md.')));
-    // 0.57: during a survey the templates are locked: only looking (Download, Open, Refresh) is left
-    if (S.survey) {                             // 0.92: while a survey is open (was: active)
-      kids.unshift(templateLockNote('tpl-locked', 'The lists’ colors, groups and Shown ticks, the rules, combining resights, the export settings and the shortcuts can still be changed in their own tabs.'));
-      const s = sec('Templates', ...kids);
-      s.classList.add('tpl-locked');
-      for (const c of s.querySelectorAll('button, input, select, textarea')) if (!c.classList.contains('tpl-free')) c.disabled = true;
-      return s;
-    }
-    return sec('Templates', ...kids);
+    return locked('Templates', 'A template is your team’s data collection in one small file, so every computer records the same way: what the Template tab holds. Its data part (Configuration, Dropdowns, Tables, and links to resights) says what is recorded and what the values mean, so it’s locked while a survey is open; its protocol (Shortcuts, Rules, combining resights, Reports, NARWC) can change at any time. If you choose, waypoints, routes and overlays come with it. Settings are each computer’s own and never in a template, so anyone can change them (units, clock, map display, reminders, voice, inputs…) without changing the data or the template. Update the template and use it again whenever the team changes something. The current template is the one in use, kept unzipped in templates/current of Spyhop’s folder; saved templates are zip files in templates/saved. Share one by uploading it (or copying it to a USB stick); get the official ones, or your team’s from the web, in Template → Online.');
   }
 
   // 0.85: Template → Current → Official templates: the spyhop-templates repository's list, each with what this computer
@@ -2720,7 +2728,7 @@ class App {
     const cmp = (a, b) => { const x = vt(a), y = vt(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
     const here = (name) => (L?.templates || []).filter((p) => p.info?.identity?.name === name);
     const inUse = L?.status?.identity?.name;
-    const out = [el('h4', { id: 'tpl-official-head' }, '2. Official templates'),
+    const out = [el('h4', { id: 'tpl-official-head' }, 'Official templates'),
       el('p', {}, 'Templates published with Spyhop, in the ', el('a', { href: O?.page || 'https://github.com/hansenjohnson/spyhop-templates', target: '_blank', rel: 'noopener' }, 'spyhop-templates'),
         ' repository on GitHub. Check one to see what it would change before using it; a copy is then kept on this computer.')];
     if (!allowed) out.push(this.netNote('template', 'The list of official templates comes from the internet.'));
@@ -2926,6 +2934,7 @@ class App {
   // from = {template: name} or {backup: name}; else the web address box
   async checkTemplate(from = null) {
     const tp = (this.tpl ||= {});
+    if (this.utilTab === 'tplonline') this.showTab('templates');      // 0.96: what it would change is shown in Current
     let req = from;
     if (!req) {
       const url = ($('#tpl-url')?.value ?? tp.url ?? '').trim(); tp.url = url; req = { url };
@@ -2982,15 +2991,15 @@ class App {
     const st = this.S.config.settings, u = st.altitude_unit === 'm' ? 'm' : 'ft';
     return sec('Altitude and reticles',
       el('div', { class: 'grid2' },
-        // 0.85: the unit is set in Template → Data collection (locked during a survey with the other data settings)
+        // 0.85: the unit is set in Template → Configuration (locked during a survey with the other data settings)
         el('div', { class: 'row', id: 'altitude-unit-note' }, 'Altitude unit: ', el('b', {}, u === 'm' ? 'meters' : 'feet'), ' (',
-          el('a', { href: '#', id: 'link-altitude-unit', onclick: (e) => { e.preventDefault(); this.showTab('datacollection'); } }, 'Template → Data collection'), ')'),
+          el('a', { href: '#', id: 'link-altitude-unit', onclick: (e) => { e.preventDefault(); this.showTab('datacollection'); } }, 'Template → Configuration'), ')'),
         el('label', { class: 'row' }, `Default observer altitude (${u})`, el('input', { type: 'number', id: 'observer-altitude', min: 0, max: 60000, step: 'any',
           value: st.observer_altitude ?? '', placeholder: 'none',
           onchange: (e) => this.saveSettings({ observer_altitude: e.target.value.trim() }) })),
         el('label', { class: 'row' }, 'New rows’ Alt from', el('select', { id: 'altitude-source', onchange: (e) => this.saveSettings({ altitude_source: e.target.value }) },
           [['setting', 'The default'], ['gps', 'GPS altitude (NMEA)']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_source || 'setting') === v }, l))))),
-      el('p', { class: 'hint help' }, 'The altitude unit (set in Template → Data collection, fixed during a survey) is the unit of Alt and of the default observer altitude. The default observer altitude is the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft); it can change during a survey (a new height from now on). It fills in the Alt of each new sighting (where it turns reticle readings into distances) and each new Effort row (where it says how far out the observers could search); change a row’s Alt if the height was different. With “GPS altitude (NMEA)”, a new row’s Alt is the GPS’s altitude above mean sea level (from its GGA sentences, at most 60 s old; marked ⚙), or the default when there is none: right for an aircraft whose GPS is on the NMEA inputs, not for a ship (a GPS antenna’s height isn’t the observers’). Alt is a column of Sightings and Effort like any other: hide it with the table’s Columns… button if your team doesn’t use it (it is still kept in the file). How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Template → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
+      el('p', { class: 'hint help' }, 'The altitude unit (set in Template → Configuration, fixed during a survey) is the unit of Alt and of the default observer altitude. The default observer altitude is the observers’ eye height above the water (on a ship or station), or the usual survey altitude (aircraft); it can change during a survey (a new height from now on). It fills in the Alt of each new sighting (where it turns reticle readings into distances) and each new Effort row (where it says how far out the observers could search); change a row’s Alt if the height was different. With “GPS altitude (NMEA)”, a new row’s Alt is the GPS’s altitude above mean sea level (from its GGA sentences, at most 60 s old; marked ⚙), or the default when there is none: right for an aircraft whose GPS is on the NMEA inputs, not for a ship (a GPS antenna’s height isn’t the observers’). Alt is a column of Sightings and Effort like any other: hide it with the table’s Columns… button if your team doesn’t use it (it is still kept in the file). How reticle readings become distances (binoculars, calibrated marks, an inclinometer) is set up in Template → Dropdowns → Reticles: each entry becomes a Unit, reticles-<name>, in Sightings.'),
       el('p', {}, 'Reticles: ', el('a', { href: '#', id: 'link-reticles', onclick: (e) => { e.preventDefault(); this.ddTab = 'reticles'; this.showTab('dropdowns'); } }, 'Template → Dropdowns → Reticles')));
   }
 
@@ -3050,25 +3059,6 @@ class App {
     this.resightTool.loadCombined();
   }
 
-  // 0.95: Template → Exports: what an export needs to know about the survey that the data can't say (monitoring all
-  // species; 0.78–0.94 in Data collection, locked) and the export tools' settings (Tools → NARWC's, 0.76–0.94 there):
-  // the team's protocol, changeable at any time
-  renderExports() {
-    const pane = $('#pane-exports');
-    if (!pane) return;
-    const st = this.S.config.settings;
-    const ro = !!this.S.viewer;
-    pane.replaceChildren(
-      el('section', { class: 'settings-sec', id: 'exports-species' }, el('h3', {}, 'Monitoring all species'),
-        el('div', { class: 'grid2 checks' },
-          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'all-species', checked: !!st.all_species, disabled: ro,
-            onchange: (e) => this.saveSettings({ all_species: e.target.checked }) }), el('span', {}, 'Survey monitored for all species shown in the species dropdown'))),
-        el('p', { class: 'hint help' }, 'Tick this to confirm that the observers watched for, and recorded, every species shown in Template → Dropdowns → Species: then a species that wasn’t recorded wasn’t seen, and someone reading the data later can tell an absence from a species nobody was looking for. Leave it unticked when the survey looked only for some (only right whales, say), so the absence of the others means nothing. Exports that need to know use it: an aerial NARWC file codes an unticked survey as restricted (LEGTYPE 9 instead of 7).')),
-      this.narwcShown() ? el('div', { id: 'narwc-settings-box' }) : el('section', { class: 'settings-sec' }, el('h3', {}, 'Export tools'),
-        el('p', { class: 'hint' }, 'An export tool’s settings (the NARWC export’s format and field mapping, say) appear here once the tool is switched on in Settings → General → Export tools.')));
-    if (this.narwcShown()) this.narwcTool.render();
-  }
-
   // ---------------------------------------------------------------- settings
   awakeText() {
     const a = this.S.awake || {}, st = this.S.config.settings;
@@ -3102,7 +3092,7 @@ class App {
 
     pane.replaceChildren(
       this.S.viewer ? null : this.netSection(),            // 0.74
-      // 0.48: the clock check (0.67: the data collection settings moved to Template → Data collection)
+      // 0.48: the clock check (0.67: the data collection settings moved to Template → Configuration)
       sec('Clock',
         el('div', { class: 'clock-check', id: 'clock-check' },
           el('span', { id: 'clock-check-line' }, this.S.gpsClock?.known ? `The computer’s clock is ${this.clockText()}.` : 'No GPS time yet (the primary GPS input needs a fix).'),
@@ -3215,14 +3205,8 @@ class App {
           el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'settings-audio', checked: this.audioOn(),
             onchange: (e) => this.saveSettings({ audio: e.target.checked }) }),
           el('span', {}, 'Audio recording: record by voice, and keep a whole-survey backup if you like'))),
-        el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and the ● Record buttons (and the Entry tab, if Settings → Audio shows it). Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. The setting travels with the template.')),
+        el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and the ● Record buttons (and the Entry tab, if Settings → Audio shows it). Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. Kept on this computer.')),
       this.resightSection(sec, dnum, dchk),
-      this.S.viewer ? null : sec('Export tools',            // 0.76: tools for one database's format, hidden until switched on here
-        el('p', { class: 'hint help' }, 'Show extra export tools in Tools, for databases that take data in their own format. Each has its own help. Kept on this computer only. Using a template made for one of them ticks its tool here; untick it to hide the tool.'),
-        el('div', { class: 'grid2 checks' },
-          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'export-tool-narwc', checked: (st.export_tools || []).includes('narwc'),
-            onchange: (e) => { const on = new Set(st.export_tools || []); if (e.target.checked) on.add('narwc'); else on.delete('narwc'); this.saveSettings({ export_tools: [...on] }); } }),
-          el('span', {}, 'NARWC')))),
       );
     for (const row of pane.querySelectorAll('label.row')) {
       const first = row.firstChild;
@@ -3232,7 +3216,7 @@ class App {
   }
 
   // 0.63: Settings → General's contents, like the Guide's: its sections (h3) and their parts (h4)
-  // 0.67: Template → Data collection (was the first section of Settings → General)
+  // 0.67: Template → Configuration (was the first section of Settings → General)
   renderDataCollection() {
     const pane = $('#pane-datacollection');
     if (!pane) return;
@@ -3249,7 +3233,8 @@ class App {
     pane.replaceChildren(
       // 0.45: everything here that changes what's recorded or how it's worked out, together; locked
       // while a survey is active (like the drop-down lists and the template's data part)
-      el('section', { class: `settings-sec${lockedNow ? ' data-locked' : ''}`, id: 'data-collection' }, el('h3', {}, 'Data collection'), lockedNow ? templateLockNote('dc-locked') : null,
+      // 0.96: Configuration (was Data collection): the template's general settings, all locked while a survey is open
+      el('section', { class: `settings-sec${lockedNow ? ' data-locked' : ''}`, id: 'data-collection' }, el('h3', {}, 'Configuration'), lockedNow ? templateLockNote('dc-locked') : null,
         el('div', { class: 'grid2' },
           el('label', { class: 'row' }, 'Track point every (s)', lockNum('tracking_interval', 1, 300)),
           el('label', { class: 'row' }, 'Magnetic variation (° E+/W−, or auto)', variation,
@@ -3260,9 +3245,20 @@ class App {
             [['ft', 'feet'], ['m', 'meters']].map(([v, l]) => el('option', { value: v, selected: (st.altitude_unit || 'ft') === v }, l))),
             el('span', { class: 'hint' }, 'of Alt (Sightings and Effort) and the default observer altitude')),
           ),
-        // 0.95: Monitoring all species moved to Template → Exports (unlocked)
-
-        el('p', { class: 'hint help' }, 'These change what is recorded or how it is worked out, so they are part of the template and can’t change while a survey is open, like the drop-down lists (Template → Dropdowns) and the tables (Template → Tables). The altitude unit is the unit of every Alt and of the default observer altitude (Settings → General → Altitude and reticles), and exports that need altitudes say it (an aircraft’s NARWC ALT, for example). The trackline is recorded whenever a survey is active, a point every this many seconds, and stops at its End. It is broken on the map, and left out of the Summary’s distances, only where the Effort table has an ERROR row (Tools → Error check finds GPS jumps and gaps and its Fix adds one). “auto” variation uses the World Magnetic Model if installed, otherwise the GPS; it turns magnetic bearings into true ones.')));
+        el('p', { class: 'hint help' }, 'The template’s own settings (Settings are this computer’s). These change what is recorded or how it is worked out, so they are part of the template and can’t change while a survey is open, like the drop-down lists (Template → Dropdowns) and the tables (Template → Tables). The altitude unit is the unit of every Alt and of the default observer altitude (Settings → General → Altitude and reticles), and exports that need altitudes say it (an aircraft’s NARWC ALT, for example). The trackline is recorded whenever a survey is active, a point every this many seconds, and stops at its End. It is broken on the map, and left out of the Summary’s distances, only where the Effort table has an ERROR row (Tools → Error check finds GPS jumps and gaps and its Fix adds one). “auto” variation uses the World Magnetic Model if installed, otherwise the GPS; it turns magnetic bearings into true ones.'),
+        // 0.96: Monitoring all species back here (0.78–0.94 here too; 0.95 Template → Exports), locked with the rest
+        el('h4', {}, 'Monitoring all species'),
+        el('div', { class: 'grid2 checks' },
+          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'all-species', checked: !!st.all_species, disabled: lockedNow || !!this.S.viewer, title: lockedNow ? lockTitle : '',
+            onchange: (e) => this.saveSettings({ all_species: e.target.checked }) }), el('span', {}, 'Survey monitored for all species shown in the species dropdown'))),
+        el('p', { class: 'hint help' }, 'Tick this to confirm that the observers watched for, and recorded, every species shown in Template → Dropdowns → Species: then a species that wasn’t recorded wasn’t seen, and someone reading the data later can tell an absence from a species nobody was looking for. Leave it unticked when the survey looked only for some (only right whales, say), so the absence of the others means nothing. Exports that need to know use it: an aerial NARWC file codes an unticked survey as restricted (LEGTYPE 9 instead of 7).'),
+        // 0.96: the export tools (0.76–0.95 in Settings → General: this computer's), now the template's
+        el('h4', {}, 'Export tools'),
+        el('div', { class: 'grid2 checks' },
+          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'export-tool-narwc', checked: (st.export_tools || []).includes('narwc'), disabled: lockedNow || !!this.S.viewer, title: lockedNow ? lockTitle : '',
+            onchange: (e) => { const on = new Set(st.export_tools || []); if (e.target.checked) on.add('narwc'); else on.delete('narwc'); this.saveSettings({ export_tools: [...on] }); } }),
+            el('span', {}, 'NARWC: the North Atlantic Right Whale Consortium’s Sightings and Effort database'))),
+        el('p', { class: 'hint help' }, 'Exports for databases that take data in their own format. Ticked, the template gets the tool’s tab (Template → NARWC: its format and field mapping), the Error check gets its checks, and a survey recorded with this template can be exported in that format from Survey → Current → Export Data…')));
   }
 
   settingsContents(pane) {

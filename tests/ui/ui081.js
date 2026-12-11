@@ -14,7 +14,7 @@ const fs = require('fs');
   const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui081_fail${fails}.png` }).catch(() => {}); } };
   const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
   const boot = () => api('/api/bootstrap');
-  const toolsTabs = () => p.locator('#subtabs button[data-group=tools]').evaluateAll((a) => a.map((x) => x.dataset.tab));
+  const toolsTabs = () => p.locator('#subtabs button[data-group=tpl]').evaluateAll((a) => a.map((x) => x.dataset.tab));
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
 
   await step('Effort codes are typed in, the Status its own; Species has no AphiaID; Photos says Photos', async () => {
@@ -58,7 +58,7 @@ const fs = require('fs');
     await p.locator('#settings-audio').check(); await p.waitForTimeout(3000);
   });
 
-  await step('The NARWC template ticks Export tools → NARWC; unticking it hides Tools → NARWC', async () => {
+  await step('The NARWC template ticks Export tools → NARWC; unticking it (Template → Configuration) hides Template → NARWC (0.96)', async () => {
     fs.mkdirSync('/tmp/wsrdata/templates/saved', { recursive: true });
     fs.copyFileSync(require('path').join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'), '/tmp/wsrdata/templates/saved/narwc.spyhop-template.zip');
     const chk = await api('/api/templates/check', { template: 'narwc.spyhop-template.zip' });
@@ -67,7 +67,7 @@ const fs = require('fs');
     if (!(await toolsTabs()).includes('narwc')) throw new Error('not shown after using the template');
     const eff = (await boot()).config.lists.effort.map((r) => r.code).join(',');
     if (!eff.startsWith('0,1,2')) throw new Error(eff);
-    await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(500);
+    await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(500);
     const box = p.locator('#export-tool-narwc');
     if (!(await box.isChecked())) throw new Error('not ticked');
     await box.uncheck(); await p.waitForTimeout(3000);

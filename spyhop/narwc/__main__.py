@@ -1,6 +1,6 @@
 """python -m spyhop.narwc <survey folder> [--format pop|intermediate|line-transect] [--out folder] [--check]
 
-The same export as Tools → NARWC, from a survey folder (<data>/<survey>/). It uses the NARWC export settings
+The same export as Export Data → NARWC database file, from a survey folder (<data>/<survey>/). It uses the NARWC export settings
 in the survey's template copy; --format changes the format only.
 """
 from __future__ import annotations

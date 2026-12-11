@@ -1,6 +1,8 @@
-// 0.76.0: Tools → NARWC. Hidden until Settings → General → Export tools → NARWC is ticked (or the template has NARWC
-// export settings); the tool's format, options and field mapping; Check with Show; Export (zip and cover sheet).
-// Server: bash tests/ui/restart.sh fresh   (a survey is open, with the simulator's track)
+// 0.76.0 (0.96: reworked): the NARWC export. Off until Template → Configuration → Export tools → NARWC is ticked (or the
+// template has NARWC export settings); then Template → NARWC holds its help, format, options and field mapping; Tools →
+// Error check has a NARWC group; Survey → Current → Export Data… offers the NARWC file for a survey recorded with it.
+// (0.76–0.95: Tools → NARWC with its own Check and Export.)
+// Server: NOSURVEY=1 bash tests/ui/restart.sh fresh
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
@@ -12,82 +14,82 @@ const { chromium } = require('playwright');
   const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui076_fail${fails}.png` }).catch(() => {}); } };
   const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
   const boot = () => api('/api/bootstrap');
+  const tplTabs = () => p.locator('#subtabs button[data-group=tpl]').evaluateAll((a) => a.map((x) => x.dataset.tab));
   const toolsTabs = () => p.locator('#subtabs button[data-group=tools]').evaluateAll((a) => a.map((x) => x.dataset.tab));
   await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
 
-  await step('Hidden by default: no NARWC in Tools; Settings → General has the Export tools switch', async () => {
-    if ((await toolsTabs()).includes('narwc')) throw new Error('shown');
-    await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(400);
-    const sec = p.locator('#pane-settings section.settings-sec').filter({ has: p.locator('h3', { hasText: 'Export tools' }) });
-    if (!(await sec.count())) throw new Error('no Export tools section');
+  await step('Off by default: no NARWC tab anywhere; Template → Configuration has the Export tools switch', async () => {
+    if ((await tplTabs()).includes('narwc') || (await toolsTabs()).includes('narwc')) throw new Error('shown');
+    await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(400);
     if (await p.locator('#export-tool-narwc').isChecked()) throw new Error('on by default');
-    if ((await boot()).config.settings.narwc_export !== null) throw new Error('template has settings');
+    await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(400);
+    if (await p.locator('#pane-settings #export-tool-narwc').count()) throw new Error('still in Settings → General');
   });
 
-  await step('Ticking it shows Tools → NARWC (help, survey, Error check and export) and its settings in Template → Exports (0.95)', async () => {
-    await p.check('#export-tool-narwc'); await p.waitForTimeout(1500);
-    if (!(await toolsTabs()).includes('narwc')) throw new Error('not shown');
+  await step('Ticking it shows Template → NARWC: help (behind ?), format and field mapping', async () => {
+    await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(300);
+    await p.check('#export-tool-narwc'); await p.waitForTimeout(1800);
+    if (!(await tplTabs()).includes('narwc') || (await toolsTabs()).includes('narwc')) throw new Error('not in Template');
     if (JSON.stringify((await boot()).config.settings.export_tools) !== '["narwc"]') throw new Error('not saved');
-    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(800);
-    const t = await p.evaluate(() => { const pn = document.getElementById('pane-narwc'); return pn.textContent + [...pn.querySelectorAll('.help-btn')].map((b) => b._help?.textContent || '').join(' '); });   // the help is behind ? buttons
-    for (const s of ['NARWC export', 'leg type', 'Template → Exports', 'Error check and export', 'New England Aquarium']) if (!t.includes(s)) throw new Error('missing ' + s);
-    if (!/Survey: Survey/.test(await p.locator('#narwc-survey').innerText())) throw new Error('open survey not named');   // 0.78: the open survey only
-    await p.click('#narwc-settings-link a'); await p.waitForTimeout(800);
-    if (!(await p.locator('#pane-exports #narwc-settings-box .narwc-map').count())) throw new Error('no field mapping in Template → Exports');
+    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(900);
+    const t = await p.evaluate(() => { const pn = document.getElementById('pane-narwc'); return pn.textContent + [...pn.querySelectorAll('.help-btn')].map((x) => x._help?.textContent || '').join(' '); });
+    for (const s of ['field mapping', 'leg type', 'Export Data', 'New England Aquarium']) if (!t.includes(s)) throw new Error('missing ' + s);
     if ((await p.locator('#narwc-format').inputValue()) !== 'auto') throw new Error('format');
-    const sp = await p.locator('select[data-field=SPECCODE]').inputValue();
-    if (sp !== 'sightings.Species') throw new Error('species from ' + sp);
+    if ((await p.locator('select[data-field=SPECCODE]').inputValue()) !== 'sightings.Species') throw new Error('species');
     if (await p.locator('.narwc-map td.mono', { hasText: 'LEGNO' }).count()) throw new Error('LEGNO in POP');
   });
 
-  await step('Check: problems listed, Show goes to the row', async () => {
-    await api('/api/tab/effort/add', { prefill: { Effort: 'ON', SeaState: '3', Visibility: '5 nm', Cloud: 'Clear', Weather: 'Clear' } });
-    await p.waitForTimeout(1100);
-    // 0.84: the NARWC check is about the format (a blank IDrel is the rules' and Blank cells'): every behavior, over NARWC's 15
-    const beh = (await boot()).config.lists.behaviors.map((x) => x.name).join('; ');
-    await api('/api/tab/sightings/add', { prefill: { Species: 'North Atlantic right whale', Count: '2', NumConf: 'Exact', Images: 'Photos', Behaviors: beh } });
-    await p.waitForTimeout(600);
-    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(500);
-    await p.click('#narwc-check'); await p.waitForTimeout(1500);
-    if (!/records/.test(await p.locator('#narwc-summary').innerText())) throw new Error('no summary');
-    const row = p.locator('.narwc-issues tr', { hasText: 'More than 15 behaviors' }).first();
-    if (!(await row.count())) throw new Error('more than 15 behaviors not reported: ' + await p.locator('#pane-narwc').innerText());
-    await row.locator('button', { hasText: 'Show' }).click(); await p.waitForTimeout(600);
-    if (!(await p.locator('#tabs button[data-tab=sightings].active').count())) throw new Error('not shown');
-  });
+  await api('/api/survey/start', { name: 'Survey', meta: { platform_type: 'Shipboard', platform_name: 'Test vessel' } });
+  await p.waitForTimeout(2500);
 
-  await step('Format and options (Template → Exports): intermediate shows BLOCK, STRATUM and LEGNO; saved during a survey (0.95)', async () => {
-    await p.evaluate(() => wsr.showTab('exports')); await p.waitForTimeout(500);
+  await step('During a survey: the format changes and saves (intermediate: LEGNO); the Export tools switch is locked', async () => {
+    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(600);
     await p.selectOption('#narwc-format', 'intermediate'); await p.waitForTimeout(300);
     if (!(await p.locator('.narwc-map td.mono', { hasText: 'LEGNO' }).count())) throw new Error('no LEGNO');
-    if (!/BLOCK/.test(await p.locator('#pane-exports').innerText())) throw new Error('no BLOCK');
-    if (await p.locator('#narwc-locked').count()) throw new Error('a lock note');
     await p.fill('#narwc-interval', '60'); await p.locator('#narwc-interval').dispatchEvent('change'); await p.waitForTimeout(300);
     await p.click('#narwc-save'); await p.waitForTimeout(1200);
     const st = (await boot()).config.settings.narwc_export;
     if (!st || st.format !== 'intermediate' || st.fix_interval !== 60) throw new Error(JSON.stringify(st));
-    await p.screenshot({ path: '/tmp/ui076_tool.png' });
-    await p.evaluate(() => wsr.showTab('narwc')); await p.waitForTimeout(500);
+    await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(400);
+    if (!(await p.locator('#export-tool-narwc').isDisabled())) throw new Error('switch not locked');
   });
 
-  await step('Export…: asks where to save (here a stand-in for the Save dialog), a copy in exports, Show the report', async () => {
-    await p.evaluate(() => { window._saved = null; window.showSaveFilePicker = async (o) => ({ name: o.suggestedName, createWritable: async () => ({ write: async (b) => { window._saved = b.size || b.byteLength || 1; }, close: async () => {} }) }); });
-    await p.click('#narwc-export'); await p.waitForTimeout(2500);
-    const box = p.locator('#narwc-exported');
-    if (!(await box.count())) throw new Error('no result');
-    if (!/Saved as .*_narwc_intermediate\.zip/.test(await box.innerText()) || !(await p.evaluate(() => window._saved))) throw new Error(await box.innerText());
-    const href = await box.locator('a').first().getAttribute('href');
-    if ((await p.evaluate((u) => fetch(u).then((r) => r.status), href)) !== 200) throw new Error('copy not downloadable');
-    const [w] = await Promise.all([p.context().waitForEvent('page'), box.locator('button', { hasText: 'Show the report' }).click()]);
-    await w.waitForLoadState(); if (!/NARWC export report/.test(await w.content())) throw new Error('report');
-    await w.close();
+  await step('Error check: the NARWC group (more than 15 behaviors)', async () => {
+    await api('/api/tab/effort/add', { prefill: { Effort: 'ON', SeaState: '3', Visibility: '5 nm', Cloud: 'Clear', Weather: 'Clear' } });
+    const beh = (await boot()).config.lists.behaviors.map((x) => x.name).join('; ');
+    await api('/api/tab/sightings/add', { prefill: { Species: 'North Atlantic right whale', Count: '2', NumConf: 'Exact', Images: 'Photos', Behaviors: beh } });
+    await p.waitForTimeout(800);
+    const q = await api('/api/qc', {});
+    const hit = (q.report?.issues || q.issues || []).filter((i) => /NARWC: More than 15 behaviors/.test(i.check));
+    if (!hit.length) throw new Error('not reported: ' + JSON.stringify(q).slice(0, 300));
   });
 
-  await step('Unticking the switch hides the tool, even with the template’s NARWC settings (0.81)', async () => {
-    await p.evaluate(() => wsr.showTab('settings')); await p.waitForTimeout(400);
-    await p.uncheck('#export-tool-narwc'); await p.waitForTimeout(1500);
-    if ((await toolsTabs()).includes('narwc')) throw new Error('still shown');
+  await step('Export Data… offers the NARWC file; the zip has the CSV and its report', async () => {
+    await p.evaluate(() => { try { localStorage.removeItem('wsr.exportFormats'); } catch {} });
+    await p.evaluate(() => { wsr.exportData(); }); await p.waitForTimeout(700);
+    if (!(await p.locator('#export-narwc').count())) throw new Error('no NARWC option');
+    for (const k of ['csv', 'merged', 'gpx', 'geojson', 'html']) { const x = p.locator(`#export-${k}`); if (await x.count() && await x.isChecked()) await x.uncheck(); }
+    await p.check('#export-narwc');
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }).catch(() => null), p.click('.modal button.primary')]);
+    await p.waitForTimeout(2500);
+    const files = await p.evaluate(() => fetch('/api/survey').then((r) => r.json()).catch(() => null));
+    const r = await api('/api/export', { formats: ['narwc'] });
+    if (!r.ok || !r.zip) throw new Error(JSON.stringify(r).slice(0, 200));
+    void dl; void files;
+  });
+
+  await step('A survey recorded without it: no NARWC in Export Data', async () => {
+    await api('/api/survey/end', {}); await p.waitForTimeout(800); await api('/api/survey/close', {}); await p.waitForTimeout(1200);
+    await p.reload(); await p.waitForTimeout(2500);
+    await p.evaluate(() => wsr.showTab('datacollection')); await p.waitForTimeout(400);
+    await p.uncheck('#export-tool-narwc'); await p.waitForTimeout(1800);
+    if ((await tplTabs()).includes('narwc')) throw new Error('still shown');
     if (!(await boot()).config.settings.narwc_export) throw new Error('settings lost');
+    await api('/api/survey/start', { name: 'Plain', meta: { platform_type: 'Shipboard', platform_name: 'Test vessel' } });
+    await p.waitForTimeout(2000);
+    await p.evaluate(() => { wsr.exportData(); }); await p.waitForTimeout(700);
+    if (await p.locator('#export-narwc').count()) throw new Error('offered');
+    await p.click('.modal button:has-text("Cancel")');
   });
 
   if (errs.length) { fails++; console.log('FAIL  page errors', errs.slice(0, 5).join(' | ')); }

@@ -16,9 +16,9 @@ The window has **three panes** under the status bar:
   - Right-click the map to add a sighting, event or waypoint there, or to measure from there.
 - **Survey, Template, Settings and Tools** (top right):
   - **Survey** holds the survey: **Current** (start, end and export it) and **Saved** (the saved surveys).
-  - **Template** holds the template: **Current** (using, saving and sharing templates), **Data collection**, **Dropdowns**, **Tables**, **Rules**, **Resights**, **Exports** and **Shortcuts**.
+  - **Template** holds the template: **Current** (using, saving and sharing templates), **Online** (official templates and templates from the web), **Configuration**, **Shortcuts**, **Dropdowns**, **Tables**, **Rules**, **Resights**, **Reports** and, when the NARWC export is switched on, **NARWC**.
   - **Settings** holds this computer's own choices: General, Basemap, Inputs, Audio, Sharing, Backups, Guide (this guide) and About.
-  - **Tools** holds Waypoints, Overlays, Routes, Reminders, Instruments, Resights, Error check, Summary and Reports.
+  - **Tools** holds Waypoints, Overlays, Routes, Reminders, Instruments, Resights, Error check and Summary.
   - The **?** beside a heading explains that section: hover to read it, click to keep it open.
 - **Data tables** (along the bottom): **Sightings**, **Effort**, the template's own tables (**Events** in the default template), and the **Log** (when shown) and **Audio** (the voice recordings, when audio recording is on), made from the others.
 - **Status bar** (top): time, position, speed and course, the reminders (Weather, the conditions check, and your own), the survey name, tracking and the effort in force.
@@ -68,9 +68,11 @@ To change the template yourself:
 - **Template → Tables:** the data tables. Relabel or switch off Sightings and Effort columns and set Effort's watch positions; add your own tables from presets: **Events** (in the default template, for any event), **Drones**, **Casts** (CTD), **Acoustics** (drifters), **Photos** (photo passes of a sighting), **Follows**, **Blow**, **Poop**, **Biopsy**, or a blank one. Tables whose rows are events (a drone flight, a CTD cast…) make the **Events** tab and the event markers. See [Custom tables](#custom-tables).
 - **Template → Shortcuts:** the keyboard shortcuts, including ones that start a sighting of a given species.
 - **Template → Rules:** your team's own checks, such as "every CTD cast has an ID" (see [Rules](#rules)).
-- **Template → Resights** and **Template → Exports:** links to resights, how a sighting and its resights are combined, and whether the survey monitored every species shown.
+- **Template → Configuration:** the track point interval, magnetic variation, altitude unit, whether the survey monitored every species shown, and the export tools (the NARWC export).
+- **Template → Resights:** links to resights and how a sighting and its resights are combined.
+- **Template → Reports:** the team's saved reports.
 
-Settings (Settings → General and the rest), the map display, reminders and saved reports are this computer's own: they aren't in the template, so changing them never changes it.
+Settings (Settings → General and the rest), the map display and reminders are this computer's own: they aren't in the template, so changing them never changes it.
 
 The lists can't be changed while a survey is open (only their colors, groups and Shown ticks), so set them up beforehand; most lists have an **Other** entry for anything unexpected. When it's ready, **Template → Current → Save as a new template…** keeps it as one file to share with the team. See [Templates](#templates) for the details.
 
@@ -132,7 +134,7 @@ Then, in **Survey → Current**, press **End Survey…**. This adds the **End** 
 ### j. Summary, reports and export
 
 - **Tools → Summary** (Ctrl/⌘+4): totals, survey details, species, observers, conditions and right whale sightings. **Save as HTML…** (with an interactive map) or **Save as PDF…**.
-- **Tools → Reports** picks part of a table: choose the table, click the species or event types you want, pick the columns and any conditions, and **Export CSV…**, **HTML…** or **PDF…**. **Save report…** keeps it by name; **Run Reports…** saves all your saved reports at once. Reports work during the survey too.
+- **Template → Reports** picks part of a table: choose the table, click the species or event types you want, pick the columns and any conditions, and **Export CSV…**, **HTML…** or **PDF…**. **Save report…** keeps it by name; **Run Reports…** saves all your saved reports at once. Reports work during the survey too.
 - **Survey → Current → Export Data…** saves the separate CSV files (one per table), a merged time-ordered CSV with the conditions on every row, GPX, GeoJSON, the summary and your saved reports, in one zip.
 - **Survey → Current → Save Survey Package…** saves the whole survey as one file, to open on another computer with **Open Survey Package…**.
 
@@ -197,15 +199,17 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 - **Survey:** the survey:
   - **Current:** start, end, close and delete the survey; export data; save a survey package; the survey details and notes; the survey's template. With no survey open, the **Survey** tab opens here.
   - **Saved:** the surveys in the data folder, with **Open Data Folder**, **Open Survey Package…** and **Refresh**.
-- **Template:** everything a template holds (see [Templates](#templates)). **Current**, **Data collection**, **Dropdowns** and **Tables** say what's recorded and what the values mean, so they're locked while a survey is open, active or ended, until it's closed: a 🔒 on their tabs and, in each, the same yellow note, *The template is locked while a survey is open: close the survey (Survey → Close Survey…) to change it*. The rest is the team's protocol and can change at any time:
-  - **Current:** using, saving and sharing templates.
-  - **Data collection:** the track point interval (a point every second by default), the magnetic variation and the **altitude unit** (feet or meters, the unit of every Alt and of the default observer altitude).
+- **Template:** everything a template holds (see [Templates](#templates)). **Current**, **Online**, **Configuration**, **Dropdowns** and **Tables** say what's recorded and what the values mean, so they're locked while a survey is open, active or ended, until it's closed: a 🔒 on their tabs and, in each, the same yellow note, *The template is locked while a survey is open: close the survey (Survey → Close Survey…) to change it*. The rest is the team's protocol and can change at any time:
+  - **Current:** the templates on this computer: using, saving, updating and sharing them, and backups.
+  - **Online:** the official templates and a template from the web, by its address.
+  - **Configuration:** the track point interval (a point every second by default), the magnetic variation, the **altitude unit** (feet or meters, the unit of every Alt and of the default observer altitude), **Monitoring all species** (*Survey monitored for all species shown in the species dropdown*) and **Export tools** (the NARWC export).
+  - **Shortcuts:** the keyboard shortcuts.
   - **Dropdowns:** the drop-down lists of the current template.
   - **Tables:** the columns of Sightings, Effort, the Log and Audio, and your own data tables (see [Custom tables](#custom-tables)).
   - **Rules:** your team's own checks, run by the Error check (see [Rules](#rules)).
   - **Resights:** **Links to resights** (locked while a survey is open: it changes what a link stores) and **Combining resights** (see [Resights](#resights)).
-  - **Exports:** **Survey monitored for all species shown in the species dropdown** and the export tools' settings (the NARWC export's format and field mapping).
-  - **Shortcuts:** the keyboard shortcuts.
+  - **Reports:** the saved reports (see [Reports](#reports)).
+  - **NARWC** (when switched on in Configuration): the NARWC export's format and field mapping.
 - **Entry → Audio** (only when **Show the Entry tab** is ticked in Settings → Audio; off by default): big record buttons (Sighting, Effort, Event, Note only), the microphone and the backup (see [Voice recording](#voice-recording)).
 - **Tools:**
   - **Waypoints:** the waypoints table.
@@ -214,7 +218,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Reminders:** Weather (the conditions check) and your own reminders, and the battery warning (see [Reminders and battery](#reminders-and-battery)).
   - **Instruments:** instrument readings (click one to plot it) and the raw NMEA log.
   - **Resights:** swim speeds and dive times of animals with resights.
-  - **Error check**, **Summary** and **Reports**.
+  - **Error check** and **Summary**.
 - **Settings** (this computer's own: none of it is in the template, and all of it can be changed at any time, also during a survey):
   - **General:** **Internet use** (see [Internet use](#internet-use)), the clock check, then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights, and **Export tools** (extra exports in Tools for databases that take data in their own format, each with its own help; off until ticked, and kept on this computer). Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
   - **Basemap:** the map tiles, downloading areas for offline use, and the charts folder.
@@ -261,7 +265,7 @@ The tables work like a spreadsheet:
   - The default list has `binos` (7×, 0.573°), `big-eyes` (25×, 0.0771°) and `incl` (inclinometer). Several can be used in one survey, and each sighting records which.
 - **Prec** (count precision, the CSV column is NumConf) says how precise Num is: **Exact**, **±1** to **±1000**, **At least** (Num is a minimum), **Estimated** or **Number unknown**. **IDrel** says how sure the identification is (**Definite**, **Probable**, **Possible**, or **Not recorded** for vessels, gear and debris). **Photos** (the CSV column is Images) is **None**, **Photos**, **Video** or **Photos and video**. All three come from their lists in Template → Dropdowns and take only values from them. **AnHead** (animal heading) is the direction the animals were heading, in degrees, with its reference in **AnHRef**: **M** magnetic, **T** true, **R** relative to the bow, or **C** a clock position (12 = the way the vessel is heading). AnHRef starts at your bearing reference (Settings → General); they're switched on and off together in Template → Tables.
 - **Altitude** (Settings → General → Altitude and reticles; this computer's settings):
-  - **Altitude unit:** feet or meters, set in **Template → Data collection** and locked during a survey (the Alt values recorded so far are in it); Settings → General shows it. Exports that need altitudes say it (an aircraft's NARWC ALT, for example).
+  - **Altitude unit:** feet or meters, set in **Template → Configuration** and locked during a survey (the Alt values recorded so far are in it); Settings → General shows it. Exports that need altitudes say it (an aircraft's NARWC ALT, for example).
   - **Default observer altitude:** the observers' eye height above the water on a ship or station, or the usual survey altitude for an aircraft. It fills in the Alt of each new sighting (which turns reticle readings into distances) and of each new Effort row (the height the observers searched from, which sets how far out they could see). It can be changed during a survey (a new height from then on); change a row's Alt if the height was different.
   - **New rows' Alt from:** *the default* (the default observer altitude), or *GPS altitude (NMEA)*: the altitude above mean sea level from the GPS on the NMEA inputs (its GGA sentences), at most 60 s old and marked ⚙, else the default (marked *no reading*). Meant for aircraft; on a ship the GPS antenna's height isn't the observers'. GPS altitude is usually within 10–20 m, which matters little at survey altitudes of a few hundred meters. Rows added for a past time take it from the survey's instrument record.
 - **The Alt column** is in Sightings and Effort like any other column: hide it with the table's **Columns…** button if your team doesn't use it (it is still kept in the file), or switch it off in Template → Tables.
@@ -770,9 +774,9 @@ The last one is the rule Spyhop starts with: there can't be more calves than ani
 
 ## Reports
 
-**Tools → Reports:** a report is a chosen part of one table: some rows, some columns. It updates as you change it, and can be saved as CSV, HTML or PDF.
+**Template → Reports:** a report is a chosen part of one table: some rows, some columns. It updates as you change it, and can be saved as CSV, HTML or PDF.
 
-Reports can be run, saved and changed at any time, during a survey too: they never change the data. Saved reports are this computer's own (not part of the template).
+Reports can be run, saved and changed at any time, during a survey too: they never change the data. Saved reports are part of the template (its protocol): share them with Template → Current.
 
 - **Table:** Sightings, Log or Effort. Sightings reports leave out resights: each group of animals appears once, as its first sighting.
 - **Species** (Sightings) or **Event types** (Log): the codes in this survey, with how many rows each has. Click one or more to keep only those; none picked keeps all. **Add a species…** finds any entry in the list.
@@ -871,17 +875,18 @@ A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's
   - the drop-down lists: species, event types, behaviors, cues, crew, effort, visibility, weather and the rest, and your own lists (Template → Dropdowns)
   - the tables (Template → Tables): Sightings, Effort, the Log and Audio as your team keeps them, and your own tables
   - the reticles
-  - the track point interval, the magnetic variation and the altitude unit (Template → Data collection)
+  - the track point interval, the magnetic variation, the altitude unit, whether the survey monitored every species shown and the export tools (Template → Configuration)
   - links to resights (Template → Resights)
 - **The protocol**, the team's way of working that doesn't change the data, which can change at any time:
   - the rules (Template → Rules)
   - the rules for combining resights (Template → Resights)
-  - whether the survey monitored every species shown, and the export tools' settings (Template → Exports)
+  - the NARWC export's settings (Template → NARWC)
+  - the saved reports (Template → Reports)
   - the keyboard shortcuts (Template → Shortcuts)
 - **Optionally** (ticked when saving): waypoints, routes and offline overlays. These are only ever added to a computer, never replacing what it already has.
 - **A record of changes** (who changed what, and when) and the oldest Spyhop that can use it.
 
-**Settings are never in a template.** Everything in Settings (units, clock, bearings, the default observer altitude, the Log tab, audio and voice, keep awake, the raw NMEA log, the GPS / NMEA inputs, internet use, sharing, backups), the map display, the reminders, the saved reports, the map feeds and which online overlays are on are this computer's own, kept in `spyhop-local.json`. A recorder can change them at a watch change, to suit the situation or their own way of working, without changing the data or the template. (Spyhop 0.94 and before kept many of them in the template: using an older template leaves them out.)
+**Settings are never in a template.** Everything in Settings (units, clock, bearings, the default observer altitude, the Log tab, audio and voice, keep awake, the raw NMEA log, the GPS / NMEA inputs, internet use, sharing, backups), the map display, the reminders, the map feeds and which online overlays are on are this computer's own, kept in `spyhop-local.json`. A recorder can change them at a watch change, to suit the situation or their own way of working, without changing the data or the template. (Spyhop 0.94 and before kept many of them in the template: using an older template leaves them out.)
 
 Every computer has a **current template**: the one in use, kept unzipped in `templates/current` in Spyhop's folder. Editing anything in the Template tab changes the current template; Template → Current says when it no longer matches the saved template it came from (**modified**).
 
@@ -925,16 +930,16 @@ In **Template → Shortcuts**, click a shortcut's keys and press the new ones, c
 
 - **Select** shows what a template would change, grouped as data, protocol and added items; nothing changes until you press **Use it** there, which replaces this computer's current template with it, with no merging. A backup of the current template is kept first (**Backups → Restore…** undoes it).
 - **Save as a new template…** saves the current template as a new file; **Update <name>…** (below the list) replaces the saved template in use with the current template. Only the template in use can be updated: to change another, select it first. Both ask for your name and what changed, and add it to the template's record of changes (a new template's record starts fresh, with that entry first).
-- Template → Current has three parts: **1. Templates on this computer** (the saved templates, with Save and Update), **2. Official templates** (those published with Spyhop in the [spyhop-templates](https://github.com/hansenjohnson/spyhop-templates) repository on GitHub, such as the NARWC templates: each with its version, what it needs, and what this computer has of it, marked *update available* when the repository has a newer version; **Check** it like any web address) and **3. A template from the web** (your team's own, by its address). The official list needs the internet; with Settings → General → Internet use at No data it says so.
+- **Template → Current** has the templates on this computer (the saved templates, with Save and Update) and backups; **Template → Online** has the **Official templates** (those published with Spyhop in the [spyhop-templates](https://github.com/hansenjohnson/spyhop-templates) repository on GitHub, such as the NARWC templates: each with its version, what it needs, and what this computer has of it, marked *update available* when the repository has a newer version; **Check** it like any web address) and **A template from the web** (your team's own, by its address). The official list needs the internet; with Settings → General → Internet use at No data it says so.
 - **Name and version:** a template's name is its file's name (*ccb-aerial* is `ccb-aerial.spyhop-template.zip`); its **version** (optional) is set when saving, e.g. *1.0*. When the template has changed, saving it offers the next version (1.0 → 1.1, 2 → 3): change it if you like, e.g. to 2.0 for a big change. Template → Current shows the version beside the name and **Name and version** for the current template, and each survey records it. A template got from the web is kept under its own name. A **Description** says what the template is for and who uses it, shown in the list (what changed in each save is kept separately, in its record of changes). Once anything in the current template differs from the saved template it came from, it's marked **modified**: you can still record with it, but it's no longer exactly the published template.
 - **A template from the web:** paste the template's web address and press **Check** to see what would change, then **Pull it**. A copy is kept in the templates folder for offline use. A team can keep its template on Google Drive, Dropbox or GitHub, and each computer gets the latest with one button. See [TEMPLATES.md](TEMPLATES.md) for sharing and hosting templates.
 - **Open the current template** opens its folder, for editing files by hand.
 
 ### What can't change during a survey
 
-While a survey is open (from Start until it's closed, also after its End row), nothing in the template's data part can change: the drop-down lists (except their colors, groups and Shown ticks), the reticles, the custom tables, the track point interval, the magnetic variation, the altitude unit and links to resights (Template → Data collection, Dropdowns, Tables and Resights). Their controls are greyed out, and editing their files by hand is undone when they're read again. Close the survey (Survey → Close Survey…) to change them: an open survey keeps the template it was recorded with, so a change wouldn't show in it anyway. So the copy of the template kept with each survey is exactly what its data were recorded with.
+While a survey is open (from Start until it's closed, also after its End row), nothing in the template's data part can change: the drop-down lists (except their colors, groups and Shown ticks), the reticles, the custom tables, the track point interval, the magnetic variation, the altitude unit, monitoring all species, the export tools and links to resights (Template → Configuration, Dropdowns, Tables and Resights). Their controls are greyed out, and editing their files by hand is undone when they're read again. Close the survey (Survey → Close Survey…) to change them: an open survey keeps the template it was recorded with, so a change wouldn't show in it anyway. So the copy of the template kept with each survey is exactly what its data were recorded with.
 
-**Template → Current is greyed out while a survey is open:** no template can be used, saved, updated, got from the web or restored from a backup until the survey is closed. You can still download a saved template and open the templates folders. The protocol (rules, combining resights, Exports, shortcuts) and the lists' colors, groups and Shown ticks can still be changed in their own tabs, and so can every setting.
+**Template → Current and Online are greyed out while a survey is open:** no template can be used, saved, updated, got from the web or restored from a backup until the survey is closed. You can still download a saved template and open the templates folders. The protocol (rules, combining resights, reports, the NARWC settings, shortcuts) and the lists' colors, groups and Shown ticks can still be changed in their own tabs, and so can every setting.
 
 ### A survey recorded with another template
 
@@ -1015,14 +1020,14 @@ One format is saved and downloaded as that file; several come as **one zip**. Ev
 
 Teams submitting to the North Atlantic Right Whale Consortium (NARWC) Sightings and Effort database can set Spyhop up with the public **NARWC template** (narwc, in the spyhop-templates repository on GitHub), which covers all three NARWC formats (POP, intermediate and line-transect). That repository's README is the guide: the formats, using and adapting the template, the practice survey, exporting and submitting. In short:
 
-- **Use the template** from Template → Current. It brings the full NARWC lists, Effort entries with their leg codes, the NARWC rules and the export settings, and it shows **Tools → NARWC**. (It ticks Settings → General → Export tools → NARWC; untick it to hide the tool, or tick it to show the tool without a template.)
-- **Adapt it if you need to.** Spyhop doesn't check the template itself (nothing when you save Template → Tables or Dropdowns, or start a survey): the export deals with it. Tools → NARWC → Error check and Export list what the file would miss in the survey's data.
-- **Run a practice survey before the season:** the simulator, a few Effort rows and sightings (one with a resight), then Tools → NARWC → **Error check** and **Export**. It tests the template from end to end, as you've adapted it.
-- **During the survey,** Error check runs the template's NARWC rules (the data checks), and has a **NARWC** group with the checks of turning the data into the format (the aircraft altitude, headings, a sighting in the same second as a watch change, more than 15 behaviors, resights that differ) while Tools → NARWC is shown. An entry with no NARWC code (Other, say) is found by Spyhop's own **Entries without a code** check.
+- **Use the template** from Template → Current. It brings the full NARWC lists, Effort entries with their leg codes, the NARWC rules and the export settings, and it switches on Template → Configuration → Export tools → NARWC, which shows **Template → NARWC** and offers the NARWC file in **Survey → Current → Export Data…** for surveys recorded with it. (The switch is part of the template, locked during a survey.)
+- **Adapt it if you need to.** Spyhop doesn't check the template itself (nothing when you save Template → Tables or Dropdowns, or start a survey): the export deals with it. Tools → Error check (NARWC group) and the export's report list what the file would miss in the survey's data.
+- **Run a practice survey before the season:** the simulator, a few Effort rows and sightings (one with a resight), then Tools → Error check and Survey → Current → **Export Data…** with **NARWC database file** ticked. It tests the template from end to end, as you've adapted it.
+- **During the survey,** Error check runs the template's NARWC rules (the data checks), and has a **NARWC** group with the checks of turning the data into the format (the aircraft altitude, headings, a sighting in the same second as a watch change, more than 15 behaviors, resights that differ) for a survey recorded with the NARWC export switched on. An entry with no NARWC code (Other, say) is found by Spyhop's own **Entries without a code** check.
 - **Resights** become one record with their sighting, combined by the rules in **Template → Resights → Combining resights**. Behaviors with no NARWC code (your own) are left out of the file and listed in the report, without a warning.
 - **What the template sets up:** the Log hidden and audio recording off (switch either on in Settings → General), and Rules that Error check applies: no more calves than the count, and a note when they're equal (only calves were seen); Number unknown with no count; sea state, visibility and cloud on watch; an unidentified species takes ID reliability Definite; calves with adults need Mother and calf, and Mother and calf needs calves; travelling animals should have a heading; and a note when a sighting on a survey line has no bearing or distance (line-transect needs them: its position, and so its angles and right-angle distance, are worked out from them). Transect, Area and Stratum are on in Effort, and may be left blank. The Effort list's codes are NARWC leg codes (0 off watch, 1 transit, 2 survey line, 3 cross-leg, 4 circling). Record any ID reliability for vessels, gear and debris: the export writes NARWC's code 9 for them.
-- **The format** is chosen when you export: Tools → NARWC → Format shows the one the survey's data suggest, and why: **POP** when no Effort entry is on a survey line (an entry with leg code 2, such as TRANSECT); **line-transect** when every sighting on a survey line has its bearing and distance; otherwise **intermediate**. Choose another if your team has agreed one with the data manager. The report says which format was used and why.
-- **Export** from Tools → NARWC (the open survey): it asks where to save a zip with the NARWC CSV file and a report, and keeps a copy in the survey's exports folder. For an aircraft, set the altitude unit in Template → Data collection and the default observer altitude (or the GPS altitude) in Settings → General, and whether all species were watched for in Template → Data collection. Fill in the Consortium's cover sheet yourselves: the report lists what it asks for that the survey knows, with your summary of the day from **Survey → Current → Survey notes** (write it there before exporting); add the codes the database has given your team and send it with the CSV file. The database currently accepts shipboard POP files: ask its data manager before sending another format.
+- **The format** is chosen when you export: Template → NARWC → Format shows the one the survey's data suggest, and why: **POP** when no Effort entry is on a survey line (an entry with leg code 2, such as TRANSECT); **line-transect** when every sighting on a survey line has its bearing and distance; otherwise **intermediate**. Choose another if your team has agreed one with the data manager. The report says which format was used and why.
+- **Export** with Survey → Current → **Export Data…**, ticking **NARWC database file** (offered when the survey was recorded with a template that had the NARWC export switched on; it uses the current Template → NARWC settings): the zip holds the NARWC CSV file and a report, and a copy is kept in the survey's exports folder. For an aircraft, set the altitude unit in Template → Configuration and the default observer altitude (or the GPS altitude) in Settings → General, and whether all species were watched for in Template → Configuration. Fill in the Consortium's cover sheet yourselves: the report lists what it asks for that the survey knows, with your summary of the day from **Survey → Current → Survey notes** (write it there before exporting); add the codes the database has given your team and send it with the CSV file. The database currently accepts shipboard POP files: ask its data manager before sending another format.
 
 ## Quitting, updates and diagnostics
 
