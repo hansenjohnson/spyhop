@@ -405,6 +405,8 @@ def clean_combo(combo: str) -> str:
 
 
 DEFAULT_DISPLAY = {
+    "base_map": "Seascape depths (feet)",   # 0.98: the map's base map (the layers menu), this computer's (was the browser's)
+    "links_panel": "1",             # 0.98: the Links panel beside a table (its Links button), this computer's (was the browser's)
     "marker_radius": "8",
     "label_size": "12",
     "track_width": "3",             # on-effort track width (px)
@@ -432,7 +434,7 @@ DEFAULT_DISPLAY = {
     "fieldid_lines_width": "2.5",
     "resight_lines_style": "dotted",
     "resight_lines_width": "2.5",
-    "focus_selected": "1",          # pan the map to a sighting, event or waypoint selected in its table
+    "focus_selected": "0",          # 0.98: off by default. Pan the map to a sighting, event or waypoint selected in its table
     "fieldid_lines": "0",           # dotted line joining sightings with the same FieldID
     "sightings_row_colors": "resights",  # Sightings rows: none | alternate | resights (tint resights) | groups (a tint per sighting and its resights)
     "resight_dive_behaviors": "Fluke-up dive|Fluke-down dive",   # Tools → Resights: behaviors that mean a dive (| between)
@@ -446,7 +448,7 @@ DEFAULT_DISPLAY = {
     "show_track_on": "1",
     "show_track_off": "1",
     "show_track_errors": "0",       # 0.47: draw the ERROR stretches (GPS jumps / gaps marked by Error check) in ERROR's color
-    "show_survey_ends": "1",        # 0.47: "Start" and "End" labels where the survey started and ended (0.84: one choice, also in the layers menu)
+    "show_survey_ends": "0",        # 0.98: off by default. 0.47: "Start" and "End" labels where the survey started and ended (0.84: one choice, also in the layers menu)
     "fade_enabled": "0",            # fade the track, sightings and events older than fade_min (not waypoints)
     "fade_min": "30",
     "overlay_colors": "{}",         # colors chosen in Tools → Overlays: JSON {file: "#rrggbb"}
@@ -518,11 +520,14 @@ DEFAULT_SETTINGS = {
     "online_feeds": [],             # map feeds (Tools → Overlays → Online overlays; feeds.py) → map_feeds
     "online_display": {},           # online overlays to show, set by a template: {ais, radar_us, radar_world,
                                     # feeds: [urls], radar_opacity, hide_stopped, stamp}; applied once per stamp
-    "nmea_sources": [{"name": "UDP port 10110", "type": "udp", "port": 10110, "enabled": True, "role": "primary"}],
+    "nmea_sources": [{"name": "UDP port 10110", "type": "udp", "port": 10110, "enabled": True, "role": "primary"},
+                     # 0.98: listed (not in use) so a GPS can be simulated without a command-line option
+                     {"name": "GPS simulator", "type": "sim", "enabled": False, "role": "secondary"}],
     "nmea_failover": False,         # use a secondary input's position while the primary has been quiet for 5 s (never an "other")
                                     # all inputs in order (spyhop-local.json); the network ones (UDP, TCP, gpsd)
                                     # are also nmea_inputs in spyhop-config.json, which wins when they differ
     # --- this computer only: spyhop-local.json
+    "last_save_folder": "",         # 0.98: where the last copy of an export was saved (Save a copy as…)
     "last_meta": {},                # survey details used last time, offered for the next survey
     "reminder_done": {},
     "voice_on": False,              # 0.64: the microphone is on (this computer)

@@ -10,8 +10,10 @@ export function linkNums(v) { return String(v || '').split(';').map((s) => s.tri
 export class Links {
   constructor(app) {
     this.app = app;
-    try { this.panelOn = localStorage.getItem('wsr.links.panel') !== '0'; } catch { this.panelOn = true; }
   }
+
+  // 0.98: this computer's choice (the map display), shown by default; was the browser's
+  get panelOn() { return this.app.S.config.display.links_panel !== '0'; }
 
   get S() { return this.app.S; }
   rows(tab) { return this.S.tables[tab]?.rows || []; }
@@ -143,8 +145,9 @@ export class Links {
 
   // ---------------------------------------------------------------- the Links panel
   togglePanel() {
-    this.panelOn = !this.panelOn;
-    try { localStorage.setItem('wsr.links.panel', this.panelOn ? '1' : '0'); } catch {}
+    const on = !this.panelOn;
+    this.app.S.config.display.links_panel = on ? '1' : '0';
+    this.app.saveDisplay({ links_panel: on ? '1' : '0' });
     document.querySelectorAll('.links-toggle').forEach((b) => b.classList.toggle('active', this.panelOn));
     this.renderPanel();
   }

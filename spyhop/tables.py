@@ -186,7 +186,7 @@ PRESETS = {
     "photos": {                                # 0.71: photo and video passes of a sighting (many per sighting)
         "key": "photos", "label": "Photos", "file": "photos", "number": {"column": "No"},
         "per_parent": "many per sighting",
-        "standard": {"time": True, "position": True, "position_hidden": True, "notes": True},
+        "standard": {"time": True, "position": True, "notes": True},
         "columns": [
             SIG,
             _c("Camera", "choice", "Camera", options=["Camera 1", "Camera 2", "Drone", "Phone", "Other"], copy_forward=True, required=True,
@@ -488,7 +488,13 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
         std_in = t.get("standard") if isinstance(t.get("standard"), dict) else {}
         std = {k: _bool(std_in.get(k), d) for k, d in (("time", True), ("position", True), ("notes", True))}
         std["heading"] = False                      # 0.88: no VesHdg in the template's tables (0.69.1–0.87: with the position)
-        std["position_hidden"] = std["position"] and _bool(std_in.get("position_hidden"), False)   # 0.71: recorded, not shown
+        # 0.98: which of the standard columns start hidden in the table (Template → Tables → Hidden; still recorded):
+        # the platform position by default (0.71–0.97: a "position hidden" tick, off by default)
+        present = [k for k, on in (("DateTime", std["time"]), ("PlatformLat", std["position"]), ("PlatformLon", std["position"]),
+                                   ("Notes", std["notes"])) if on]
+        hid_in = std_in.get("hidden")
+        std["hidden"] = ([k for k in present if k in hid_in] if isinstance(hid_in, list)
+                         else [k for k in present if k in ("PlatformLat", "PlatformLon")])
         ev = t.get("event") if isinstance(t.get("event"), dict) else None
         if ev:
             et, ecol = str(ev.get("type") or "").strip(), str(ev.get("column") or "").strip()
@@ -779,14 +785,17 @@ def schema_tab(t: dict) -> tuple[dict, dict[str, list[str]]]:
     if std["position"]:
         cols.append(col("PlatformLat", "lat", "PlatformLat", copy=False, help="Vessel latitude when the row was added."))
         cols.append(col("PlatformLon", "lon", "PlatformLon", copy=False, help="Vessel longitude when the row was added."))
-        if std.get("position_hidden"):          # 0.71: hidden in the table until Columns… shows it (still recorded)
-            cols[-1]["hidden_by_default"] = cols[-2]["hidden_by_default"] = True
     if std["heading"]:
         cols.append(col("VesHdg", "float", "VesHdg", hidden=True, copy=False))
+    for c in cols:                              # 0.98: standard columns hidden in the table to start with
+        if c["key"] in std.get("hidden", ()):
+            c["hidden_by_default"] = True
     for d in t["columns"]:
         cols.append(_schema_col(t["key"], d, fixed))
     if std["notes"]:
         cols.append(col("Notes", "text", "Notes", width=220, copy=False, help="Free-text notes."))
+        if "Notes" in std.get("hidden", ()):
+            cols[-1]["hidden_by_default"] = True
     # 0.68: rows of these tables can be recorded by voice too
     cols.append(col("Voice", "text", "Voice", hidden=True, readonly=True, copy=False, help=schema.VOICE_HELP))
     ev = t.get("event") or {}

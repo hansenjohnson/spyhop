@@ -9,6 +9,7 @@ from urllib.parse import quote
 import logging
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import time
@@ -105,12 +106,12 @@ def choose_file_dialog(start: str, prompt: str = "Choose a file") -> str | None:
             r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
             return r.stdout.strip() or None if r.returncode == 0 else None
         if system == "Windows":
-            ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+            ps = ("Add-Type -AssemblyName System.Windows.Forms;" + _PS_OWNER +
                   "$f=New-Object System.Windows.Forms.OpenFileDialog;"
                   f"$f.Title='{_ps_q(prompt)}';"
                   f"$f.InitialDirectory='{_ps_q(start)}';"
                   "$f.Filter='NMEA logs (*.nmea;*.txt;*.log)|*.nmea;*.txt;*.log|All files (*.*)|*.*';"
-                  "if($f.ShowDialog() -eq 'OK'){$f.FileName}")
+                  "if($f.ShowDialog($o) -eq 'OK'){$f.FileName}")
             r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps],
                                capture_output=True, text=True, timeout=600)
             return r.stdout.strip() or None
@@ -136,11 +137,11 @@ def choose_folder_dialog(start: str, prompt: str = "Choose a folder") -> str | N
             r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
             return (r.stdout.strip().rstrip("/") or None) if r.returncode == 0 else None
         if system == "Windows":
-            ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+            ps = ("Add-Type -AssemblyName System.Windows.Forms;" + _PS_OWNER +
                   "$f=New-Object System.Windows.Forms.FolderBrowserDialog;"
                   f"$f.Description='{_ps_q(prompt)}';"
                   f"$f.SelectedPath='{_ps_q(start)}';"
-                  "if($f.ShowDialog() -eq 'OK'){$f.SelectedPath}")
+                  "if($f.ShowDialog($o) -eq 'OK'){$f.SelectedPath}")
             r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True, timeout=600)
             return r.stdout.strip() or None
         for cmd in (["zenity", "--file-selection", "--directory", f"--title={prompt}", f"--filename={start}/"],
@@ -153,6 +154,44 @@ def choose_folder_dialog(start: str, prompt: str = "Choose a folder") -> str | N
     except (OSError, subprocess.TimeoutExpired):
         pass
     raise ValueErrorMsg("Couldn't show a folder chooser on this computer — type or paste the folder's path instead.")
+
+
+# 0.98: Windows' dialogs are given a topmost owner so they open in front of the browser window
+_PS_OWNER = "$o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false};"
+
+
+def choose_save_dialog(start: str, name: str, prompt: str = "Save a copy as") -> str | None:
+    """0.98: the computer's own "Save as" dialog (a copy of an export, wherever you like); the path, or None."""
+    system = platform.system()
+    ext = Path(name).suffix.lstrip(".")
+    try:
+        if system == "Darwin":
+            script = (f'POSIX path of (choose file name with prompt "{_as_q(prompt)}" default name "{_as_q(name)}" '
+                      f'default location (POSIX file "{_as_q(start)}"))')
+            r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+            return r.stdout.strip() or None if r.returncode == 0 else None
+        if system == "Windows":
+            flt = f"{ext.upper()} file (*.{ext})|*.{ext}|All files (*.*)|*.*" if ext else "All files (*.*)|*.*"
+            ps = ("Add-Type -AssemblyName System.Windows.Forms;" + _PS_OWNER +
+                  "$f=New-Object System.Windows.Forms.SaveFileDialog;"
+                  f"$f.Title='{_ps_q(prompt)}';"
+                  f"$f.InitialDirectory='{_ps_q(start)}';"
+                  f"$f.FileName='{_ps_q(name)}';"
+                  f"$f.Filter='{_ps_q(flt)}';"
+                  "$f.OverwritePrompt=$true;"
+                  "if($f.ShowDialog($o) -eq 'OK'){$f.FileName}")
+            r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True, timeout=600)
+            return r.stdout.strip() or None
+        for cmd in (["zenity", "--file-selection", "--save", "--confirm-overwrite", f"--title={prompt}", f"--filename={start}/{name}"],
+                    ["kdialog", "--getsavefilename", f"{start}/{name}"]):
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            except FileNotFoundError:
+                continue
+            return (r.stdout.strip() or None) if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    raise ValueErrorMsg("Couldn't show a Save dialog on this computer: the file is in the survey's exports folder.")
 
 
 def json_ok(data=None, **kw):
@@ -982,6 +1021,29 @@ class App:
         start = cur if cur and Path(cur).is_dir() else str(Path.home())
         path = await asyncio.get_running_loop().run_in_executor(None, choose_folder_dialog, start, str(b.get("prompt") or "Choose a folder"))
         return json_ok(path=path)
+
+    async def save_as(self, request):
+        """0.98: a copy of a file just made in the open survey's exports folder (Export Data, a survey package, the
+        Summary, a report), wherever the user chooses with the computer's own Save dialog. The browser's download put
+        it in Downloads without asking."""
+        b = await request.json() if request.can_read_body else {}
+        src = plain_file(self.rec.cfg.export_dir, str(b.get("name") or ""))
+        if src is None:
+            raise ValueErrorMsg("That file isn't in the open survey's exports folder.")
+        last = clean_path(str(self.rec.cfg.settings.get("last_save_folder") or ""))
+        start = last if last and Path(last).is_dir() else str(Path.home())
+        path = await asyncio.get_running_loop().run_in_executor(
+            None, choose_save_dialog, start, src.name, str(b.get("prompt") or "Save a copy as"))
+        if not path:
+            return json_ok(path=None)
+        dest = Path(clean_path(path))
+        try:
+            if dest.resolve() != src.resolve():
+                await asyncio.get_running_loop().run_in_executor(None, shutil.copy2, src, dest)
+        except OSError as e:
+            raise ValueErrorMsg(f"Couldn't save the copy there ({e.strerror or e}).") from None
+        self.rec.cfg.save_settings({"last_save_folder": str(dest.parent)})
+        return json_ok(path=str(dest))
 
     async def pick_file(self, request):
         """Show the computer's own file chooser (for a FILE input's NMEA log) and return the path (or null)."""
@@ -2224,6 +2286,7 @@ class App:
         r.add_post("/api/survey/package/open", self.survey_package_open)
         r.add_post("/api/pick-file", self.pick_file)
         r.add_post("/api/pick-folder", self.pick_folder)
+        r.add_post("/api/save-as", self.save_as)
         r.add_get("/api/backups", self.backups_status)
         r.add_post("/api/backups/settings", self.backups_settings)
         r.add_post("/api/backups/drive-now", self.backups_drive_now)

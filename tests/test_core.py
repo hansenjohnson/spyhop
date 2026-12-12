@@ -5388,3 +5388,56 @@ def test_097_hidden_by_default_folders_and_no_survey_exports(tmp_path):
             assert (await c.get("/api/download/x.csv")).status == 404
     asyncio.run(go())
     assert not any((tmp_path / "b" / "data").iterdir()) and (tmp_path / "b" / "waypoints").is_dir()
+
+
+def test_098_defaults_standard_hidden_and_save_as(tmp_path, monkeypatch):
+    """0.98: new defaults; a custom table's standard columns hidden with Hidden (the position by default);
+    Save a copy as… with the computer's own Save dialog."""
+    import asyncio
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop import tables as T, server as srv
+    from spyhop.config import DEFAULT_DISPLAY, DEFAULT_SETTINGS
+    assert DEFAULT_DISPLAY["base_map"] == "Seascape depths (feet)" and DEFAULT_DISPLAY["links_panel"] == "1"
+    assert DEFAULT_DISPLAY["show_survey_ends"] == "0" and DEFAULT_DISPLAY["focus_selected"] == "0"
+    sims = [x for x in DEFAULT_SETTINGS["nmea_sources"] if x["type"] == "sim"]
+    assert len(sims) == 1 and sims[0]["enabled"] is False
+    rec = Recorder(tmp_path / "a")
+    assert [x["name"] for x in rec.cfg.settings["nmea_sources"]] == ["UDP port 10110", "GPS simulator"]
+    assert rec.cfg.settings["nmea_sources"][0]["role"] == "primary"
+    # standard columns: PlatformLat/Lon hidden unless told otherwise; Time and Notes can be hidden too
+    d1 = T.preset("drones")
+    d2 = T.preset("photos"); d2["standard"]["hidden"] = ["Notes", "DateTime", "Nope"]
+    d2["standard"]["position_hidden"] = True                   # the old tick: ignored
+    rec.cfg.save_tables([d1, d2])
+    rec.sync_tables()
+    by = {t["key"]: t for t in rec.cfg.tables}
+    assert by["drones"]["standard"]["hidden"] == ["PlatformLat", "PlatformLon"] and "position_hidden" not in by["drones"]["standard"]
+    assert by["photos"]["standard"]["hidden"] == ["DateTime", "Notes"]
+    hid = lambda tab: [c["key"] for c in schema.TABS[tab]["columns"] if c.get("hidden_by_default")]
+    assert {"PlatformLat", "PlatformLon"} <= set(hid("drones")) and "Notes" not in hid("drones")
+    assert {"DateTime", "Notes"} <= set(hid("photos")) and "PlatformLat" not in hid("photos")
+    # Save a copy as…
+    a = srv.App(tmp_path / "b")
+    a.rec.start_survey("S98")
+    src = a.rec.cfg.export_dir / "S98_x.csv"
+    src.write_text("a\n")
+    out = tmp_path / "elsewhere"
+    out.mkdir()
+    seen = {}
+
+    def fake(start, name, prompt="Save a copy as"):
+        seen.update(start=start, name=name)
+        return str(out / name) if name != "S98_x.csv" or not seen.get("cancel") else None
+    monkeypatch.setattr(srv, "choose_save_dialog", fake)
+
+    async def go():
+        async with TestClient(TestServer(a.build())) as c:
+            r = await (await c.post("/api/save-as", json={"name": "S98_x.csv"})).json()
+            assert r["ok"] and r["path"] == str(out / "S98_x.csv") and (out / "S98_x.csv").read_text() == "a\n"
+            assert seen["name"] == "S98_x.csv" and a.rec.cfg.settings["last_save_folder"] == str(out)
+            seen["cancel"] = True
+            r = await (await c.post("/api/save-as", json={"name": "S98_x.csv"})).json()
+            assert r["ok"] and r["path"] is None and seen["start"] == str(out)
+            r = await (await c.post("/api/save-as", json={"name": "../spyhop-local.json"})).json()
+            assert not r["ok"]
+    asyncio.run(go())

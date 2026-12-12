@@ -105,7 +105,7 @@ export class MapView {
     this.map.on('click', (e) => this.onClick(e));
     this.map.on('dblclick', (e) => { if (this.measure?.active) { L.DomEvent.stop(e); this.endMeasure(); } });
     this.map.on('baselayerchange', (e) => {
-      try { localStorage.setItem('wsr.base', e.name); } catch {}
+      if (this.app.S.config.display.base_map !== e.name) { this.app.S.config.display.base_map = e.name; this.app.saveDisplay({ base_map: e.name }); }
       this.baseLayer = e.layer; this.showDepth('');
       this.app.renderChartList?.();
       this.app.renderBasemapChoice?.();
@@ -224,8 +224,9 @@ export class MapView {
     overlays['Cursor readout'] = this.layers.readout;
     this.overlays = overlays;
 
-    let saved = null, ov = null;
-    try { saved = localStorage.getItem('wsr.base'); ov = JSON.parse(localStorage.getItem('wsr.overlays') || 'null'); } catch {}
+    let ov = null;
+    try { ov = JSON.parse(localStorage.getItem('wsr.overlays') || 'null'); } catch {}
+    const saved = S.config.display.base_map;          // 0.98: this computer's choice (Settings: map display), not the browser's
     const base = bases[saved] || bases['Seascape depths (feet)'] || bases['Esri Ocean'] || Object.values(bases)[0];
     base.addTo(this.map);
     this.baseLayer = base;

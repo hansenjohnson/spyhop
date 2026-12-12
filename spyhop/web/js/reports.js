@@ -241,9 +241,8 @@ export class ReportsTool {
     const name = this.savedOne()?.name || this.spec.name || 'report';
     let r;
     try { r = await api('/api/reports/export', { spec: { ...this.spec, name }, format }); } catch { return; }
-    const a = el('a', { href: r.url, download: r.name });
-    document.body.append(a); a.click(); a.remove();
-    toast(`Saved ${r.name} (${r.count} row${r.count === 1 ? '' : 's'}) in the exports folder (a copy is downloading).`, 'info', 6000);
+    const copy = await this.app.saveCopy(r, 'Save a copy of the report as');
+    toast(`Saved ${r.name} (${r.count} row${r.count === 1 ? '' : 's'}) in the exports folder${copy ? `, and a copy as ${copy}` : ''}.`, 'info', 6000);
   }
 
   async save(asNew) {

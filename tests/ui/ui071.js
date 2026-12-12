@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
     await p.selectOption('#tables-preset', 'photos'); await p.click('#tables-add-preset'); await p.waitForTimeout(400);
     const keys = await p.locator('#tbl-columns tr input[type=text]:first-child').evaluateAll((xs) => xs.map((x) => x.value));
     for (const k of ['SigNo', 'Camera', 'FrameStart', 'FrameEnd', 'ImageCode', 'Photographer']) if (!keys.includes(k)) throw new Error(`${k} missing: ${keys}`);
-    if (!(await p.isChecked('.tbl-std-position_hidden'))) throw new Error('position not hidden');
+    for (const k of ['PlatformLat', 'PlatformLon']) if (!(await p.isChecked(`#tbl-columns tr.tbl-std-row[data-key=${k}] .tbl-std-hidden`))) throw new Error(`${k} not hidden`);   // 0.98: the Hidden ticks
     await p.click('#tables-save'); await p.waitForTimeout(1500);
     if (!/Add a rule for Photos/.test(await p.locator('.modal').textContent())) throw new Error('no offer');
     await p.click('.modal-buttons button:has-text("Add the rule")'); await p.waitForTimeout(1000);

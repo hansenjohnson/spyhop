@@ -51,7 +51,7 @@ const { chromium } = require('playwright');
     if (locked.join('|') !== 'templates|tplonline|datacollection|dropdowns|tablesconfig') throw new Error(locked.join('|'));
     if (await p.locator('#util-tabs button.locked').count()) throw new Error('the Template tab is marked');
     await p.evaluate(() => wsr.showTab('tplresights')); await wait(800);
-    if (!(await p.locator('#settings-link-resights').isDisabled()) || !(await p.locator('#links-resights-locked').count())) throw new Error('links not locked');
+    if (!(await p.locator('#settings-link-resights').isDisabled()) || (await p.locator('#links-resights-locked').count())) throw new Error('links not locked, or a lock note (0.98: none)');
     await p.selectOption('#rs-rule-species', 'latest'); await wait(1000);
     if ((await boot()).config.settings.resight_combine?.species !== 'latest') throw new Error('combining rules not saved');
     await p.locator('#pane-tplresights').screenshot({ path: '/tmp/ui095_resights.png' });

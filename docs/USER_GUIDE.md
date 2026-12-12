@@ -31,8 +31,8 @@ You don't need a GPS to try Spyhop. The simulator is a pretend vessel that steam
 
 **Switch it on**
 
-1. Open **Settings → Inputs** and press **+ Add input**.
-2. Give it a name (e.g. *Simulator*) and change its kind to **SIMULATOR**. Four boxes appear:
+1. Open **Settings → Inputs**. A new Spyhop lists a **GPS simulator**, not in use: tick it (or press **+ Add input**, name it and change its kind to **SIMULATOR**).
+2. Its settings are four boxes:
    - **Heading °T** and **Speed kn**: the course and speed it steams (for example 090 and 10).
    - **Start lat** and **Start lon**: where it starts, in decimal degrees (for example 41.9 and −70.33, in Cape Cod Bay; west and south are negative).
 3. Set its **Role** to **Primary** (the input that gives the platform's position), and press **Apply** (it reads **Apply — unsaved changes** until you do). The vessel appears on the map and starts moving. The map follows it while the **⌖** button on the map is on (Ctrl/⌘+Shift+C centers on it once).
@@ -172,7 +172,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
 
 - **The vessel** (or aircraft, or station: its icon follows the platform type) with a heading vector (on/off and length in Settings → General → Map display).
   - **Smooth vessel movement** (Settings → General → Map display, on by default, this computer only): the vessel glides between GPS fixes instead of hopping once a second. Only the drawing is smoothed, so the icon can be up to about a second behind the latest fix; the data always use the real fixes. It jumps straight to the new position after a gap of more than 5 s or a jump of more than 300 m.
-- **The trackline,** in the color of each Effort value (Template → Dropdowns → Effort), thinner off effort. Set the on- and off-effort width and line style (solid, dashed, dotted, dash-dot), or hide either, in **Settings → General → Map display → Trackline**. The same section shows where the survey **started and ended** (Start and End with their times, on by default; also **Survey start and end** in the map's layers menu), and can show the stretches flagged with GPS errors (see *Trackline breaks* below). Click the trackline for a track point's time, position, speed, course, effort and effort segment.
+- **The trackline,** in the color of each Effort value (Template → Dropdowns → Effort), thinner off effort. Set the on- and off-effort width and line style (solid, dashed, dotted, dash-dot), or hide either, in **Settings → General → Map display → Trackline**. The same section shows where the survey **started and ended** (Start and End with their times, off by default; also **Survey start and end** in the map's layers menu), and can show the stretches flagged with GPS errors (see *Trackline breaks* below). Click the trackline for a track point's time, position, speed, course, effort and effort segment.
 - **Trackline breaks:** the trackline on the map, in the HTML summary and in the Summary's distances is broken **only where the Effort table has an ERROR row**, so every break is in the data, for anyone to see. Nothing breaks it behind the scenes: a GPS jump or dropout is drawn as recorded until it's marked with the Error check's **Fix**. The flagged stretch is **hidden** unless **Show segments flagged with GPS errors** is ticked (Map display → Trackline); then it's drawn in the ERROR color, and clicking it gives a popup titled **Effort: ERROR** with its segment and notes.
 - **Sighting, event and waypoint markers**, each with a label and a popup.
   - Default marker shapes and colors for sightings and events are in Settings → General → Map display; species and event-type colors from your lists take priority. Waypoints have their own shape and color on each row.
@@ -181,7 +181,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Resights** are drawn smaller and as outlines by default (change their look in **Settings → General → Resights**).
 - **Lines:** dashed lines from the vessel to each sighting (on by default), optionally a dotted line joining sightings with the same FieldID from oldest to newest, and a dotted line from each sighting through its resights. Each can be shown or hidden, with its own width and line style, in **Settings → General → Map display → Lines and vectors**.
 - **Fading** (Map display): the trackline, sightings and events older than a number of **minutes** (30 by default) are dimmed; waypoints never fade.
-- **Move the map to a sighting, event or waypoint selected in its table** (Map display, on by default).
+- **Move the map to a sighting, event or waypoint selected in its table** (Map display, off by default).
 - **Distances** on the map (the measuring tool, popups, routes and the Summary) are in the **Map distance unit** (Settings → General → Bearings, distances and time: nm, km, m, mi or yd), separate from the default distance **Unit** of new sightings.
 - **Toolbar buttons:**
   - ⌖ follow the vessel
@@ -562,11 +562,11 @@ Besides Sightings and Effort, a template has **its own tables**: other events, d
 
 ### Photos
 
-The **Photos** preset records the photos and video taken of a sighting, one row per photo pass, so a sighting often has several rows (passes, several cameras): the time, the vessel position (recorded, but hidden in the table: **Columns…** shows it), **SigNo** (the sighting, filled in from the selected one), **Camera** (its choices are the preset's: change them to your team's cameras and devices in the table's settings), **First frame** and **Last frame**, an optional **Image code** (left head, left body, right head, right body, dorsal flukes, ventral flukes, belly…; tick all that the pass shows), the **Photographer** and Notes.
+The **Photos** preset records the photos and video taken of a sighting, one row per photo pass, so a sighting often has several rows (passes, several cameras): the time, the vessel position (recorded, but hidden in the table like every table's: **Columns…** shows it), **SigNo** (the sighting, filled in from the selected one), **Camera** (its choices are the preset's: change them to your team's cameras and devices in the table's settings), **First frame** and **Last frame**, an optional **Image code** (left head, left body, right head, right body, dorsal flukes, ventral flukes, belly…; tick all that the pass shows), the **Photographer** and Notes.
 
 Saving a template with Photos for the first time offers a rule (Template → Rules): when a sighting's Images isn't None, at least one Photos row must link to it. The Error check then lists sightings with images and no Photos rows.
 
-A table's **Position hidden in the table** box (in its settings) keeps the vessel position recorded but out of the way, as in Photos.
+A table's standard columns (Time, PlatformLat, PlatformLon, Notes) are listed with its columns, each with a **Hidden** tick: hidden columns are recorded but start hidden in the table (Columns… shows them). PlatformLat and PlatformLon are hidden by default.
 
 ### Columns filled from instruments
 
@@ -606,7 +606,7 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 - Editing a link opens a picker of the rows it can point to, newest first, resights indented under their first sighting. A link column can be limited to some rows with a rule (e.g. `Aircraft is M3T`). **Links** opens a checklist.
 - **Links to resights** are off by default (**Links to resights** in Template → Resights; for every table's links, and locked while a survey is open): a link to a resight is saved as a link to its first sighting (Spyhop says so), and the pickers list first sightings only. Switched on, a link to a resight keeps the resight's number and also counts for the first sighting.
 - **For the selected sighting:** a table whose link to Sightings is filled from the selection (Blow, Poop, Biopsy, Follows) adds its row (**Add row**) with the selected sighting's number.
-- **Links** (in the toolbar of a table with link columns, and of Sightings when a table links to sightings) opens a panel beside the table: what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table.
+- **Links** (in the toolbar of a table with link columns, and of Sightings when a table links to sightings) opens a panel beside the table (shown by default; the choice is this computer's): what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table.
 - **Renumbering** a sighting or a row that something links to asks whether to change the links as well (**Change it and the links**) or only the number.
 - **Rules** can count the linked rows, e.g. a sighting with Images must have an Photos row (see [Rules](#rules)).
 
@@ -1017,7 +1017,7 @@ The data folder holds the surveys and nothing else: to wipe the surveys off a co
 - each saved **report**, as CSV.
 - **Voice recordings (audio)** and the **Whole-survey audio backup**, when the survey has them: the audio files (and the recordings' details) in an `audio/` folder of the zip, with their size shown. The separate CSVs include the Audio table (`<survey>_audio.csv`) and, when there are voice rows, each table's Voice column.
 
-One format is saved and downloaded as that file; several come as **one zip**. Everything is also kept in the survey folder's `exports/`.
+One format is saved as that file; several come as **one zip**. It's kept in the survey folder's `exports/`, and Spyhop then asks where to save a copy (the computer's own **Save** dialog; it remembers the folder; Cancel saves no copy). The same goes for survey packages, the Summary and reports. On another device (shared viewing) the browser downloads the copy.
 
 ### Collecting data for NARWC
 

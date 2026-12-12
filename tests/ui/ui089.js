@@ -51,12 +51,12 @@ const { chromium } = require('playwright');
     if (await p.locator('.modal').count()) { await p.locator('.modal button').last().click(); await wait(400); }
     await p.click('#pane-tablesconfig .tbl-item[data-key=drones] .tbl-name'); await wait(300);
     await p.click('#tbl-add-col'); await wait(300);
-    const last = p.locator('#pane-tablesconfig .tbl-form tbody tr').last();
+    const last = p.locator('#pane-tablesconfig .tbl-form tbody tr:not(.tbl-std-row)').last();
     await last.locator('input').first().fill('LaunchLat');
     await last.locator('select.tbl-type').selectOption('derived'); await wait(300);
-    const l2 = p.locator('#pane-tablesconfig .tbl-form tbody tr').last();
+    const l2 = p.locator('#pane-tablesconfig .tbl-form tbody tr:not(.tbl-std-row)').last();
     await l2.locator('select.tbl-derive').selectOption('position_at'); await wait(300);
-    const l3 = p.locator('#pane-tablesconfig .tbl-form tbody tr').last();
+    const l3 = p.locator('#pane-tablesconfig .tbl-form tbody tr:not(.tbl-std-row)').last();
     await l3.locator('select.tbl-derive-time').selectOption('Launch');
     await p.click('#tables-save'); await wait(1500);
     if (await p.locator('#tables-problems').count()) throw new Error(await p.textContent('#tables-problems'));

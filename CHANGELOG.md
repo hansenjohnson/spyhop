@@ -6,6 +6,13 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.98.0 — 2026-12-11
+
+- **New defaults:** Seascape depths (feet) is the base map and the Links panel is shown, both now remembered by this computer (Spyhop's settings) instead of the browser, so a new Spyhop starts with them; **Survey start and end** on the map is off; **Move the map to a sighting, event or waypoint selected in its table** is off; Settings → Inputs lists a **GPS simulator** (not in use: tick it to try Spyhop without a GPS).
+- **Template → Tables:** a table's standard columns (Time, PlatformLat, PlatformLon, Notes) are listed with its columns, each with the **Hidden** tick; PlatformLat and PlatformLon are hidden by default. The "Position hidden in the table" box is gone.
+- **Template → Resights:** no lock message at the top (Links to resights is still greyed out while a survey is open).
+- **Saving exports:** after Export Data…, Save Survey Package…, the Summary and a report's export, Spyhop asks where to save a copy with the computer's own Save dialog (it remembers the folder; the file is also kept in the survey's exports folder). The browser's download had put it in Downloads without asking. On another device the browser still downloads it. Windows' file and folder dialogs now open in front of the browser.
+
 ## 0.97.0 — 2026-12-11
 
 - **The data folder holds only the surveys** (a folder each), so deleting the folders in it wipes the surveys off a computer. Waypoints moved to `waypoints/waypoints.csv` in Spyhop's folder. Nothing is exported or logged with no survey open: **Export GPX…** in Tools → Routes downloads the file through the browser, the Summary's PDF needs an open survey, and the raw NMEA log records only while a survey is open (in its folder). (Waypoints in an old `data/waypoints.csv` aren't moved: copy the file to `waypoints/` by hand.)

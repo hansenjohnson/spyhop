@@ -1724,9 +1724,9 @@ class App {
     if (!ok) return;
     let r;
     try { r = await api('/api/survey/package/save', { logs: logs.checked }); } catch { return; }
-    const a = el('a', { href: r.url, download: r.name }); document.body.append(a); a.click(); a.remove();
+    const copy = await this.saveCopy(r, 'Save a copy of the survey package as');
     const mb = r.size > 1e6 ? `${(r.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(r.size / 1024))} KB`;
-    await modal({ title: 'Survey package saved', body: el('p', {}, `Saved ${r.name} (${mb}) in the survey’s exports folder, and downloaded a copy.`),
+    await modal({ title: 'Survey package saved', body: el('div', {}, el('p', {}, `Saved ${r.name} (${mb}) in the survey’s exports folder.`), this.copyLine(copy)),
       buttons: [{ label: 'Open exports folder', value: () => this.open('exports') }, { label: 'Done', primary: true, value: true }] });
   }
 
@@ -1834,12 +1834,11 @@ class App {
     }
     let r;
     try { r = await api('/api/export', { formats, html, html_pdf, report_as }); } catch { return; }
-    const a = el('a', { href: r.url, download: r.name });
-    document.body.append(a); a.click(); a.remove();
+    const copy = await this.saveCopy(r, 'Save a copy of the export as');
     await modal({ title: 'Export complete', body: el('div', {},
-      el('p', {}, r.zip ? 'Saved as one zip file:' : 'Saved:'),
+      el('p', {}, r.zip ? 'Saved in the survey’s exports folder as one zip file:' : 'Saved in the survey’s exports folder:'),
       el('p', { class: 'mono' }, r.path),
-      el('p', {}, 'A copy is downloading now.')),
+      this.copyLine(copy)),
       buttons: [{ label: 'Open exports folder', value: () => this.open('exports') }, { label: 'Done', primary: true, value: true }] });
   }
 
@@ -2290,6 +2289,22 @@ class App {
     if (box) box.replaceChildren(el('p', {}, 'Restarting… the window reloads by itself in a few seconds.'));
   }
 
+  // 0.98: a file just saved in the open survey's exports folder (r.name, r.url): on this computer the computer's own
+  // Save dialog asks where a copy goes (the browser's download put it in Downloads without asking); on another
+  // device (or when the dialog can't be shown), the browser downloads it. The path of the copy, null (cancelled) or
+  // false (downloaded).
+  async saveCopy(r, prompt = 'Save a copy as') {
+    const download = () => { const a = el('a', { href: r.url, download: r.name }); document.body.append(a); a.click(); a.remove(); };
+    if (this.S.viewer) { download(); return false; }
+    let res;
+    try { res = await api('/api/save-as', { name: r.name, prompt }); } catch { download(); return false; }
+    return res.path || null;
+  }
+
+  copyLine(copy) {
+    return el('p', { class: copy ? 'mono copy-line' : 'hint copy-line' }, copy ? `A copy: ${copy}` : copy === false ? 'A copy is downloading now.' : 'No copy saved elsewhere (Save a copy as… was cancelled).');
+  }
+
   async saveDiagnostics() {
     let r;
     try { r = await api('/api/diagnostics', {}); } catch { return; }
@@ -2572,18 +2587,16 @@ class App {
     try { html = await buildSummaryHtml(this, { pdf: format === 'pdf' }); } catch (e) { toast(`Couldn't build the summary: ${e.message}`, 'error'); return; }
     if (format === 'pdf') {
       try { r = await api('/api/summary/pdf', { html }); } catch { return; }
-      const a = el('a', { href: r.url, download: r.name });
-      document.body.append(a); a.click(); a.remove();
-      toast(`Saved ${r.name} in the exports folder (a copy is downloading).`, 'info', 6000);
+      const copy = await this.saveCopy(r, 'Save a copy of the summary as');
+      toast(`Saved ${r.name} in the exports folder${copy ? `, and a copy as ${copy}` : ''}.`, 'info', 6000);
       return;
     }
     try { r = await api('/api/summary/save', { html }); } catch { return; }
-    const a = el('a', { href: r.url, download: r.name });
-    document.body.append(a); a.click(); a.remove();
+    const copy = await this.saveCopy(r, 'Save a copy of the summary as');
     await modal({ title: 'Summary saved', body: el('div', {},
       el('p', {}, 'The summary and an interactive map of the survey were saved as one HTML file (it opens in any web browser, even offline):'),
       el('p', { class: 'mono' }, r.path),
-      el('p', {}, 'A copy is downloading now too.')),
+      this.copyLine(copy)),
       buttons: [{ label: 'Open it', value: () => this.open(`export:${r.name}`) }, { label: 'Done', primary: true, value: true }] });
   }
 
@@ -3049,13 +3062,12 @@ class App {
     const locked = !!this.S.survey || !!this.S.viewer;
     pane.replaceChildren(
       el('section', { class: 'settings-sec', id: 'tpl-links-resights' }, el('h3', {}, 'Links to resights'),
-        this.S.survey ? templateLockNote('links-resights-locked') : null,
         el('div', { class: 'grid2 checks' },
           el('label', { class: 'check', title: 'Off (the default): a link to a resight is saved as a link to its first sighting, and the link pickers list first sightings only' },
             el('input', { type: 'checkbox', id: 'settings-link-resights', checked: !!this.S.config.settings.link_resights, disabled: locked,
               onchange: async (e) => { try { await api('/api/settings', { updates: { link_resights: e.target.checked } }); } catch { e.target.checked = !e.target.checked; } } }),
             el('span', {}, 'Links to resights: a table’s link to a sighting may name a resight'))),
-        el('p', { class: 'hint help' }, 'Off, a link typed to a resight (in Blow, Photos or any table that links to sightings) is saved as its first sighting’s number, so every record of the animals points at one sighting. On, a link may name the resight itself. It changes what a link stores, so it’s fixed while a survey is open.')),
+        el('p', { class: 'hint help' }, 'Off, a link typed to a resight (in Blow, Photos or any table that links to sightings) is saved as its first sighting’s number, so every record of the animals points at one sighting. On, a link may name the resight itself. It changes what a link stores, so it’s fixed while a survey is open (greyed out).')),
       el('div', { id: 'rs-combined' }));
     this.resightTool.loadCombined();
   }

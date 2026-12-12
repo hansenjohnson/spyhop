@@ -116,11 +116,21 @@ export class TablesEditor {
     t.standard ||= { time: true, position: true, heading: false, notes: true };
     t.number ||= { column: 'No' };
     if (t.number.prefix == null) t.number.prefix = `${t.key}_`;     // 0.94: the key and _ by default
-    const std = ['time', 'position', 'position_hidden', 'notes'].map((k) => el('label', { class: 'check' },
-      el('input', { type: 'checkbox', class: `tbl-std-${k}`, checked: !!t.standard[k], disabled: lock || (k === 'position_hidden' && !t.standard.position),
-        onchange: (e) => { t.standard[k] = e.target.checked; this.mark(); if (k === 'position') this.render(); } }),
-      el('span', {}, { time: 'Time (when the row is added)', position: 'Vessel position (PlatformLat, PlatformLon)',
-        position_hidden: 'Position hidden in the table (still recorded; Columns… shows it)', notes: 'Notes' }[k])));
+    if (!Array.isArray(t.standard.hidden)) t.standard.hidden = ['PlatformLat', 'PlatformLon'];   // 0.98: the position hidden to start with
+    const std = ['time', 'position', 'notes'].map((k) => el('label', { class: 'check' },
+      el('input', { type: 'checkbox', class: `tbl-std-${k}`, checked: !!t.standard[k], disabled: lock,
+        onchange: (e) => { t.standard[k] = e.target.checked; this.mark(); this.render(); } }),
+      el('span', {}, { time: 'Time (when the row is added)', position: 'Vessel position (PlatformLat, PlatformLon)', notes: 'Notes' }[k])));
+    // 0.98: the standard columns in the Columns list (only Hidden can change there)
+    const stdRow = (key, type, what) => el('tr', { class: 'tbl-std-row', 'data-key': key },
+      el('td', {}), el('td', {}, el('code', {}, key)), el('td', { class: 'hint' }, what), el('td', { class: 'hint' }, type), el('td', {}),
+      el('td', {}, el('label', { class: 'check', title: 'Hidden in the table to start with (still recorded): Columns… shows it' },
+        el('input', { type: 'checkbox', class: 'tbl-std-hidden', checked: t.standard.hidden.includes(key), disabled: lock,
+          onchange: (e) => { t.standard.hidden = t.standard.hidden.filter((k) => k !== key); if (e.target.checked) t.standard.hidden.push(key); this.mark(); } }),
+        el('span', {}, 'Hidden'))), el('td', {}));
+    const stdTop = [t.standard.time ? stdRow('DateTime', 'Time', 'When the row was added') : null,
+      ...(t.standard.position ? [stdRow('PlatformLat', 'Latitude', 'Vessel latitude when the row was added'), stdRow('PlatformLon', 'Longitude', 'Vessel longitude when the row was added')] : [])];
+    const stdEnd = t.standard.notes ? stdRow('Notes', 'Text', 'Free-text notes') : null;
     const cols = t.columns || (t.columns = []);
     return el('div', { class: 'tbl-form', 'data-key': t.key },
       el('div', { class: 'grid2' },
@@ -141,7 +151,7 @@ export class TablesEditor {
       el('h4', {}, 'Columns'),
       el('div', { class: 'table-scroll' }, el('table', { class: 'track-style', id: 'tbl-columns' },
         el('thead', {}, el('tr', {}, ['', 'Key', 'Label', 'Type', 'Details', 'Options', ''].map((h) => el('th', {}, h)))),
-        el('tbody', {}, cols.map((c, i) => this.colRow(t, c, i, lock))))),
+        el('tbody', {}, stdTop, cols.map((c, i) => this.colRow(t, c, i, lock)), stdEnd))),
       lock ? null : el('div', { class: 'btnrow' }, el('button', { id: 'tbl-add-col', onclick: () => { cols.push({ key: `Col${cols.length + 1}`, label: `Column ${cols.length + 1}`, type: 'text' }); this.mark(); this.render(); } }, '+ Column')));
   }
 
