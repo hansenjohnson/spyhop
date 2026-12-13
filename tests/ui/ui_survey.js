@@ -1,85 +1,337 @@
-// A survey's life through the window: Start New Survey… (details, the Start row, tracking), a sighting, End Survey…
-// (the End row, ended), Close Survey…, Survey → Saved (Open it again), Delete Survey Data… (two confirmations).
-// Server: NOSURVEY=1 bash tests/ui/restart.sh fresh   (no survey; the simulator on)
+// Surveys: start, end, close, open, packages, folders (0.99: the area walkthrough; each part starts its own Spyhop).
+// Server: parts (lib.js restarts Spyhop for each part)
 const { chromium } = require('playwright');
 const fs = require('fs');
-(async () => {
-  const b = await chromium.launch();
-  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-  p.setDefaultTimeout(8000);
-  const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
-  p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
-  let fails = 0;
-  const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_survey_fail${fails}.png` }).catch(() => {}); } };
-  const api = (u, body) => p.evaluate(([u, body]) => fetch(u, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [u, body]);
-  const boot = () => api('/api/bootstrap');
-  const modalBtn = async (re) => { await p.locator('.modal-buttons button').filter({ hasText: re }).first().click(); await p.waitForTimeout(700); };
-  const status = () => p.locator('#status').innerText();
-  await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
+const path = require('path');
+const { run } = require('./lib');
 
-  await step('no survey open: the status bar says so; Start New Survey… asks for the name and details', async () => {
-    if (!/No survey open/i.test(await status())) throw new Error(await status());
-    await p.evaluate(() => wsr.showTab('survey')); await p.waitForTimeout(400);
-    await p.locator('#pane-survey button:has-text("Start New Survey…")').first().click(); await p.waitForTimeout(800);
-    if (await p.locator('.modal-buttons button:has-text("Start without saving")').count()) await modalBtn(/Start without saving/);
-    await p.locator('.modal .stack input[type=text]').fill('Day 1');
-    const form = p.locator('.modal .meta-form');
-    await form.locator('label[data-meta=platform_name] input').fill('R/V Test');
-    await form.locator('label[data-meta=platform_type] select').selectOption('Shipboard');
-    await form.locator('label[data-meta=organization] input').fill('Test org');
-    await form.locator('label[data-meta=chief_scientist] input').fill('A. Person');
-    await modalBtn(/^Start$/);
-    for (let i = 0; i < 3 && !(await boot()).survey; i++) {          // the GPS and clock checks, if they ask
-      const go = p.locator('.modal-buttons button').filter({ hasText: /Start anyway|Continue|Start/ });
-      if (await go.count()) await go.first().click();
-      await p.waitForTimeout(1200);
-    }
-    const s = await boot();
-    if (s.survey?.prefix !== 'Day 1' || !s.survey.active) throw new Error(JSON.stringify(s.survey));
-    if (s.tables.effort.rows[0]?.Effort !== 'Start') throw new Error('no Start row');
-    if (!/Survey: Day 1/.test(await status()) || !/Tracking/.test(await status())) throw new Error(await status());
-  });
+run('survey', [
+  { name: 'Start, add, end, close, open, delete', server: 'NOSURVEY=1', // was ui_survey.js
+    fn: async ({ b, T }) => {
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_survey_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (u, body) => p.evaluate(([u, body]) => fetch(u, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [u, body]);
+    const boot = () => api('/api/bootstrap');
+    const modalBtn = async (re) => { await p.locator('.modal-buttons button').filter({ hasText: re }).first().click(); await p.waitForTimeout(700); };
+    const status = () => p.locator('#status').innerText();
+    await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
 
-  await step('Add row in Sightings makes a numbered sighting at the vessel’s position', async () => {
-    await p.evaluate(() => wsr.showTab('sightings')); await p.waitForTimeout(300);
-    await p.click('#pane-sightings .toolbar button:has-text("Add row")'); await p.waitForTimeout(800);
-    const r = (await boot()).tables.sightings.rows;
-    if (r.length !== 1 || r[0].SightNo !== '1' || !r[0].PlatformLat || !r[0].PlatformLon) throw new Error(JSON.stringify(r));
-  });
+    await step('no survey open: the status bar says so; Start New Survey… asks for the name and details', async () => {
+      if (!/No survey open/i.test(await status())) throw new Error(await status());
+      await p.evaluate(() => wsr.showTab('survey')); await p.waitForTimeout(400);
+      await p.locator('#pane-survey button:has-text("Start New Survey…")').first().click(); await p.waitForTimeout(800);
+      if (await p.locator('.modal-buttons button:has-text("Start without saving")').count()) await modalBtn(/Start without saving/);
+      await p.locator('.modal .stack input[type=text]').fill('Day 1');
+      const form = p.locator('.modal .meta-form');
+      await form.locator('label[data-meta=platform_name] input').fill('R/V Test');
+      await form.locator('label[data-meta=platform_type] select').selectOption('Shipboard');
+      await form.locator('label[data-meta=organization] input').fill('Test org');
+      await form.locator('label[data-meta=chief_scientist] input').fill('A. Person');
+      await modalBtn(/^Start$/);
+      for (let i = 0; i < 3 && !(await boot()).survey; i++) {          // the GPS and clock checks, if they ask
+        const go = p.locator('.modal-buttons button').filter({ hasText: /Start anyway|Continue|Start/ });
+        if (await go.count()) await go.first().click();
+        await p.waitForTimeout(1200);
+      }
+      const s = await boot();
+      if (s.survey?.prefix !== 'Day 1' || !s.survey.active) throw new Error(JSON.stringify(s.survey));
+      if (s.tables.effort.rows[0]?.Effort !== 'Start') throw new Error('no Start row');
+      if (!/Survey: Day 1/.test(await status()) || !/Tracking/.test(await status())) throw new Error(await status());
+    });
 
-  await step('End Survey…: an End row, the survey ended (no new rows), tracking off', async () => {
-    await p.evaluate(() => wsr.showTab('survey')); await p.waitForTimeout(400);
-    await p.click('#pane-survey button:has-text("End Survey…")'); await p.waitForTimeout(400);
-    await modalBtn(/End survey/);
-    const s = await boot();
-    if (s.tables.effort.rows.at(-1).Effort !== 'End' || s.survey.active) throw new Error(JSON.stringify(s.survey));
-    if (!/ended/.test(await status())) throw new Error(await status());
-    const r = await api('/api/tab/sightings/add', {});
-    if (r.ok !== false) throw new Error('a row was added to an ended survey');
-  });
+    await step('Add row in Sightings makes a numbered sighting at the vessel’s position', async () => {
+      await p.evaluate(() => wsr.showTab('sightings')); await p.waitForTimeout(300);
+      await p.click('#pane-sightings .toolbar button:has-text("Add row")'); await p.waitForTimeout(800);
+      const r = (await boot()).tables.sightings.rows;
+      if (r.length !== 1 || r[0].SightNo !== '1' || !r[0].PlatformLat || !r[0].PlatformLon) throw new Error(JSON.stringify(r));
+    });
 
-  await step('Close Survey…, then Survey → Saved lists it; Open brings it back', async () => {
-    await p.click('#pane-survey button:has-text("Close Survey…")'); await p.waitForTimeout(400);
-    await modalBtn(/Close survey/);
-    if ((await boot()).survey) throw new Error('still open');
-    await p.evaluate(() => wsr.showTab('saved')); await p.waitForTimeout(600);
-    const row = p.locator('#pane-saved .survey-list tbody tr', { hasText: 'Day 1' });
-    if (!(await row.count())) throw new Error(await p.locator('#pane-saved').innerText());
-    await row.locator('button:has-text("Open")').click(); await p.waitForTimeout(1500);
-    if ((await boot()).survey?.prefix !== 'Day 1') throw new Error('not opened');
-  });
+    await step('End Survey…: an End row, the survey ended (no new rows), tracking off', async () => {
+      await p.evaluate(() => wsr.showTab('survey')); await p.waitForTimeout(400);
+      await p.click('#pane-survey button:has-text("End Survey…")'); await p.waitForTimeout(400);
+      await modalBtn(/End survey/);
+      const s = await boot();
+      if (s.tables.effort.rows.at(-1).Effort !== 'End' || s.survey.active) throw new Error(JSON.stringify(s.survey));
+      if (!/ended/.test(await status())) throw new Error(await status());
+      const r = await api('/api/tab/sightings/add', {});
+      if (r.ok !== false) throw new Error('a row was added to an ended survey');
+    });
 
-  await step('Delete Survey Data…: two confirmations (the name typed), then the folder is gone', async () => {
-    await p.evaluate(() => wsr.showTab('survey')); await p.waitForTimeout(400);
-    await p.click('#pane-survey button:has-text("Delete Survey Data…")'); await p.waitForTimeout(400);
-    await p.locator('.modal-buttons button.primary, .modal-buttons button.danger').first().click(); await p.waitForTimeout(500);
-    await p.locator('.modal input').fill('Day 1');
-    await modalBtn(/Delete everything/); await p.waitForTimeout(800);
-    if ((await boot()).survey) throw new Error('still open');
-    if (fs.existsSync('/tmp/wsrdata/data/Day 1/Day 1_sightings.csv')) throw new Error('files still there');
-  });
+    await step('Close Survey…, then Survey → Saved lists it; Open brings it back', async () => {
+      await p.click('#pane-survey button:has-text("Close Survey…")'); await p.waitForTimeout(400);
+      await modalBtn(/Close survey/);
+      if ((await boot()).survey) throw new Error('still open');
+      await p.evaluate(() => wsr.showTab('saved')); await p.waitForTimeout(600);
+      const row = p.locator('#pane-saved .survey-list tbody tr', { hasText: 'Day 1' });
+      if (!(await row.count())) throw new Error(await p.locator('#pane-saved').innerText());
+      await row.locator('button:has-text("Open")').click(); await p.waitForTimeout(1500);
+      if ((await boot()).survey?.prefix !== 'Day 1') throw new Error('not opened');
+    });
 
-  if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); fails++; }
-  console.log(fails ? `${fails} failed` : 'all passed');
-  await b.close();
-})();
+    await step('Delete Survey Data…: two confirmations (the name typed), then the folder is gone', async () => {
+      await p.evaluate(() => wsr.showTab('survey')); await p.waitForTimeout(400);
+      await p.click('#pane-survey button:has-text("Delete Survey Data…")'); await p.waitForTimeout(400);
+      await p.locator('.modal-buttons button.primary, .modal-buttons button.danger').first().click(); await p.waitForTimeout(500);
+      await p.locator('.modal input').fill('Day 1');
+      await modalBtn(/Delete everything/); await p.waitForTimeout(800);
+      if ((await boot()).survey) throw new Error('still open');
+      if (fs.existsSync('/tmp/wsrdata/data/Day 1/Day 1_sightings.csv')) throw new Error('files still there');
+    });
+
+    if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); T.fails++; }
+    } },
+  { name: 'The version recorded with a survey', server: '', // was ui_about.js
+    fn: async ({ b, T }) => {
+    const version = fs.readFileSync(path.join(__dirname, '..', '..', 'spyhop', '__init__.py'), 'utf8').match(/__version__ = "([^"]+)"/)[1];
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_about_fail${T.fails}.png` }).catch(() => {}); } };
+    await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
+
+    await step(`the status bar and About say Spyhop ${version}`, async () => {
+      const badge = (await p.locator('#sf-version').innerText()).trim();
+      if (badge !== `Spyhop ${version}`) throw new Error(badge);
+      await p.click('#sf-version'); await p.waitForTimeout(600);
+      if (!(await p.locator('#pane-about').isVisible()) || !(await p.locator('#pane-about').innerText()).includes(version)) throw new Error('About');
+    });
+
+    await step('the survey details record the version it was started with', async () => {
+      const m = fs.readFileSync('/tmp/wsrdata/data/Survey/Survey_metadata.csv', 'utf8');
+      if (!new RegExp(`spyhop_version_created,[^,]*,${version.replace(/\./g, '\\.')}`).test(m)) throw new Error(m.slice(0, 400));
+    });
+
+    if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); T.fails++; }
+    } },
+  { name: 'One folder per survey; survey packages', server: '', // was ui036.js
+    fn: async ({ b, T }) => {
+  const D = '/tmp/wsrdata/data';
+    const ctx = await b.newContext({ viewport: { width: 1360, height: 860 }, acceptDownloads: true });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 12).join(' / ')); await p.screenshot({ path: `/tmp/ui036_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
+    const survey = () => p.evaluate(() => { wsr.showTab('survey'); return wsr.S.survey; });
+    let pkgPath = '/tmp/ui036_pkg.zip';
+
+    await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(2500);
+    await api('/api/tab/sightings/add', { prefill: { Species: 'Fin whale', Count: '2' } });
+    await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale', Count: '1' } });
+    await p.waitForTimeout(600);
+
+    await step('the survey has a folder of its own, with a copy of its template', async () => {
+      const names = fs.readdirSync(`${D}/Survey`);
+      for (const n of ['Survey_sightings.csv', 'Survey_effort.csv', 'Survey_metadata.csv', 'Survey_template.zip']) if (!names.includes(n)) throw new Error(names.join(','));
+      if (fs.readdirSync(D).some((n) => /_sightings\.csv$/.test(n))) throw new Error('files at the top');
+      await survey(); await p.waitForTimeout(400);
+      const row = await p.locator('#survey-template-row').innerText();
+      if (!/copy is kept with the survey/.test(row) || !/Same as the current template/.test(row)) throw new Error(row);
+      if (await p.locator('#survey-template-note').count()) throw new Error('note shown');
+      if (!/Survey/.test(await p.locator('#pane-survey tr:has(th:text-is("Folder"))').innerText())) throw new Error('folder row');
+    });
+
+    await step('Save Survey Package…: downloads <survey>.spyhop-survey.zip, also kept in the survey’s exports', async () => {
+      await p.click('#btn-save-package');
+      await p.locator('.modal #pkg-logs').check();
+      const [dl] = await Promise.all([p.waitForEvent('download'), p.click('.modal button:has-text("Save")')]);
+      if (dl.suggestedFilename() !== 'Survey.spyhop-survey.zip') throw new Error(dl.suggestedFilename());
+      await dl.saveAs(pkgPath);
+      await p.waitForSelector('.modal:has-text("Survey package saved")');
+      await p.click('.modal button:has-text("Done")');
+      if (!fs.existsSync(`${D}/Survey/exports/Survey.spyhop-survey.zip`)) throw new Error('not in exports');
+      const head = fs.readFileSync(pkgPath).subarray(0, 2).toString();
+      if (head !== 'PK') throw new Error('not a zip');
+    });
+
+    await step('a survey recorded with another template says so, and its template can be used again', async () => {
+      await api('/api/survey/end', {}); await api('/api/survey/close', {});   // 0.92: the template is locked while it's open
+      await p.waitForTimeout(500);
+      const rows = await p.evaluate(() => wsr.S.config.lists.species);
+      const r = await api('/api/config/list', { list: 'species', rows: rows.filter((x) => x.name !== 'Fin whale') });
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      await api('/api/survey/open', { prefix: 'Survey' });
+      await p.evaluate(() => wsr.reload()); await p.waitForTimeout(1200);
+      await survey(); await p.waitForTimeout(300);
+      const note = await p.locator('#survey-template-note').innerText();
+      if (!/different template/.test(note) || !/species\.csv/.test(note)) throw new Error(note);
+      if (!/Differs from the current template/.test(await p.locator('#survey-template-row').innerText())) throw new Error('row');
+      await p.click('#btn-use-survey-template'); await p.waitForTimeout(400);
+      await p.click('.modal button:has-text("Close and compare")'); await p.waitForTimeout(1500);   // 0.92
+      if (await p.evaluate(() => wsr.utilTab) !== 'templates') throw new Error('not in Templates');
+      const res = await p.locator('#tpl-result').innerText();
+      if (!/recorded with/.test(res) || !/species\.csv/.test(res)) throw new Error(res.slice(0, 300));
+      p.once('dialog', (d) => d.accept());
+      await p.click('#btn-tpl-use'); await p.waitForTimeout(400);
+      if (await p.locator('.modal button:has-text("Use it")').count()) await p.click('.modal button:has-text("Use it")');
+      await p.waitForTimeout(1500);
+      if (!(await p.evaluate(() => wsr.S.config.lists.species.some((x) => x.name === 'Fin whale')))) throw new Error('species not back');
+      await api('/api/survey/open', { prefix: 'Survey' }); await p.waitForTimeout(800);
+      await survey(); await p.waitForTimeout(300);
+      if (await p.locator('#survey-template-note').count()) throw new Error('note still there');
+    });
+
+    await step('Open Survey Package…: the name is taken, so it opens under a new name (nothing overwritten)', async () => {
+      const before = fs.readFileSync(`${D}/Survey/Survey_sightings.csv`, 'utf8');
+      await survey(); await p.waitForTimeout(300);
+      await p.evaluate(() => wsr.showTab('saved')); await p.waitForTimeout(400);     // 0.72: Survey → Saved
+      const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#btn-open-package')]);
+      await fc.setFiles(pkgPath);
+      await p.waitForSelector('.modal:has-text("Open survey package?")');
+      await p.click('.modal button:has-text("Open")');
+      await p.waitForSelector('.modal:has-text("That name is taken")');
+      if (await p.inputValue('.modal input[type=text]') !== 'Survey (2)') throw new Error('suggestion ' + await p.inputValue('.modal input[type=text]'));
+      await p.click('.modal button:has-text("Open")'); await p.waitForTimeout(1800);
+      const sv = await survey();
+      if (sv?.prefix !== 'Survey (2)') throw new Error(JSON.stringify(sv?.prefix));
+      if (await p.evaluate(() => wsr.S.tables.sightings.rows.map((r) => r.Species).join('|')) !== 'Fin whale|Humpback whale') throw new Error('rows');
+      if (!fs.existsSync(`${D}/Survey (2)/Survey (2)_template.zip`)) throw new Error(fs.readdirSync(`${D}/Survey (2)`).join(','));
+      if (fs.readFileSync(`${D}/Survey/Survey_sightings.csv`, 'utf8') !== before) throw new Error('original changed');
+      await p.evaluate(() => wsr.showTab('saved')); await p.waitForTimeout(500);       // 0.72: the list is in Survey → Saved
+      const names = await p.locator('#pane-saved .survey-list tbody td:first-child').allInnerTexts();
+      if (!names.includes('Survey') || !names.includes('Survey (2)')) throw new Error(names.join(','));
+    });
+
+    await step('a file that isn’t a survey package is refused, with a reason', async () => {
+      fs.copyFileSync(`${D}/Survey/Survey_template.zip`, '/tmp/ui036_template.zip');
+      await p.evaluate(() => wsr.showTab('saved')); await p.waitForTimeout(400);     // 0.72: Survey → Saved
+      const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#btn-open-package')]);
+      await fc.setFiles('/tmp/ui036_template.zip');
+      await p.waitForSelector('.modal:has-text("Open survey package?")');
+      await p.click('.modal button:has-text("Open")');
+      await p.waitForSelector('.toast:has-text("isn\'t a Spyhop survey package")', { timeout: 5000 });
+    });
+
+    await step('Delete Survey Data… removes the survey’s folder', async () => {
+      await survey(); await p.waitForTimeout(300);
+      await p.click('#pane-survey button:has-text("Delete Survey Data")');
+      await p.click('.modal button:has-text("Continue")');
+      await p.fill('.modal input[type=text]', 'Survey (2)');
+      await p.click('.modal button:has-text("Delete everything")'); await p.waitForTimeout(1200);
+      if (fs.existsSync(`${D}/Survey (2)`)) throw new Error('folder still there');
+      if (!fs.existsSync(`${D}/Survey/Survey_sightings.csv`)) throw new Error('the other survey went too');
+    });
+
+    if (errs.length) { console.log('page errors:', errs.slice(0, 5).join(' | ')); T.fails++; }
+    } },
+  { name: 'Behaviors with commas; # and the number column', server: 'NOSURVEY=1', // was ui087.js
+    fn: async ({ b, T }) => {
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui087_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
+    const wait = (ms) => p.waitForTimeout(ms);
+    await p.goto('http://127.0.0.1:8765/'); await wait(2500);
+
+    // a behavior with a comma (lists are fixed during a survey: added first)
+    const list = (await api('/api/bootstrap')).config.lists.behaviors;
+    await api('/api/config/list', { list: 'behaviors', rows: [...list, { name: 'Logging, resting', code: 'LR', definition: 'Lying still at the surface.' }] });
+    await api('/api/survey/start', { name: 'S87', meta: { platform_type: 'Shipboard', platform_name: 'V', organization: 'O', chief_scientist: 'C', chief_scientist_email: 'c@example.org' } });
+    await wait(2500);
+
+
+    await step('A behavior whose name has a comma stays one behavior', async () => {
+      const s = (await api('/api/tab/sightings/add', { prefill: { Species: 'Fin whale', Count: '1' } })).row;
+      await wait(500);
+      await p.evaluate((id) => { wsr.showTab('sightings'); wsr.grids.sightings.select(id, 'Behaviors'); }, s.RowID); await wait(300);
+      await p.keyboard.press('Enter'); await wait(400);
+      await p.locator('.ms-list [role=option]:has-text("Logging, resting")').click(); await wait(200);
+      await p.keyboard.press('Enter'); await wait(800);
+      const r = (await api('/api/bootstrap')).tables.sightings.rows.find((x) => x.RowID === s.RowID);
+      if (r.Behaviors !== 'Logging, resting') throw new Error(JSON.stringify(r.Behaviors));
+    });
+
+    await step('Every table has # (0.90; 0.87–0.89: the number column took its place), then its number column', async () => {
+      const heads = (tab) => p.evaluate((t) => [...wsr.grids[t].wrap.querySelectorAll('thead th')].slice(0, 2).map((x) => x.textContent.trim()), tab);
+      for (const [tab, no] of [['sightings', 'SigNo'], ['effort', 'EffNo'], ['other_events', 'No']]) {
+        const h = await heads(tab);
+        if (h[0] !== '#' || h[1] !== no) throw new Error(`${tab}: ${h.join(' | ')}`);
+      }
+    });
+
+
+
+
+    if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
+    } },
+  { name: 'The data folder holds only surveys; Hidden columns; the cell editor keeps widths', server: 'NOSURVEY=1', // was ui097.js
+    fn: async ({ b, T }) => {
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui097_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
+    const wait = (ms) => p.waitForTimeout(ms);
+    const heads = () => p.locator('#pane-sightings table.grid thead th[data-key]').evaluateAll((ths) => ths.map((t) => t.dataset.key));
+    const row = (key) => p.locator(`#tbl-builtin tr[data-key="${key}"]`);
+    await p.goto('http://127.0.0.1:8765/'); await wait(2500);
+
+    await step('no survey: the data folder is empty, waypoints go to waypoints/, no raw NMEA log', async () => {
+      await api('/api/tab/marks/add', { prefill: { Name: 'WP1' } }); await wait(300);
+      if (!fs.existsSync('/tmp/wsrdata/waypoints/waypoints.csv')) throw new Error('no waypoints/waypoints.csv');
+      if (fs.existsSync('/tmp/wsrdata/data') && fs.readdirSync('/tmp/wsrdata/data').length) throw new Error('data: ' + fs.readdirSync('/tmp/wsrdata/data'));
+      const r = await api('/api/nmea/log', { enabled: true });
+      if (r.log?.on) throw new Error('logging with no survey');
+      await p.evaluate(() => wsr.showTab('nmea')); await wait(600);
+      if (!/no survey is open/.test(await p.textContent('#rawlog-status'))) throw new Error(await p.textContent('#rawlog-status'));
+      await api('/api/nmea/log', { enabled: false });
+    });
+
+    await step('Template → Tables → Sightings: Hidden for Notes; the table starts without it, Columns… shows it here', async () => {
+      await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(400);
+      await p.click('#pane-tablesconfig .tbl-item.builtin-tab[data-key=sightings] .tbl-name'); await wait(300);
+      const hb = row('Notes').locator('.b-hidden');
+      if (await hb.isChecked()) throw new Error('hidden to start with');
+      await hb.check(); await p.click('#tables-save'); await wait(1500);
+      if (!(await api('/api/survey/start', { name: 'S97', meta: { platform_type: 'Shipboard' } })).ok) throw new Error('start');
+      await p.reload(); await wait(2500);
+      await p.evaluate(() => wsr.showTab('sightings')); await wait(400);
+      if ((await heads()).includes('Notes')) throw new Error('Notes shown');
+      if (await p.locator('#showcols-sightings').isVisible()) throw new Error('Show hidden columns for a template default');
+      await p.click('#columns-sightings');
+      await p.click('#columns-list .col-chip[data-key=Notes]'); await p.click('#columns-show');
+      await p.click('.modal button:has-text("Save")'); await wait(600);
+      if (!(await heads()).includes('Notes')) throw new Error('not shown by Columns…');
+      const lay = (await api('/api/bootstrap')).config.settings.column_layout?.sightings || {};
+      if (JSON.stringify(lay.shown) !== '["Notes"]' || (lay.hidden || []).length) throw new Error(JSON.stringify(lay));
+    });
+
+    await step('editing a cell keeps every column’s width', async () => {
+      for (const sp of ['Fin whale', 'Humpback whale']) await api('/api/tab/sightings/add', { prefill: { Species: sp, Count: '2' } });
+      await wait(1200);
+      const widths = () => p.locator('#pane-sightings table.grid thead th').evaluateAll((ths) => ths.map((t) => Math.round(t.getBoundingClientRect().width)));
+      const tbl = () => p.locator('#pane-sightings table.grid').evaluate((t) => Math.round(t.getBoundingClientRect().width));
+      const before = [await widths(), await tbl()];
+      for (const key of ['Count', 'Notes', 'Species']) {
+        await p.dblclick(`#pane-sightings tbody tr:first-child td[data-key=${key}]`); await wait(300);
+        if (!(await p.locator('#pane-sightings td.editing .cell-editor').count())) throw new Error('no editor ' + key);
+        const now = [await widths(), await tbl()];
+        if (JSON.stringify(now) !== JSON.stringify(before)) throw new Error(`${key}: ${JSON.stringify(before)} → ${JSON.stringify(now)}`);
+        if (key === 'Count') await p.locator('#pane-sightings td.editing').screenshot({ path: '/tmp/ui097_edit.png' });
+        await p.keyboard.press('Escape'); await wait(200);
+      }
+      await p.dblclick('#pane-sightings tbody tr:first-child td[data-key=Count]'); await wait(200);
+      await p.keyboard.press('Control+A'); await p.keyboard.type('5'); await p.keyboard.press('Enter'); await wait(800);
+      const rows = (await api('/api/bootstrap')).tables.sightings.rows;
+      if (!rows.some((r) => r.Count === '5')) throw new Error('not saved');
+    });
+
+    await step('closed: no exports folder; Export GPX of a route downloads', async () => {
+      await api('/api/survey/end', {}); await api('/api/survey/close', {}); await wait(500);
+      const o = await api('/api/open', { what: 'exports' });
+      if (o.ok || !/Open a survey/.test(o.error)) throw new Error(JSON.stringify(o));
+      if ((await p.evaluate(() => fetch('/api/plan/gpx', { method: 'POST', body: '{}' }).then((r) => r.status))) !== 404) throw new Error('plan/gpx still there');
+      const dirs = fs.readdirSync('/tmp/wsrdata/data');
+      if (dirs.join() !== 'S97') throw new Error('data: ' + dirs);
+    });
+
+    if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
+    } },
+]);

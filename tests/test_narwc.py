@@ -417,8 +417,6 @@ def test_server_routes_and_settings(tmp_path):
         async with TestClient(TestServer(a.build())) as c:
             info = await (await c.get("/api/narwc/info")).json()
             assert info["ok"] and info["settings"]["format"] == "auto"
-            for gone in ("check", "export"):                                         # 0.96: the file comes from Export Data
-                assert (await c.post(f"/api/narwc/{gone}", json={})).status == 404
             assert (await (await c.post("/api/survey/open", json={"prefix": folder.name})).json())["ok"]
             bad = await (await c.post("/api/settings", json={"updates": {"narwc_export": {"format": "x"}}})).json()
             assert not bad["ok"]
@@ -486,7 +484,7 @@ def _narwc_rec(tmp_path, fmt="pop"):
     return rec
 
 
-def test_096_narwc_in_export_data(tmp_path):
+def test_narwc_file_in_export_data(tmp_path):
     """0.96: Export Data offers the NARWC file (CSV and report) for a survey whose template copy had the NARWC export on,
     with the NARWC settings in force; not for one recorded without it."""
     import zipfile
@@ -542,7 +540,7 @@ def test_error_check_narwc_group_and_combining(tmp_path):
     assert r1
 
 
-def test_narwc_routes_0_77(tmp_path):
+def test_narwc_settings_and_combining_during_a_survey(tmp_path):
     import asyncio
     from aiohttp.test_utils import TestClient, TestServer
     from spyhop.server import App
@@ -551,8 +549,7 @@ def test_narwc_routes_0_77(tmp_path):
 
     async def go():
         async with TestClient(TestServer(a.build())) as c:
-            # 0.91: no template check (route gone); saving Dropdowns with an entry with no code: no warning
-            assert (await c.post("/api/narwc/template", json={})).status == 404
+            # saving Dropdowns with an entry with no code: no warning (the export reports what it leaves out)
             rows = [dict(x) for x in a.rec.cfg.lists["cloud"]] + [{"name": "Weird", "code": ""}]
             r = await (await c.post("/api/config/list", json={"list": "cloud", "rows": rows})).json()
             assert r["ok"] and not r.get("warnings")

@@ -6,6 +6,14 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.99.0 — 2026-12-12
+
+Tests only; Spyhop itself is unchanged.
+
+- **Unit tests reviewed.** A check with planted bugs showed they catch mistakes in the calculations and data handling (7 of 9), and missed two: those are now covered (a clock bearing from a point picked on the map; the trackline speed limit), as is Save a copy as…. Tests named after a version are named by topic, and assertions that only checked that something removed was gone, or that a default had its current value, are dropped.
+- **Walkthroughs folded into 11 area scripts** (layout, surveys, the tables, Dropdowns, Tables, templates, the map, exports, sharing, voice, settings) instead of 53 named after versions; 35 steps that checked removals, labels or defaults are gone. `tests/ui/lib.js` runs each script's parts against a fresh Spyhop; `PART=` runs one. About 20 minutes in all. `tests/ui/README.md` says what belongs in a walkthrough.
+- `tests/ui_marker_positions.js`, a leftover measuring script, removed.
+
 ## 0.98.0 — 2026-12-11
 
 - **New defaults:** Seascape depths (feet) is the base map and the Links panel is shown, both now remembered by this computer (Spyhop's settings) instead of the browser, so a new Spyhop starts with them; **Survey start and end** on the map is off; **Move the map to a sighting, event or waypoint selected in its table** is off; Settings → Inputs lists a **GPS simulator** (not in use: tick it to try Spyhop without a GPS).

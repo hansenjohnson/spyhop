@@ -355,6 +355,38 @@ def test_sighting_placed_on_map_gets_bearing_distance(rec):
     assert float(row["SigLon"]) == pytest.approx(slon, abs=1e-6)
 
 
+@pytest.mark.parametrize("rel, clock", [(2, "12"), (-10, "12"), (92, "3"), (178, "6"), (268, "9")])
+def test_sighting_placed_on_map_gets_a_clock_bearing(rec, rel, clock):
+    """0.99: a point picked on the map with clock bearings: dead ahead is 12 (not 0), each hour 30°."""
+    probe = rec.new_row("sightings", {})["row"]
+    hdg = float(probe["VesHdg"] or 0)
+    vlat, vlon = float(probe["PlatformLat"]), float(probe["PlatformLon"])
+    slat, slon = geo.destination(vlat, vlon, (hdg + rel) % 360, 1852 * 0.5)
+    row = rec.new_row("sightings", {"BrgRef": "C", "SigLat": f"{slat:.6f}", "SigLon": f"{slon:.6f}"})["row"]
+    assert row["BrgRef"] == "C" and row["Bearing"] == clock, row
+
+
+def test_track_speed_limit(rec):
+    """0.99: a steady run faster than the platform's limit (50 kn shipboard, 200 kn aerial) is flagged; a normal one isn't."""
+    from datetime import datetime, timedelta
+    rec.set_meta({"platform_type": "Shipboard"})
+    e = rec.new_row("effort", {**GOOD_EFFORT})["row"]
+    t0 = datetime.fromisoformat(e["DateTime"])
+
+    def run(kn):
+        rec.track.clear()
+        for i in range(1, 8):                                  # a point a minute, steaming north
+            lat = 41.9 + i * kn / 60 / 60
+            rec.track.append({"DateTime": (t0 + timedelta(minutes=i)).isoformat(), "PlatformLat": f"{lat:.6f}",
+                              "PlatformLon": "-70.333333", "SOG": str(kn), "COG": "0", "Effort": "ON"})
+        return [x for x in _qc(rec)["issues"] if x["check"] == "Trackline plausible" and "kn" in x["message"]]
+    assert not run(20)
+    fast = run(90)
+    assert fast and "90 kn" in fast[0]["message"], fast
+    rec.set_meta({"platform_type": "Aerial"})
+    assert not run(90) and run(240)
+
+
 @pytest.mark.parametrize("heading", [0, 45, 135, 270])
 def test_simulator_fixed_heading(heading):
     sim = Simulator(lat=41.9, lon=-70.3, speed_kn=10, heading=heading)
@@ -1556,12 +1588,6 @@ def test_saved_routes_folder(tmp_path):
     assert "other.gpx" not in {x["file"] for x in routes.list_routes(cfg)}
 
 
-def test_status_bar_font_size_default(tmp_path):
-    from spyhop.config import Config
-    cfg = Config(tmp_path)
-    assert cfg.display["status_font_size"] == "13"
-
-
 def test_online_feeds_fetch_and_cache(tmp_path):
     import asyncio, json as _json
     from spyhop import feeds
@@ -1840,7 +1866,7 @@ def test_templates_folder(tmp_path):
     assert templates._download_name("https://api.github.com/repos/team/spyhop-config/zipball", {}) == "spyhop-config"
 
 
-def test_095_reports_and_settings_stay_on_the_computer(tmp_path):
+def test_template_holds_data_and_protocol_settings_stay_local(tmp_path):
     """0.95 (0.96: saved reports are the template's again): settings, map display, GPS / NMEA inputs, map feeds and online overlays are each computer's:
     not in a template, and an older template's are left out. Data and protocol settings travel; waypoints, routes
     and overlays are still only added; restoring the backup takes away what the template added."""
@@ -5066,7 +5092,7 @@ def test_backups_to_a_drive_and_pulled_by_a_device(tmp_path):
     asyncio.run(go())
 
 
-def test_088_refs_veshdg_yesno_merged_codes_and_events(tmp_path):
+def test_refs_veshdg_yesno_merged_and_codes(tmp_path):
     """0.88: references and units blank until a value; VesHdg only in Sightings and Effort (hidden by default);
     a template's yes/no columns hold yes/no; the merged CSV has no survey notes or station position; Entries without
     a code; no duplicate check for events."""
@@ -5113,7 +5139,7 @@ def test_088_refs_veshdg_yesno_merged_codes_and_events(tmp_path):
     assert p1
 
 
-def test_089_crew_shown_fieldid_combined_position_at(tmp_path):
+def test_crew_shown_fieldid_and_position_at(tmp_path):
     """0.89: the Crew list (was observers) and Shown on events, crew and reticles; a FieldID shared by a sighting and
     its resights; Merged CSV file, resights combined; a calculated platform position at another column's time;
     PlatformLat/PlatformLon."""
@@ -5167,7 +5193,7 @@ def test_089_crew_shown_fieldid_combined_position_at(tmp_path):
     assert r.tables["drones"].get(d["RowID"])["LaunchLat"] == ""
 
 
-def test_090_effno_no_prefix_and_cog_heading_warning(tmp_path):
+def test_effno_and_cog_heading_warning(tmp_path):
     """0.90: Effort rows numbered EffNo (no effort segment); the template's tables have no number prefix; on a
     shipboard survey, a relative bearing with no heading sensor (the GPS course stands in) is warned about."""
     from spyhop import tables as T, qc
@@ -5200,7 +5226,7 @@ def test_090_effno_no_prefix_and_cog_heading_warning(tmp_path):
     assert r.cog_heading_warning(r.tables["sightings"].get(s["RowID"])) is None
 
 
-def test_092_events_on_the_map_and_template_lock(tmp_path):
+def test_events_on_the_map_and_template_lock(tmp_path):
     """0.92: an event table's Map column (included by default, its value for new rows, Map from: the platform position
     or the table's own latitude / longitude); the Log and the exports follow it (no fallback position); Gref isn't
     filled in; the template is locked while a survey is open, not only while it's active."""
@@ -5263,10 +5289,9 @@ def test_092_events_on_the_map_and_template_lock(tmp_path):
     asyncio.run(a.save_tables(Req({"tables": tabs})))
 
 
-def test_093_094_row_identifiers_and_no_skip(tmp_path):
+def test_row_identifiers(tmp_path):
     """0.94: a table's rows are No 1, 2, 3… (typed ones like 1B allowed), shown with the table's prefix (its key and _
-    unless set; any characters but spaces ; , #) outside the table: the Log, labels, the overlay, typed links.
-    0.93: no Skip option for a table's own columns."""
+    unless set; any characters but spaces ; , #) outside the table: the Log, labels, the overlay, typed links."""
     from spyhop import tables as T, qc
     from spyhop.server import App
     r = App(tmp_path).rec
@@ -5274,10 +5299,9 @@ def test_093_094_row_identifiers_and_no_skip(tmp_path):
     assert dr["number"] == {"column": "No"} and T.preset("other_events")["number"] == {"column": "No", "prefix": "event_"}
     assert any("prefix" in p for p in T.clean({"tables": [dict(dr, number={"column": "No", "prefix": "a b"})]})[1])
     assert not T.clean({"tables": [dict(dr, number={"column": "No", "prefix": "UAS-flight.2026_"})]})[1]
-    blow["columns"][0] = dict(blow["columns"][0], skip=True)
     tabs, probs = T.clean({"tables": [dr, blow]})
     assert not probs, probs
-    assert tabs[0]["number"] == {"column": "No", "prefix": "drones_"} and not any("skip" in c for t in tabs for c in t["columns"])
+    assert tabs[0]["number"] == {"column": "No", "prefix": "drones_"}
     r.cfg.save_tables(tabs)
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
     r.start_survey("T94", {"platform_type": "Shipboard"})
@@ -5306,7 +5330,7 @@ def test_093_094_row_identifiers_and_no_skip(tmp_path):
     assert any(i["check"] == "Unique numbers" and "1B" in i["message"] for i in qc.run_qc(r)["issues"])
 
 
-def test_094_na_in_every_cell(tmp_path):
+def test_na_in_every_cell(tmp_path):
     """0.94: NA is allowed in every cell a person fills in (whatever its list), and everything downstream copes:
     sighting positions, the Error check, the exports, the NARWC check. Glare None → Gref NA too."""
     from spyhop import tables as T, narwc, qc
@@ -5344,7 +5368,7 @@ def test_094_na_in_every_cell(tmp_path):
     narwc.check(r.cfg.survey_dir(r.survey["prefix"]))
 
 
-def test_097_hidden_by_default_folders_and_no_survey_exports(tmp_path):
+def test_hidden_by_default_and_folders(tmp_path):
     """0.97: Template → Tables' Hidden (built-in and own columns); each computer keeps only its changes from it;
     waypoints in waypoints/; nothing exported or logged with no survey open."""
     import asyncio
@@ -5380,7 +5404,6 @@ def test_097_hidden_by_default_folders_and_no_survey_exports(tmp_path):
 
     async def go():
         async with TestClient(TestServer(a.build())) as c:
-            assert (await c.post("/api/plan/gpx", json={})).status == 404
             r = await (await c.post("/api/summary/pdf", json={"html": "<!DOCTYPE html><p>x"})).json()
             assert not r["ok"] and "Open a survey" in r["error"]
             r = await (await c.post("/api/open", json={"what": "exports"})).json()
@@ -5390,24 +5413,18 @@ def test_097_hidden_by_default_folders_and_no_survey_exports(tmp_path):
     assert not any((tmp_path / "b" / "data").iterdir()) and (tmp_path / "b" / "waypoints").is_dir()
 
 
-def test_098_defaults_standard_hidden_and_save_as(tmp_path, monkeypatch):
-    """0.98: new defaults; a custom table's standard columns hidden with Hidden (the position by default);
-    Save a copy as… with the computer's own Save dialog."""
+def test_standard_columns_hidden_and_save_a_copy_as(tmp_path, monkeypatch):
+    """A custom table's standard columns hidden with Hidden (the position by default); Save a copy as… with the
+    computer's own Save dialog; the GPS simulator is never in use until ticked (it would record pretend positions)."""
     import asyncio
     from aiohttp.test_utils import TestClient, TestServer
     from spyhop import tables as T, server as srv
-    from spyhop.config import DEFAULT_DISPLAY, DEFAULT_SETTINGS
-    assert DEFAULT_DISPLAY["base_map"] == "Seascape depths (feet)" and DEFAULT_DISPLAY["links_panel"] == "1"
-    assert DEFAULT_DISPLAY["show_survey_ends"] == "0" and DEFAULT_DISPLAY["focus_selected"] == "0"
-    sims = [x for x in DEFAULT_SETTINGS["nmea_sources"] if x["type"] == "sim"]
-    assert len(sims) == 1 and sims[0]["enabled"] is False
+    from spyhop.config import DEFAULT_SETTINGS
+    assert not any(x["enabled"] for x in DEFAULT_SETTINGS["nmea_sources"] if x["type"] == "sim")
     rec = Recorder(tmp_path / "a")
-    assert [x["name"] for x in rec.cfg.settings["nmea_sources"]] == ["UDP port 10110", "GPS simulator"]
-    assert rec.cfg.settings["nmea_sources"][0]["role"] == "primary"
     # standard columns: PlatformLat/Lon hidden unless told otherwise; Time and Notes can be hidden too
     d1 = T.preset("drones")
     d2 = T.preset("photos"); d2["standard"]["hidden"] = ["Notes", "DateTime", "Nope"]
-    d2["standard"]["position_hidden"] = True                   # the old tick: ignored
     rec.cfg.save_tables([d1, d2])
     rec.sync_tables()
     by = {t["key"]: t for t in rec.cfg.tables}
@@ -5440,4 +5457,11 @@ def test_098_defaults_standard_hidden_and_save_as(tmp_path, monkeypatch):
             assert r["ok"] and r["path"] is None and seen["start"] == str(out)
             r = await (await c.post("/api/save-as", json={"name": "../spyhop-local.json"})).json()
             assert not r["ok"]
+            # no Save dialog on this computer: an error the page shows before downloading the copy instead
+            monkeypatch.setattr(srv, "choose_save_dialog", lambda *a, **k: (_ for _ in ()).throw(srv.ValueErrorMsg("Couldn't show a Save dialog")))
+            r = await (await c.post("/api/save-as", json={"name": "S98_x.csv"})).json()
+            assert not r["ok"] and "Save dialog" in r["error"]
     asyncio.run(go())
+    # never for another device, not even with full access (it would open a dialog on the logging computer)
+    from spyhop import sharing
+    assert not any(sharing.allows(acc, ("POST", "/api/save-as"), None) for acc in ("view", "events", "full"))
