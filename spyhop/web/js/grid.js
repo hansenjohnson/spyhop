@@ -283,9 +283,11 @@ export class Grid {
     // 0.75: groups (headings in the drop-down), Shown (hidden entries are found by typing), the code shown for
     // species, behaviors, events and the team's own lists (the condition codes would only be noise)
     const showCode = ['species', 'behaviors', 'event_types'].includes(name) || (S.config.custom_lists || []).some((x) => x.key === name);
+    // 0.102: a list of the team's own: its columns ticked “In the drop-down” beside the label (and found by typing)
+    const pick = ((S.config.custom_lists || []).find((x) => x.key === name)?.columns || []).filter((c) => c.picker).map((c) => c.key);
     return (S.config.lists[name] || []).map((r) => ({
       name: r.name, code: showCode ? r.code || '' : '', search: [r.code, r.scientific_name].filter(Boolean).join(' '),
-      extra: r.full_name || '', color: r.color, definition: r.definition || '', group: r.group || '', hidden: r.shown === 'no' }));
+      extra: pick.length ? pick.map((k) => r[k]).filter(Boolean).join(' · ') : r.full_name || '', color: r.color, definition: r.definition || '', group: r.group || '', hidden: r.shown === 'no' }));
   }
 
   // 0.75: a list's entries in their groups (in order of each group's first entry), with a heading per group

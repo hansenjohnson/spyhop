@@ -33,7 +33,7 @@ function instrumentDetails(c, lock, sources, ch) {
     el('select', { 'aria-label': 'Unit', class: 'tbl-fill-unit', disabled: lock || src.units.length < 2, onchange: (e) => { c.unit = e.target.value; ch(false); } },
       src.units.map((u) => el('option', { value: u, selected: (c.unit || src.unit) === u }, u))));
 }
-const PRESETS = [['other_events', 'Events'], ['photos', 'Photos'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
+const PRESETS = [['other_events', 'Events'], ['photos', 'Photos'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy'], ['matching', 'Matching']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const BUILTINS = ['sightings', 'effort', 'events', 'recordings', 'images'];          // 0.70.3: Events and Recordings too
 const DERIVED = new Set(['events', 'recordings', 'images']);
@@ -198,16 +198,44 @@ export class TablesEditor {
     } else if (c.fill) details = instrumentDetails(c, lock, this.S.config.fill_sources, (re) => { ch(); if (re) this.render(); });
     else if (c.type === 'float') details = txt('unit', 'unit (m, kn…)', '6em');
     else if (c.type === 'derived') {
-      const kind = c.derive?.since_prev ? 'since_prev' : c.derive?.position_at ? 'position_at' : 'duration';
+      const kind = c.derive?.since_prev ? 'since_prev' : c.derive?.position_at ? 'position_at' : c.derive?.from_list ? 'from_list' : c.derive?.from_link ? 'from_link' : 'duration';
       const others = cols.filter((x) => x.type === 'time').map((x) => x.key);
+      // 0.102: copied from a list of the team's own (its entry chosen in a choice column), or from a linked row
+      const own = this.S.config.custom_lists || [];
+      const listCols = cols.filter((x) => x.type === 'choice' && own.some((l) => l.key === x.list));
+      const linkCols = cols.filter((x) => x.type === 'link');
       const pick = el('select', { disabled: lock, class: 'tbl-derive', onchange: (e) => {
         const v = e.target.value;
-        c.derive = v === 'duration' ? { duration: others.slice(0, 2) } : v === 'position_at' ? { position_at: [others[0] || 'DateTime', 'lat'] } : { since_prev: [] };
+        c.derive = v === 'duration' ? { duration: others.slice(0, 2) } : v === 'position_at' ? { position_at: [others[0] || 'DateTime', 'lat'] }
+          : v === 'from_list' ? { from_list: [listCols[0]?.key || '', 'name'] } : v === 'from_link' ? { from_link: [linkCols[0]?.key || '', ''] } : { since_prev: [] };
         ch(); this.render();
       } },
       el('option', { value: 'duration', selected: kind === 'duration' }, 'Duration between'), el('option', { value: 'since_prev', selected: kind === 'since_prev' }, 'Time since the previous row of'),
-      el('option', { value: 'position_at', selected: kind === 'position_at' }, 'Platform position at the time in'));
+      el('option', { value: 'position_at', selected: kind === 'position_at' }, 'Platform position at the time in'),
+      el('option', { value: 'from_list', selected: kind === 'from_list' }, 'Copied from the list entry in'),
+      el('option', { value: 'from_link', selected: kind === 'from_link' }, 'From the linked row of'));
+      if (kind === 'from_list' || kind === 'from_link') {
+        const [src, fld] = c.derive[kind];
+        const sc = cols.find((x) => x.key === src);
+        let fields = [];
+        if (kind === 'from_list') {
+          const l = own.find((x) => x.key === sc?.list);
+          fields = [['name', 'Label'], ['code', 'Code'], ['definition', 'Definition'], ...(l?.columns || []).map((x) => [x.key, x.label])];
+        } else {
+          const tg = sc?.target || 'sightings';
+          const tcols = tg === 'sightings' ? (this.S.schema.tabs.sightings?.columns || []) : (this.draft.find((x) => x.key === tg)?.columns || this.S.schema.tabs[tg]?.columns || []);
+          fields = tcols.filter((x) => !['RowID', 'Voice', 'Map'].includes(x.key) && x.type !== 'hidden').map((x) => [x.key, x.label || x.key]);
+        }
+        details = el('span', { class: 'inline' }, pick,
+          el('select', { disabled: lock, class: 'tbl-derive-src', 'aria-label': kind === 'from_list' ? 'The choice column' : 'The link column', onchange: (e) => { c.derive[kind] = [e.target.value, kind === 'from_list' ? 'name' : '']; ch(); this.render(); } },
+            el('option', { value: '', selected: !src }, '—'),
+            (kind === 'from_list' ? listCols : linkCols).map((x) => el('option', { value: x.key, selected: src === x.key }, x.label || x.key))),
+          el('select', { disabled: lock, class: 'tbl-derive-field', 'aria-label': 'What it copies', onchange: (e) => { c.derive[kind][1] = e.target.value; ch(); } },
+            el('option', { value: '', selected: !fld }, '—'), fields.map(([k, l]) => el('option', { value: k, selected: fld === k }, l))),
+          el('span', { class: 'hint' }, kind === 'from_list' ? ' copied when the entry is chosen' : ' kept up to date'));
+      } else
       // 0.89: the platform's latitude or longitude at another column's time (e.g. a drone's launch), from the trackline
+      {
       details = kind === 'position_at' ? el('span', { class: 'inline' }, pick,
         el('select', { disabled: lock, class: 'tbl-derive-time', 'aria-label': 'Time column', onchange: (e) => { c.derive.position_at[0] = e.target.value; ch(); } },
           ['DateTime', ...others].map((k) => el('option', { value: k, selected: c.derive.position_at[0] === k }, k === 'DateTime' ? 'Time (the row’s)' : k))),
@@ -216,6 +244,7 @@ export class TablesEditor {
         : el('span', { class: 'inline' }, pick,
           el('input', { type: 'text', disabled: lock, style: 'width:12em', value: (c.derive?.[kind] || []).join(', '), placeholder: kind === 'duration' ? 'Start, End (time columns)' : 'group columns, e.g. Follow, Animal',
             oninput: (e) => { c.derive = { [kind]: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }; ch(); } }));
+      }
     } else if (c.type === 'time') details = flag('now_button', 'Now button', 'An empty cell shows a Now button');
     const opts = el('span', { class: 'inline tbl-flags' },
       blanks(),
@@ -415,6 +444,14 @@ export class TablesEditor {
       const extra = need.map((et) => { const info = (this.S.config.table_event_types || {})[et] || ['', '']; return { name: et, color: info[0], code: info[1] }; });
       const rows = [...ets.filter((r) => r.name !== 'Other'), ...extra, ...ets.filter((r) => r.name === 'Other')];
       try { await api('/api/config/list', { list: 'event_types', rows }); } catch { return; }
+    }
+    // 0.102: the drop-down list it uses (Matching: Whale catalog), added empty when the template hasn't one
+    const pl = (this.S.config.table_preset_lists || {})[key];
+    if (pl && !(this.S.config.custom_lists || []).some((x) => x.key === pl.key)) {
+      const lists = (this.S.config.custom_lists || []).map((x) => ({ ...x, rows: this.S.config.lists[x.key] || [] }));
+      try { await api('/api/config/own-lists', { lists: [...lists, clone(pl)] }); } catch { return; }
+      await this.app.reload?.();
+      toast(`${pl.label} added to Template → Dropdowns, empty: add your catalog’s entries there.`, 'info', 7000);
     }
     this.draft.push(...add);
     this.sel = this.draft.length - 1;

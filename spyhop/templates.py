@@ -114,10 +114,17 @@ def _with_other(name: str, text: str, hdr: list[str], rows: list[list[str]]) -> 
     return text + ("" if text.endswith("\n") or not text else "\n") + out.getvalue()
 
 
+def own_list_files(cfg) -> list[str]:
+    """0.103: the CSV files of the team's own lists (named in tables.json)."""
+    return [f"{x['key']}.csv" for x in getattr(cfg, "custom_lists", [])]
+
+
 def part_of(file: str) -> str:
     """"data", "prefs" or "extra" for a row of compare() (by its file label)."""
     if file in DATA_TABLES or file == DATA_SETTINGS_LABEL:          # 0.67: saved reports are preferences
         return "data"
+    if file.endswith(".csv") and file not in TABLES and file != WAYPOINTS and "/" not in file:
+        return "data"                                               # 0.103: a list of the team's own
     if file == WAYPOINTS or file.startswith(("routes/", "overlays/")):
         return "extra"
     return "prefs"
@@ -584,7 +591,7 @@ def make_zip(cfg, note: str = "", backup: bool = False, include=(), min_spyhop: 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(CONFIG, json.dumps(config_doc(cfg, include, min_spyhop, None, note, backup, survey_copy),
                                       indent=2, ensure_ascii=False))
-        for name in (*TABLES, *JSON_FILES):
+        for name in (*TABLES, *JSON_FILES, *own_list_files(cfg)):      # 0.103: the team's own lists' CSV files
             p = cfg.current_dir / name
             if p.is_file():
                 z.write(p, name)
@@ -633,6 +640,13 @@ def read_template(files: dict[str, bytes]) -> dict:
     t = empty_template()
     probs = t["problems"]
     config = None
+    own_csv = set()                     # 0.103: the CSV files of the lists tables.json names
+    if JSON_FILES[0] in inside:
+        from . import tables as T
+        try:
+            own_csv = {f"{x['key']}.csv" for x in T.load_lists(_text(inside[JSON_FILES[0]], JSON_FILES[0]))}
+        except (TemplateError, ValueError):
+            own_csv = set()
     for name, b in sorted(inside.items()):
         top, _, rest = name.partition("/")
         try:
@@ -655,6 +669,8 @@ def read_template(files: dict[str, bytes]) -> dict:
                                  f"{', '.join(missing)} in its first row.")
                 else:
                     t["csv"][name] = _with_other(name, text, hdr, rows)
+            elif name in own_csv and name not in TABLES:
+                t["csv"][name] = _text(b, name)
             elif name in JSON_FILES:
                 from . import tables as T
                 text = _text(b, name)

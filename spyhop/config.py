@@ -979,11 +979,12 @@ class Config:
     def save_tables(self, items) -> list[dict]:
         """Replace the custom tables (Template → Tables). Raises ValueError listing every problem."""
         from . import tables as T
-        tabs, problems = T.clean({"tables": items, "lists": self.custom_lists}, lists=set(DEFAULT_LISTS),
+        own = [{k: v for k, v in x.items() if k != "rows"} for x in self.custom_lists]     # 0.103: entries in their CSVs
+        tabs, problems = T.clean({"tables": items, "lists": own}, lists=set(DEFAULT_LISTS),
                                  event_types=[r["name"] for r in self.lists.get("event_types", [])])
         if problems:
             raise ValueError("\n".join(problems))
-        self._write_tables(T.dump(tabs, self.custom_lists))
+        self._write_tables(T.dump(tabs, own))
         return self.tables
 
     def _write_tables(self, text: str):
@@ -995,8 +996,9 @@ class Config:
         self.reload()
 
     def save_custom_lists(self, lists) -> list[dict]:
-        """0.73: replace the team's own drop-down lists (kept in tables.json with the tables). A list a table's
-        column uses can't be removed. Raises ValueError listing the problems."""
+        """0.73: replace the team's own drop-down lists. A list a table's column uses can't be removed. Raises
+        ValueError listing the problems. 0.103: tables.json has each list's name and columns; its entries are in
+        <key>.csv beside the other lists (removed with the list)."""
         from . import tables as T
         out, problems = T.clean_lists(lists, taken=set(DEFAULT_LISTS))
         if not problems:
@@ -1010,8 +1012,39 @@ class Config:
             problems += tprobs
         if problems:
             raise ValueError("\n".join(problems))
+        gone = {x["key"] for x in self.custom_lists} - {x["key"] for x in out}
+        for x in out:
+            self._write_text(self.list_path(x["key"]), T.list_csv(x))
+        for k in gone:
+            try:
+                self.list_path(k).unlink()
+            except OSError:
+                pass
         self._write_tables(T.dump(tabs, out))
         return self.custom_lists
+
+    def _write_text(self, p: Path, text: str):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, p)
+
+    def _read_own_list(self, x: dict) -> tuple[list[dict], list[str]]:
+        """0.103: a list of the team's own from its CSV file (as edited by hand too): its entries, cleaned, and problems."""
+        from . import tables as T
+        try:
+            b = self.list_path(x["key"]).read_bytes()
+        except OSError:
+            return T.clean_lists([dict(x, rows=[])])[0][0]["rows"], []
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):          # a spreadsheet may save it in Windows' encoding
+            try:
+                text = b.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        rows, notes = T.read_list_csv(x, text)
+        lists, probs = T.clean_lists([dict(x, rows=rows)])
+        return (lists[0]["rows"] if lists else []), [f"{x['key']}.csv: {n}" for n in notes] + probs
 
     # -- survey data folder (one folder per survey, nothing else) ------------------------
     @property
@@ -1091,7 +1124,13 @@ class Config:
 
     # -- what can't change during an active survey (0.37) ------------------------------
     def locked_snapshot(self) -> dict:
-        return {"lists": {n: [dict(r) for r in self.lists.get(n, [])] for n in LOCKED_LISTS},
+        own = {}
+        for x in getattr(self, "custom_lists", []):                 # 0.103: the team's own lists' CSV files
+            try:
+                own[x["key"]] = self.list_path(x["key"]).read_bytes()
+            except OSError:
+                own[x["key"]] = None
+        return {"lists": {n: [dict(r) for r in self.lists.get(n, [])] for n in LOCKED_LISTS}, "own_files": own,
                 "settings": {k: self.settings.get(k) for k in LOCKED_SETTINGS},
                 "tables": getattr(self, "tables_loaded", self.tables_text())}   # 0.65: custom tables (as last read)
 
@@ -1106,6 +1145,18 @@ class Config:
                 _write_csv(self.list_path(n), hdr, [[r.get(c, "") for c in hdr] for r in rows])
                 self.lists[n] = rows
                 back.append(f"{n}.csv")
+        for k, b in (snap.get("own_files") or {}).items():
+            p = self.list_path(k)
+            try:
+                now = p.read_bytes()
+            except OSError:
+                now = None
+            if now != b:
+                if b is None:
+                    p.unlink(missing_ok=True)
+                else:
+                    p.write_bytes(b)
+                back.append(f"{k}.csv")
         if "tables" in snap and self.tables_text() != snap["tables"]:
             if snap["tables"]:
                 self.tables_path.write_text(snap["tables"], encoding="utf-8")
@@ -1322,8 +1373,12 @@ class Config:
         from . import tables as T                      # 0.65: custom tables
         self.tables_loaded = self.tables_text()
         self.custom_lists = T.load_lists(self.tables_loaded)      # 0.73: the team's own lists
-        for x in self.custom_lists:
+        self.own_list_problems = {}
+        for x in self.custom_lists:                                 # 0.103: their entries are in their CSV files
+            x["rows"], probs = self._read_own_list(x)
             self.lists[x["key"]] = x["rows"]
+            if probs:
+                self.own_list_problems[x["key"]] = probs
         try:
             self.tables, self.table_problems = T.clean(json.loads(self.tables_loaded), lists=set(DEFAULT_LISTS),
                                                        event_types=[r["name"] for r in self.lists.get("event_types", [])]) \
@@ -1560,9 +1615,14 @@ class Config:
             "lists": dict(self.lists),
             "shortcuts": self.shortcuts,
             "list_columns": {**{k: self.list_header(k) for k in DEFAULT_LISTS},
-                             **{x["key"]: ["name", "code", "definition"] for x in self.custom_lists}},
-            "list_labels": {**LIST_COLUMNS, **{x["key"]: {"name": "Name", "code": "Code", "definition": "Definition"} for x in self.custom_lists}},
-            "custom_lists": [{"key": x["key"], "label": x["label"]} for x in self.custom_lists],      # 0.73
+                             **{x["key"]: ["name", "code", "definition", *(c["key"] for c in x.get("columns", []))] for x in self.custom_lists}},
+            "list_labels": {**LIST_COLUMNS, **{x["key"]: {"name": "Label", "code": "Code", "definition": "Definition",
+                                                          **{c["key"]: c["label"] for c in x.get("columns", [])}} for x in self.custom_lists}},
+            # 0.73; 0.102: with the list's own columns
+            "custom_lists": [{"key": x["key"], "label": x["label"], "columns": x.get("columns", [])} for x in self.custom_lists],
+            "own_list_problems": getattr(self, "own_list_problems", {}),          # 0.103: what a list's CSV file had wrong
+            "list_column_types": _tables().LIST_COL_TYPES,
+            "table_preset_lists": _tables().PRESET_LISTS,
             "coded_lists": list(CODED_LISTS),                                                       # 0.75: lists with codes
             "default_shortcuts": [dict(zip(DEFAULT_SHORTCUTS[0], r)) for r in DEFAULT_SHORTCUTS[1]],
             "rules": self.rules,
@@ -1588,6 +1648,11 @@ def _table_builtins() -> dict:
     from . import tables as T
     return {k: {"default": T.builtin_default(k), "info": T.builtin_info(k), "title": schema.TABS[k]["title"]}
             for k in T.EDITABLE} | {"_groups": T.GROUP_LABELS, "_own_types": list(T.OWN_TYPES)}
+
+
+def _tables():
+    from . import tables
+    return tables
 
 
 def _table_presets() -> dict:

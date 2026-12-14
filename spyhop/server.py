@@ -1387,7 +1387,7 @@ class App:
         elif what.startswith("config:"):
             name = what.split(":", 1)[1]
             from .config import DEFAULT_LISTS
-            if name not in (*DEFAULT_LISTS, "shortcuts", "rules"):
+            if name not in (*DEFAULT_LISTS, "shortcuts", "rules", *(x["key"] for x in cfg.custom_lists)):     # 0.103: own lists too
                 raise ValueErrorMsg("Unknown config file")
             p = cfg.current_dir / f"{name}.csv"
         elif what == "reportsout":                       # the folder Run Reports last saved to

@@ -1,0 +1,135 @@
+"""0.102: lists with columns of their own, columns copied from a list or a linked row, and the Matching preset."""
+import pytest
+
+from spyhop import schema, tables as T, templates
+from spyhop.recorder import Recorder, ValueErrorMsg
+
+ROWS = [{"name": "9001", "whale_name": "ALPHA", "sex": "F", "sample_need": "Dart"},
+        {"name": "9002", "sex": "M"},
+        {"name": "9003", "whale_name": "GAMMA", "sex": "X", "sample_need": "Dart, Photogrammetry"}]
+
+
+def _setup(tmp_path, rows=ROWS):
+    r = Recorder(tmp_path)
+    r.cfg.save_custom_lists([dict(T.PRESET_LISTS["matching"], rows=rows)])
+    r.cfg.save_tables([T.preset("matching")])
+    return r
+
+
+def test_list_columns_are_cleaned_and_checked():
+    lists, probs = T.clean_lists([{"label": "Cat", "columns": [
+        {"label": "Sex", "type": "choice", "options": "M, F"}, {"label": "Year", "type": "number"},
+        {"label": "Need", "type": "multi", "picker": True}, {"label": "Code", "type": "text"}],
+        "rows": [{"name": "1", "sex": "F", "year": "2025.0", "need": "Dart,  Blow; Dart"}, {"name": "2", "sex": "Q", "year": "x"}]}])
+    assert "“code” is taken" in " ".join(probs)
+    assert any("Sex “Q”" in p for p in probs) and any("Year “x”" in p for p in probs)
+    lists, probs = T.clean_lists([{"label": "Cat", "columns": [{"label": "Need", "type": "multi"}],
+                                   "rows": [{"name": str(i), "need": "a"} for i in range(30)] + [{"name": "1"}] * 20}])
+    assert len(probs) == 13 and probs[-1].endswith("and 8 more problems.")
+    ok, probs = T.clean_lists([{"label": "Cat", "columns": [{"label": "Need", "type": "multi"}], "rows": [{"name": "1", "need": "Dart,  Blow; Dart"}]}])
+    assert not probs and ok[0]["rows"][0]["need"] == "Dart; Blow" and ok[0]["rows"][-1]["name"] == "Other"
+
+
+def test_copied_from_the_list_and_from_the_linked_row(tmp_path):
+    r = _setup(tmp_path)
+    r.start_survey("M", meta={"platform_type": "Shipboard"})
+    s1 = r.new_row("sightings", {"Species": "Fin whale", "FieldID": "A"})["row"]
+    s2 = r.new_row("sightings", {"Species": "Fin whale", "ResightOf": "1"})["row"]
+    m = r.new_row("matching", {"SigNo": s2["SightNo"], "WhaleID": "9003"})
+    row = m["row"]
+    assert row["SigNo"] == "1" and "links to 1" in " ".join(m.get("warnings", []))      # a resight: its first sighting
+    assert (row["FieldID"], row["WhaleName"], row["Sex"], row["SampleNeed"]) == ("A", "GAMMA", "X", "Dart; Photogrammetry")
+    assert r.tables["matching"].rows[0]["FieldID"] == "A"
+    r.edit("sightings", s1["RowID"], {"FieldID": "B"})                # follows the sighting
+    assert r.tables["matching"].rows[0]["FieldID"] == "B"
+    r.edit("matching", row["RowID"], {"WhaleID": "9002"})              # copied again when the whale changes
+    assert (r.tables["matching"].rows[0]["WhaleName"], r.tables["matching"].rows[0]["Sex"]) == ("", "M")
+    r.undo("matching")
+    assert r.tables["matching"].rows[0]["WhaleName"] == "GAMMA"
+    with pytest.raises(ValueErrorMsg):
+        r.edit("matching", row["RowID"], {"Sex": "F"})                 # copied columns are read only
+    r.edit("matching", row["RowID"], {"WhaleID": "Other"})
+    assert r.tables["matching"].rows[0]["Sex"] == ""
+    # a copy is kept: the list changing later doesn't change rows already recorded
+    r.edit("matching", row["RowID"], {"WhaleID": "9001"})
+    prefix = r.survey["prefix"]
+    r.end_survey()
+    r.close_survey()
+    r.cfg.save_list("whale_catalog", [{"name": "9001", "whale_name": "RENAMED", "sex": "F"}])
+    r.open_survey(prefix)
+    assert r.tables["matching"].rows[0]["WhaleName"] == "ALPHA"
+    header = (r.cfg.survey_dir(r.survey["prefix"]) / f"{r.survey['prefix']}_matching.csv").read_text().splitlines()[0]
+    assert "WhaleID" in header and "SampleNeed" in header
+
+
+def test_copied_columns_must_name_a_list_column(tmp_path):
+    r = _setup(tmp_path)
+    t = T.preset("matching")
+    t["columns"][3]["derive"] = {"from_list": ["WhaleID", "nope"]}
+    t["columns"][1]["derive"] = {"from_link": ["Confidence", "FieldID"]}
+    with pytest.raises(ValueError) as e:
+        r.cfg.save_tables([t])
+    assert "has no column “nope”" in str(e.value) and "isn't a link column" in str(e.value)
+
+
+def test_preset_and_list_columns_travel_in_the_template(tmp_path):
+    r = _setup(tmp_path)
+    r.start_survey("M", meta={"platform_type": "Shipboard"})
+    assert schema.TABS["matching"]["title"] == "Matching"
+    cols = {c["key"]: c for c in schema.TABS["matching"]["columns"]}
+    assert cols["WhaleID"]["label"] == "Whale ID" and cols["WhaleID"]["list"] == "whale_catalog" and "Status" not in cols
+    assert cols["SampleNeed"]["readonly"] and cols["PlatformLat"].get("hidden_by_default")
+    assert T.PRESET_LISTS["matching"]["rows"] == []                     # the preset brings an empty list
+    pub = r.cfg.public()
+    assert pub["list_columns"]["whale_catalog"][:5] == ["name", "code", "definition", "whale_name", "sex"]
+    assert pub["custom_lists"][0]["columns"][2]["type"] == "multi"
+    t = templates.read_template(templates.unzip(templates.make_zip(r.cfg)))
+    b = Recorder(tmp_path / "b")
+    templates.apply_all(b.cfg, t)
+    assert b.cfg.custom_lists[0]["columns"][1]["options"] == ["M", "F", "X"]
+    assert [x["sample_need"] for x in b.cfg.lists["whale_catalog"][:3]] == ["Dart", "", "Dart; Photogrammetry"]
+    assert [x["key"] for x in b.cfg.tables] == ["matching"]
+
+
+def test_own_lists_are_csv_files_edited_by_hand(tmp_path):
+    """0.103: a list of the team's own is <key>.csv beside the other lists (headed by the names shown in Template →
+    Dropdowns), read again with Reload; tables.json has its name and columns only."""
+    import json
+    r = _setup(tmp_path)
+    p = r.cfg.list_path("whale_catalog")
+    assert p.read_text().splitlines()[:2] == ["Label,Code,Definition,Name,Sex,Sample need", "9001,,,ALPHA,F,Dart"]
+    assert "rows" not in json.loads(r.cfg.tables_text())["lists"][0]
+    # edited in a spreadsheet: headings by name or key, any order, in Windows' encoding, an extra column
+    p.write_bytes("Whale ID,Sex,sample_need,Name,Darted?\r\n9100,F,Dart; Blow,CAFÉ,No\r\n9101,M,,,Yes\r\n".encode("cp1252"))
+    r.cfg.reload()
+    rows = r.cfg.lists["whale_catalog"]
+    assert [x["name"] for x in rows] == ["9100", "9101", "Other"]
+    assert rows[0]["whale_name"] == "CAFÉ" and rows[0]["sample_need"] == "Dart; Blow" and rows[1]["sex"] == "M"
+    probs = r.cfg.public()["own_list_problems"]["whale_catalog"]
+    assert "Darted?" in probs[0] and "Columns…" in probs[0]
+    # a value that isn't one of a column's choices is listed (the entry is kept)
+    p.write_text("Label,Sex\n9200,Q\n", encoding="utf-8")
+    r.cfg.reload()
+    assert r.cfg.lists["whale_catalog"][0]["sex"] == "Q" and "Sex “Q”" in r.cfg.public()["own_list_problems"]["whale_catalog"][0]
+    # locked while a survey is open: a hand edit is put back on Reload
+    p.write_text("Label,Sex\n9300,F\n", encoding="utf-8")
+    r.cfg.reload()
+    r.start_survey("M", meta={"platform_type": "Shipboard"})
+    snap = r.cfg.locked_snapshot()
+    p.write_text("Label,Sex\n9301,M\n", encoding="utf-8")
+    r.cfg.reload()
+    assert r.cfg.restore_locked(snap) == ["whale_catalog.csv"]
+    r.cfg.reload()
+    assert r.cfg.lists["whale_catalog"][0]["name"] == "9300"
+
+
+def test_a_deleted_list_takes_its_csv_file(tmp_path):
+    r = Recorder(tmp_path)
+    r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}]}])
+    assert r.cfg.list_path("cameras").read_text() == "Label,Code,Definition\nA,,\nOther,OTH,Not in the list: fill in the right entry after the survey.\n"
+    r.cfg.save_custom_lists([])
+    assert not r.cfg.list_path("cameras").exists()
+    with pytest.raises(ValueError, match="Spyhop's own lists"):
+        r.cfg.save_custom_lists([{"key": "rules", "label": "Rules"}])
+    with pytest.raises(ValueError, match="another column is called"):
+        r.cfg.save_custom_lists([{"label": "Cat", "columns": [{"label": "Code", "key": "c2"}]}])

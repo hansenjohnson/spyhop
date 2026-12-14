@@ -3830,7 +3830,8 @@ def test_custom_tables_presets_and_validation(tmp_path):
     cfg = Config(tmp_path)
     ets = [r["name"] for r in cfg.lists["event_types"]]
     assert {"Drone flight", "Acoustic drifter", "CTD cast"} <= set(ets)
-    tabs, probs = T.clean({"tables": [T.preset(k) for k in T.PRESET_ORDER]}, lists=set(DEFAULT_LISTS), event_types=ets)
+    tabs, probs = T.clean({"tables": [T.preset(k) for k in T.PRESET_ORDER], "lists": list(T.PRESET_LISTS.values())},
+                          lists=set(DEFAULT_LISTS), event_types=ets)       # 0.102: Matching's list
     assert not probs and [t["key"] for t in tabs] == T.PRESET_ORDER
     bad = {"tables": [
         {"key": "1bad", "label": "X", "columns": []},
@@ -4635,7 +4636,7 @@ def test_own_lists_metadata_and_link_resights_setting(tmp_path):
     r = Recorder(tmp_path)
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
     r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "Nikon D850", "code": "N1"}, {"name": "Canon R5"}]}])
-    assert r.cfg.lists["cameras"][-1]["name"] == "Other" and r.cfg.public()["custom_lists"] == [{"key": "cameras", "label": "Cameras"}]
+    assert r.cfg.lists["cameras"][-1]["name"] == "Other" and r.cfg.public()["custom_lists"] == [{"key": "cameras", "label": "Cameras", "columns": []}]
     with pytest.raises(ValueError, match="own lists"):
         r.cfg.save_custom_lists([{"label": "Species", "rows": [{"name": "x"}]}])
     with pytest.raises(ValueError, match="already in row"):
@@ -4675,14 +4676,18 @@ def test_own_lists_metadata_and_link_resights_setting(tmp_path):
 
 
 def test_template_compare_sees_own_list_changes(tmp_path):
-    """0.73.1: a template that differs only in the team's own lists shows tables.json as changed."""
+    """0.73.1: a template that differs only in the team's own lists shows it. 0.103: the list's entries are its own
+    CSV file (cameras.csv, in the data part); tables.json has its name and columns."""
     from spyhop import templates as TP
     r = Recorder(tmp_path)
     r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}]}])
     z = TP.make_zip(r.cfg)
     r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}, {"name": "B"}]}])
-    row = next(x for x in TP.compare(r.cfg, TP.read_template(TP.unzip(z))) if x["file"] == "tables.json")
-    assert row["status"] == "changed" and "lists: Cameras" in row["detail"]
+    plan = {x["file"]: x for x in TP.compare(r.cfg, TP.read_template(TP.unzip(z)))}
+    assert plan["tables.json"]["status"] == "same" and "lists: Cameras" in plan["tables.json"]["detail"]
+    assert plan["cameras.csv"]["status"] == "changed" and plan["cameras.csv"]["part"] == "data"
+    r.cfg.save_custom_lists([{"label": "Cameras", "columns": [{"label": "Mount"}], "rows": [{"name": "A"}]}])
+    assert {x["file"] for x in TP.compare(r.cfg, TP.read_template(TP.unzip(z))) if x["status"] == "changed"} >= {"tables.json"}
 
 
 def test_internet_use_modes(tmp_path):

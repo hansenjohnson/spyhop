@@ -235,6 +235,12 @@ class Recorder:
                 _images.sync_links(self)
         if schema.is_custom(tab):                                   # 0.65
             self.derive_columns(tab)
+        for k in schema.CUSTOM:                                     # 0.102: tables copying from this one's rows
+            if k != tab and k in self.tables and any(
+                    (c.get("derive") or {}).get("from_link") and (schema.column(k, c["derive"]["from_link"][0]) or {}).get("target", "sightings") == tab
+                    for c in schema.TABS[k]["columns"]):
+                if self.derive_columns(k):
+                    self._emit_rows(k)
         self.emit({"type": "tab", "tab": tab, "rows": t.rows,
                    "can_undo": bool(t.undo_stack), "can_redo": bool(t.redo_stack)})
         if tab in schema.event_tabs():                              # 0.68: Events is made from these
@@ -1543,6 +1549,8 @@ class Recorder:
     def compute(self, tab: str, row: dict, changed: set[str], old: dict | None = None) -> list[str]:
         warnings = []
         self._fill_refs(tab, row, changed)
+        if schema.is_custom(tab):
+            self._copy_from_lists(tab, row, changed)
         if tab == "effort":
             self._glare_rule(row, changed)
         if tab == "sightings":
@@ -1720,6 +1728,18 @@ class Recorder:
                     v = self._fmt_span((tb - ta).total_seconds()) if ta and tb else ""
                     if r.get(c["key"], "") != v:
                         r[c["key"]], changed = v, True
+            elif d.get("from_link") and len(d["from_link"]) == 2:
+                # 0.102: a value of the row a link column points at (a sighting's Field ID), kept up to date
+                src, fld = d["from_link"]
+                sc = schema.column(tab, src) or {}
+                tg = sc.get("target") or "sightings"
+                key = "SightNo" if tg == "sightings" else schema.TABS.get(tg, {}).get("seq", "")
+                by = {str(r.get(key)): r for r in (self.tables[tg].rows if tg in self.tables else [])}
+                for r in t.rows:
+                    lr = by.get(str(r.get(src, "")).strip())
+                    v = str(lr.get(fld, "") or "") if lr else ""
+                    if r.get(c["key"], "") != v:
+                        r[c["key"]], changed = v, True
             elif "since_prev" in d:
                 grp = d["since_prev"]
                 last: dict = {}
@@ -1737,6 +1757,26 @@ class Recorder:
         if changed:
             self._write(t.save)
         return changed
+
+    def _copy_from_lists(self, tab: str, row: dict, changed: set[str]):
+        """0.102: columns copied from the list entry chosen in another column (a catalog's Name, Sex…): copied when
+        that column is set or changed, and kept (a later change to the list doesn't change rows already recorded)."""
+        for c in schema.TABS[tab]["columns"]:
+            fl = (c.get("derive") or {}).get("from_list")
+            if not fl or fl[0] not in changed:
+                continue
+            row[c["key"]] = self.list_entry_value(tab, fl[0], row.get(fl[0], ""), fl[1])
+
+    def list_entry_value(self, tab: str, col: str, value: str, field: str) -> str:
+        """The `field` of the entry named `value` in the list of tab's choice column `col` ("" if none)."""
+        sc = schema.column(tab, col)
+        v = str(value or "").strip().lower()
+        if not sc or not sc.get("list") or not v:
+            return ""
+        for e in self.cfg.lists.get(sc["list"], []):
+            if str(e.get("name", "")).strip().lower() == v:
+                return str(e.get(field, "") or "")
+        return ""
 
     def link_refs(self, tab: str, number: str) -> list[dict]:
         """The cells that point at this SightNo / EventNo: custom tables' link columns, and (sightings) the

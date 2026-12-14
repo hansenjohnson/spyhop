@@ -16,6 +16,8 @@ its own with rows paired to these tables (0.65–0.67).
 from __future__ import annotations
 
 import copy
+import csv
+import io
 import json
 import re
 
@@ -198,8 +200,34 @@ PRESETS = {
                help="What the frames show (optional; several can be chosen)."),
             _c("Photographer", "choice", copy_forward=True, **OBS),
         ]},
+    "matching": {                              # 0.102: which known individual was in which sighting (a catalog list)
+        "key": "matching", "label": "Matching", "file": "matching", "number": {"column": "No", "prefix": "match_"},
+        "per_parent": "many per sighting",
+        "standard": {"time": True, "position": True, "heading": False, "notes": True, "hidden": ["PlatformLat", "PlatformLon"]},
+        "columns": [
+            SIG,
+            _c("FieldID", "derived", "Field ID", derive={"from_link": ["SigNo", "FieldID"]},
+               help="The sighting's Field ID (follows the sighting)."),
+            _c("WhaleID", "choice", "Whale ID", list="whale_catalog", required=True,
+               help="The individual (from Template → Dropdowns → Whale catalog)."),
+            _c("WhaleName", "derived", "Name", derive={"from_list": ["WhaleID", "whale_name"]},
+               help="Copied from the catalog when the Whale ID is chosen."),
+            _c("Sex", "derived", derive={"from_list": ["WhaleID", "sex"]}, help="Copied from the catalog when the Whale ID is chosen."),
+            _c("SampleNeed", "derived", "Sample need", derive={"from_list": ["WhaleID", "sample_need"]},
+               help="Copied from the catalog when the Whale ID is chosen."),
+            _c("Confidence", "choice", options=["Definite", "Probable", "Possible"]),
+            _c("MatchedBy", "choice", "Matched by", **OBS),
+        ]},
 }
-PRESET_ORDER = ["other_events", "follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy", "photos"]
+PRESET_ORDER = ["other_events", "follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy", "photos", "matching"]
+# 0.102: the drop-down list a preset needs (added, empty, with the table when the template has no list of that key)
+PRESET_LISTS = {
+    "matching": {"key": "whale_catalog", "label": "Whale catalog", "columns": [
+        {"key": "whale_name", "label": "Name", "type": "text", "picker": True},
+        {"key": "sex", "label": "Sex", "type": "choice", "options": ["M", "F", "X"], "picker": True},
+        {"key": "sample_need", "label": "Sample need", "type": "multi", "picker": True},
+    ], "rows": []},
+}
 # the event types of the presets' tables (in the default event types since 0.65; 0.68: they colour the map)
 PRESET_EVENT_TYPES = {"Drone flight": ("darkviolet", "UAS"), "Acoustic drifter": ("deepskyblue", "ACDR"), "CTD cast": ("blue", "CTD")}
 
@@ -441,10 +469,11 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
         items = doc.get("tables", [])
         own, lprobs = clean_lists(doc.get("lists"))          # 0.73: the team's own lists
         problems.extend(lprobs)
+        own_lists = own
         if lists is not None:
             lists = set(lists) | {x["key"] for x in own}
     else:
-        items = doc
+        items, own_lists = doc, []
     if not isinstance(items, list):
         return [], ["tables.json should hold {\"tables\": [ … ]}."]
     out, keys, files, owned = [], set(), set(), {}
@@ -528,6 +557,18 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
                 rc = next((x for x in cols if x["key"] == ref), None)
                 if rc is not None and rc["type"] != "time":
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a time column.")
+            # 0.102: copied from a list (a choice column of one of the team's own lists) or a linked row (a link column)
+            if der.get("from_list") or der.get("from_link"):
+                src, fld = der.get("from_list") or der.get("from_link")
+                rc = next((x for x in cols if x["key"] == src), None)
+                if der.get("from_list"):
+                    own = {x["key"]: x for x in own_lists or []}
+                    if rc is None or rc["type"] != "choice" or rc.get("list") not in own:
+                        problems.append(f"{where}, column “{d['label']}”: “{src}” isn't a choice column from one of your own lists (Template → Dropdowns).")
+                    elif fld not in ["name", "code", "definition"] + [c["key"] for c in own[rc["list"]].get("columns", [])]:
+                        problems.append(f"{where}, column “{d['label']}”: the list {own[rc['list']]['label']} has no column “{fld}”.")
+                elif rc is None or rc["type"] != "link":
+                    problems.append(f"{where}, column “{d['label']}”: “{src}” isn't a link column (one row) of this table.")
         mp = clean_map(t.get("map"), ev, std, where, problems)
         out.append({"key": key, "label": label, "file": file, "number": {"column": ncol, "prefix": npre},
                     **({"event": ev} if ev else {}), **({"map": mp} if mp else {}),
@@ -632,13 +673,21 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
         elif "since_prev" in der:
             grp = der["since_prev"] if isinstance(der["since_prev"], list) else []
             d["derive"] = {"since_prev": [str(g) for g in grp]}
+        elif "from_list" in der or "from_link" in der:
+            # 0.102: copied from the list entry chosen in another column (when it's chosen), or from the row a link
+            # column points at (kept up to date)
+            k = "from_list" if "from_list" in der else "from_link"
+            pr = der[k] if isinstance(der[k], list) else []
+            if len(pr) != 2 or not all(str(x).strip() for x in pr):
+                problems.append(f"{cw}: say which column it copies from and what it copies.")
+            d["derive"] = {k: [str(x).strip() for x in pr[:2]] + [""] * (2 - len(pr[:2]))}
         elif "position_at" in der:              # 0.89: the platform's latitude or longitude at a time column's time
             pa = der["position_at"] if isinstance(der["position_at"], list) else []
             if len(pa) != 2 or not str(pa[0]).strip() or pa[1] not in ("lat", "lon"):
                 problems.append(f"{cw}: a position at a time needs a time column and latitude or longitude.")
             d["derive"] = {"position_at": [str(pa[0]).strip() if pa else "", pa[1] if len(pa) > 1 and pa[1] in ("lat", "lon") else "lat"]}
         else:
-            problems.append(f"{cw}: say what it works out (a duration, the time since the previous row, or a position at a time).")
+            problems.append(f"{cw}: say what it works out (a duration, the time since the previous row, a position at a time, or a value copied from a list or a linked row).")
     if c.get("fill"):                       # 0.79: an instrument reading (spyhop/fill.py)
         from . import fill as FILL
         fl, unit, prob = FILL.clean(c["fill"], c.get("unit"))
@@ -683,7 +732,7 @@ def clean_lists(items, taken=()) -> tuple[list[dict], list[str]]:
             problems.append(f"List {i} has no name.")
         if not LIST_KEY_RE.match(key):
             problems.append(f"{where}: its key “{key}” must start with a letter and use only a–z, 0–9 and _.")
-        elif key in taken or key in schema.FIXED_LISTS:
+        elif key in taken or key in schema.FIXED_LISTS or key in ("shortcuts", "rules", "waypoints"):    # 0.103: <key>.csv
             problems.append(f"{where}: “{key}” is the name of one of Spyhop's own lists.")
         elif key in keys:
             problems.append(f"{where}: the key “{key}” is used by another list.")
@@ -691,9 +740,21 @@ def clean_lists(items, taken=()) -> tuple[list[dict], list[str]]:
             problems.append(f"{where}: another list has that name.")
         keys.add(key)
         labels.add(label.lower())
+        lcols = _clean_list_columns(x.get("columns"), where, problems)          # 0.102: columns of the list's own
+        main, problems = problems, []           # the rows' problems: the first 12 (a catalog may have hundreds)
         rows, seen = [], {}
         for j, r in enumerate(x.get("rows") or [], 1):
-            r = {c: str((r or {}).get(c, "") or "").strip() for c in LIST_COLUMNS}
+            src = r or {}
+            r = {c: str(src.get(c, "") or "").strip() for c in LIST_COLUMNS}
+            for lc in lcols:
+                v = _list_value(lc, src.get(lc["key"], ""))
+                r[lc["key"]] = v
+                if v and lc["type"] == "number" and _num(v) is None:
+                    problems.append(f"{where}, row {j}: {lc['label']} “{v}” isn't a number.")
+                elif v and lc.get("options") and lc["type"] in ("choice", "multi"):
+                    bad = [p for p in (v.split("; ") if lc["type"] == "multi" else [v]) if p not in lc["options"]]
+                    if bad:
+                        problems.append(f"{where}, row {j}: {lc['label']} “{'; '.join(bad)}” isn't one of its choices ({', '.join(lc['options'])}).")
             if not any(r.values()):
                 continue
             if not r["name"]:
@@ -707,11 +768,75 @@ def clean_lists(items, taken=()) -> tuple[list[dict], list[str]]:
                 problems.append(f"{where}, row {j}: “{r['name']}” is already in row {seen[r['name'].lower()]}.")
             seen[r["name"].lower()] = j
             rows.append(r)
+        main += problems[:12] + ([f"{where}: and {len(problems) - 12} more problems."] if len(problems) > 12 else [])
+        problems = main
         other = next((r for r in rows if r["name"] == "Other"), None) or \
             {"name": "Other", "code": "OTH", "definition": "Not in the list: fill in the right entry after the survey."}
         rows = [r for r in rows if r is not other] + [other]          # always there, and last
-        out.append({"key": key, "label": label, "rows": rows})
+        out.append({"key": key, "label": label, **({"columns": lcols} if lcols else {}), "rows": rows})
     return out, problems
+
+
+LIST_COL_TYPES = {"text": "Text", "number": "Number", "choice": "One choice", "multi": "Several choices"}
+LIST_COL_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
+LIST_COL_RESERVED = {"name", "code", "definition", "shown", "color", "group", "other"}
+
+
+def _num(v: str) -> float | None:
+    try:
+        return float(str(v).replace(",", "."))
+    except ValueError:
+        return None
+
+
+def _list_value(lc: dict, v) -> str:
+    """A cell of a list's own column, tidied: trimmed; several choices separated by "; " (a comma too)."""
+    v = str(v if v is not None else "").strip()
+    if lc["type"] == "multi" and v:
+        return "; ".join(dict.fromkeys(p.strip() for p in re.split(r"[;,]", v) if p.strip()))
+    if lc["type"] == "number" and v:
+        n = _num(v)
+        return (str(int(n)) if n is not None and n == int(n) and "." not in v else v) if n is not None else v
+    return v
+
+
+def _clean_list_columns(items, where, problems) -> list[dict]:
+    """0.102: a list's columns of its own, beyond Label, Code and Definition (Name, Sex… of a catalog):
+    [{key, label, type: text|number|choice|multi, options (choices; none: any value), picker (shown in the drop-down)}]."""
+    out, keys, labels_seen = [], set(), set()
+    if not isinstance(items, list):
+        return out
+    for i, c in enumerate(items, 1):
+        if not isinstance(c, dict):
+            continue
+        label = str(c.get("label") or "").strip()[:30]
+        key = str(c.get("key") or list_key(label)).strip().lower()
+        cw = f"{where}, column “{label or key or i}”"
+        if not label:
+            problems.append(f"{where}, column {i}: it has no name.")
+        if not LIST_COL_KEY_RE.match(key):
+            problems.append(f"{cw}: its key “{key}” must start with a letter and use only a–z, 0–9 and _.")
+        elif key in LIST_COL_RESERVED:
+            problems.append(f"{cw}: “{key}” is taken (Label, Code and Definition are always there).")
+        elif key in keys:
+            problems.append(f"{cw}: another column has the key “{key}”.")
+        keys.add(key)
+        if label.lower() in ("label", "code", "definition") or label.lower() in labels_seen:
+            problems.append(f"{cw}: another column is called “{label}” (column names head the list's CSV file).")
+        labels_seen.add(label.lower())
+        ty = c.get("type") if c.get("type") in LIST_COL_TYPES else "text"
+        d = {"key": key, "label": label or key, "type": ty}
+        if ty in ("choice", "multi"):
+            opts = c.get("options") or []
+            if isinstance(opts, str):
+                opts = re.split(r"[;,]", opts)
+            opts = list(dict.fromkeys(str(o).strip() for o in opts if str(o).strip()))
+            if opts:
+                d["options"] = opts
+        if c.get("picker"):
+            d["picker"] = True
+        out.append(d)
+    return out
 
 
 def load_lists(text: str | None) -> list[dict]:
@@ -735,7 +860,61 @@ def load_text(text: str | None) -> list[dict]:
 
 
 def dump(tabs: list[dict], lists: list[dict] | None = None) -> str:
+    """tables.json: the tables, and the team's own lists without their entries (0.103: each list's entries are in its
+    own CSV file beside the other lists', <key>.csv: see list_csv / read_list_csv)."""
+    lists = [{k: v for k, v in x.items() if k != "rows"} for x in lists or []]
     return json.dumps({"tables": tabs, **({"lists": lists} if lists else {})}, indent=2, ensure_ascii=False) + "\n"
+
+
+# -------------------------------------------------------------- 0.103: a list of the team's own as a CSV file
+BASE_LABELS = {"name": "Label", "code": "Code", "definition": "Definition"}
+
+
+def list_csv_header(x: dict) -> tuple[list[str], list[str]]:
+    """(keys, headings) of a list's CSV file: Label, Code, Definition, then its own columns, by the names shown in
+    Template → Dropdowns."""
+    keys = [*LIST_COLUMNS, *(c["key"] for c in x.get("columns") or [])]
+    return keys, [BASE_LABELS.get(k) or next(c["label"] for c in x["columns"] if c["key"] == k) for k in keys]
+
+
+def list_csv(x: dict) -> str:
+    """The CSV text of a list of the team's own (its entries, Other last)."""
+    keys, heads = list_csv_header(x)
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(heads)
+    for r in x.get("rows") or []:
+        w.writerow([r.get(k, "") for k in keys])
+    return out.getvalue()
+
+
+def read_list_csv(x: dict, text: str) -> tuple[list[dict], list[str]]:
+    """The entries of a list's CSV file (as edited in a spreadsheet) by the list's column keys, and what was left out.
+    A heading is a column's name as shown (Label, Code, Definition, Name, Sex…) or its key, in any case; the entries'
+    labels come from the first column not matched when none is called Label."""
+    rows = list(csv.reader(io.StringIO(text)))
+    rows = [r for r in rows if any(c.strip() for c in r)]
+    if not rows:
+        return [], []
+    heads = [h.strip() for h in rows[0]]
+    keys, labels = list_csv_header(x)
+    by_label = {lab.lower(): k for k, lab in zip(keys, labels)}
+    by_key = {k.lower(): k for k in keys}
+    cols, notes = {}, []
+    for i, h in enumerate(heads):
+        k = by_label.get(h.lower()) or by_key.get(h.lower())
+        if k and k not in cols.values():
+            cols[i] = k
+    if "name" not in cols.values():
+        free = [i for i in range(len(heads)) if i not in cols]
+        if free:
+            cols[free[0]] = "name"
+    left = [heads[i] or f"column {i + 1}" for i in range(len(heads)) if i not in cols]
+    if left:
+        notes.append(f"its column{'s' if len(left) > 1 else ''} {', '.join(left)} {'aren’t' if len(left) > 1 else 'isn’t'} one of the list’s "
+                     f"(add {'them' if len(left) > 1 else 'it'} with Columns… first): left out.")
+    out = [{k: (r[i].strip() if i < len(r) else "") for i, k in cols.items()} for r in rows[1:]]
+    return out, notes
 
 
 # -------------------------------------------------------------- into schema.py's form

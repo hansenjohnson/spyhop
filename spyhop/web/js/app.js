@@ -14,6 +14,7 @@ import { Replay } from './replay.js';
 import { Reminders } from './reminders.js';
 import { VoiceUI } from './voice.js';
 import { Images } from './images.js';
+import { columnsDialog, ownColumns } from './lists_ui.js';
 import { Links, isLink } from './links.js';
 import { TablesEditor } from './tables_ui.js';
 import { ReportsTool } from './reports.js';
@@ -3606,7 +3607,8 @@ class App {
     const canDisplay = cols.some((c) => DISPLAY.includes(c));
     this.ddQuery ||= {};
     const query = (this.ddQuery[cur] || '').trim().toLowerCase();
-    const matches = (r) => !query || ['name', 'code', 'group', 'scientific_name', 'definition'].some((c) => String(r[c] || '').toLowerCase().includes(query));
+    const matches = (r) => !query || ['name', 'code', 'group', 'scientific_name', 'definition', ...ownColumns(this, cur).map((c) => c.key)].some((c) => String(r[c] || '').toLowerCase().includes(query));
+    const extraCol = Object.fromEntries(ownColumns(this, cur).map((c) => [c.key, c]));      // 0.102: the list's own columns
     const counts = Object.fromEntries(uniq.map((c) => [c, {}]));
     rows.forEach((r) => uniq.forEach((c) => { const v = (r[c] || '').trim().toLowerCase(); if (v) counts[c][v] = (counts[c][v] || 0) + 1; }));
     const R = S.schema.reticle || { methods: {}, presets: {} };
@@ -3655,6 +3657,12 @@ class App {
           { blank: true, label: `Color of ${r.name || `row ${i + 1}`}` }));
       }
       const v = r[c] ?? '';
+      const xc = extraCol[c];
+      if (xc?.type === 'choice' && xc.options?.length) {         // 0.102: one of its choices
+        return el('td', {}, el('select', { disabled: locked || fixedName(r), 'data-col': c, onchange: (e) => { edit()[i][c] = e.target.value; markDirty(); } },
+          el('option', { value: '', selected: !v }, '—'), [...xc.options, ...(v && !xc.options.includes(v) ? [v] : [])].map((o) => el('option', { value: o, selected: v === o }, o))));
+      }
+      if (xc && fixedName(r)) return el('td', {});
       const dup = uniq.includes(c) && v.trim() && counts[c][v.trim().toLowerCase()] > 1;
       const badNum = c === 'value' && v.trim() && !(Number(v.replace(',', '.')) >= 0);
       return el('td', {}, el('input', { type: 'text', value: v, disabled: locked && !DISPLAY.includes(c),
@@ -3665,9 +3673,16 @@ class App {
     };
     // 0.72: drag a row's ⠿ to move it (↑ ↓ buttons before)
     const move = (a, b) => { const d = edit(); d.splice(b, 0, d.splice(a, 1)[0]); markDirty(); this.renderDropdowns(); setTimeout(() => $$('#pane-dropdowns .dd-edit .drag-handle')[b]?.focus(), 0); };
-    const body = rows.map((r, i) => el('tr', { class: matches(r) ? null : 'dd-filtered' }, el('td', { class: 'drag-cell' }, locked || query ? null : rowHandle(i, rows.length, move)), ...cols.map((c) => cell(r, i, c)),
+    // 0.102: a long list (a catalog of hundreds) shows its first 200 entries found; Find narrows, Show all shows the rest
+    this.ddLimit ||= {};
+    const limit = this.ddLimit[cur] || 200;
+    let shownN = 0;
+    const found = rows.filter(matches).length;
+    const body = rows.map((r, i) => (!matches(r) || (++shownN > limit && (r.name || '').trim()) ? null : el('tr', {}, el('td', { class: 'drag-cell' }, locked || query ? null : rowHandle(i, rows.length, move)), ...cols.map((c) => cell(r, i, c)),
       el('td', { class: 'rowbtns' },
-        el('button', { title: fixedName(r) ? 'Always in the list: can’t be removed' : 'Delete', class: 'danger-outline', disabled: locked || fixedName(r), onclick: () => { edit().splice(i, 1); this.renderDropdowns(); } }, '✕'))));
+        el('button', { title: fixedName(r) ? 'Always in the list: can’t be removed' : 'Delete', class: 'danger-outline', disabled: locked || fixedName(r), onclick: () => { edit().splice(i, 1); this.renderDropdowns(); } }, '✕')))));
+    const more = found > limit ? el('p', { class: 'hint', id: 'dd-more' }, `Showing ${limit} of ${found} entries: type in Find to narrow them, or `,
+      el('button', { class: 'small', id: 'btn-dd-more', onclick: () => { this.ddLimit[cur] = 100000; this.renderDropdowns(); } }, 'show all'), ' (slow for long lists).') : null;
     const own = (S.config.custom_lists || []).some((x) => x.key === cur);        // 0.73: one of the team's own lists
     const pills = el('div', { class: 'report-tabs', id: 'dd-tabs' }, lists.map(([k, l]) => el('button', {
       class: `report-tab${k === cur ? ' active' : ''}${this.ddDrafts[k] ? ' has-draft' : ''}${(S.config.custom_lists || []).some((x) => x.key === k) ? ' own-list' : ''}`, 'data-list': k,
@@ -3676,7 +3691,7 @@ class App {
     el('button', { id: 'btn-dd-new-list', class: 'report-tab', disabled: locked, title: locked ? templateLockText(S.survey) : 'A drop-down list of your own, for the template’s tables (e.g. cameras, image codes)',
       onclick: () => this.newOwnList() }, '+ New list'));
     const what0 = {
-      _own: 'A list of your team’s own, for the template’s tables: choose it in a choice column’s From menu (Template → Tables). The code is optional; the definition is shown in the drop-down.' };
+      _own: 'A list of your team’s own, for the template’s tables: choose it in a choice column’s From menu (Template → Tables). The code is optional; the definition is shown in the drop-down. Columns… adds columns of the list’s own (a catalog’s Name, Sex…), which a table can copy into its rows.' };
     const what = { species: 'The Species drop-down in Sightings. The code labels sightings on the map and is used by reports; the color is the marker color when “color by species” is on.',
       event_types: 'The Event drop-down in Events. The code labels events on the map and is used by reports.',
       behaviors: 'The Behaviors drop-down in Sightings (several can be chosen). The code is the behavior code; several behaviors may share one. Group puts headings in the drop-down; an entry that isn’t Shown is found by typing.',
@@ -3696,7 +3711,11 @@ class App {
     pane.replaceChildren(pills, el('section', { class: `settings-sec dd-sec${locked ? ' dd-locked' : ''}` },
       el('h3', {}, Object.fromEntries(lists)[cur],
         own && !locked ? el('span', { class: 'own-list-btns' }, ' ', el('button', { id: 'btn-dd-rename-list', class: 'small', onclick: () => this.renameOwnList(cur) }, 'Rename'), ' ',
+          el('button', { id: 'btn-dd-columns', class: 'small', title: 'Columns of this list beyond Label, Code and Definition (Name, Sex…)', onclick: () => columnsDialog(this, cur) }, 'Columns…'), ' ',
           el('button', { id: 'btn-dd-delete-list', class: 'small danger-outline', onclick: () => this.deleteOwnList(cur) }, 'Delete list')) : null),
+      // 0.103: what the list's CSV file had wrong when it was last read
+      own && (S.config.own_list_problems || {})[cur] ? el('div', { class: 'warnbox', id: 'dd-file-problems' }, el('b', {}, `${cur}.csv: `),
+        el('ul', {}, S.config.own_list_problems[cur].map((x) => el('li', {}, x)))) : null,
       own ? el('p', { class: 'hint' }, usedBy.length ? `Used by ${usedBy.join(', ')}.` : 'Not used by a table yet: choose it in a choice column’s From menu in Template → Tables.') : null,
       // 0.94: the same note as the template's other tabs, and what can still change here
       locked ? templateLockNote('dd-locked', (canDisplay ? `Only ${DISPLAY.filter((c) => cols.includes(c)).map((c) => ({ color: 'the colors', group: 'the groups', shown: 'the Shown ticks' })[c]).join(', ').replace(/, ([^,]*)$/, ' and $1')} can be changed now. ` : '')
@@ -3716,7 +3735,7 @@ class App {
         el('thead', {}, el('tr', {}, el('th', {}, ''), ...cols.map((c) => el('th', {}, locked ? (labels[c] || c)
           : el('button', { class: 'link dd-sort', 'data-sort': c, title: `Sort the list by ${labels[c] || c} (click again for the other way)`,
             onclick: () => this.sortDropdown(cur, c, edit) }, labels[c] || c, this.ddSort?.[cur]?.col === c ? (this.ddSort[cur].dir > 0 ? ' ▲' : ' ▼') : ''))), el('th', {}, ''))),
-        el('tbody', {}, body)),
+        el('tbody', {}, body)), more,
       el('div', { class: 'btnrow' },
         el('button', { disabled: locked, onclick: () => { this.ddQuery[cur] = ''; edit().push({ ...Object.fromEntries(cols.map((c) => [c, ''])), ...(cols.includes('shown') ? { shown: 'yes' } : {}), ...(cur === 'reticles' ? { method: 'binoculars' } : cur === 'effort' ? { status: 'on' } : {}) }); this.renderDropdowns();
           const ins = $$('#pane-dropdowns tbody tr:last-child input[type=text]'); ins[0]?.focus(); } }, 'Add entry'),
@@ -3727,7 +3746,7 @@ class App {
         el('button', { id: 'btn-dd-save', class: `primary${dirty ? ' dirty' : ''}`, disabled: locked && !canDisplay, onclick: () => this.saveDropdown(cur) }, dirty ? 'Save — unsaved changes' : 'Save'),
         el('button', { id: 'btn-dd-revert', disabled: !this.ddDrafts[cur] || (locked && !canDisplay), onclick: () => { delete this.ddDrafts[cur]; this.renderDropdowns(); } }, 'Revert')),
       el('p', { class: 'hint help' }, 'The order here is the order in the drop-down (entries with a Group are gathered under its heading). The label is what observers see and what the tables store; exports can use the code in its place. Renaming or removing an entry doesn’t change rows already recorded; the Error check flags values that are no longer in the list. Most lists have Other, a placeholder for anything missing from them (the coded lists of conditions and confidence are closed and have none): lists can’t change during a survey (only their colors, groups and Shown ticks can), so record it as Other and fill in the right entry afterwards (to have the Error check list them, add a rule such as Species is not Other in Template → Rules).'),
-      own ? null : this.fileBox(`${cur}.csv`, `config:${cur}`, () => { delete this.ddDrafts[cur]; }, locked)));
+      this.fileBox(`${cur}.csv`, `config:${cur}`, () => { delete this.ddDrafts[cur]; }, locked)));     // 0.103: your own lists too
   }
 
   // 0.89: Template → Dropdowns: sort a list by one of its columns (numbers as numbers, Shown: shown first; blanks last)

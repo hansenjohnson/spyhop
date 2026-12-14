@@ -6,6 +6,19 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.103.0 — 2026-12-14
+
+- **Lists of your own are CSV files too**, like the other drop-down lists: `<list>.csv` in the current template (e.g. `whale_catalog.csv`), so **Many changes at once?** works for them: **Open** the file in a spreadsheet program, edit it, save it and press **Reload from the file**. Its first row names the columns as Template → Dropdowns shows them (Label, Code, Definition, then the list's own columns such as Name, Sex, Sample need); a column's key works too, in any order and any case. A column the list doesn't have is left out (add it with Columns… first), and a value that isn't one of a column's choices is listed above the list. Locked while a survey is open, like the other lists.
+- `tables.json` keeps each list's name and columns; templates carry the lists' CSV files (in their data part). A list's file is removed when the list is deleted.
+- Lists of your own made before 0.103 had their entries in `tables.json`: those entries aren't read any more, so add them again (in the list, or in its CSV file).
+
+## 0.102.0 — 2026-12-14
+
+- **Matching** preset (Template → Tables): which known individual was in which sighting, one row per individual: **SigNo** (the selected sighting; a resight links to its first sighting), **Field ID** (from the sighting, kept up to date), **Whale ID** (from the new **Whale catalog** list), **Name**, **Sex** and **Sample need** (copied from the catalog when the Whale ID is chosen), **Confidence**, **Matched by** and Notes. Adding it adds the Whale catalog list to Template → Dropdowns, empty: no catalog comes with Spyhop or its templates.
+- **Lists of your own can have columns of their own** (Template → Dropdowns → the list → **Columns…**): text, a number, one choice or several choices, each optionally shown beside the label in the tables' drop-down (and found by typing). Their values are typed in the list like its other columns.
+- A **Calculated** column can be **copied from the list entry in** a choice column (copied when the entry is chosen, so later changes to the list don't change rows already recorded) or **from the linked row of** a link column (kept up to date).
+- Template → Dropdowns shows a long list's first 200 entries (Find narrows them; *show all* shows the rest). The label column of your own lists is headed **Label**.
+
 ## 0.101.0 — 2026-12-13
 
 - **Images** (Settings → General → Images, off by default): photos from a camera, or image files, each a row of the new **Images** table (`<survey>_images.csv`) after Audio. **📷 Take photo** uses the device's camera (on a laptop it chooses an image), **Add files…** adds image files (or drop them on the table), and **📷** in a table's toolbar takes a photo of the selected row. A short box asks for a caption and the row the image shows (Settings → Images can skip it).
