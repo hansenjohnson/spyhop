@@ -81,7 +81,7 @@ def test_preset_and_list_columns_travel_in_the_template(tmp_path):
     assert cols["SampleNeed"]["readonly"] and cols["PlatformLat"].get("hidden_by_default")
     assert T.PRESET_LISTS["matching"]["rows"] == []                     # the preset brings an empty list
     pub = r.cfg.public()
-    assert pub["list_columns"]["whale_catalog"][:5] == ["name", "code", "definition", "whale_name", "sex"]
+    assert pub["list_columns"]["whale_catalog"] == ["name", "whale_name", "sex", "sample_need"]
     assert pub["custom_lists"][0]["columns"][2]["type"] == "multi"
     t = templates.read_template(templates.unzip(templates.make_zip(r.cfg)))
     b = Recorder(tmp_path / "b")
@@ -97,7 +97,7 @@ def test_own_lists_are_csv_files_edited_by_hand(tmp_path):
     import json
     r = _setup(tmp_path)
     p = r.cfg.list_path("whale_catalog")
-    assert p.read_text().splitlines()[:2] == ["Label,Code,Definition,Name,Sex,Sample need", "9001,,,ALPHA,F,Dart"]
+    assert p.read_text().splitlines()[:2] == ["Label,Name,Sex,Sample need", "9001,ALPHA,F,Dart"]      # 0.105: no Code, Definition
     assert "rows" not in json.loads(r.cfg.tables_text())["lists"][0]
     # edited in a spreadsheet: headings by name or key, any order, in Windows' encoding, an extra column
     p.write_bytes("Whale ID,Sex,sample_need,Name,Darted?\r\n9100,F,Dart; Blow,CAFÉ,No\r\n9101,M,,,Yes\r\n".encode("cp1252"))
@@ -133,3 +133,22 @@ def test_a_deleted_list_takes_its_csv_file(tmp_path):
         r.cfg.save_custom_lists([{"key": "rules", "label": "Rules"}])
     with pytest.raises(ValueError, match="another column is called"):
         r.cfg.save_custom_lists([{"label": "Cat", "columns": [{"label": "Code", "key": "c2"}]}])
+
+
+def test_code_and_definition_can_be_switched_off(tmp_path):
+    """0.105: a list of the team's own can leave out Code and Definition (Columns…): not in its file or the editor;
+    their values are dropped when switched off."""
+    r = Recorder(tmp_path)
+    r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A", "code": "CA", "definition": "first"}]}])
+    assert r.cfg.public()["list_columns"]["cameras"] == ["name", "code", "definition"]
+    r.cfg.save_custom_lists([{"label": "Cameras", "hide": ["code"], "rows": r.cfg.lists["cameras"]}])
+    assert r.cfg.public()["list_columns"]["cameras"] == ["name", "definition"]
+    assert r.cfg.public()["custom_lists"][0]["hide"] == ["code"]
+    assert r.cfg.list_path("cameras").read_text().splitlines()[:2] == ["Label,Definition", "A,first"]
+    assert r.cfg.lists["cameras"][0]["code"] == ""
+    # a file with a Code column for a list without one: the column is left out (and said)
+    r.cfg.list_path("cameras").write_text("Label,Code\nB,CB\n")
+    r.cfg.reload()
+    assert r.cfg.lists["cameras"][0] == {"name": "B", "code": "", "definition": ""}
+    assert "Code" in r.cfg.public()["own_list_problems"]["cameras"][0]
+    assert T.PRESET_LISTS["matching"]["hide"] == ["code", "definition"]

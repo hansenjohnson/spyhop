@@ -220,7 +220,7 @@ export class TablesEditor {
         let fields = [];
         if (kind === 'from_list') {
           const l = own.find((x) => x.key === sc?.list);
-          fields = [['name', 'Label'], ['code', 'Code'], ['definition', 'Definition'], ...(l?.columns || []).map((x) => [x.key, x.label])];
+          fields = [['name', 'Label'], ['code', 'Code'], ['definition', 'Definition']].filter(([k]) => !(l?.hide || []).includes(k)).concat((l?.columns || []).map((x) => [x.key, x.label]));
         } else {
           const tg = sc?.target || 'sightings';
           const tcols = tg === 'sightings' ? (this.S.schema.tabs.sightings?.columns || []) : (this.draft.find((x) => x.key === tg)?.columns || this.S.schema.tabs[tg]?.columns || []);

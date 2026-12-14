@@ -1614,11 +1614,12 @@ class Config:
             "lists": dict(self.lists),
             "shortcuts": self.shortcuts,
             "list_columns": {**{k: self.list_header(k) for k in DEFAULT_LISTS},
-                             **{x["key"]: ["name", "code", "definition", *(c["key"] for c in x.get("columns", []))] for x in self.custom_lists}},
+                             **{x["key"]: [k for k in ("name", "code", "definition") if k not in x.get("hide", [])]
+                                + [c["key"] for c in x.get("columns", [])] for x in self.custom_lists}},       # 0.105: Code, Definition untickable
             "list_labels": {**LIST_COLUMNS, **{x["key"]: {"name": "Label", "code": "Code", "definition": "Definition",
                                                           **{c["key"]: c["label"] for c in x.get("columns", [])}} for x in self.custom_lists}},
             # 0.73; 0.102: with the list's own columns
-            "custom_lists": [{"key": x["key"], "label": x["label"], "columns": x.get("columns", [])} for x in self.custom_lists],
+            "custom_lists": [{"key": x["key"], "label": x["label"], "columns": x.get("columns", []), "hide": x.get("hide", [])} for x in self.custom_lists],
             "own_list_problems": getattr(self, "own_list_problems", {}),          # 0.103: what a list's CSV file had wrong
             "list_column_types": _tables().LIST_COL_TYPES,
             "table_preset_lists": _tables().PRESET_LISTS,

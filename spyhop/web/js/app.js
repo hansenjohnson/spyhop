@@ -3699,7 +3699,7 @@ class App {
     pane.replaceChildren(pills, el('section', { class: `settings-sec dd-sec${locked ? ' dd-locked' : ''}` },
       el('h3', {}, Object.fromEntries(lists)[cur],
         own && !locked ? el('span', { class: 'own-list-btns' }, ' ', el('button', { id: 'btn-dd-rename-list', class: 'small', onclick: () => this.renameOwnList(cur) }, 'Rename'), ' ',
-          el('button', { id: 'btn-dd-columns', class: 'small', title: 'Columns of this list beyond Label, Code and Definition (Name, Sex…)', onclick: () => columnsDialog(this, cur) }, 'Columns…'), ' ',
+          el('button', { id: 'btn-dd-columns', class: 'small', title: 'The list’s columns: Code and Definition (or not), and columns of its own (Name, Sex…)', onclick: () => columnsDialog(this, cur) }, 'Columns…'), ' ',
           el('button', { id: 'btn-dd-delete-list', class: 'small danger-outline', onclick: () => this.deleteOwnList(cur) }, 'Delete list')) : null),
       // 0.103: what the list's CSV file had wrong when it was last read
       own && (S.config.own_list_problems || {})[cur] ? el('div', { class: 'warnbox', id: 'dd-file-problems' }, el('b', {}, `${cur}.csv: `),

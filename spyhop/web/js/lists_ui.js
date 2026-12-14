@@ -1,6 +1,6 @@
 // 0.102: Template → Dropdowns: a list of the team's own can have columns of its own (a catalog's Name, Sex,
 // Sample need…): Columns… adds them; their values are typed in the list like its other columns.
-import { $, el, modal, toast, api } from './util.js';
+import { $, el, modal, toast, api, confirmBox } from './util.js';
 
 
 export function ownList(app, key) { return (app.S.config.custom_lists || []).find((x) => x.key === key); }
@@ -16,7 +16,7 @@ export function pickerText(app, key, r) {
 // the list as saved, with its rows (Other left out: Spyhop always adds it)
 function savedList(app, key) {
   const x = ownList(app, key);
-  return { key, label: x.label, columns: (x.columns || []).map((c) => ({ ...c })), rows: (app.S.config.lists[key] || []).map((r) => ({ ...r })) };
+  return { key, label: x.label, hide: [...(x.hide || [])], columns: (x.columns || []).map((c) => ({ ...c })), rows: (app.S.config.lists[key] || []).map((r) => ({ ...r })) };
 }
 
 async function saveList(app, list) {
@@ -31,8 +31,15 @@ export async function columnsDialog(app, key) {
   const cols = list.columns;
   const TYPES = app.S.config.list_column_types || { text: 'Text', number: 'Number', choice: 'One choice', multi: 'Several choices' };
   const body = el('div', { class: 'lc-dlg' });
+  // 0.105: Code and Definition can be switched off (a catalog uses neither)
+  const used = (k) => list.rows.some((r) => r.name !== 'Other' && String(r[k] || '').trim());
+  const base = (k, label, help) => el('label', { class: 'check' }, el('input', { type: 'checkbox', id: `lc-${k}`, checked: !list.hide.includes(k),
+    onchange: (e) => { list.hide = e.target.checked ? list.hide.filter((x) => x !== k) : [...list.hide, k]; } }), el('span', {}, label, el('span', { class: 'hint' }, ` — ${help}`)));
   const draw = () => body.replaceChildren(
-    el('p', { class: 'hint' }, 'Columns of this list beyond Label, Code and Definition (e.g. a catalog’s Name, Sex and Sample need). A table can copy them into its rows: in Template → Tables, a Worked out column “Copied from the list entry in…”.'),
+    el('div', { class: 'checks', id: 'lc-base' }, el('span', { class: 'hint' }, 'Label (always), and:'),
+      base('code', 'Code', 'shown beside the label in the drop-down, and found by typing'),
+      base('definition', 'Definition', 'shown when the pointer is over an entry')),
+    el('p', { class: 'hint' }, 'Columns of the list’s own (e.g. a catalog’s Name, Sex and Sample need). A table can copy them into its rows: in Template → Tables, a Worked out column “Copied from the list entry in…”.'),
     el('table', { class: 'summary edit-table', id: 'lc-table' },
       el('thead', {}, el('tr', {}, ['Name', 'Type', 'Choices (blank: any value)', 'In the drop-down', ''].map((h) => el('th', {}, h)))),
       el('tbody', {}, cols.map((c, i) => el('tr', {},
@@ -53,6 +60,9 @@ export async function columnsDialog(app, key) {
       const btn = [...box.querySelectorAll('.modal-buttons button')].at(-1);
       const save = async (e) => {
         e.stopImmediatePropagation(); e.preventDefault();
+        const lose = list.hide.filter((k) => !(ownList(app, key).hide || []).includes(k) && used(k));
+        if (lose.length && !await confirmBox(`Remove ${lose.map((k) => (k === 'code' ? 'Code' : 'Definition')).join(' and ')}?`,
+          `Some entries have ${lose.length > 1 ? 'codes or definitions' : lose[0] === 'code' ? 'a code' : 'a definition'}: they’ll be removed from the list (Undo can’t bring them back).`, 'Remove', true)) return;
         try {
           await saveList(app, { ...list, columns: cols.filter((c) => c.label.trim()).map((c) => ({ ...c, label: c.label.trim() })) });
         } catch (err) {

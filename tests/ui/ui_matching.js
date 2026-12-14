@@ -35,6 +35,7 @@ run('matching', [
       await p.evaluate(() => { wsr.ddTab = 'whale_catalog'; wsr.showTab('dropdowns'); }); await p.waitForTimeout(500);
       await p.click('#btn-dd-columns'); await p.waitForSelector('#lc-table');
       if ((await p.locator('#lc-table tbody tr').count()) !== 3) throw new Error('3 columns');
+      if (await p.isChecked('#lc-code') || await p.isChecked('#lc-definition')) throw new Error('Code / Definition on');   // 0.105
       await p.click('#lc-add');
       await p.locator('#lc-table tbody tr:last-child input[data-f=label]').fill('Last seen');
       await p.locator('#lc-table tbody tr:last-child select[data-f=type]').selectOption('number');
@@ -42,6 +43,8 @@ run('matching', [
       const l = (await boot()).config.custom_lists.find((x) => x.key === 'whale_catalog');
       if (l.columns[3]?.key !== 'last_seen' || l.columns[3].type !== 'number') throw new Error(JSON.stringify(l.columns));
       if (!(await p.locator('.dd-edit th:has-text("Last seen")').count())) throw new Error('no column in the editor');
+      const heads = await p.locator('.dd-edit thead th').allTextContents();
+      if (heads.some((h) => /Code|Definition/.test(h))) throw new Error(heads.join('|'));
     });
 
     await step('the list’s entries typed in: Label, Name, Sex (its choices) and Sample need', async () => {
@@ -68,14 +71,29 @@ run('matching', [
       const dir = c.current_dir || c.root;
       const f = path.join(dir, 'whale_catalog.csv');
       const text = fs.readFileSync(f, 'utf8');
-      if (!/^Label,Code,Definition,Name,Sex,Sample need,Last seen/.test(text)) throw new Error(text.split('\n')[0]);
+      if (!/^Label,Name,Sex,Sample need,Last seen/.test(text)) throw new Error(text.split('\n')[0]);
       if (!await p.locator('#pane-dropdowns .filebox:has-text("whale_catalog.csv")').count()) throw new Error('no file box');
-      fs.writeFileSync(f, text.replace('\nOther,', '\n9004,,,DELTA,F,Blow,2025\n9005,,,,M,,2026,extra\nOther,'));
+      fs.writeFileSync(f, text.replace('\nOther,', '\n9004,DELTA,F,Blow,2025\n9005,,M,,2026,extra\nOther,'));
       await p.click('#pane-dropdowns .filebox button:has-text("Reload from the file")'); await p.waitForTimeout(1500);
       const rows = (await boot()).config.lists.whale_catalog;
       const d = rows.find((r) => r.name === '9004');
       if (rows.length !== 6 || d.whale_name !== 'DELTA' || d.sample_need !== 'Blow' || d.last_seen !== '2025') throw new Error(JSON.stringify(rows.map((r) => r.name)));
       if (!(await p.locator('.dd-edit input[value=DELTA]').count())) throw new Error('not shown');
+    });
+
+    await step('Columns…: Code switched off on a list that has codes asks first, then removes them', async () => {
+      const lists = await p.evaluate(() => wsr.ownLists());
+      lists.push({ label: 'Cameras', rows: [{ name: 'Nikon', code: 'NK', definition: 'D850' }] });
+      await api('/api/config/own-lists', { lists }); await p.reload(); await p.waitForTimeout(2500);
+      await p.evaluate(() => { wsr.ddTab = 'cameras'; wsr.showTab('dropdowns'); }); await p.waitForTimeout(500);
+      await p.click('#btn-dd-columns'); await p.waitForSelector('#lc-code');
+      if (!await p.isChecked('#lc-code') || !await p.isChecked('#lc-definition')) throw new Error('an older list should keep both');
+      await p.uncheck('#lc-code');
+      await p.click('.modal-buttons button:has-text("Save")'); await p.waitForTimeout(500);
+      if (!/Remove Code\?/.test(await p.locator('.modal h3').last().textContent())) throw new Error('no question');
+      await p.locator('.modal-buttons button:has-text("Remove")').last().click(); await p.waitForTimeout(1500);
+      const c = (await boot()).config;
+      if (c.lists.cameras[0].code !== '' || c.lists.cameras[0].definition !== 'D850' || c.list_columns.cameras.join() !== 'name,definition') throw new Error(JSON.stringify(c.lists.cameras[0]));
     });
 
     await step('a survey: Add row from the selected sighting; the Whale ID picker shows the name; Name, Sex, Sample need and Field ID copied', async () => {

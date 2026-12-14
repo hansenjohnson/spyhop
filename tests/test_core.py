@@ -4636,7 +4636,7 @@ def test_own_lists_metadata_and_link_resights_setting(tmp_path):
     r = Recorder(tmp_path)
     r.decoder.feed(with_checksum("GPRMC,120000,A,4154.000,N,07020.000,W,10.0,045.0,041126,14.5,W"))
     r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "Nikon D850", "code": "N1"}, {"name": "Canon R5"}]}])
-    assert r.cfg.lists["cameras"][-1]["name"] == "Other" and r.cfg.public()["custom_lists"] == [{"key": "cameras", "label": "Cameras", "columns": []}]
+    assert r.cfg.lists["cameras"][-1]["name"] == "Other" and r.cfg.public()["custom_lists"] == [{"key": "cameras", "label": "Cameras", "columns": [], "hide": []}]
     with pytest.raises(ValueError, match="own lists"):
         r.cfg.save_custom_lists([{"label": "Species", "rows": [{"name": "x"}]}])
     with pytest.raises(ValueError, match="already in row"):

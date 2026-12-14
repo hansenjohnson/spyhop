@@ -6,6 +6,10 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.105.0 — 2026-12-14
+
+- **Code and Definition can be switched off** for a list of your own (Template → Dropdowns → the list → **Columns…**): unticked, the column isn't in the list or its CSV file. Switching off a column that has values asks first, and removes them. The Whale catalog list (the Matching preset's) starts with both off, so its file is Label, Name, Sex, Sample need. Lists made before keep both.
+
 ## 0.104.0 — 2026-12-14
 
 - **The Links button and panel are gone:** the link chips in the tables show the links (click one to go to its row). Rows with images still have **📷** by their number.

@@ -222,7 +222,7 @@ PRESETS = {
 PRESET_ORDER = ["other_events", "follows", "drones", "acoustics", "casts", "blow", "poop", "biopsy", "photos", "matching"]
 # 0.102: the drop-down list a preset needs (added, empty, with the table when the template has no list of that key)
 PRESET_LISTS = {
-    "matching": {"key": "whale_catalog", "label": "Whale catalog", "columns": [
+    "matching": {"key": "whale_catalog", "label": "Whale catalog", "hide": ["code", "definition"], "columns": [
         {"key": "whale_name", "label": "Name", "type": "text", "picker": True},
         {"key": "sex", "label": "Sex", "type": "choice", "options": ["M", "F", "X"], "picker": True},
         {"key": "sample_need", "label": "Sample need", "type": "multi", "picker": True},
@@ -771,7 +771,13 @@ def clean_lists(items, taken=()) -> tuple[list[dict], list[str]]:
         other = next((r for r in rows if r["name"] == "Other"), None) or \
             {"name": "Other", "code": "OTH", "definition": "Not in the list: fill in the right entry after the survey."}
         rows = [r for r in rows if r is not other] + [other]          # always there, and last
-        out.append({"key": key, "label": label, **({"columns": lcols} if lcols else {}), "rows": rows})
+        hide = [k for k in ("code", "definition") if k in (x.get("hide") or [])]        # 0.105: Code / Definition not used
+        if hide:
+            for r in rows:
+                if r["name"] != "Other":
+                    for k in hide:
+                        r[k] = ""
+        out.append({"key": key, "label": label, **({"hide": hide} if hide else {}), **({"columns": lcols} if lcols else {}), "rows": rows})
     return out, problems
 
 
@@ -871,7 +877,7 @@ BASE_LABELS = {"name": "Label", "code": "Code", "definition": "Definition"}
 def list_csv_header(x: dict) -> tuple[list[str], list[str]]:
     """(keys, headings) of a list's CSV file: Label, Code, Definition, then its own columns, by the names shown in
     Template → Dropdowns."""
-    keys = [*LIST_COLUMNS, *(c["key"] for c in x.get("columns") or [])]
+    keys = [k for k in LIST_COLUMNS if k not in (x.get("hide") or [])] + [c["key"] for c in x.get("columns") or []]   # 0.105
     return keys, [BASE_LABELS.get(k) or next(c["label"] for c in x["columns"] if c["key"] == k) for k in keys]
 
 
