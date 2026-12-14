@@ -795,15 +795,16 @@ h2.route-group { font-size: 1.15em; margin: 0.2em 0 0.5em; }
 #sf-qc > * { pointer-events: none; }     /* 0.72: the counts are redrawn as a click lands (a field saving on blur): the click is the button's */
 
 /* 0.53: view-only windows and Settings → Sharing */
-#conn-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 3000; background: #a1271c; color: #fff; text-align: center;
-  padding: 0.45em 1em; font-weight: 600; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+/* 0.106: at the bottom, and taps go through it (it covered the status bar and its View only button) */
+#conn-banner { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3000; background: rgba(161, 39, 28, 0.92); color: #fff; text-align: center;
+  padding: 0.45em 1em calc(0.45em + env(safe-area-inset-bottom, 0px)); font-weight: 600; box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.25); pointer-events: none; }
 #sf-viewer { background: #0b5c8a; color: #fff; border-radius: 9px; padding: 0 0.6em; font-weight: 600; }
 #sf-viewer { cursor: pointer; }
 #sf-viewer.editor { background: #1d7a46; }          /* 0.70: a trusted device that enters data */
 .dev-dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; background: #bbb; }
 .dev-dot.on { background: #1d7a46; }
 body.viewer .toolbar > button.view-locked { display: none; }       /* 0.70: a trusted device keeps those of its tables */
-body.viewer .view-locked { cursor: not-allowed; }
+body.viewer .view-locked { cursor: not-allowed; pointer-events: none; }      /* 0.106: a tap reaches the page, which says why */
 .share-addrs { display: flex; flex-wrap: wrap; gap: 1em 2em; margin: 0.5em 0 1em; }
 .share-addr { display: flex; flex-direction: column; align-items: center; gap: 0.3em; }
 .share-addr .qr svg { width: 168px; height: 168px; background: #fff; }

@@ -6,6 +6,13 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.106.0 — 2026-12-14
+
+- Phones and tablets: the **Lost connection** banner is at the bottom of the screen and lets taps through (it covered the status bar, so **View only** couldn't be tapped while the connection was down).
+- A tap that does nothing on a phone or tablet **says why**: view only (and how to ask for data entry), not connected to the laptop, or not part of the device's access (or the control's own reason, such as a survey being open).
+- A phone's or tablet's **page errors and blocked changes go to the laptop's log**, with the device's name, browser and address (at most 20 reports a minute each), so Save diagnostics… shows what happened on the device.
+- User guide: what to check when a phone can't open the page at all.
+
 ## 0.105.0 — 2026-12-14
 
 - **Code and Definition can be switched off** for a list of your own (Template → Dropdowns → the list → **Columns…**): unticked, the column isn't in the list or its CSV file. Switching off a column that has values asks first, and removes them. The Whale catalog list (the Matching preset's) starts with both off, so its file is Label, Name, Sex, Sample need. Lists made before keep both.

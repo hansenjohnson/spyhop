@@ -1,5 +1,5 @@
 // Main controller: layout, status bar, tabs, shortcuts, settings, summary, live updates.
-import { $, $$, el, esc, api, templateLockText, templateLockNote, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle, helpButton, colorSelect } from './util.js';
+import { $, $$, el, esc, api, templateLockText, templateLockNote, fmtCoord, toast, modal, confirmBox, promptBox, fmtPos, fmtDuration, timeParts, distM, fmtBrg, isModalOpen, renderMarkdown, trackStates, trackBreaks, isPlaceholderObs, LINE_STYLES, isOn, ON_EFFORT, setEffortList, effortInfo, effortColor, EFFORT_REQUIRED, watchHelp, voiceFlags, rowHandle, helpButton, colorSelect, VIEW } from './util.js';
 import { Grid } from './grid.js';
 import { Resights, groupCounts } from './resights.js';
 import { ResightTool } from './resight_tool.js';
@@ -102,9 +102,19 @@ class App {
 
   // Send errors in this window to Spyhop's diagnostic log, plus a performance note every 5 minutes.
   watchErrors() {
-    if (this.S.viewer) return;          // 0.53: a viewer can't write to the laptop's log
+    // 0.106: a phone or tablet sends its errors and the changes it blocked too (not performance notes)
+    const viewer = !!this.S.viewer;
     const pending = [];
     const add = (message, stack) => { if (pending.length < 20) pending.push({ message: `${message} [${this.tab} tab]`, stack }); };
+    if (viewer) {
+      const seen = new Map();
+      VIEW.report = ({ blocked, why }) => {
+        const k = `${blocked}|${why}`;
+        if (Date.now() - (seen.get(k) || 0) < 60000) return;
+        seen.set(k, Date.now());
+        add(`blocked on this device (${why}): ${blocked}`);
+      };
+    }
     window.addEventListener('error', (e) => add(e.message || 'error', e.error?.stack || `${e.filename}:${e.lineno}`));
     window.addEventListener('unhandledrejection', (e) => add(`unhandled: ${e.reason?.message || e.reason}`, e.reason?.stack));
     let longTasks = 0, longMs = 0;
@@ -114,7 +124,7 @@ class App {
       n++;
       const body = {};
       if (pending.length) body.errors = pending.splice(0);
-      if (n % 30 === 0) {      // every 5 minutes
+      if (n % 30 === 0 && !viewer) {      // every 5 minutes
         const mem = performance.memory ? `${Math.round(performance.memory.usedJSHeapSize / 1e6)} MB used` : 'memory n/a';
         body.perf = `${mem}, ${longTasks} long tasks (${Math.round(longMs)} ms) in 5 min, ${document.querySelectorAll('*').length} page elements, tabs ${this.dataTab} + ${this.utilTab}`;
         longTasks = 0; longMs = 0;

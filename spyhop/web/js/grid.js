@@ -567,7 +567,7 @@ export class Grid {
 
   // ---------------------------------------------------------------- editing
   async toggleBool(id, col) {
-    if (!this.app.canEdit(this.tab)) { viewOnlyToast(); return; }        // 0.53: view only (0.70: unless this device enters data here)
+    if (!this.app.canEdit(this.tab)) { viewOnlyToast(`edit ${this.tab}`); return; }        // 0.53: view only (0.70: unless this device enters data here)
     const r = this.row(id);
     const on = r[col.key] === '1' || r[col.key] === 'yes';
     await this.save(id, col, col.yesno ? (on ? 'no' : 'yes') : (on ? '0' : '1'));     // 0.88: a template column: yes / no
@@ -579,7 +579,7 @@ export class Grid {
     const col = this.cols.find((c) => c.key === this.sel.key);
     if (!r || !col) return;
     if (this.tab === 'events' && this.app.canEdit(r.SrcTab)) { this.app.goToEventRow(r, col.key, true); return; }     // 0.68: edit it in its own table
-    if (!this.app.canEdit(this.tab)) { viewOnlyToast(); return; }          // 0.70: a trusted device edits the tables its access covers
+    if (!this.app.canEdit(this.tab)) { viewOnlyToast(`edit ${this.tab}`); return; }          // 0.70: a trusted device edits the tables its access covers
     if (col.readonly) { this.app.toastReadonly?.(col); return; }
     if (col.type === 'multi' || col.type === 'links') { this.editMulti(r, col, initial); return; }
     const td = this.td(r.RowID, col.key);

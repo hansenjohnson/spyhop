@@ -85,7 +85,22 @@ function waitForAccess() {
 // after every bootstrap: this browser's view preferences on top of the laptop's
 export function applyViewerPrefs(app) {
   if (!isViewer(app)) return;
-  setViewer(app.S.viewer_allowed);
+  setViewer(app.S.viewer_allowed, app.S.access);
+  // 0.106: a tap on something this device can't use (a disabled button, box or menu) says why, instead of nothing
+  if (!app._blockedTapWatch) {
+    app._blockedTapWatch = true;
+    // (browsers send a disabled control no events, so they let taps through to what's under them: see app.css)
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target?.closest?.('.modal')) return;
+      const t = $$('.view-locked, button:disabled, input:disabled, select:disabled, textarea:disabled').find((x) => {
+        const r = x.getBoundingClientRect();
+        return r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      });
+      if (!t) return;
+      if (t.classList.contains('view-locked')) viewOnlyToast(`tap on ${t.id || t.textContent?.trim().slice(0, 30) || t.tagName.toLowerCase()} (${app.tab} tab)`);
+      else if (t.title) toast(t.title, 'info', 5000);          // off for another reason (a survey is open…): its own words
+    }, true);
+  }
   const p = loadPrefs();
   // 0.88: the columns (hidden ones, order, widths) are always the laptop's, so every device shows the same table
   const { column_layout: _cl, ...mine } = p.settings || {};
@@ -182,6 +197,7 @@ export function viewerRefuses(app, action) {
 
 // a banner while the websocket is down (any window; "the laptop" for a viewer)
 export function connectionBanner(app, down, why = '') {
+  VIEW.down = !!down && !!app.viewer;              // 0.106: a blocked change says why
   let b = $('#conn-banner');
   if (!down) { b?.remove(); return; }
   const text = `${why || (app.viewer ? 'Lost connection to the laptop running Spyhop' : 'Lost connection to Spyhop')} — retrying…`;

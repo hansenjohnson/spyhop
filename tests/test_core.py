@@ -5470,3 +5470,24 @@ def test_standard_columns_hidden_and_save_a_copy_as(tmp_path, monkeypatch):
     # never for another device, not even with full access (it would open a dialog on the logging computer)
     from spyhop import sharing
     assert not any(sharing.allows(acc, ("POST", "/api/save-as"), None) for acc in ("view", "events", "full"))
+
+
+def test_viewer_errors_go_to_the_laptops_log(tmp_path, caplog):
+    """0.106: a phone or tablet sends its page errors and blocked changes to the laptop's log (named; 20 a minute)."""
+    import asyncio
+    import logging
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop.server import App
+    a = App(tmp_path)
+
+    async def go():
+        async with TestClient(TestServer(a.build(viewer=True))) as v:
+            for i in range(25):
+                r = await v.post("/api/client-log", json={"errors": [{"message": f"boom {i}"}], "perf": "x"},
+                                 headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1"})
+                assert (await r.json())["ok"]
+    with caplog.at_level(logging.INFO, logger="spyhop"):
+        asyncio.run(go())
+    lines = [r.getMessage() for r in caplog.records if r.name == "spyhop.viewer"]
+    assert len(lines) == 20 and "viewer (Safari on iPhone, 127.0.0.1): boom 0" in lines[0]
+    assert not any("window perf" in r.getMessage() for r in caplog.records)

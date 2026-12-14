@@ -285,6 +285,7 @@ class App:
     def __init__(self, data_dir: Path, extra_sources: list[dict] | None = None):
         self.rec = Recorder(data_dir)
         self.last_reports_dir: Path | None = None      # where Run Reports last saved
+        self._viewer_logs: dict[str, list[float]] = {}  # 0.106: reports from phones and tablets, a minute's worth each
         self.sources = SourceManager(self.rec.decoder)
         self.sync_ais()
         self.nav = nav_mod.Navigator(self.rec.cfg)        # 0.57: navigation to a waypoint or along a route
@@ -643,8 +644,22 @@ class App:
                 perf_log.warning("server busy for %.0f ms (nothing could be answered meanwhile)", late)
 
     async def client_log(self, request):
-        """Slow moments, errors and performance snapshots reported by the Spyhop window."""
+        """Slow moments, errors and performance snapshots reported by the Spyhop window. 0.106: a phone's or tablet's
+        errors and blocked changes too (named by its device or address; at most 20 reports a minute each)."""
         b = await request.json()
+        if self.is_viewer(request):
+            who = request.remote or "?"
+            now = time.monotonic()
+            seen = [t for t in self._viewer_logs.get(who, []) if now - t < 60]
+            if len(seen) >= 20:
+                return json_ok()
+            self._viewer_logs[who] = seen + [now]
+            dev = self.sharing.device_of(request) or {}
+            name = f"{dev.get('name') or 'viewer'} ({sharing_mod.browser_name(request.headers.get('User-Agent', ''))}, {who})"
+            win = logging.getLogger("spyhop.viewer")
+            for e in (b.get("errors") or [])[:20]:
+                win.warning("%s: %s%s", name, str(e.get("message", ""))[:500], ("\n" + str(e["stack"])[:2000]) if e.get("stack") else "")
+            return json_ok()
         for e in (b.get("events") or [])[:50]:
             perf_log.warning("window busy for %s ms%s", e.get("ms"), f" ({e['what']})" if e.get("what") else "")
         win = logging.getLogger("spyhop.window")

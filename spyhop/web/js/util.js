@@ -198,9 +198,10 @@ export async function promptBox(title, label, value = '', okLabel = 'OK') {
 // ------------------------------------------------------------------ api
 // 0.53: in a view-only window (another device, Settings → Sharing on the laptop) only the requests the
 // server allows for viewers are sent: others fail quietly here (a change says once that it's view only)
-export const VIEW = { on: false, allowed: [], lastToast: 0, local: null };
-export function setViewer(allowed) {
+export const VIEW = { on: false, allowed: [], lastToast: 0, local: null, access: 'view', down: false, report: null };
+export function setViewer(allowed, access = 'view') {
   VIEW.on = true;
+  VIEW.access = access || 'view';
   VIEW.allowed = (allowed || []).map((s) => {
     const [m, p] = s.split(' ');
     const lit = (t) => t.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
@@ -213,10 +214,15 @@ export function viewerAllows(method, path) {
   const p = path.split('?')[0];
   return VIEW.allowed.some(([m, re]) => m === method && re.test(p));
 }
-export function viewOnlyToast() {
+// 0.106: why a change wasn't made on this device (and the laptop's log hears of it)
+export function viewOnlyToast(what = '') {
+  VIEW.report?.({ blocked: what || 'a change', why: VIEW.down ? 'not connected' : VIEW.access });
   if (Date.now() - VIEW.lastToast < 4000) return;
   VIEW.lastToast = Date.now();
-  toast('View only: data and settings are changed on the laptop running Spyhop.', 'info', 4000);
+  const msg = VIEW.down ? 'Not connected to the laptop: wait until the connection comes back, then try again.'
+    : VIEW.access === 'view' ? 'View only: tap “View only” at the top to ask the laptop for data entry.'
+      : `This device has ${VIEW.access === 'events' ? 'Events' : VIEW.access} access, which doesn’t include this (the laptop sets it in Settings → Sharing).`;
+  toast(msg, 'info', 5000);
 }
 export async function api(path, body, method) {
   const opts = { method: method || (body !== undefined ? 'POST' : 'GET'), headers: {} };
@@ -225,7 +231,7 @@ export async function api(path, body, method) {
     if (r) return r;
   }
   if (!viewerAllows(opts.method, path)) {
-    if (opts.method !== 'GET') viewOnlyToast();
+    if (opts.method !== 'GET') viewOnlyToast(`${opts.method} ${path.split('?')[0]}`);
     const err = new Error('view only'); err.handled = true; err.viewer = true; throw err;
   }
   if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }

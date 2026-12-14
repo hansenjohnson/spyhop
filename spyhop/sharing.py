@@ -55,6 +55,8 @@ ALLOWED = {
     ("GET", "/tiles/off/{name}/glyphs/{fontstack}/{range}"),
     # read-only work: running a report, the Error check, testing a rule (nothing is saved or changed)
     ("POST", "/api/reports/run"), ("POST", "/api/qc"), ("POST", "/api/rules/test"),
+    # 0.106: a phone's or tablet's page errors, and the changes it blocked, to the laptop's log
+    ("POST", "/api/client-log"),
     # 0.101: the images and their thumbnails (read only)
     ("GET", "/api/images/{kind}/{name}"),
 }

@@ -188,4 +188,73 @@ run('sharing', [
     if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
     try { execSync('pkill -f "[s]pyhop --data-dir /tmp/ui086_B"'); } catch {}
     } },
+  { name: 'A phone: why a tap does nothing, the connection banner, errors in the laptop’s log', server: '',
+    fn: async ({ b, T }) => {
+    const fs = require('fs');
+    const { devices } = require('playwright');
+    const L = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    L.setDefaultTimeout(8000);
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 6).join(' / ')); } };
+    const api = (pth, body) => L.evaluate(([pth, body]) => fetch(pth, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [pth, body]);
+    const logText = () => { try { return fs.readFileSync('/tmp/wsrdata/logs/spyhop.log', 'utf8'); } catch { return ''; } };
+    await L.goto('http://127.0.0.1:8765/'); await L.waitForTimeout(2000);
+    await api('/api/settings', { updates: { sharing_enabled: true, viewer_port: 8766 } }); await L.waitForTimeout(1500);
+    const V = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
+    V.setDefaultTimeout(8000);
+    await V.goto('http://127.0.0.1:8766/'); await V.waitForTimeout(2500);
+
+    await step('editing a cell on a view-only phone says why, and the laptop’s log hears of it', async () => {
+      await api('/api/tab/sightings/add', { prefill: { Species: 'Fin whale', Count: '1' } }); await V.waitForTimeout(800);
+      await V.evaluate(() => wsr.showTab('sightings')); await V.waitForTimeout(300);
+      const cell = V.locator('#pane-sightings tbody tr:first-child td[data-key=Count]');
+      await cell.tap(); await V.waitForTimeout(250); await cell.tap(); await V.waitForTimeout(250); await cell.dblclick(); await V.waitForTimeout(400);
+      const t = await V.locator('.toast').last().textContent();
+      if (!/View only: tap “View only”/.test(t)) throw new Error(t);
+      await V.waitForTimeout(11000);          // the page sends its reports every 10 s
+      if (!/spyhop\.viewer.*blocked on this device \(view\): edit sightings/.test(logText())) throw new Error('not in the log');
+    });
+
+    await step('the Lost connection banner is at the bottom and lets taps through to View only', async () => {
+      await V.evaluate(() => import('/static/js/viewer.js').then((m) => m.connectionBanner(wsr, true)));
+      await V.waitForTimeout(200);
+      const bb = await V.locator('#conn-banner').boundingBox(), vh = V.viewportSize().height;
+      if (bb.y + bb.height < vh - 2) throw new Error(`banner at y=${bb.y}`);
+      if (await V.locator('#conn-banner').evaluate((e) => getComputedStyle(e).pointerEvents) !== 'none') throw new Error('banner takes taps');
+      await V.locator('#sf-viewer').tap(); await V.waitForTimeout(500);
+      if (!/Enter data from this device\?/.test(await V.locator('.modal').textContent())) throw new Error('no dialog');
+      await V.locator('.modal-buttons button').first().click(); await V.waitForTimeout(300);
+      await V.evaluate(() => { wsr.S.config.lastToast = 0; });
+      await V.evaluate(() => import('/static/js/util.js').then((m) => { m.VIEW.lastToast = 0; m.viewOnlyToast('test'); }));
+      if (!/Not connected to the laptop/.test(await V.locator('.toast').last().textContent())) throw new Error('not-connected message');
+      await V.evaluate(() => import('/static/js/viewer.js').then((m) => m.connectionBanner(wsr, false)));
+    });
+
+    await step('an Events phone: a tap on a locked control says its access doesn’t include it', async () => {
+      await V.evaluate(() => fetch('/viewer/request', { method: 'POST', body: JSON.stringify({ name: 'Deck phone' }) }));
+      await L.waitForTimeout(800);
+      const pend = (await api('/api/bootstrap')).sharing.pending[0];
+      await L.keyboard.press('Escape').catch(() => {});
+      await api('/api/sharing/device', { action: 'approve', id: pend.id, access: 'events', name: 'Deck phone' });
+      await V.waitForTimeout(3500); await V.goto('http://127.0.0.1:8766/'); await V.waitForTimeout(2500);
+      if (await V.locator('#pane-sightings .toolbar button.primary').isVisible()) throw new Error('Sightings Add row shown');
+      let btn = null;
+      for (const tab of ['survey', 'marks', 'settings', 'overlays']) {
+        await V.evaluate((t) => wsr.showTab(t), tab); await V.waitForTimeout(500);
+        const c = V.locator(`#pane-${tab} .view-locked:visible`);
+        if (await c.count()) { btn = c.first(); break; }
+      }
+      if (!btn) throw new Error('nothing locked found');
+      const box = await btn.boundingBox();
+      await V.evaluate(() => import('/static/js/util.js').then((m) => { m.VIEW.lastToast = 0; }));
+      await V.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); await V.waitForTimeout(400);
+      const t = await V.locator('.toast').last().textContent();
+      if (!/Events access, which doesn’t include this/.test(t)) throw new Error(t);
+    });
+
+    await step('a page error on the phone goes to the laptop’s log, with the device', async () => {
+      await V.evaluate(() => setTimeout(() => { throw new Error('phone test error 106'); }, 0));
+      await V.waitForTimeout(11500);
+      if (!/spyhop\.viewer.*\(Safari on iPhone.*phone test error 106/.test(logText())) throw new Error(logText().split('\n').filter((l) => /viewer/.test(l)).slice(-3).join(' | '));
+    });
+  } },
 ]);
