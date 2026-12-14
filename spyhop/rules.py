@@ -78,9 +78,13 @@ def kind(col: dict | None) -> str | None:
 
 
 def linking(table: str) -> list[str]:
-    """0.71: the template's tables with a link column that points at this table."""
-    return [k for k in schema.CUSTOM if any(c.get("custom_type") in ("link", "links") and (c.get("target") or "sightings") == table
-                                             for c in schema.TABS[k]["columns"])]
+    """0.71: the template's tables with a link column that points at this table. 0.101: and Images (an image shows
+    one row of any data table)."""
+    out = [k for k in schema.CUSTOM if any(c.get("custom_type") in ("link", "links") and (c.get("target") or "sightings") == table
+                                           for c in schema.TABS[k]["columns"])]
+    if table in schema.row_tabs() and "images" in schema.TABS:
+        out.append("images")
+    return out
 
 
 def columns(table: str) -> list[dict]:
@@ -303,6 +307,12 @@ class LinkCounter:
             if o:
                 self.resights.setdefault(o, []).append(n)
         self.link_resights = link_resights
+        # 0.101: the images showing each row (their LinkedTab and LinkedRowID)
+        self.images: dict = {}
+        for r in tables.get("images") or []:
+            if r.get("LinkedTab") and r.get("LinkedRowID"):
+                k = (r["LinkedTab"], r["LinkedRowID"])
+                self.images[k] = self.images.get(k, 0) + 1
         # 0.84: the Effort rows in time order, for a sighting's effort in force
         from .recorder import parse_time
         eff = []
@@ -324,6 +334,8 @@ class LinkCounter:
         return self.eff_v[i] if i >= 0 else ""
 
     def count(self, table: str, row: dict, frm: str) -> int:
+        if frm == "images":                                          # 0.101
+            return self.images.get((table, row.get("RowID")), 0)
         key = "SightNo" if table == "sightings" else schema.TABS[table].get("seq")
         n = str(row.get(key) or "").strip()
         if not n:

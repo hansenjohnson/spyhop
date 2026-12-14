@@ -21,7 +21,7 @@ import re
 
 from . import schema
 
-BUILTIN = {"sightings", "effort", "events", "marks", "recordings", "summary", "survey", "settings", "tools"}
+BUILTIN = {"sightings", "effort", "events", "marks", "recordings", "images", "summary", "survey", "settings", "tools"}
 STANDARD_KEYS = {"RowID", "DateTime", "PlatformLat", "PlatformLon", "VesHdg", "Notes", "Event", "Voice", "Map"}
 TYPES = ("text", "int", "float", "choice", "multi", "bool", "time", "lat", "lon", "link", "links", "derived")
 TYPE_LABELS = {"text": "Text", "int": "Whole number", "float": "Number", "choice": "One of a list", "multi": "Several of a list",
@@ -217,11 +217,11 @@ def preset(key: str) -> dict:
 #   fixed     internal ones the designer doesn't show (RowID, VesHdg, Voice, Map)
 # A tables.json item {"key": "sightings", "builtin": true, "columns": [...]} holds them, in their order; it's left
 # out of the file when it's the same as the default.
-EDITABLE = ("sightings", "effort", "events", "recordings")
+EDITABLE = ("sightings", "effort", "events", "recordings", "images")
 DATA_EDITABLE = ("sightings", "effort")          # those with Default columns, Mandatory and watch positions
 # 0.70.3: Events and Recordings: their columns can be relabelled, and columns added: Events shows the column of that
 # name from each event table ("pulled"); Recordings stores its custom columns in the recordings CSV
-DERIVED_EDITABLE = ("events", "recordings")
+DERIVED_EDITABLE = ("events", "recordings", "images")      # 0.101: Images like Audio
 FIXED_COLS = {"RowID", "VesHdg", "Voice", "Map"}
 CORE = {"sightings": ("SightNo", "DateTime", "PlatformLat", "PlatformLon", "Species", "Count", "SigLat", "SigLon", "Notes"),
         "effort": ("DateTime", "PlatformLat", "PlatformLon", "Effort", "Notes")}
@@ -473,7 +473,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
             problems.append(f"{where}: the key “{key}” is used by another table.")
         keys.add(key)
         file = re.sub(r"[^a-z0-9_-]", "", str(t.get("file") or key).lower())[:30] or key
-        if file in files or file in ("sightings", "effort", "events", "track", "metadata", "nmea", "recordings", "audio", "template", "tables"):
+        if file in files or file in ("sightings", "effort", "events", "track", "metadata", "nmea", "recordings", "audio", "images", "template", "tables"):
             problems.append(f"{where}: the file name part “{file}” is taken.")
         files.add(file)
         num = t.get("number") if isinstance(t.get("number"), dict) else {}

@@ -5035,7 +5035,7 @@ def test_backups_to_a_drive_and_pulled_by_a_device(tmp_path):
     from aiohttp.test_utils import TestClient, TestServer
     from spyhop import backups, sharing
     from spyhop.server import App
-    assert backups.clean_drive({"every_min": 7, "keep": 0, "on": 1}) == {"on": True, "folder": "", "every_min": 15, "keep": 1, "audio": True}
+    assert backups.clean_drive({"every_min": 7, "keep": 0, "on": 1}) == {"on": True, "folder": "", "every_min": 15, "keep": 1, "audio": True, "images": True}
     assert backups.clean_pull({"address": "192.168.1.5:8766/", "every_min": 0})["address"] == "http://192.168.1.5:8766"
     assert backups.clean_pull({"every_min": 0})["every_min"] == 0
     a = App(tmp_path / "a")

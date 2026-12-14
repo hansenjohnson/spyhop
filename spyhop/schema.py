@@ -229,6 +229,42 @@ TABS = {
             col("Map", "bool", "Map", default="1", width=40, help=MAP_HELP),
         ],
     },
+    # 0.101: one row per image (a photo from a device's camera, or a file added); the files are in the survey
+    # folder's images folder (images/, images/thumbs/, images/deleted/). Rows come only from uploads
+    # (POST /api/images/add); its Row links it to one row of a data table.
+    "images": {
+        "title": "Images",
+        "file": "images",
+        "marker": True,
+        "seq": "ImageNo",
+        "prefix": "image_",
+        "columns": COMMON_HEAD + [
+            col("ImageNo", "seq", "No", width=50, help="Image number (image_N outside the table)."),
+            col("DateTime", "datetime", "Time", auto=True, readonly=True,
+                help="When the image was taken: the laptop's clock when it arrived from a camera (or when it was taken, for one sent later), or the image's own time for a file added."),
+            col("File", "text", "Image", readonly=True, width=74, help="The image (select the row for a larger view). Its file is in the survey folder's images folder."),
+            col("Row", "text", "Row", readonly=True, width=120, help="The row it shows (e.g. biopsy_3): select the image, then Change link… in its panel."),
+            col("Sighting", "text", "Sighting", readonly=True, width=80, help="The sighting its row links to, if any (through the row's own links)."),
+            col("Caption", "text", "Caption", width=200, help="What the image shows."),
+            col("TakenBy", "choice", "Taken by", list="crew", width=90, help="Who took it. List: Template → Dropdowns → Crew."),
+            col("Device", "text", "Device", readonly=True, width=90, help="The device that sent it (the laptop, or a shared device's name)."),
+            col("CaptureTime", "text", "Camera time", readonly=True, width=150, help="The time in the image itself (its EXIF), by the device's or camera's own clock."),
+            {**col("PlatformLat", "lat", "PlatformLat", readonly=True, help="Platform latitude when it was taken."), "hidden_by_default": True},
+            {**col("PlatformLon", "lon", "PlatformLon", readonly=True, help="Platform longitude when it was taken."), "hidden_by_default": True},
+            col("Width", "int", "Width", readonly=True, width=60, help="Width of the stored image (px)."),
+            col("Height", "int", "Height", readonly=True, width=60, help="Height of the stored image (px)."),
+            col("SizeKB", "int", "Size (KB)", readonly=True, width=70, help="Size of the stored image file."),
+            {**col("Camera", "text", "Camera", readonly=True, width=120, help="The camera or phone (EXIF make and model)."), "hidden_by_default": True},
+            col("Status", "text", "Status", readonly=True, width=110, help="ok · no row (not linked, or its row was deleted) · time from file date (the file had no capture time)."),
+            col("Notes", "text", "Notes", width=200, help="Free-text notes."),
+            col("Map", "bool", "Map", default="1", width=40, help=MAP_HELP),
+            col("LinkedTab", "text", "LinkedTab", hidden=True, readonly=True),
+            col("LinkedRowID", "text", "LinkedRowID", hidden=True, readonly=True),
+            col("ClientID", "text", "ClientID", hidden=True, readonly=True),
+            col("OrigName", "text", "OrigName", hidden=True, readonly=True),
+            col("TimeFrom", "text", "TimeFrom", hidden=True, readonly=True),
+        ],
+    },
     "marks": {
         "title": "Waypoints",
         "marker": True,
@@ -254,6 +290,7 @@ MARKER_POS = {
     "events": [("PlatformLat", "PlatformLon")],   # 0.93: always the platform position (0.92: Map from)
     "marks": [("Lat", "Lon")],
     "recordings": [("PlatformLat", "PlatformLon")],
+    "images": [("PlatformLat", "PlatformLon")],
 }
 # 0.64: the tables a voice recording can make a row in (0.68: and every custom table; see voice_tabs())
 DATA_TABS = ("sightings", "effort")
@@ -421,7 +458,7 @@ BASE_COLUMNS: dict | None = None      # 0.69: Sightings and Effort before any te
 def _finish():
     global BASE_COLUMNS
     _mark_base()
-    BASE_COLUMNS = {k: __import__("copy").deepcopy(TABS[k]["columns"]) for k in ("sightings", "effort", "events", "recordings")}
+    BASE_COLUMNS = {k: __import__("copy").deepcopy(TABS[k]["columns"]) for k in ("sightings", "effort", "events", "recordings", "images")}
 
 
 try:                                    # tables.py imported first (it imports this): it calls _finish() at its end

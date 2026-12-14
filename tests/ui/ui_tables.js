@@ -51,7 +51,7 @@ run('tables', [
       await api('/api/survey/start', { name: 'U68', meta: { platform_name: 'V', platform_type: 'Shipboard', organization: 'O', chief_scientist: 'C', chief_scientist_email: '' } });
       await p.reload(); await p.waitForTimeout(2500);
       const tabs = await p.locator('#tabs button[data-tab]').evaluateAll((bs) => bs.map((x) => x.dataset.tab));
-      if (tabs.join('|') !== 'sightings|effort|other_events|drones|blow|events|recordings') throw new Error(tabs.join('|'));
+      if (tabs.join('|') !== 'sightings|effort|other_events|drones|blow|events|recordings|images') throw new Error(tabs.join('|'));
       for (const k of ['other_events', 'events']) if (!(await p.locator(`#tabs button.tab-divider[data-tab=${k}]`).count())) throw new Error(`no divider at ${k}`);
       if (!(await p.locator('#tabs button.tab-g-rec[data-tab=events]').count())) throw new Error('events color');
     });
@@ -295,7 +295,7 @@ run('tables', [
       await p.selectOption('#tables-preset', 'casts'); await p.click('#tables-add-preset'); await p.waitForTimeout(400);
       if (await p.locator('.modal').count()) { await p.click('.modal-buttons button.primary'); await p.waitForTimeout(400); }
       const items = await p.locator('#pane-tablesconfig .tbl-item.builtin-tab').evaluateAll((xs) => xs.map((x) => x.dataset.key));
-      if (items.join('|') !== 'sightings|effort|events|recordings') throw new Error(items.join('|'));
+      if (items.join('|') !== 'sightings|effort|events|recordings|images') throw new Error(items.join('|'));
       await p.click('#pane-tablesconfig .tbl-item.builtin-tab[data-key=events] .tbl-name'); await p.waitForTimeout(300);
       await p.locator('#tbl-builtin tr[data-key=EventNo] .b-label').fill('Event ID');
       // 0.88: no "+ Column from the event tables" (0.70.3–0.87)
@@ -483,7 +483,7 @@ run('tables', [
       const head = (await p.locator('#sf-qc').innerText()).trim();
       if (!/^Check\b/.test(head)) throw new Error(head);
       const tabs = await p.locator('#tabs button').allInnerTexts();
-      if (!/^Audio/.test(tabs.at(-1).trim()) || tabs.some((t) => /Recordings/.test(t))) throw new Error(tabs.join('|'));
+      if (!/^Audio/.test(tabs.at(-2).trim()) || !/^Images/.test(tabs.at(-1).trim()) || tabs.some((t) => /Recordings/.test(t))) throw new Error(tabs.join('|'));
       await p.evaluate(() => wsr.showTab('events')); await p.waitForTimeout(400);
       if (await p.locator('#events-desc').count() || await p.locator('#pane-events th[data-key=Table]').count()) throw new Error('description or Table column');
       if (!/Made from Events/.test(await p.locator('#tabs button[data-tab=events]').getAttribute('title'))) throw new Error('tab title');

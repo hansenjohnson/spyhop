@@ -3,7 +3,7 @@
 A **template** is your team's data collection in one small file, so every computer records the same way: what Spyhop's **Template** tab holds (0.95). It holds:
 
 - the drop-down lists (species, event types, behaviors, cues, crew, effort, visibility, weather, and lists of your own) and the reticles
-- the tables: Sightings', Effort's, the Log's and Audio's columns as your team keeps them, and your own tables (Events, Drones, Photos…)
+- the tables: Sightings', Effort's, the Log's and Audio's columns as your team keeps them, and your own tables (Events, Drones, Photos…). The Images table (0.101) is Spyhop's own: whether it's used, and how images are kept, are each computer's settings, not the template's
 - the data settings: track point interval, magnetic variation, altitude unit, links to resights
 - the team's protocol: the rules checked by the Error check, the rules for combining resights, whether the survey monitored every species shown, the export tools' settings (`narwc_export`), and the keyboard shortcuts
 - and, if you choose, waypoints, routes and overlays

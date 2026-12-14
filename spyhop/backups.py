@@ -31,8 +31,8 @@ from pathlib import Path
 log = logging.getLogger("spyhop.backups")
 
 EXT = ".spyhop-survey.zip"
-DRIVE_DEFAULT = {"on": False, "folder": "", "every_min": 15, "keep": 20, "audio": True}
-PULL_DEFAULT = {"address": "", "token": "", "name": "", "folder": "", "every_min": 30, "keep": 20, "audio": True}
+DRIVE_DEFAULT = {"on": False, "folder": "", "every_min": 15, "keep": 20, "audio": True, "images": True}
+PULL_DEFAULT = {"address": "", "token": "", "name": "", "folder": "", "every_min": 30, "keep": 20, "audio": True, "images": True}
 EVERY = (0, 5, 10, 15, 30, 60, 120)          # minutes (0: only when asked; drive backups: not 0)
 DEVICE_COOKIE = "spyhop_device"
 
@@ -45,6 +45,7 @@ def clean_drive(d) -> dict:
     out["every_min"] = _every(d.get("every_min"), DRIVE_DEFAULT["every_min"], zero=False)
     out["keep"] = _keep(d.get("keep"))
     out["audio"] = d.get("audio") is not False
+    out["images"] = d.get("images") is not False      # 0.101
     return out
 
 
@@ -61,6 +62,7 @@ def clean_pull(d) -> dict:
     out["every_min"] = _every(d.get("every_min"), PULL_DEFAULT["every_min"], zero=True)
     out["keep"] = _keep(d.get("keep"))
     out["audio"] = d.get("audio") is not False
+    out["images"] = d.get("images") is not False      # 0.101
     return out
 
 
@@ -149,9 +151,9 @@ class Backups:
         m = max((f.stat().st_mtime_ns for f in files), default=0)
         return f"{sv['prefix']}:{len(files)}:{m}"
 
-    def package(self, audio: bool = True) -> Path:
+    def package(self, audio: bool = True, images: bool = True) -> Path:
         """A fresh package of the open survey, in its exports folder (the caller moves or sends it)."""
-        return self.rec.save_package(False, audio=audio, name=stamp_name(self.rec.survey["prefix"]))
+        return self.rec.save_package(False, audio=audio, name=stamp_name(self.rec.survey["prefix"]), images=images)
 
     # -- 1. to a drive
     async def backup_to_drive(self, why: str = "") -> dict:
@@ -169,7 +171,7 @@ class Backups:
             stamp = self.survey_stamp()
 
             def work():
-                src = self.package(d["audio"])
+                src = self.package(d["audio"], d.get("images", True))
                 dest = folder / src.name
                 tmp = dest.with_name(dest.name + ".part")
                 import shutil
@@ -286,7 +288,7 @@ class Backups:
             if not force and info.get("stamp") and info.get("stamp") == st.get("stamp"):
                 st["error"] = ""
                 return {"skipped": "Nothing has changed since the last backup."}
-            data = await self._get(f"/api/backup/pull?audio={'1' if p['audio'] else '0'}", p, raw=True)
+            data = await self._get(f"/api/backup/pull?audio={'1' if p['audio'] else '0'}&images={'1' if p.get('images', True) else '0'}", p, raw=True)
             if not isinstance(data, (bytes, bytearray)) or not data.startswith(b"PK"):
                 raise ValueError("The other Spyhop didn't send a backup.")
             prefix = re.sub(r"[^\w.-]", "_", info["survey"])

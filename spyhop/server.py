@@ -22,7 +22,7 @@ VIEWER_KEY = web.AppKey("viewer", bool)
 PERF_KEY = web.AppKey("perf", object)
 
 from .recorder import Recorder, ValueErrorMsg
-from . import awake, battery, net, __version__, diag, feeds, reports, routes, schema, templates, uninstall, updater
+from . import awake, battery, net, __version__, diag, feeds, images, reports, routes, schema, templates, uninstall, updater
 from .browser import find_chrome, html_to_pdf, PdfError
 from .sources import SourceManager, list_serial_ports, clean_path
 from .store import safe_name
@@ -787,12 +787,14 @@ class App:
         tab = request.match_info["tab"]
         if tab == "recordings":
             raise ValueErrorMsg("Audio rows are made with the record keys or Entry → Audio.")
+        if tab == "images":
+            raise ValueErrorMsg("Images rows are made by taking a photo (📷) or adding image files.")
         body = await request.json() if request.can_read_body else {}
         return json_ok(self.rec.new_row(tab, body.get("prefill"), body.get("lat"), body.get("lon")))
 
     async def tab_insert(self, request):
         tab = request.match_info["tab"]
-        if tab not in schema.TABS or tab == "recordings":
+        if tab not in schema.TABS or tab in ("recordings", "images"):
             raise ValueErrorMsg("Unknown table.")
         if schema.TABS[tab].get("derived"):
             raise ValueErrorMsg("Events are made from the event tables: insert the row in its own table.")
@@ -934,7 +936,8 @@ class App:
     # ---- survey packages (0.36): <survey>.spyhop-survey.zip
     async def survey_package_save(self, request):
         body = await request.json() if request.can_read_body else {}
-        dest = await asyncio.get_running_loop().run_in_executor(None, self.rec.save_package, bool(body.get("logs")))
+        dest = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: self.rec.save_package(bool(body.get("logs")), images=body.get("images") is not False))
         return json_ok(name=dest.name, path=str(dest), size=dest.stat().st_size, url=f"/api/download/{quote(dest.name)}")
 
     async def survey_package_open(self, request):
@@ -1006,7 +1009,8 @@ class App:
         if self.rec.survey is None:
             raise ValueErrorMsg("No survey is open: there's nothing to back up.")
         audio = request.query.get("audio", "1") != "0"
-        p = await asyncio.get_running_loop().run_in_executor(None, self.backups.package, audio)
+        imgs = request.query.get("images", "1") != "0"               # 0.101
+        p = await asyncio.get_running_loop().run_in_executor(None, self.backups.package, audio, imgs)
         data = p.read_bytes()
         p.unlink(missing_ok=True)
         if self.is_viewer(request):
@@ -1094,6 +1098,75 @@ class App:
                 out.append({"sightno": row.get("SightNo", ""), "rows": [g.get("SightNo", "") for g in grp],
                             "how": [{"what": k, "value": v, "from": f, "why": w} for k, (v, f, w) in how.items()]})
         return json_ok(groups=out)
+
+    # ---------------------------------------------------------------- 0.101: images (spyhop/images.py)
+    def _image_device(self, request) -> tuple[str, list[str] | None]:
+        """Who sends an image: ("laptop", None), or a shared device's name and the tables it may edit."""
+        if not self.is_viewer(request):
+            return "laptop", None
+        dev = self.sharing.device_of(request) or {}
+        return (dev.get("name") or "a device"), sharing_mod.tabs_for(self.sharing.access_of(request))
+
+    def _image_link_allowed(self, tabs: list[str] | None, tab: str, row: str):
+        if tabs is None or not tab:
+            return
+        link = images.link_target(self.rec, tab, row)
+        if link and link[0] not in tabs:
+            title = schema.TABS.get(link[0], {}).get("title", link[0])
+            raise ValueErrorMsg(f"This device can't add images to {title} rows (its access is set in Settings → Sharing on the laptop).")
+
+    async def images_add(self, request):
+        """Multipart: image (JPEG), thumb (JPEG), meta (JSON). Read as a stream, at most images.MAX_BYTES."""
+        if not self.rec.cfg.settings.get("images"):
+            raise ValueErrorMsg(images.OFF_MSG)
+        parts: dict[str, bytes] = {}
+        reader = await request.multipart()
+        limit = {"image": images.MAX_BYTES, "thumb": images.MAX_THUMB, "meta": 256 * 1024}
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            name = part.name or ""
+            if name not in limit:
+                await part.release()
+                continue
+            buf = bytearray()
+            while True:
+                chunk = await part.read_chunk(256 * 1024)
+                if not chunk:
+                    break
+                buf += chunk
+                if len(buf) > limit[name]:
+                    raise ValueErrorMsg(f"That image is larger than {images.MAX_BYTES // 1024 ** 2} MB." if name == "image" else "Too large.")
+            parts[name] = bytes(buf)
+        if "image" not in parts or "thumb" not in parts:
+            raise ValueErrorMsg("The image or its thumbnail is missing.")
+        try:
+            meta = json.loads((parts.get("meta") or b"{}").decode("utf-8"))
+        except ValueError:
+            raise ValueErrorMsg("The image's details can't be read.") from None
+        if not isinstance(meta, dict):
+            meta = {}
+        device, tabs = self._image_device(request)
+        if tabs is not None and "images" not in tabs:
+            raise ValueErrorMsg("This device can't add images (its access is set in Settings → Sharing on the laptop).")
+        self._image_link_allowed(tabs, str(meta.get("link_tab") or ""), str(meta.get("link_row") or ""))
+        return json_ok(images.add(self.rec, meta, parts["image"], parts["thumb"], device))
+
+    async def images_link(self, request):
+        b = await request.json()
+        _, tabs = self._image_device(request)
+        self._image_link_allowed(tabs, str(b.get("tab") or ""), str(b.get("row") or ""))
+        return json_ok(row=images.relink(self.rec, str(b.get("id") or ""), str(b.get("tab") or ""), str(b.get("row") or "")))
+
+    async def images_file(self, request):
+        p = images.file_path(self.rec, request.match_info["name"], thumb=request.match_info.get("kind") == "thumb")
+        if p is None:
+            raise web.HTTPNotFound()
+        return web.FileResponse(p, headers={"Cache-Control": "private, max-age=86400"})
+
+    async def images_status(self, request):
+        return json_ok(images.status(self.rec))
 
     async def download(self, request):
         name = request.match_info["name"]
@@ -1195,7 +1268,7 @@ class App:
 
     async def save_shortcuts(self, request):
         b = await request.json()
-        tabs = {k: {c["key"] for c in v["columns"]} for k, v in schema.TABS.items() if k != "recordings"}
+        tabs = {k: {c["key"] for c in v["columns"]} for k, v in schema.TABS.items() if k not in ("recordings", "images")}
         try:
             self.rec.cfg.save_shortcuts(b.get("rows") or [], tabs)
         except ValueError as e:
@@ -2293,6 +2366,10 @@ class App:
         r.add_post("/api/backups/pull/{what}", self.backups_pull_action)
         r.add_post("/api/export", self.export)
         r.add_get("/api/download/{name}", self.download)
+        r.add_post("/api/images/add", self.images_add)                 # 0.101
+        r.add_post("/api/images/link", self.images_link)
+        r.add_get("/api/images/{kind:file|thumb}/{name}", self.images_file)
+        r.add_get("/api/images/status", self.images_status)
         r.add_get("/api/narwc/info", self.narwc_info)                # Template → NARWC (0.96; not for viewers: sharing.ALLOWED)
         r.add_get("/api/resights/combined", self.resights_combined)
         r.add_post("/api/settings", self.settings)

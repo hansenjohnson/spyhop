@@ -350,7 +350,7 @@ def without_colors(rows) -> list[dict]:
     """A list's rows without their colors, groups and Shown ticks, to tell whether anything else changed."""
     return [{k: str(v or "").strip() for k, v in r.items() if k not in COLOR_COLUMNS} for r in rows or []]
 SHORTCUT_VERBS = {"add", "tab", "record"}  # verbs that take ":<argument>" (record: 0.64, voice)
-SHORTCUT_ACTIONS = {"add-current", "add-resight", "toggle-effort", "undo", "redo", "next-tab", "prev-tab",
+SHORTCUT_ACTIONS = {"add-current", "add-resight", "image", "toggle-effort", "undo", "redo", "next-tab", "prev-tab",
                     "center-vessel", "toggle-log", "max-log", "measure",
                     "toggle-map", "max-map", "toggle-util", "max-util"}      # 0.62: the map and Survey/Tools/Settings panes
 _COLOR = re.compile(r"^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z]{3,30})$")
@@ -505,6 +505,11 @@ DEFAULT_SETTINGS = {
     "event_log": "auto",            # 0.78: the Log tab (Events before): auto (two or more event tables), show, hide; 0.80: shared
     "entry_tab": False,             # 0.86: the Entry tab (Entry → Audio), off by default (Settings → Audio)
     "audio": True,                  # 0.80: audio recording (Settings → Audio, the Audio table, Entry → Audio); off: none of them
+    # 0.101: images (photos from a device's camera, or files added): the Images table, Settings → Images, the 📷 buttons
+    "images": False,                # off: none of them (a survey's images and its CSV are kept)
+    "images_size": "large",         # large (2560 px long edge) | medium (1600 px) | original (the file as it is, up to 40 MB)
+    "images_quality": 0.85,         # JPEG quality of a resized image (0.6–0.95)
+    "images_caption": True,         # ask for a caption after each photo
     "tracker_stale_min": 30,        # 0.55: a satellite tracker's marker is greyed out when its last fix is older (min)
     "qc_auto_minutes": 0,           # 0.52: run the Error check every N minutes (1–30) during a survey; 0: off
     # 0.57: navigation to a waypoint or along a route (nav.py; Settings → General → Navigation)
@@ -1234,7 +1239,7 @@ class Config:
                 problems.append(f"Row {i}: “{action or '(none)'}” isn't an action Spyhop knows.")
             if verb == "add" and tabs is not None and arg not in tabs:
                 problems.append(f"Row {i}: there's no {arg} table to add a row to.")
-            if verb == "record" and arg not in RECORD_TARGETS and not (tabs and arg in tabs and arg not in ("marks", "recordings")):
+            if verb == "record" and arg not in RECORD_TARGETS and not (tabs and arg in tabs and arg not in ("marks", "recordings", "images")):
                 problems.append(f"Row {i}: record:{arg} — record:sightings, record:effort, record:events (Events), "
                                 f"record:<one of the template's tables> or record:note.")
             if prefill:
@@ -1436,6 +1441,17 @@ class Config:
             raise ValueError("The altitude unit is ft or m.")
         if updates and "audio" in updates:
             updates = {**updates, "audio": bool(updates["audio"])}
+        for k in ("images", "images_caption"):                          # 0.101
+            if updates and k in updates:
+                updates = {**updates, k: bool(updates[k])}
+        if updates and "images_size" in updates and updates["images_size"] not in ("large", "medium", "original"):
+            raise ValueError("The stored size is large, medium or original.")
+        if updates and "images_quality" in updates:
+            try:
+                q = float(updates["images_quality"])
+            except (TypeError, ValueError):
+                raise ValueError("The JPEG quality is a number from 0.6 to 0.95.") from None
+            updates = {**updates, "images_quality": min(0.95, max(0.6, q))}
         if updates and "backup_drive" in updates:
             from .backups import clean_drive
             updates = {**updates, "backup_drive": clean_drive(updates["backup_drive"])}

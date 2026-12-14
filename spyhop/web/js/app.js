@@ -13,6 +13,7 @@ import { Navigation } from './nav.js';
 import { Replay } from './replay.js';
 import { Reminders } from './reminders.js';
 import { VoiceUI } from './voice.js';
+import { Images } from './images.js';
 import { Links, isLink } from './links.js';
 import { TablesEditor } from './tables_ui.js';
 import { ReportsTool } from './reports.js';
@@ -40,6 +41,7 @@ class App {
     await this.load();
     setupViewer(this);            // 0.53: a view-only window on another device
     this.voice = new VoiceUI(this);               // 0.64 (before the layout: the Recordings toolbar uses it)
+    this.images = new Images(this);               // 0.101
     this.links = new Links(this);                 // 0.65: custom tables' link cells and the Links panel
     this.tablesEditor = new TablesEditor(this);   // 0.65: Template → Tables
     this.buildLayout();
@@ -213,7 +215,7 @@ class App {
   // 0.65: the template's own tables (Template → Tables), after Effort (0.68)
   customTabs() { return Object.keys(this.S.schema.tabs).filter((k) => this.S.schema.tabs[k].custom); }
   dataTabs() {
-    return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings', 'marks'];
+    return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings', 'images', 'marks'];
   }
   // 0.64: the tables a row can be added to by hand or by a shortcut (not Recordings or Waypoints). 0.68:
   // Events is made from the tables whose rows are events; a row "for Events" goes to Events.
@@ -242,9 +244,10 @@ class App {
   }
   // 0.80: audio recording (Settings → General → Audio): off hides Settings → Audio, the Audio table and Entry → Audio
   audioOn() { return this.S?.config?.settings?.audio !== false; }
+  imagesOn() { return !!this.S?.config?.settings?.images; }      // 0.101
   // 0.86: the Entry tab (Entry → Audio: big record buttons) only when Settings → Audio says so (off by default)
   entryOn() { return this.audioOn() && !!this.S?.config?.settings?.entry_tab; }
-  topTabs() { return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings']; }     // custom (0.65), then Events and Recordings (made from the others: 0.68), after dividers
+  topTabs() { return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings', 'images']; }       // 0.101: Images     // custom (0.65), then Events and Recordings (made from the others: 0.68), after dividers
   tabGroups() {
     // 0.72: Survey, Settings, Tools, Entry. Survey holds the survey (Current: the pane called 'survey'; Saved) and
     // the template's data part (fixed during a survey: data collection, the lists, the tables) with using, saving
@@ -259,7 +262,7 @@ class App {
       ['tpl', 'Template', [['templates', 'Current'], ...(this.S?.viewer ? [] : [['tplonline', 'Online']]), ['datacollection', 'Configuration'], ['shortcuts', 'Shortcuts'],
         ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['rules', 'Rules'], ['tplresights', 'Resights'], ['reports', 'Reports'],
         ...(this.narwcShown() ? [['narwc', 'NARWC']] : [])]],
-      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ...(this.audioOn() ? [['voicesettings', 'Audio']] : []),
+      ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ...(this.audioOn() ? [['voicesettings', 'Audio']] : []), ...(this.imagesOn() && !this.S?.viewer ? [['imagesettings', 'Images']] : []),
         ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['backups', 'Backups'], ['guide', 'Guide'], ['about', 'About']]],
       ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary']]],
       ...(this.entryOn() ? [['entry', 'Entry', [['voice', 'Audio']]]] : [])];          // 0.64: ways of entering data (Focal follow, Scan later)
@@ -348,6 +351,7 @@ class App {
     $('#sf-stt').hidden = true;
     $('#sf-rec').hidden = $('#sf-backup').hidden = true;
     this.voice?.updateStatusBar();
+    this.images?.paint();                   // 0.101: images waiting to be sent
     // 0.63.1: no battery percentage in the status bar (the computer shows it); the warnings stay
     $('#sf-survey').addEventListener('click', () => this.showTab('survey'));
     $('#sf-viewer').hidden = !this.S.viewer;
@@ -363,11 +367,11 @@ class App {
     // the data pane: Sightings, Effort, Events
     const logShown = this.eventLogShown();        // 0.78: Settings → General → Tables → Log
     $('#tabs').replaceChildren(...this.topTabs().map((t) => el('button', {
-      role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), hidden: (t === 'events' && !logShown) || (t === 'recordings' && !this.audioOn()),
-      title: t === 'events' ? this.eventsDesc() + (combo(t) ? ` (${combo(t)})` : '') : combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Audio)' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
-      class: [(t === 'events' && logShown) || (t === 'recordings' && !logShown && this.audioOn()) || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
+      role: 'tab', 'data-tab': t, onclick: () => this.showTab(t), hidden: (t === 'events' && !logShown) || (t === 'recordings' && !this.audioOn()) || (t === 'images' && !this.imagesOn()),
+      title: t === 'events' ? this.eventsDesc() + (combo(t) ? ` (${combo(t)})` : '') : combo(t) || (t === 'recordings' ? 'Voice recordings (Entry → Audio)' : t === 'images' ? 'Photos and image files, one row each' : this.S.schema.tabs[t].custom ? this.customTabTitle(t) : ''),
+      class: [(t === 'events' && logShown) || (t === 'recordings' && !logShown && this.audioOn()) || (t === 'images' && !logShown && !this.audioOn() && this.imagesOn()) || t === this.customTabs()[0] ? 'tab-divider' : '', this.S.schema.tabs[t].custom ? 'custom-tab' : '',
         // 0.67: a color for each group: the built-in tables, the template's tables, what's made from them (0.68: Events and Recordings)
-        t === 'recordings' || t === 'events' ? 'tab-g-rec' : this.S.schema.tabs[t].custom ? 'tab-g-custom' : 'tab-g-core'].filter(Boolean).join(' ') },
+        t === 'recordings' || t === 'events' || t === 'images' ? 'tab-g-rec' : this.S.schema.tabs[t].custom ? 'tab-g-custom' : 'tab-g-core'].filter(Boolean).join(' ') },
       this.S.schema.tabs[t].title, el('span', { class: 'count', id: `count-${t}` }))));
     // Survey, Settings, Tools, Entry: each opens the tab of its own used last (Survey: Current with no survey open)
     $('#util-tabs').replaceChildren(
@@ -386,6 +390,7 @@ class App {
       const pane = el('div', { class: 'tab-pane', id: `pane-${t}` }, this.toolbar(t));
       (this.topTabs().includes(t) ? dataBody : utilBody).append(pane);
       this.grids[t] = new Grid(this, t, pane);
+      if (t === 'images' || this.rowTabs().includes(t)) this.images?.wireDrop(pane, t);     // 0.101: drop image files
     }
     this.voice?.updateBackupButtons();
     utilBody.append(...this.groupTabs().map(([k]) => k).filter((k) => !this.grids[k]).map((k) => el('div', { class: 'tab-pane scroll', id: `pane-${k}` })));
@@ -397,6 +402,7 @@ class App {
       const s = this.S.config.shortcuts.find((x) => x.action === action && !x.prefill);
       return s ? ` (${s.combo.replace('Mod', MOD)})` : '';
     };
+    if (tab === 'images' && this.images) return this.images.toolbar(this, tab);      // 0.101
     if (tab === 'recordings') {       // 0.64: made by the record keys; Notes and Obs can be edited (and undone)
       return el('div', { class: 'toolbar' },
         this.voice ? this.voice.recToolbarExtras(tab) : null,
@@ -451,6 +457,9 @@ class App {
     }
     if (this.rowTabs().includes(tab) && this.voice && !this.S.viewer && this.audioOn()) {     // 0.67.1: record a new row of this table (0.68: the template's tables too)
       bar.insertBefore(this.voice.recButton(tab), bar.children[1]);
+    }
+    if (this.rowTabs().includes(tab) && this.images && this.imagesOn() && this.images.canAdd() && this.canEdit(tab)) {    // 0.101: a photo of the selected row
+      bar.insertBefore(this.images.rowButton(tab), bar.children[1]);
     }
     if (tab === 'sightings') {
       bar.insertBefore(el('button', { id: 'btn-add-resight', disabled: true, onclick: () => this.addResight(),
@@ -775,7 +784,7 @@ class App {
   // ---------------------------------------------------------------- render
   renderAll() {
     for (const t of Object.keys(this.grids)) this.renderTab(t);
-    for (const t of ['sightings', 'events', 'marks', 'recordings']) this.map.drawMarkers(t);
+    for (const t of ['sightings', 'events', 'marks', 'recordings', 'images']) this.map.drawMarkers(t);
     this.map.drawTrack();
     this.map.loadOverlays(this.S.overlays);
     this.rendered = { fmt: this.S.config.settings.latlon_format, clock: this.clock() };
@@ -818,6 +827,7 @@ class App {
       qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), narwc: () => this.narwcTool.render(), guide: this.renderGuide, about: this.renderAbout,
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
       voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(),
+      imagesettings: () => this.images?.renderSettings($('#pane-imagesettings')),
       tablesconfig: () => this.tablesEditor?.render(), backups: () => this.backupsUI.render(),
       tplresights: this.renderTplResights, tplonline: this.renderTemplates }[tab];
     if (f) this.keepScroll($(`#pane-${tab}`), () => f.call(this));
@@ -939,7 +949,7 @@ class App {
   shown(tab) { return tab === this.dataTab || tab === this.utilTab; }
 
   showTab(tab, { reveal = true } = {}) {
-    if (!this.allTabs().includes(tab) || (tab === 'recordings' && !this.audioOn())) tab = 'sightings';
+    if (!this.allTabs().includes(tab) || (tab === 'recordings' && !this.audioOn()) || (tab === 'images' && !this.imagesOn())) tab = 'sightings';
     const inData = this.topTabs().includes(tab);
     if (!inData && this.utilTab === 'route' && tab !== 'route') this.planner.hide();
     this.tab = tab;
@@ -977,6 +987,7 @@ class App {
     this.map?.focusRow(tab, id);
     if (tab === 'sightings') this.updateResightButton();
     if (tab === 'recordings') this.voice?.showRecording(id);           // 0.64: its panel
+    if (tab === 'images') this.images?.show(id);                       // 0.101: its panel
     this.links?.onSelect(tab, id);                                     // 0.65: the Links panel, the tint
   }
 
@@ -1055,6 +1066,11 @@ class App {
         this.reportsTool.onData(m.tab);
         // 0.65: link chips and Details show other tables' rows: draw the tables that show this one
         if (m.tab === 'recordings') for (const k of [...this.rowTabs(), 'events']) this.grids[k]?.render();   // 0.67.1: their ▶
+        if (m.tab === 'images') {                             // 0.101: their 📷, the Links panel, the image's panel
+          for (const k of this.rowTabs()) this.grids[k]?.render();
+          this.images?.show(this.grids.images?.sel?.id);
+          this.links?.renderPanel();
+        }
         if (this.customTabs().length) {
           const show = this.S.schema.tabs[m.tab]?.custom ? this.customTabs().filter((k) => k !== m.tab) : m.tab === 'sightings' ? this.customTabs() : [];
           for (const k of show) this.renderTab(k);
@@ -1322,13 +1338,13 @@ class App {
   }
 
   async saveSettings(updates, quiet = false) {
-    const netWas = this.netMode(), narwcWas = this.narwcShown(), logWas = this.eventLogShown(), audioWas = this.audioOn(), entryWas = this.entryOn();
+    const netWas = this.netMode(), narwcWas = this.narwcShown(), logWas = this.eventLogShown(), audioWas = this.audioOn(), entryWas = this.entryOn(), imagesWas = this.imagesOn();
     Object.assign(this.S.config.settings, updates);
     if (this.netMode() !== netWas) this.applyNet();          // 0.74 (the broadcast then finds it unchanged)
     this.refreshFormats();
     this.updateStatus();
     try { await api('/api/settings', { updates }); } catch { if (!quiet) this.reload(); return; }
-    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn() || entryWas !== this.entryOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Log
+    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn() || entryWas !== this.entryOn() || imagesWas !== this.imagesOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Log; 0.101: Images
   }
 
   // column order and widths: saved one after another, and while a save is on its way a settings
@@ -1722,16 +1738,18 @@ class App {
     const sv = this.S.survey;
     if (!sv) return;
     const logs = el('input', { type: 'checkbox', id: 'pkg-logs' });
+    const imgs = el('input', { type: 'checkbox', id: 'pkg-images', checked: true });
     const ok = await modal({ title: 'Save survey package', body: el('div', {},
       el('p', {}, `Saves “${sv.prefix}” as `, el('span', { class: 'mono' }, `${sv.prefix}.spyhop-survey.zip`),
         ': its tables, survey details, instrument readings and the template it was recorded with, ready to open in Spyhop on another computer (Survey → Saved → Open Survey Package…). ',
         sv.active ? 'The survey is still active: the package holds it as it is now.' : ''),
       el('label', { class: 'check' }, logs, el('span', {}, 'Include the raw NMEA logs (they can be large)')),
+      (this.S.tables.images?.rows || []).length ? el('label', { class: 'check' }, imgs, el('span', {}, 'Include the images')) : null,     // 0.101
       el('p', { class: 'hint help' }, 'Exports aren’t included. For analysis, use Export Data instead.')),
     buttons: [{ label: 'Cancel', value: false }, { label: 'Save', value: true, primary: true }] });
     if (!ok) return;
     let r;
-    try { r = await api('/api/survey/package/save', { logs: logs.checked }); } catch { return; }
+    try { r = await api('/api/survey/package/save', { logs: logs.checked, images: imgs.checked }); } catch { return; }
     const copy = await this.saveCopy(r, 'Save a copy of the survey package as');
     const mb = r.size > 1e6 ? `${(r.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(r.size / 1024))} KB`;
     await modal({ title: 'Survey package saved', body: el('div', {}, el('p', {}, `Saved ${r.name} (${mb}) in the survey’s exports folder.`), this.copyLine(copy)),
@@ -1785,6 +1803,7 @@ class App {
     const vb = this.S.voice?.backup || {};
     const mbs = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
     if ((this.S.tables.recordings?.rows || []).length) FORMATS.push(['audio', 'Voice recordings (audio)', `The recordings’ audio files and their details, in an audio folder${vb.clip_bytes ? ` (about ${mbs(vb.clip_bytes)})` : ''}.`]);
+    if ((this.S.tables.images?.rows || []).length) FORMATS.push(['images', 'Images (files)', 'The images and their details (EXIF, where each came from), in an images folder.']);    // 0.101
     if (vb.bytes) FORMATS.push(['audio_backup', 'Whole-survey audio backup', `The backup’s 10-minute files and continuous.csv (about ${mbs(vb.bytes)}).`]);
     // 0.96: the NARWC database file (0.76–0.95 Tools → NARWC), for a survey recorded with a template that has the NARWC export
     if (sv.narwc) FORMATS.push(['narwc', 'NARWC database file', `The survey in the North Atlantic Right Whale Consortium’s format (${(this.S.config.settings.narwc_export?.format || 'auto') === 'auto' ? 'the format the data suggest' : this.S.config.settings.narwc_export.format}), with its report (HTML and text), by the settings in Template → NARWC. Run Tools → Error check first: its NARWC group lists what the file would miss.`]);
@@ -1806,7 +1825,7 @@ class App {
       const n = Object.values(boxes).filter((b) => b.checked).length;
       const both = asSel.value === 'both' && boxes.html.checked;
       note.textContent = !n ? 'Choose at least one format.'
-        : n > 1 || boxes.csv.checked || boxes.narwc?.checked || boxes.audio?.checked || boxes.audio_backup?.checked || both ? 'The files are saved together in one zip file.' : 'Saved as a single file.';
+        : n > 1 || boxes.csv.checked || boxes.narwc?.checked || boxes.audio?.checked || boxes.images?.checked || boxes.audio_backup?.checked || both ? 'The files are saved together in one zip file.' : 'Saved as a single file.';
       const b = okBtn(); if (b) b.disabled = !n;
     };
     const body = el('div', { class: 'export-choices' },
@@ -2398,6 +2417,7 @@ class App {
       case 'add-current': this.addRow(this.rowTabs().includes(this.dataTab) || (this.dataTab === 'events' && this.eventTable()) ? this.dataTab : 'sightings', prefill, null, focus); break;      // 0.68: in Events, an Events row
       case 'record': if (this.audioOn()) this.voice?.press(arg); break;   // 0.64; 0.80: not with audio off
       case 'add-resight': this.addResight(focus); break;
+      case 'image': if (this.imagesOn()) this.images?.take(this.images.selectedLink()); break;     // 0.101
       case 'toggle-effort': this.toggleEffort(); break;
       case 'undo': this.undo(); break;
       case 'redo': this.redo(); break;
@@ -2519,6 +2539,13 @@ class App {
       .sort((a, b) => b[2] - a[2])
       .map(([n, w, tot]) => [fullName[n] && fullName[n] !== n ? `${n} (${fullName[n]})` : n, ...posKeys.map(([p]) => dur(w[p])), dur(tot)]);
 
+    // 0.101: the images, by the table of the row each shows
+    const imgBy = {};
+    for (const r of S.tables.images?.rows || []) {
+      const k = r.LinkedTab && r.Status !== 'no row' ? (S.schema.tabs[r.LinkedTab]?.title || r.LinkedTab) : '(no row)';
+      imgBy[k] = (imgBy[k] || 0) + 1;
+    }
+    const imgRows = Object.entries(imgBy).sort((a, b) => b[1] - a[1]);
     const sv = S.survey, meta = sv.meta || {};
     const fmtT = (iso) => { const t = iso && timeParts(iso, this.clock()); return t ? `${t.date} ${t.time} ${t.abbr}` : '—'; };
     const t0 = sv.start_time ? new Date(sv.start_time).getTime() : null;
@@ -2557,7 +2584,8 @@ class App {
         card('Sightings', groups.length), card('Number', groups.reduce((a, g) => a + g.number, 0)),
         card('Species', Object.keys(bySp).filter((k) => k !== '(unidentified)').length),
         card('Time on effort', fmtDuration(onSec), effortNow), card('On-effort distance', `${(onDist / div).toFixed(2)} ${unit}`, effortNow && st.tracking_enabled),
-        card('Track distance', `${(total / div).toFixed(2)} ${unit}`, !!st.tracking_enabled), card('Events', ev.length)),
+        card('Track distance', `${(total / div).toFixed(2)} ${unit}`, !!st.tracking_enabled), card('Events', ev.length),
+        (S.tables.images?.rows || []).length ? card('Images', S.tables.images.rows.length) : null),     // 0.101
       el('p', { class: 'hint' }, first ? `First record ${first.date} ${first.time} ${first.abbr}. ` : '',
         effortNow ? 'On effort now — counters marked ● are running. ' : '',
         'Distances come from the internal trackline, so they only count while tracking is on.'),
@@ -2577,6 +2605,8 @@ class App {
       el('h3', {}, 'North Atlantic right whale sightings'),
       riwhTable ? el('div', { class: 'table-scroll' }, riwhTable) : el('p', { class: 'hint' }, 'No North Atlantic right whales sighted.'),
       riwhTable ? el('p', { class: 'hint' }, riwhTotals) : null,
+      imgRows.length ? el('h3', {}, 'Images by table') : null,      // 0.101
+      imgRows.length ? tbl(['Table', 'Images'], imgRows) : null,
       el('h3', {}, 'Observers on watch'),
       obsRows.length ? tbl(['Observer', ...posKeys.map(([, l]) => l), 'Total'], obsRows) : el('p', { class: 'hint' }, `No observers logged on effort yet (${posKeys.map(([, l]) => l).join(' / ') || 'the watch positions'} in the Effort tab).`),
       obsRows.length ? el('p', { class: 'hint' }, `Time in each position while on effort (${ON_EFFORT.join(', ')}), from the Effort tab.`) : null,
@@ -3227,6 +3257,12 @@ class App {
             onchange: (e) => this.saveSettings({ audio: e.target.checked }) }),
           el('span', {}, 'Audio recording: record by voice, and keep a whole-survey backup if you like'))),
         el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and the ● Record buttons (and the Entry tab, if Settings → Audio shows it). Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. Kept on this computer.')),
+      this.S.viewer ? null : sec('Images',            // 0.101
+        el('div', { class: 'grid2 checks' },
+          el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'settings-images', checked: this.imagesOn(),
+            onchange: (e) => this.saveSettings({ images: e.target.checked }) }),
+          el('span', {}, 'Images: photos from a camera, or image files, each a row of the Images table'))),
+        el('p', { class: 'hint help' }, 'On, you get the Images table, Settings → Images, and 📷 buttons in the tables’ toolbars (a photo of the selected row); devices with Events or Full data entry can take photos too. Off, they’re hidden; images already added stay in their surveys. Kept on this computer.')),
       this.resightSection(sec, dnum, dchk),
       );
     for (const row of pane.querySelectorAll('label.row')) {
@@ -3355,7 +3391,7 @@ class App {
     return [
       ['add:sightings', 'Add a sighting'], ['add:effort', 'Add a conditions (effort) row'], ['add:events', 'Add an event'],
       ...this.customTabs().map((k) => [`add:${k}`, `Add a row to ${this.S.schema.tabs[k].title}`]),      // 0.65
-      ['add:marks', 'Add a waypoint'], ['add-current', 'Add a row to the data table in view'], ['add-resight', 'Add a resight of the selected sighting'],
+      ['add:marks', 'Add a waypoint'], ['add-current', 'Add a row to the data table in view'], ['add-resight', 'Add a resight of the selected sighting'], ['image', 'Take a photo of the selected row (Images)'],
       ['toggle-effort', 'Add an effort row that switches effort ON↔OFF'],
       ['record:sightings', 'Record a sighting (voice)'], ['record:effort', 'Record effort and conditions (voice)'],
       ['record:events', 'Record an event (voice)'], ['record:note', 'Record a note only (voice)'],

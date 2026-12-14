@@ -197,7 +197,7 @@ export class MapView {
     this.layers.lines = L.layerGroup();
     this.layers.fidlines = L.layerGroup();
     this.layers.relines = L.layerGroup();
-    for (const tab of ['sightings', 'events', 'marks', 'recordings']) this.markerLayers[tab] = L.layerGroup();
+    for (const tab of ['sightings', 'events', 'marks', 'recordings', 'images']) this.markerLayers[tab] = L.layerGroup();
     // 0.51: resights (their markers, the lines to them from the vessel and through them) as a layer of their own
     this.layers.resights = L.layerGroup();
     this.layers.imported = L.layerGroup();
@@ -218,6 +218,7 @@ export class MapView {
     overlays['Events'] = this.markerLayers.events;
     overlays['Waypoints'] = this.markerLayers.marks;
     overlays['Audio'] = this.markerLayers.recordings;      // 0.64: a microphone at each recording's press
+    overlays['Images'] = this.markerLayers.images;         // 0.101: a camera at each image (off to start with)
     overlays['Imported overlays'] = this.layers.imported;
     overlays['Range rings'] = this.layers.rings;
     overlays['Graticule (lat/lon grid)'] = this.layers.graticule;
@@ -960,6 +961,7 @@ export class MapView {
       this._replayCounts = null;
       this.redrawData();
       this.drawMarkers('recordings');
+      this.drawMarkers('images');
       if (this.app.S.vessel) this.updateVessel(this.app.S.vessel);
       return;
     }
@@ -971,7 +973,7 @@ export class MapView {
         this._replayN = n;
       } else this.drawTrack();
       const counts = {};
-      for (const tab of ['sightings', 'events', 'recordings']) {
+      for (const tab of ['sightings', 'events', 'recordings', 'images']) {
         counts[tab] = (this.app.S.tables[tab]?.rows || []).filter((r) => this.shownAt(r.DateTime)).length;
         if (this._replayCounts?.[tab] !== counts[tab]) this.drawMarkers(tab);
       }
@@ -1185,11 +1187,36 @@ export class MapView {
     }
   }
 
+  // 0.101: a camera pin at each image, its thumbnail in the popup
+  drawImages(layer) {
+    const rows = this.app.S.tables.images?.rows || [];
+    const c = '#6a4c93';
+    const html = `<svg width="20" height="18" viewBox="0 0 20 18"><rect x="1" y="4" width="18" height="13" rx="3" fill="#fff" stroke="${c}" stroke-width="1.5"/>`
+      + `<path d="M6.5 4l1.5-2.5h4L13.5 4" fill="${c}"/><circle cx="10" cy="10.5" r="3.6" fill="none" stroke="${c}" stroke-width="1.6"/></svg>`;
+    for (const r of rows) {
+      const lat = parseFloat(r.PlatformLat), lon = parseFloat(r.PlatformLon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || r.Map === '0' || !this.shownAt(r.DateTime)) continue;
+      const m = L.marker([lat, lon], { icon: L.divIcon({ className: 'img-marker', iconSize: [20, 18], iconAnchor: [10, 9], html }),
+        title: `Image ${r.ImageNo}${r.Row ? ` · ${r.Row}` : ''}`, riseOnHover: true, opacity: this.isOld(r.DateTime) ? 0.4 : 1 }).addTo(layer);
+      m.bindPopup(() => {
+        const p = timeParts(r.DateTime, this.app.clock());
+        return el('div', { class: 'img-pop' }, el('b', {}, `Image ${r.ImageNo}`), el('br'),
+          el('img', { src: `/api/images/thumb/${encodeURIComponent(r.File)}`, alt: r.Caption || `Image ${r.ImageNo}`, class: 'img-pop-thumb',
+            onclick: () => this.app.images?.lightbox(r.RowID) }),
+          el('br'), `${p ? `${p.time} ${p.abbr}` : ''}${r.Row ? ` · ${r.Row}` : ''}`, r.Caption ? el('div', { class: 'hint' }, r.Caption) : null,
+          el('div', { class: 'pop-btns' }, el('button', { onclick: () => { this.app.showTab('images'); this.app.grids.images?.select(r.RowID); } }, 'Open')));
+      }, { minWidth: 180 });
+      this.markerIndex = this.markerIndex || {};
+      this.markerIndex[`images:${r.RowID}`] = m;
+    }
+  }
+
   drawMarkers(tab) {
     const layer = this.markerLayers[tab];
     if (!layer) return;
     layer.clearLayers();
     if (tab === 'recordings') { this.drawRecordings(layer); return; }
+    if (tab === 'images') { this.drawImages(layer); return; }
     if (tab === 'sightings') { this.layers.lines.clearLayers(); this.layers.fidlines.clearLayers(); this.layers.relines.clearLayers(); this.layers.resights.clearLayers(); }
     const byFid = {};
     const disp = this.app.S.config.display;

@@ -729,13 +729,34 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     # ---- events: 0.88: no duplicate check (0.40–0.87: the same event type and ID within 30 s): events of one type close
     # together are common (frames on two cameras); a team that wants one writes a rule
 
+    # ---- images (0.101): their files, the rows they show, their times
+    img_rows = [dict(r) for r in (rec.tables["images"].rows if "images" in rec.tables else [])]
+    if img_rows:
+        from . import images as _img
+        d = _img.folder(rec)
+        times = [t for t in (_t(r.get("DateTime", "")) for rows in (S, E) for r in rows) if t]
+        t0, t1 = (min(times), max(times)) if times else (None, None)
+        for r in img_rows:
+            il = f"Image {r.get('ImageNo') or '?'}"
+            if d is not None and r.get("File") and not (d / r["File"]).is_file():
+                add("error", "Image files", f"Its file {r['File']} isn't in the survey's images folder.", "images", r, "File", il)
+            if r.get("LinkedTab") and r.get("Status") == "no row":
+                add("info", "Image rows", "The row it showed has been deleted (Change link… in its panel links it to another).", "images", r, "Row", il)
+            if r.get("TimeFrom") == "file":
+                add("warning", "Image times", "Its time is the file's date (it has no capture time): check it.", "images", r, "DateTime", il)
+            dt, ct = _t(r.get("DateTime", "")), _img.capture_time(r)
+            if dt and ct and ct.tzinfo is not None and abs((dt - ct).total_seconds()) > _img.SLACK_S:
+                add("warning", "Image times", f"Its time differs from the camera's by {_fmt_dur(abs((dt - ct).total_seconds()))}: one of the clocks may be off.", "images", r, "DateTime", il)
+            if dt and t0 and (dt < t0 - timedelta(minutes=5) or dt > t1 + timedelta(minutes=5)):
+                add("warning", "Image times", "Its time is outside the survey's rows.", "images", r, "DateTime", il)
+
     # ---- rules (0.52: Template → Rules, the template's rules.csv)
     run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V, **X})      # 0.71: and the template's tables
     rec.__dict__.pop("_qc_coded", None)
     narwc_on = run_narwc(rec, add, lab, S, E)                                        # 0.77: the NARWC format's checks
 
     order = {"error": 0, "warning": 1, "info": 2}
-    tab_order = {"survey": 0, "sightings": 1, "effort": 2, "events": 3, "track": 4}
+    tab_order = {"survey": 0, "sightings": 1, "effort": 2, "events": 3, "track": 4, "images": 8}
     row_index = {r["RowID"]: i for rows in (S, E) for i, r in enumerate(rows) if r.get("RowID")}
     row_index.update({r["SrcRowID"]: i for i, r in enumerate(V) if r.get("SrcRowID")})
     issues = sorted(rep.issues, key=lambda x: (order[x["level"]], tab_order.get(x["tab"], 9),
@@ -864,6 +885,9 @@ CHECKS = [
     ("Resights linked", "Each ResNo names an existing sighting, timed before the resight and of the same species."),
     ("Glare bearings", "With Glare None, Gstart and Gend are NA; with any other glare they're given (an error if not), with a Gref, and are 0–360° (1–12 for clock bearings)."),
     ("Resight swim speeds", f"The animals don’t swim faster than {LIMITS['max_resight_kn']:g} kn from one sighting of them to the next (warning; positions from SigLat/SigLon, else the platform’s)."),
+    ("Image files", "Each image's file is in the survey's images folder."),
+    ("Image rows", "The row an image showed is still there (info)."),
+    ("Image times", "An image's time is from its capture (not the file's date), within two minutes of the camera's clock, and within the survey."),
     ("Rules", "Your team's rules (Template → Rules, part of the template): each row that breaks one is listed with the rule's level and message. The default rule: Num is at least Calves."),
     ("Relative bearings and the GPS course", "Shipboard surveys: a sighting's bearing relative to the bow (Ref R or C) "
      "when there was no heading sensor (NMEA HDT/HDG), so the vessel heading is the GPS course over ground, which can be far "

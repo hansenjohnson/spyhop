@@ -121,11 +121,15 @@ When there's no time to type, press **F9** (a sighting), **F10** (effort), **Shi
 
 With **speech to text** set up (once per computer, with internet: Settings → Audio → Speech to text → install the engine, download a model, tick *Transcribe recordings on this computer*), what you said is read into the row on the laptop itself, with no internet: "humpback, three, one calf, bearing two seven zero, two miles, travelling". Cells filled from speech are tinted orange until you check them: **Enter** keeps a value, or type over it. See [Voice recording](#voice-recording).
 
-### h. Enter data from other devices (optional)
+### h. Take photos (optional)
+
+With **Settings → General → Images** on, select a row and press **📷** in its table's toolbar: take a photo (on a phone or tablet) or choose an image, add a caption, and it's kept in the **Images** table, linked to that row. See [Images](#images).
+
+### i. Enter data from other devices (optional)
 
 A tablet on the back deck or a second laptop can join the survey over the vessel's Wi-Fi: **Settings → Sharing → Let other devices on this network connect**, then scan the QR code on the other device. It watches, view only, until you trust it: on the device tap **View only** in the status bar, name it and **Ask the laptop**; on the laptop **Approve** it with **Events** access (the template's tables: casts, drones, samples) or **Full** (every table, and starting and ending the survey). New rows still take their time and position from the laptop's GPS. On a metered network, set **Internet use** to Low data or No data first (see [Internet use](#internet-use)). See [Sharing with other devices](#sharing-with-other-devices).
 
-### i. End the survey and check for errors
+### j. End the survey and check for errors
 
 Open **Tools → Error check** and press **Run error check** (or click **Check** at the right of the data tables' tabs). It lists **errors** (must fix: blanks in columns that need a value, values that aren't in the lists, impossible numbers), **warnings** (probably wrong: a sighting beyond the visibility, positions on land, GPS jumps) and **notes** (worth a look). Your team's [rules](#rules) are checked too. **Show** takes you to the row. A GPS jump or gap has a **Fix** button, which marks that stretch with an ERROR row in the Effort table: the trackline is broken there and the stretch counts as off effort.
 
@@ -133,7 +137,7 @@ Then, in **Survey → Current**, press **End Survey…**. This adds the **End** 
 
 To review it, press **Replay Survey** (see [Replaying a survey](#replaying-a-survey)): the map plays the survey back while you correct the tables.
 
-### j. Summary, reports and export
+### k. Summary, reports and export
 
 - **Tools → Summary** (Ctrl/⌘+4): totals, survey details, species, observers, conditions and right whale sightings. **Save as HTML…** (with an interactive map) or **Save as PDF…**.
 - **Template → Reports** picks part of a table: choose the table, click the species or event types you want, pick the columns and any conditions, and **Export CSV…**, **HTML…** or **PDF…**. **Save report…** keeps it by name; **Run Reports…** saves all your saved reports at once. Reports work during the survey too.
@@ -142,7 +146,7 @@ To review it, press **Replay Survey** (see [Replaying a survey](#replaying-a-sur
 
 Your data are always on disk as plain CSV files in the survey's own folder (**Survey → Saved → Open Data Folder**), saved as you type, with a copy of the template the survey was started with.
 
-### k. Keep Spyhop up to date
+### l. Keep Spyhop up to date
 
 Spyhop doesn't look for updates by itself: check before a field season, or to get a fix, in **Settings → About → Updates → Check for updates**. **Install** it and restart Spyhop when it asks. Your data and settings aren't touched, and the old version is kept as a backup. It's best to update between surveys, with internet.
 
@@ -558,6 +562,40 @@ With **Record the whole survey as a backup** (Settings → Audio, off by default
 
 FLAC 16 kHz mono takes about 30–60 MB an hour, WAV about 115 MB. Spyhop warns when under 2 GB are left on the disk, and stops the backup (not the recordings of presses) under 500 MB. A crash loses at most the last few seconds: the files are written as they go.
 
+## Images
+
+Turn on **Settings → General → Images** (off by default; each computer's own setting). The **Images** table appears after Audio, **Settings → Images** sets how they're kept, and each data table's toolbar gets a **📷** button. Devices with **Events** or **Full** data entry (see [Devices that enter data](#devices-that-enter-data)) can take photos too.
+
+### Adding images
+
+- **📷 in a table's toolbar** (Sightings, Effort, the template's tables): a photo of the selected row. On a phone or tablet it opens the camera; on a laptop it chooses an image file.
+- **📷 Take photo** in the Images table: the same, linked to the row selected in the data table in view (or none).
+- **Add files…** in the Images table, or **drop image files** on a table: images from a camera's card or a phone, several at once.
+- A short box asks for a **caption** and the **row the image shows** (the row selected, or one of each table's latest rows, or none). To skip it, untick *Ask for a caption…* in Settings → Images. A device can only link an image to a row of a table it can edit.
+
+JPEG, PNG and WebP images are read. A HEIC photo (an iPhone's) taken with 📷 arrives as a JPEG; a HEIC file must be exported as JPEG first.
+
+**Time and position.** A photo taken with 📷 gets the time it arrives on the laptop and the vessel's position then. An image file gets the time it was taken (its EXIF capture time, in the camera's time zone if it says, otherwise the survey's clock) and the vessel's position at that time, from the trackline. A file with no capture time gets the file's date (Status: *time from file date*): check it. With no trackline at that time, the image's own GPS position is used if it has one.
+
+**No network?** Images wait on the device until the laptop has them, and are sent with the time they were taken. **📷 N to send** in the status bar shows them; click it to try again or discard one. An image the laptop refused (the survey ended, the disk is full) says why.
+
+### The Images table
+
+One row per image: **No**, the time, a thumbnail (**Image**), **Row** and **Sighting** (the row it shows, and the sighting that row leads to, e.g. a biopsy's sighting), **Caption**, **Taken by**, **Device**, **Camera time** (the camera's own clock), the size, the camera (hidden), **Status** and Notes. Caption, Taken by and Notes can be edited (with Undo).
+
+Click a row for its panel: the image, **Go to** its row, **Change link…**, **Open full size** (← → move through the images, Esc closes), **Download** and **Delete**. Rows of other tables with images have **📷** by their number: click it to see them. The Links panel lists a row's images too.
+
+Deleting an image moves its files to `images/deleted/` in the survey folder (Spyhop never deletes them); **Undo** brings it back. If the row an image shows is deleted, its Status is *no row* until the row comes back (Undo) or you link it to another.
+
+The map's **Images** layer (off to start with, in the layers menu) puts a camera at each image's position; its popup shows the thumbnail.
+
+### Settings → Images
+
+- **Size kept:** **Large** (2560 px on the long edge, the default: plenty for photo-ID), **Medium** (1600 px), or the **Original file** as the camera made it. The JPEG quality is set here too.
+- **Disk:** how much space the survey's images take and the free space on the laptop's disk. Below 2 GB free it warns; below 500 MB images can't be saved.
+
+Images are in the survey folder's `images/` folder (with `thumbs/` and a `.json` file of each image's details, including its EXIF), go into survey packages and backups unless you leave them out, and into **Export Data** as *Images (files)*. The Error check lists missing image files (error), images whose row was deleted (note), and images whose time is from the file date, more than 2 minutes from the camera's clock, or outside the survey (warnings). A rule can count a row's images: `@images >= 1`.
+
 ## Custom tables
 
 Besides Sightings and Effort, a template has **its own tables**: other events, drone flights, focal follows, CTD casts, blow, fecal or biopsy samples, or anything else a team records. Each is a tab in the data pane (after a divider), with its own CSV file in the survey folder, and works like the built-in tables: Add row, Insert row, Delete row, Undo, Redo, Columns…, the copy-forward of the last row, Notes.
@@ -712,9 +750,9 @@ Good to know:
 
 ## Backups
 
-**Settings → Backups** keeps copies of the open survey somewhere other than the computer recording it. Each backup is the survey as a survey package (`<survey>_<date>-<time>.spyhop-survey.zip`: its tables, track, details, NMEA readings and template copy, with or without its audio recordings, never the whole-survey recording), which opens with **Survey → Saved → Open Survey Package…** on any computer (see [Survey packages](#survey-packages)). Backups never change the survey.
+**Settings → Backups** keeps copies of the open survey somewhere other than the computer recording it. Each backup is the survey as a survey package (`<survey>_<date>-<time>.spyhop-survey.zip`: its tables, track, details, NMEA readings and template copy, with or without its audio recordings and images, never the whole-survey recording), which opens with **Survey → Saved → Open Survey Package…** on any computer (see [Survey packages](#survey-packages)). Backups never change the survey.
 
-- **Backups to a drive:** tick **Back up the open survey to a folder on this computer while it's active**, choose the folder (**Choose…**: an external drive or a USB stick, not the drive Spyhop's data folder is on), how often (every 5 minutes to every 2 hours), how many to keep of each survey, and whether to include the audio recordings. A backup is saved at that interval while the survey is active, only when something has changed, and once more when the survey ends. **Back up now** saves one at once. If the folder can't be written (the drive was unplugged), Spyhop says so here and with a warning, and tries again at the next interval.
+- **Backups to a drive:** tick **Back up the open survey to a folder on this computer while it's active**, choose the folder (**Choose…**: an external drive or a USB stick, not the drive Spyhop's data folder is on), how often (every 5 minutes to every 2 hours), how many to keep of each survey, and whether to include the audio recordings and the images. A backup is saved at that interval while the survey is active, only when something has changed, and once more when the survey ends. **Back up now** saves one at once. If the folder can't be written (the drive was unplugged), Spyhop says so here and with a warning, and tries again at the next interval.
 - **Backups pulled by other devices:** with sharing on (Settings → Sharing), a trusted device that you allow (tick **May pull backups**, here or in Settings → Sharing) can copy the open survey over the network, so a second computer keeps a copy if this one fails. The table says when each last pulled one.
 - **Pull backups from another Spyhop** (on the second computer, e.g. a laptop on the bridge, also running Spyhop): type the main computer's sharing address (its Settings → Sharing shows it, e.g. `http://192.168.1.20:8766`), a name for this computer and its PIN if it has one, and press **Connect**. The main computer shows **A computer asks to pull backups**: press **Approve** there. Then choose the folder to save them in, how often (or **Only when asked**: **Pull a backup now**), how many to keep, and whether to include the audio. Backups are saved in a folder named after the survey, only when the survey has changed. **Disconnect** stops it (remove the computer on the main one too, in Settings → Sharing).
 - **In a browser** (a laptop or tablet that opened Spyhop at the main computer's sharing address and was trusted, see [Devices that enter data](#devices-that-enter-data)): once the main computer allows it to pull backups, its **Settings → Backups** has **Download a backup now**, and in Chrome and Edge on a computer **Choose a folder and start** saves one to a folder at the chosen interval while the page is open (after reloading the page, press **Carry on saving**). For backups that carry on with no page open, run Spyhop on that computer and pull from the main one.
@@ -991,6 +1029,8 @@ Spyhop/                                   (Spyhop's own folder)
       <survey>_other_events.csv   one file for each of the template's tables (_drones.csv…)
       <survey>_audio.csv          the voice recordings (Audio), when there are any
       audio/       the recordings' audio files (and continuous/, the whole-survey backup)
+      <survey>_images.csv         the images (Images), when there are any
+      images/      the images, their details (.json), thumbs/ and deleted/
       <survey>_<name>_gps.gpx     the track of each "other" input
       <survey>_template.zip       the template the survey was started with
       exports/     exports, summaries, reports and survey packages
@@ -1026,6 +1066,7 @@ The data folder holds the surveys and nothing else: to wipe the surveys off a co
 - **GeoJSON file:** the track split by effort, and points with all their columns, for QGIS or ArcGIS.
 - **Summary report:** the same page as Tools → Summary, as HTML, PDF or both.
 - each saved **report**, as CSV.
+- **Images (files)**, when the survey has images: the images and their details in an `images/` folder of the zip (not the thumbnails or deleted ones).
 - **Voice recordings (audio)** and the **Whole-survey audio backup**, when the survey has them: the audio files (and the recordings' details) in an `audio/` folder of the zip, with their size shown. The separate CSVs include the Audio table (`<survey>_audio.csv`) and, when there are voice rows, each table's Voice column.
 
 One format is saved as that file; several come as **one zip**. It's kept in the survey folder's `exports/`, and Spyhop then asks where to save a copy (the computer's own **Save** dialog; it remembers the folder; Cancel saves no copy). The same goes for survey packages, the Summary and reports. On another device (shared viewing) the browser downloads the copy.

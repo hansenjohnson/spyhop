@@ -364,6 +364,8 @@ export class Grid {
         num.append(el('button', { class: 'voice-play', title: `Play its recording (${/rec=(\d+)/.exec(r.Voice)[0].replace('rec=', 'recording ')})`,
           onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.app.voice?.playRow(this.tab, r); } }, '▶'));
       }
+      const ib = this.tab !== 'images' ? this.app.images?.badge(this.tab, r) : null;     // 0.101: 📷 its images
+      if (ib) num.append(ib);
       const cells = [];
       const vf = r.Voice ? voiceFlags(r.Voice) : null;        // 0.66: cells filled from speech
       for (const c of this.cols) {
@@ -389,6 +391,10 @@ export class Grid {
         } else if (c.now_button && !v && this.app.canEdit(this.tab)) {
           td.append(el('button', { class: 'now-btn', title: `${c.label}: now`, onmousedown: (e) => e.stopPropagation(),
             onclick: (e) => { e.stopPropagation(); this.save(r.RowID, c, 'now'); } }, 'Now'));
+        } else if (this.tab === 'images' && c.key === 'File' && v && this.app.images) {      // 0.101: the thumbnail
+          td.append(this.app.images.cell(r));
+        } else if (this.tab === 'images' && c.key === 'Status' && v && v !== 'ok') {
+          td.append(el('span', { class: `rec-status st-${v === 'no row' ? 'no-row' : 'note'}` }, v));
         } else if (this.tab === 'recordings' && c.key === 'Status' && v) {
           td.append(el('span', { class: `rec-status st-${v}` }, v));
         } else if (c.key === 'Effort' && v) {
@@ -422,7 +428,7 @@ export class Grid {
         cells.push(td);
       }
       if (this.numAt >= 0) cells.splice(this.numAt, 0, num);
-      else { const pb = num.querySelector('.voice-play'); if (pb && cells[0]) cells[0].prepend(pb); }   // # hidden: ▶ in the first cell
+      else { for (const pb of num.querySelectorAll('.voice-play, .img-badge')) if (cells[0]) cells[0].prepend(pb); }   // # hidden: ▶ in the first cell
       tr.append(...cells);
       tbody.append(tr);
     });
@@ -433,6 +439,7 @@ export class Grid {
       this.wrap.append(el('div', { class: 'empty' }, none
         ? 'No survey open — start a new survey or open one in the Survey tab.'
         : this.tab === 'recordings' ? 'No recordings yet. Press a record key, or use Entry → Audio.'
+        : this.tab === 'images' ? 'No images yet. Use 📷 Take photo or Add files…, or drop image files here.'
         : `No ${this.spec.title.toLowerCase()} yet.${this.app.canEdit(this.tab) ? " Use “Add row” or a keyboard shortcut." : ""}`));
     }
     [this.wrap.scrollLeft, this.wrap.scrollTop] = scroll;

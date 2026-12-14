@@ -67,13 +67,15 @@ export class BackupsUI {
         el('label', { class: 'row' }, 'How often', every('drive', d.every_min, false)),
         el('label', { class: 'row' }, 'Keep the latest', keep('drive', d.keep), el('span', { class: 'hint' }, 'backups of each survey')),
         el('label', { class: 'row' }, 'Audio recordings', el('select', { id: 'bk-drive-audio', onchange: (e) => this.save('drive', { audio: e.target.value === '1' }) },
-          el('option', { value: '1', selected: d.audio }, 'Included'), el('option', { value: '0', selected: !d.audio }, 'Left out (smaller backups)')))),
+          el('option', { value: '1', selected: d.audio }, 'Included'), el('option', { value: '0', selected: !d.audio }, 'Left out (smaller backups)'))),
+        el('label', { class: 'row' }, 'Images', el('select', { id: 'bk-drive-images', onchange: (e) => this.save('drive', { images: e.target.value === '1' }) },     // 0.101
+          el('option', { value: '1', selected: d.images !== false }, 'Included'), el('option', { value: '0', selected: d.images === false }, 'Left out (smaller backups)')))),
       el('div', { class: 'btnrow' }, el('button', { id: 'bk-drive-now', disabled: !this.S.survey || d.busy || !d.folder, onclick: async () => {
         try { const r = await api('/api/backups/drive-now', {}); this.st = r.backups; toast(`Backup saved: ${r.path}`, 'info', 5000); } catch { /* shown */ }
         this.render();
       } }, 'Back up now')),
       status(d, 'drive'),
-      el('p', { class: 'hint help' }, 'Each backup is the survey as a survey package (<survey>_<date>-<time>.spyhop-survey.zip: its tables, track, details, NMEA readings, template copy and, if you like, its audio recordings, but not the whole-survey recording). Open one with Survey → Saved → Open Survey Package… on any computer. Spyhop saves one at the chosen interval while the survey is active (only when something has changed) and one when it ends, keeps the latest few, and warns if the folder can’t be written (e.g. the drive was unplugged). Use a drive other than the one Spyhop’s data folder is on. These settings are this computer’s own.'));
+      el('p', { class: 'hint help' }, 'Each backup is the survey as a survey package (<survey>_<date>-<time>.spyhop-survey.zip: its tables, track, details, NMEA readings, template copy and, if you like, its audio recordings and images, but not the whole-survey recording). Open one with Survey → Saved → Open Survey Package… on any computer. Spyhop saves one at the chosen interval while the survey is active (only when something has changed) and one when it ends, keeps the latest few, and warns if the folder can’t be written (e.g. the drive was unplugged). Use a drive other than the one Spyhop’s data folder is on. These settings are this computer’s own.'));
 
     // 2. devices that may pull backups
     const devs = this.S.sharing?.devices || [];
@@ -117,7 +119,9 @@ export class BackupsUI {
         el('label', { class: 'row' }, 'How often', every('pull', p.every_min, true)),
         el('label', { class: 'row' }, 'Keep the latest', keep('pull', p.keep), el('span', { class: 'hint' }, 'backups of each survey')),
         el('label', { class: 'row' }, 'Audio recordings', el('select', { id: 'bk-pull-audio', onchange: (e) => this.save('pull', { audio: e.target.value === '1' }) },
-          el('option', { value: '1', selected: p.audio }, 'Included'), el('option', { value: '0', selected: !p.audio }, 'Left out (smaller, quicker over Wi-Fi)')))) : null,
+          el('option', { value: '1', selected: p.audio }, 'Included'), el('option', { value: '0', selected: !p.audio }, 'Left out (smaller, quicker over Wi-Fi)'))),
+        el('label', { class: 'row' }, 'Images', el('select', { id: 'bk-pull-images', onchange: (e) => this.save('pull', { images: e.target.value === '1' }) },     // 0.101
+          el('option', { value: '1', selected: p.images !== false }, 'Included'), el('option', { value: '0', selected: p.images === false }, 'Left out (smaller, quicker over Wi-Fi)')))) : null,
       conn ? el('div', { class: 'btnrow' }, el('button', { id: 'bk-pull-now', disabled: p.busy || !p.folder, onclick: () => this.act('now') }, 'Pull a backup now')) : null,
       conn ? status(p, 'pull') : null,
       el('p', { class: 'hint help' }, 'Connect asks the other Spyhop to trust this computer for backups: someone there approves it (it can only pull backups and watch). Then this computer pulls the open survey there at the chosen interval (only when it has changed), into a folder of the survey’s name inside the one chosen here, keeping the latest few. Both computers need to be on the same network, with sharing on at the other one. The backups open with Survey → Saved → Open Survey Package….'));
@@ -136,7 +140,7 @@ export class BackupsUI {
   }
 
   // ---- in a browser on a trusted device (a viewer window)
-  prefs() { try { return { every: 30, keep: 10, audio: true, ...JSON.parse(localStorage.getItem(PREFS) || '{}') }; } catch { return { every: 30, keep: 10, audio: true }; } }
+  prefs() { try { return { every: 30, keep: 10, audio: true, images: true, ...JSON.parse(localStorage.getItem(PREFS) || '{}') }; } catch { return { every: 30, keep: 10, audio: true, images: true }; } }
   setPrefs(p) { try { localStorage.setItem(PREFS, JSON.stringify({ ...this.prefs(), ...p })); } catch {} }
 
   renderBrowser(pane) {
@@ -150,12 +154,14 @@ export class BackupsUI {
       return;
     }
     const fsOk = typeof window.showDirectoryPicker === 'function';
-    const audio = `audio=${pr.audio ? '1' : '0'}`;
+    const audio = `audio=${pr.audio ? '1' : '0'}&images=${pr.images !== false ? '1' : '0'}`;     // 0.101: and the images
     pane.replaceChildren(sec('Backups', 'bk-browser',
       el('p', {}, `${dev.name} may pull backups of the survey open on the laptop.`),
       el('div', { class: 'grid2' },
         el('label', { class: 'row' }, 'Audio recordings', el('select', { id: 'bk-browser-audio', onchange: (e) => { this.setPrefs({ audio: e.target.value === '1' }); this.render(); } },
-          el('option', { value: '1', selected: pr.audio }, 'Included'), el('option', { value: '0', selected: !pr.audio }, 'Left out (smaller, quicker over Wi-Fi)')))),
+          el('option', { value: '1', selected: pr.audio }, 'Included'), el('option', { value: '0', selected: !pr.audio }, 'Left out (smaller, quicker over Wi-Fi)'))),
+        el('label', { class: 'row' }, 'Images', el('select', { id: 'bk-browser-images', onchange: (e) => { this.setPrefs({ images: e.target.value === '1' }); this.render(); } },
+          el('option', { value: '1', selected: pr.images !== false }, 'Included'), el('option', { value: '0', selected: pr.images === false }, 'Left out (smaller, quicker over Wi-Fi)')))),
       el('div', { class: 'btnrow' }, el('a', { class: 'button primary', id: 'bk-browser-download', href: `/api/backup/pull?${audio}`, download: '' }, 'Download a backup now')),
       el('h4', {}, 'Save to a folder automatically'),
       fsOk ? el('div', {},
@@ -214,7 +220,7 @@ export class BackupsUI {
       if (!info.ok) throw new Error(info.error);
       if (!info.survey) { b.error = 'No survey is open on the laptop.'; return; }
       if (info.stamp && info.stamp === b.stamp) { b.error = ''; return; }
-      const r = await fetch(`/api/backup/pull?audio=${pr.audio ? '1' : '0'}`);
+      const r = await fetch(`/api/backup/pull?audio=${pr.audio ? '1' : '0'}&images=${pr.images !== false ? '1' : '0'}`);
       if (!r.ok) { let m = `error ${r.status}`; try { m = (await r.json()).error || m; } catch {} throw new Error(m); }
       const name = r.headers.get('X-Spyhop-Backup') || `${info.survey}.spyhop-survey.zip`;
       const blob = await r.blob();

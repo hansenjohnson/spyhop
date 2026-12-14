@@ -226,6 +226,13 @@ class Recorder:
         t = self.tables[tab]
         if tab in schema.voice_tabs() and tab in self.tables:
             self.voice_links()
+        if "images" in self.tables and self.survey is not None:     # 0.101: the files and links follow the tables
+            from . import images as _images
+            if tab == "images":
+                _images.sync_files(self)
+                _images.sync_links(self, emit=False)
+            elif tab in schema.row_tabs():
+                _images.sync_links(self)
         if schema.is_custom(tab):                                   # 0.65
             self.derive_columns(tab)
         self.emit({"type": "tab", "tab": tab, "rows": t.rows,
@@ -718,7 +725,7 @@ class Recorder:
     PACKAGE_FORMAT = 1
     PACKAGE_MIN = "0.36.0"            # the oldest Spyhop that can open a package of this format
 
-    def _package_files(self, prefix: str, logs: bool, audio: bool = True, continuous: bool = True) -> list[Path]:
+    def _package_files(self, prefix: str, logs: bool, audio: bool = True, continuous: bool = True, images: bool = True) -> list[Path]:
         """The files of a survey's folder that go in its package: its data, details, NMEA readings and
         template copy (and its raw NMEA logs if asked); not its exports, backups or temporary files."""
         folder = self.cfg.survey_dir(prefix)
@@ -731,12 +738,14 @@ class Recorder:
                 continue
             if rel.parts[0] == "audio" and (not audio or (not continuous and len(rel.parts) > 1 and rel.parts[1] == "continuous")):
                 continue                    # 0.86: backups can leave out the audio, and always leave out the whole-survey recording
+            if rel.parts[0] == "images" and (not images or "deleted" in rel.parts):
+                continue                    # 0.101: the images can be left out; deleted ones never go
             if ".bak-" in p.name or p.name.endswith(".tmp") or p.name == self.PACKAGE_MANIFEST:
                 continue
             out.append(p)
         return out
 
-    def save_package(self, logs: bool = False, audio: bool = True, name: str = "") -> Path:
+    def save_package(self, logs: bool = False, audio: bool = True, name: str = "", images: bool = True) -> Path:
         """Save the open survey as <survey>.spyhop-survey.zip in its exports folder: a top folder named after
         the survey holding its files as Spyhop keeps them (RowID included, so it opens for editing), the
         copy of its template, and spyhop-survey.json (what it is, and a checksum of every file)."""
@@ -749,7 +758,7 @@ class Recorder:
         prefix = self.survey["prefix"]
         folder = self.cfg.survey_dir(prefix)
         backup = bool(name)                 # 0.86: a backup (Settings → Backups): its own name; no whole-survey recording
-        files = self._package_files(prefix, logs, audio=audio, continuous=not backup)
+        files = self._package_files(prefix, logs, audio=audio, continuous=not backup, images=images)
         start = self.tables["effort"].rows[0]["DateTime"] if self.tables["effort"].rows else ""
         manifest = {
             "spyhop_survey": self.PACKAGE_FORMAT, "min_spyhop": self.PACKAGE_MIN, "made_with": __version__,
@@ -2648,6 +2657,7 @@ class Recorder:
         "html": "Summary report",
         "audio": "Voice recordings (audio)",            # 0.64: the survey's audio folder
         "audio_backup": "Whole-survey audio backup",    # 0.64: audio/continuous
+        "images": "Images (files)",                     # 0.101: the survey's images folder (not thumbnails or deleted ones)
         "narwc": "NARWC database file",                # 0.96: from Tools → NARWC (0.76–0.95)
     }
     REPORT_AS = ("html", "pdf")
@@ -2720,7 +2730,7 @@ class Recorder:
             # data tables without the internal RowID column (only Spyhop's own files need it)
             for tab, t in self.tables.items():
                 if t.path is not None and t.path.exists():
-                    if tab == "recordings" and not t.rows:
+                    if tab in ("recordings", "images") and not t.rows:
                         continue
                     # 0.64: the Voice column only when the survey has voice rows
                     drop = {"RowID"} | ({"Voice"} if not any(r.get("Voice") for r in t.rows) else set())
@@ -2770,6 +2780,11 @@ class Recorder:
             for f in sorted(audio.iterdir()):
                 if f.is_file() and not f.name.startswith(".") and f.suffix in (".wav", ".flac", ".json", ".txt"):
                     files[f"audio/{f.name}"] = f
+        imgs = self.cfg.survey_dir(prefix) / "images"
+        if "images" in formats and imgs.is_dir():          # 0.101: the images and their sidecars, under images/
+            for f in sorted(imgs.iterdir()):
+                if f.is_file() and not f.name.startswith(".") and f.suffix in (".jpg", ".json"):
+                    files[f"images/{f.name}"] = f
         if "audio_backup" in formats and (audio / "continuous").is_dir():
             for f in sorted((audio / "continuous").iterdir()):
                 if f.is_file() and not f.name.startswith(".") and f.suffix in (".wav", ".flac", ".csv"):

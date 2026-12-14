@@ -35,8 +35,8 @@ function instrumentDetails(c, lock, sources, ch) {
 }
 const PRESETS = [['other_events', 'Events'], ['photos', 'Photos'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
-const BUILTINS = ['sightings', 'effort', 'events', 'recordings'];          // 0.70.3: Events and Recordings too
-const DERIVED = new Set(['events', 'recordings']);
+const BUILTINS = ['sightings', 'effort', 'events', 'recordings', 'images'];          // 0.70.3: Events and Recordings too
+const DERIVED = new Set(['events', 'recordings', 'images']);
 const OWN_TYPES = new Set(['text', 'int', 'float', 'choice', 'multi', 'bool', 'time', 'lat', 'lon', 'instrument']);
 // 0.69.1: what each column is: Required (always in the table), Default (can be switched off), a watch position, Custom
 const HIDDEN_TITLE = 'Ticked: hidden in the table to start with (still recorded). Each computer can show it with Columns…';
@@ -88,7 +88,7 @@ export class TablesEditor {
         lock ? null : el('span', { class: 'inline' },
           el('button', { class: 'danger', title: 'Remove this table from the template (old surveys keep their files)', onclick: () => { d.splice(i, 1); this.sel = Math.max(0, i - 1); this.mark(); this.render(); } }, '✕')))),
       // 0.70.3: Events (made from the event tables) and Recordings, after the template's tables as in the data pane
-      ['events', 'recordings'].map((k) => this.builtinItem(k)),
+      ['events', 'recordings', 'images'].map((k) => this.builtinItem(k)),
       lock ? null : el('div', { class: 'tbl-add' },
         el('select', { id: 'tables-preset', 'aria-label': 'Add a table from a preset' },
           el('option', { value: '' }, 'Add a table from a preset…'),
@@ -336,6 +336,7 @@ export class TablesEditor {
     return el('div', { class: 'tbl-form tbl-builtin-form', 'data-key': tab },
       DERIVED.has(tab) ? el('p', { class: 'hint' }, tab === 'events'
         ? 'Events is made from the tables whose rows are events. Its columns can be relabelled; a column added here shows the column of that CSV name from each event table (e.g. a Station column of Casts and Events), blank where a table has none, and is edited in the event’s own table. The all-events CSV includes it.'
+        : tab === 'images' ? 'Images (photos from a camera, or files added) is made by Spyhop. Its columns can be relabelled, and custom columns added for your team (e.g. a quality column), kept in the images CSV and edited in the table.'
         : 'Audio (the voice recordings) is made by Spyhop. Its columns can be relabelled, and custom columns added for your team (e.g. a quality or review column), kept in the audio CSV and edited in the table.') : el('p', { class: 'hint' }, 'Type: ', el('b', {}, 'Required'), ' columns are always recorded and can only be relabelled. ', el('b', {}, 'Default'),
         ' columns can be relabelled or switched off (left out of the table and the CSV); a group is switched on and off together. ',
         tab === 'effort' ? [el('b', {}, 'Watch positions'), ' record who is on watch where (from the Observers list) and can be added, relabelled or removed. '] : null,

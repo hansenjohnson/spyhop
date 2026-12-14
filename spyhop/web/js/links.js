@@ -188,6 +188,7 @@ export class Links {
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(x);
     }
+    const imgEl = this.app.images?.linksGroup(tab, row);         // 0.101: its images
     const fromEls = [...groups].map(([g, xs]) => el('div', { class: 'lp-group' }, el('b', {}, `${g} (${xs.length})`),
       el('div', { class: 'lp-chips' }, xs.map((x) => {
         const t = this.S.schema.tabs[x.tab];
@@ -200,7 +201,7 @@ export class Links {
       el('div', { class: 'lp-head' }, el('b', {}, `Links · ${title}`), el('span', { class: 'grow' }),
         el('button', { class: 'pane-btn', title: 'Hide the Links panel (the Links button shows it again)', onclick: () => this.togglePanel() }, '✕')),
       to.length ? el('div', { class: 'lp-sec' }, el('h5', {}, 'Links to'), to) : null,
-      el('div', { class: 'lp-sec' }, el('h5', {}, 'Linked from'), fromEls.length ? fromEls : el('p', { class: 'hint' }, 'Nothing links here.')),
+      el('div', { class: 'lp-sec' }, el('h5', {}, 'Linked from'), fromEls.length || imgEl ? [...fromEls, imgEl] : el('p', { class: 'hint' }, 'Nothing links here.')),
       problems.length ? el('div', { class: 'lp-sec lp-problems' }, el('h5', {}, 'Problems'), problems.map((p) => el('p', {}, p))) : null);
     pane.append(panel);
     pane.classList.add('with-links');

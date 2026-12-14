@@ -6,6 +6,17 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.101.0 — 2026-12-13
+
+- **Images** (Settings → General → Images, off by default): photos from a camera, or image files, each a row of the new **Images** table (`<survey>_images.csv`) after Audio. **📷 Take photo** uses the device's camera (on a laptop it chooses an image), **Add files…** adds image files (or drop them on the table), and **📷** in a table's toolbar takes a photo of the selected row. A short box asks for a caption and the row the image shows (Settings → Images can skip it).
+  - The image is kept in the survey's `images/` folder, as a 2560 or 1600 px JPEG or the original file (Settings → Images), with a thumbnail and a file of its details (its EXIF and where it came from).
+  - Its time and position: a photo is taken now, at the vessel's position; an image file takes the time it was taken (its EXIF time, or the file's date, which the Error check flags) and the vessel's position then, from the trackline.
+  - The table shows thumbnails; a row's panel has the image, **Go to its row**, **Change link…**, **Open full size** (← → through the images), **Download** and **Delete**. Rows with images have **📷** by their number, and the Links panel lists them. Deleting an image moves its file to `images/deleted/`; Undo brings it back.
+  - Phones and tablets with **Events** or **Full** data entry can take photos too (linked only to rows they can edit). Images wait on the device until the laptop has them: **📷 N to send** in the status bar.
+  - The map has an **Images** layer (off to start with), the Summary counts them by table, the rules can count a row's images (`@images`), and the Error check looks for missing files, images whose row was deleted, and times far from the camera's or outside the survey.
+  - Images go into **Export Data** (Images (files)), **survey packages** and **backups** unless you leave them out. Settings → Images shows how much space they take and warns when the disk is getting full.
+- Shortcut action `image`: a photo of the selected row.
+
 ## 0.100.0 — 2026-12-13
 
 - **Replay Survey** (Survey → Current, for an ended survey): plays the survey back on the map for reviewing it. A bar under the map has the playhead, play/pause, back to the start, speeds of 1×, 10×, 60× and 300×, the time, and the Effort along the survey; the playhead can be dragged. The map draws only what was recorded up to the playhead (the trackline, sightings, events, audio, the survey start and end), with the vessel where it was then. The tables and the status bar are unchanged, and edits show on the map at once. To replay a saved survey, open it first.

@@ -14,6 +14,7 @@ Playwright scripts that drive Spyhop in a real browser, one per area of Spyhop (
 | `ui_exports.js` | Export Data and the NARWC export |
 | `ui_sharing.js` | a trusted tablet entering data; backups to a drive and pulled by another device |
 | `ui_voice.js` | recording with the microphone; touch drop-downs and phone editing |
+| `ui_images.js` | Images: photos of a row, the Images table, its panel and lightbox, the map layer; the upload queue offline; a device with Events access |
 | `ui_settings.js` | inputs, reminders and battery, internet use, altitude |
 
 They're slower than the pytest suite (about 20 minutes in all) and aren't run on GitHub: run the ones for the

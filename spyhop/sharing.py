@@ -55,6 +55,8 @@ ALLOWED = {
     ("GET", "/tiles/off/{name}/glyphs/{fontstack}/{range}"),
     # read-only work: running a report, the Error check, testing a rule (nothing is saved or changed)
     ("POST", "/api/reports/run"), ("POST", "/api/qc"), ("POST", "/api/rules/test"),
+    # 0.101: the images and their thumbnails (read only)
+    ("GET", "/api/images/{kind}/{name}"),
 }
 PIN_ROUTES = {("GET", "/viewer/pin"), ("POST", "/viewer/pin")}
 
@@ -68,6 +70,8 @@ TAB_ROUTES = {("POST", "/api/tab/{tab}/add"), ("POST", "/api/tab/{tab}/insert"),
               ("POST", "/api/tab/{tab}/validate"), ("GET", "/api/tab/{tab}/partner")}
 # 0.86: backups pulled by a trusted device the laptop allows to (Settings → Backups), whatever its access
 BACKUP_ROUTES = {("GET", "/api/backup/info"), ("GET", "/api/backup/pull")}
+# 0.101: adding images and changing the row one shows (Full and Events access; the handler checks the row's table)
+IMAGE_ROUTES = {("POST", "/api/images/add"), ("POST", "/api/images/link")}
 # running the survey (full only)
 FULL_ROUTES = {("POST", "/api/survey/start"), ("POST", "/api/survey/end"), ("POST", "/api/survey/meta"),
                ("POST", "/api/toggle-effort"), ("POST", "/api/qc/fix")}
@@ -77,9 +81,9 @@ def tabs_for(access: str) -> list[str]:
     """The tables a device with this access may add rows to and edit."""
     from . import schema
     if access == "full":
-        return [*schema.row_tabs(), "events", "marks"]
+        return [*schema.row_tabs(), "events", "marks", "images"]
     if access == "events":
-        return [*schema.CUSTOM, "events"]         # "events": new events go to Events; edits to their own rows
+        return [*schema.CUSTOM, "events", "images"]   # "events": new events go to Events; edits to their own rows
     return []
 
 
@@ -88,6 +92,8 @@ def allows(access: str, key: tuple, tab: str | None) -> bool:
         return True
     if key in TAB_ROUTES:
         return bool(tab) and tab in tabs_for(access)
+    if key in IMAGE_ROUTES:
+        return access in ("events", "full")
     return access == "full" and key in FULL_ROUTES
 
 
@@ -96,6 +102,8 @@ def allowed_list(access: str) -> list[str]:
     out = {f"{m} {p}" for m, p in ALLOWED}
     for t in tabs_for(access):
         out |= {f"{m} {p.replace('{tab}', t)}" for m, p in TAB_ROUTES}
+    if access in ("events", "full"):
+        out |= {f"{m} {p}" for m, p in IMAGE_ROUTES}
     if access == "full":
         out |= {f"{m} {p}" for m, p in FULL_ROUTES}
     return sorted(out)
