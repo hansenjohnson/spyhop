@@ -6,6 +6,10 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.100.0 — 2026-12-13
+
+- **Replay Survey** (Survey → Current, for an ended survey): plays the survey back on the map for reviewing it. A bar under the map has the playhead, play/pause, back to the start, speeds of 1×, 10×, 60× and 300×, the time, and the Effort along the survey; the playhead can be dragged. The map draws only what was recorded up to the playhead (the trackline, sightings, events, audio, the survey start and end), with the vessel where it was then. The tables and the status bar are unchanged, and edits show on the map at once. To replay a saved survey, open it first.
+
 ## 0.99.0 — 2026-12-12
 
 Tests only; Spyhop itself is unchanged.

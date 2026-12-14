@@ -1052,3 +1052,29 @@ td.if-n .if-none { color: #999; font-style: italic; font-size: 0.85em; }
 .dd-edit th button.dd-sort:hover { text-decoration: underline; }
 /* 0.89: Tools → Routes → Systematic – area: the area's corners */
 .plan-corner span { display: block; width: 12px; height: 12px; box-sizing: border-box; background: #fff; border: 2px solid #333; transform: rotate(45deg); cursor: move; }
+
+/* 0.100: Replay Survey: a bar under the map with the playhead and the Effort ribbon */
+#map-pane.replaying #map { bottom: 78px; }
+#replay-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; box-sizing: border-box; padding: 6px 12px 4px;
+  background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; z-index: 5; }
+#replay-bar .replay-row { display: flex; align-items: center; gap: 6px; }
+#replay-bar .replay-row button { min-width: 34px; height: 28px; }
+#replay-bar .replay-speeds { display: flex; margin-left: 4px; }
+#replay-bar .replay-speeds button { border-radius: 0; margin: 0; }
+#replay-bar .replay-speeds button:first-child { border-radius: 4px 0 0 4px; }
+#replay-bar .replay-speeds button:last-child { border-radius: 0 4px 4px 0; }
+#replay-bar .replay-speeds button + button { border-left-width: 0; }
+#replay-bar .replay-speeds button.active { background: var(--sel); font-weight: 700; }
+#replay-time { font-weight: 700; margin-left: 8px; }
+.replay-track { position: relative; height: 16px; cursor: pointer; touch-action: none; }
+.replay-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.replay-ribbon { position: absolute; left: 0; right: 0; top: 4px; height: 8px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.replay-seg { position: absolute; top: 0; bottom: 0; }
+.replay-seg.off { opacity: 0.45; }
+.replay-head { position: absolute; top: 0; width: 12px; height: 16px; margin-left: -6px; box-sizing: border-box;
+  background: var(--panel); border: 2px solid var(--accent); border-radius: 3px; pointer-events: none; }
+.replay-hours { position: relative; height: 13px; font-size: 11px; color: var(--muted); }
+.replay-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.replay-hours span.first { left: 0; transform: none; }
+.replay-hours span.last { right: 0; transform: none; }
+#replay-pill { margin-left: 8px; background: var(--accent); color: var(--accent-text); }

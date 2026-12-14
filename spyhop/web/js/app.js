@@ -10,6 +10,7 @@ import { buildSummaryHtml } from './summary_html.js';
 import { openInstrumentPlot } from './plot.js';
 import { Planner } from './planning.js';
 import { Navigation } from './nav.js';
+import { Replay } from './replay.js';
 import { Reminders } from './reminders.js';
 import { VoiceUI } from './voice.js';
 import { Links, isLink } from './links.js';
@@ -43,6 +44,7 @@ class App {
     this.tablesEditor = new TablesEditor(this);   // 0.65: Template → Tables
     this.buildLayout();
     this.map = new MapView(this, $('#map'));
+    this.replay = new Replay(this);                // 0.100: Replay Survey (the map only)
     this.planner = new Planner(this);
     this.reportsTool = new ReportsTool(this);
     this.resightTool = new ResightTool(this);
@@ -176,6 +178,7 @@ class App {
     this.renderAll();
     this.voice?.update();                     // 0.64: can it record now (survey started, ended, closed)
     this.map.drawTrack();
+    this.replay?.check();                     // 0.100: stops when the survey was closed, another opened or it was continued
     this.map.loadExternals();                 // the trails start again with each survey
     this.updateRecordWarning();
     this.map.loadOverlays(this.S.overlays);
@@ -1046,6 +1049,7 @@ class App {
         this.renderTab(m.tab);
         this.map.drawMarkers(m.tab);
         if (m.tab === 'effort') this.map.drawTrack();        // ERROR rows break the line
+        if (this.replay?.on) this.replay.check();             // 0.100: an edit can change the survey's span or its Effort
         if (this.shown('summary')) this.renderSummary();
         if (this.shown('resights') && m.tab === 'sightings') this.resightTool.render();
         this.reportsTool.onData(m.tab);
@@ -1060,7 +1064,7 @@ class App {
         break;
       case 'track':
         this.S.track.push(m.point);
-        this.map.appendTrack(m.point);
+        if (!this.replay?.on) this.map.appendTrack(m.point);
         break;
       case 'settings': {
         const prev = this.S.config.settings;
@@ -1629,6 +1633,10 @@ class App {
         // 0.87: the buttons first, the survey details below them
         el('div', { class: 'btnrow', id: 'survey-buttons' },
           sv.active ? el('button', { class: 'primary', onclick: () => this.endSurvey() }, 'End Survey…') : null,
+          // 0.100: replay the survey on the map (once it has ended; the tables stay as they are)
+          sv.ended && !sv.active ? (this.replay.on
+            ? el('button', { id: 'btn-replay', class: 'primary', onclick: () => this.replay.stop() }, 'Close Replay')
+            : el('button', { id: 'btn-replay', class: 'primary', disabled: !this.replay.span(), title: 'Play the survey back on the map: only what was recorded up to the playhead is shown', onclick: () => this.replay.start() }, 'Replay Survey')) : null,
           el('button', { onclick: () => this.closeSurvey() }, 'Close Survey…'),
           el('button', { onclick: () => this.newSurvey() }, 'Start New Survey…'),
           el('button', { onclick: () => this.exportData() }, 'Export Data…'),

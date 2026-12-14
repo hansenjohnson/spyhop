@@ -42,6 +42,7 @@ Spyhop is a python-based data recorder for marine mammal surveys. It reads GPS a
   - Start, End and Close, with crash recovery that asks to continue the survey
   - each survey in **its own folder**, with a copy of the template it was recorded with
   - **survey packages**: one checked `.spyhop-survey.zip` file to move a whole survey to another computer and open it there
+  - **Replay Survey**: play an ended survey back on the map (only what was recorded up to the playhead), to review it while correcting the tables
   - survey details (platform, organization, chief scientist, notes)
   - keeps the computer from going to sleep during a survey (optional)
   - a clock in local time, UTC, any offset, or the zone at the vessel's position

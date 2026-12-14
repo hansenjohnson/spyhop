@@ -3,6 +3,7 @@
 import { Resights } from './resights.js';
 import { el, esc, fmtCoord, fmtPos, distM, bearing, destination, fmtDist, fmtBrg, timeParts, toast, api, trackStates, trackBreaks, effortRowAt, dashFor, isOn, effortColor } from './util.js';
 import { DepthProbe } from './depth.js';
+import { vesselAt } from './replay.js';
 
 const SHAPES = ['Diamond', 'Square', 'Triangle', 'Circle', 'Star'];
 export { SHAPES };
@@ -81,6 +82,7 @@ export class MapView {
     this.markerLayers = {};
     this.measure = null;
     this.userMoved = 0;
+    this.replayAt = null;         // 0.100: Replay Survey's playhead (ms): only what was recorded up to it is drawn
     this.map = L.map(container, { zoomControl: true, attributionControl: true, worldCopyJump: true,
       zoomSnap: 0.5, wheelPxPerZoomLevel: 90, boxZoom: true }).setView([41.8, -69.9], 9);
     this.map.createPane('land').style.zIndex = 150;
@@ -549,7 +551,8 @@ export class MapView {
 
   centerVessel() {
     const v = this.app.S.vessel;
-    if (v && v.lat !== null) this.map.panTo([v.lat, v.lon]);
+    if (this.replayAt !== null && this._drawn) this.map.panTo(this._drawn.ll);
+    else if (v && v.lat !== null) this.map.panTo([v.lat, v.lon]);
     else toast('No vessel position yet.', 'warn');
   }
 
@@ -799,8 +802,10 @@ export class MapView {
     }
   }
 
-  updateVessel(v) {
+  // 0.100: replay: the vessel where it was at the playhead (the live position waits until replay is closed)
+  updateVessel(v, replay = false) {
     const disp = this.app.S.config.display;
+    if (this.replayAt !== null && !replay) return;
     if (!v || v.lat === null || v.lat === undefined) return;
     const ll = [v.lat, v.lon];
     const hdg = v.best_heading ?? v.cog ?? 0;
@@ -827,7 +832,8 @@ export class MapView {
       this._drawnHdg = null;                                           // the new icon needs its rotation set
     }
     this.predictor.setStyle({ color });
-    this.glideVessel({ ll, hdg, sog: v.sog || 0, turns, lost: !!v.lost });
+    if (replay) { const to = { ll, hdg, sog: v.sog || 0, turns, lost: false }; cancelAnimationFrame(this._glideRaf); this._lastTo = to; this.placeVessel(ll, hdg, to); }
+    else this.glideVessel({ ll, hdg, sog: v.sog || 0, turns, lost: !!v.lost });
     if (this.app.S.config.settings.follow_vessel && Date.now() - this.userMoved > 1500) {
       const pt = this.map.latLngToContainerPoint(ll), sz = this.map.getSize();
       if (pt.x < sz.x * 0.25 || pt.x > sz.x * 0.75 || pt.y < sz.y * 0.25 || pt.y > sz.y * 0.75) this.map.panTo(ll);
@@ -892,6 +898,12 @@ export class MapView {
 
   vesselPopup() {
     const v = this.app.S.vessel, fmt = this.app.S.config.settings.latlon_format;
+    if (this.replayAt !== null) {                   // 0.100: where it was at the playhead
+      const r = vesselAt(this.app.S.track, this.replayAt), t = timeParts(new Date(this.replayAt).toISOString(), this.app.clock());
+      return `<b>Replay</b><table class="pop"><tr><th>Time</th><td>${t ? `${t.date} ${t.time} ${t.abbr}` : ''}</td></tr>
+        <tr><th>Position</th><td>${r ? fmtPos(r.ll[0], r.ll[1], fmt) : '—'}</td></tr>
+        <tr><th>SOG</th><td>${r ? r.sog : '—'} kn</td></tr><tr><th>COG</th><td>${r ? fmtBrg(r.cog) : '—'}T</td></tr></table>`;
+    }
     const title = { Shipboard: 'Vessel', Aerial: 'Aircraft', Stationary: 'Station', Other: 'Platform' }[this.app.platformType()] || 'Vessel';
     return `<b>${title}</b><table class="pop">
       <tr><th>Position</th><td>${fmtPos(v.lat, v.lon, fmt)}</td></tr>
@@ -930,7 +942,52 @@ export class MapView {
     const d = this.app.S.config.display;
     if (d.fade_enabled !== '1' || !iso) return false;
     const t = new Date(iso).getTime();
-    return !isNaN(t) && Date.now() - t > (+d.fade_min || 30) * 60000;
+    return !isNaN(t) && (this.replayAt ?? Date.now()) - t > (+d.fade_min || 30) * 60000;   // 0.100: older than the playhead
+  }
+
+  // 0.100: drawn in replay: recorded at or before the playhead (always, when not replaying)
+  shownAt(iso) {
+    if (this.replayAt === null) return true;
+    const t = Date.parse(iso);
+    return Number.isFinite(t) && t <= this.replayAt;
+  }
+
+  // 0.100: Replay Survey moves the playhead to t (null: back to everything, and the live vessel). data: redraw
+  // the track and markers too (while playing, only every few frames: the vessel moves every frame)
+  setReplay(t, { data = true } = {}) {
+    this.replayAt = t;
+    if (t === null) {
+      this._replayCounts = null;
+      this.redrawData();
+      this.drawMarkers('recordings');
+      if (this.app.S.vessel) this.updateVessel(this.app.S.vessel);
+      return;
+    }
+    if (data) {
+      const n = this.replayCount();
+      if (this._replayN !== undefined && this._trackRows === this.app.S.tables.effort?.rows && n >= this._replayN && this._replayStates) {
+        for (let i = this._replayN; i < n; i++) this.appendTrack(this.app.S.track[i], false, this._replayStates[i], this._replayBrks[i]);
+        if (n !== this._replayN) this.drawSurveyLabels();
+        this._replayN = n;
+      } else this.drawTrack();
+      const counts = {};
+      for (const tab of ['sightings', 'events', 'recordings']) {
+        counts[tab] = (this.app.S.tables[tab]?.rows || []).filter((r) => this.shownAt(r.DateTime)).length;
+        if (this._replayCounts?.[tab] !== counts[tab]) this.drawMarkers(tab);
+      }
+      this._replayCounts = counts;
+    }
+    const v = vesselAt(this.app.S.track, t);
+    if (v) this.updateVessel({ lat: v.ll[0], lon: v.ll[1], best_heading: v.cog, cog: v.cog, sog: v.sog }, true);
+  }
+
+  // the number of track points at or before the playhead (the trackline is in time order)
+  replayCount() {
+    const tr = this.app.S.track || [];
+    if (this.replayAt === null) return tr.length;
+    let lo = 0, hi = tr.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (Date.parse(tr[mid].DateTime) <= this.replayAt) lo = mid + 1; else hi = mid; }
+    return lo;
   }
 
   redrawData() {
@@ -963,7 +1020,9 @@ export class MapView {
     const S = this.app.S;
     const rows = S.tables.effort?.rows;
     const states = trackStates(S.track, rows), brks = trackBreaks(S.track, rows);
-    S.track.forEach((p, i) => this.appendTrack(p, false, states[i], brks[i]));
+    const n = this.replayCount();                   // 0.100: replay: the points up to the playhead
+    for (let i = 0; i < n; i++) this.appendTrack(S.track[i], false, states[i], brks[i]);
+    if (this.replayAt !== null) { this._replayN = n; this._replayStates = states; this._replayBrks = brks; this._trackRows = rows; }
     this.drawSurveyLabels();
   }
 
@@ -982,8 +1041,9 @@ export class MapView {
         .addTo(this.layers.surveyLabels);
     };
     const start = rows.find((r) => r.Effort === 'Start'), end = rows.at(-1)?.Effort === 'End' ? rows.at(-1) : null;
-    if (start || S.track[0]) label(at(start, S.track[0]), 'Start', start?.DateTime || S.track[0]?.DateTime, 'survey-start');
-    if (end) label(at(end, S.track.at(-1)), 'End', end.DateTime, 'survey-end');
+    const sw = start?.DateTime || S.track[0]?.DateTime;
+    if ((start || S.track[0]) && this.shownAt(sw)) label(at(start, S.track[0]), 'Start', sw, 'survey-start');
+    if (end && this.shownAt(end.DateTime)) label(at(end, S.track.at(-1)), 'End', end.DateTime, 'survey-end');
   }
 
   // Add a point to the drawn trackline. The line is broken (not joined to the previous point) only at
@@ -1108,7 +1168,7 @@ export class MapView {
     const COL = { recording: '#d00000', saved: '#2a6f97', note: '#7b3fbf', 'no-row': '#b07000', failed: '#a1271c' };
     for (const r of rows) {
       const lat = parseFloat(r.PlatformLat), lon = parseFloat(r.PlatformLon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon) || r.Map === '0') continue;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || r.Map === '0' || !this.shownAt(r.DateTime)) continue;
       const c = COL[r.Status] || '#2a6f97';
       const html = `<svg width="18" height="22" viewBox="0 0 18 22" class="${r.Status === 'recording' ? 'mic-live' : ''}"><circle cx="9" cy="9" r="8" fill="#fff" stroke="${c}" stroke-width="${r.Status === 'recording' ? 3 : 1.5}"/>`
         + `<rect x="6.5" y="3.5" width="5" height="8" rx="2.5" fill="${c}"/><path d="M5 9a4 4 0 0 0 8 0M9 13v2.5" stroke="${c}" stroke-width="1.4" fill="none"/></svg>`;
@@ -1138,6 +1198,7 @@ export class MapView {
     const rs = tab === 'sightings' ? new Resights(this.app.S.tables.sightings?.rows) : null;
     for (const r of this.app.S.tables[tab]?.rows || []) {
       if (r.Map === '0') continue;
+      if (tab !== 'marks' && !this.shownAt(r.DateTime)) continue;     // 0.100: replay (waypoints aren't survey data)
       const pos = this.rowPos(tab, r);
       if (!pos) continue;
       const color = this.markerColor(tab, r);
@@ -1163,7 +1224,9 @@ export class MapView {
     }
     // dotted line from each sighting through its resights, oldest to newest (in the sighting's color)
     if (tab === 'sightings' && disp.resight_lines !== '0') {
-      for (const g of rs.groups()) {
+      for (const g0 of rs.groups()) {
+        const g = g0.filter((r) => this.shownAt(r.DateTime));        // 0.100: replay: the ones recorded so far
+        if (!g.length) continue;
         const pts = g.filter((r) => r.Map !== '0').sort((a, b) => new Date(a.DateTime) - new Date(b.DateTime))
           .map((r) => this.rowPos(tab, r)).filter(Boolean);
         if (pts.length < 2) continue;

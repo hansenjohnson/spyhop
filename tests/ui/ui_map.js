@@ -474,4 +474,102 @@ run('map', [
 
     if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); T.fails++; }
     } },
+  { name: 'Replay Survey: the map up to the playhead', server: '',
+    fn: async ({ b, T }) => {
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_replay_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
+    const wait = (ms) => p.waitForTimeout(ms);
+    // what the map draws: sighting markers, track points in lines, the vessel
+    const drawn = () => p.evaluate(() => ({
+      sightings: wsr.map.markerLayers.sightings.getLayers().filter((l) => l instanceof L.Marker).length,
+      track: wsr.map.layers.track.getLayers().reduce((n, l) => n + (l.getLatLngs ? l.getLatLngs().length : 0), 0),
+      vessel: wsr.map.vessel ? [wsr.map.vessel.getLatLng().lat, wsr.map.vessel.getLatLng().lng] : null }));
+    await p.goto('http://127.0.0.1:8765/'); await wait(2500);
+    let times = [];
+
+    await step('a short survey: three sightings over about 20 s, then End', async () => {
+      await wait(3000);
+      for (const sp of ['Fin whale', 'Humpback whale', 'Minke whale']) {
+        const r = await api('/api/tab/sightings/add', { prefill: { Species: sp, Count: '1' } });
+        times.push(r.row.DateTime); await wait(6000);
+      }
+      await api('/api/survey/end', {}); await wait(1500);
+      await p.evaluate(() => wsr.showTab('survey')); await wait(500);
+      if (await p.locator('#btn-replay').isDisabled()) throw new Error('Replay Survey disabled');
+    });
+
+    await step('Replay Survey: the bar under the map, the playhead at the start, paused; nothing of the survey drawn yet', async () => {
+      const before = await drawn();
+      if (before.sightings !== 3) throw new Error('before: ' + JSON.stringify(before));
+      await p.click('#btn-replay'); await wait(800);
+      if (!(await p.locator('#replay-bar').isVisible())) throw new Error('no bar');
+      const st = await p.evaluate(() => ({ on: wsr.replay.on, playing: wsr.replay.playing, at: wsr.replay.at, t0: wsr.replay.t0 }));
+      if (!st.on || st.playing || st.at !== st.t0) throw new Error(JSON.stringify(st));
+      const d = await drawn();
+      if (d.sightings !== 0 || d.track > 2) throw new Error(JSON.stringify(d));
+      if ((await p.locator('#btn-replay').textContent()) !== 'Close Replay') throw new Error('button');
+      if (!(await p.locator('#replay-bar .replay-seg').count())) throw new Error('no Effort ribbon');
+      if ((await p.locator('#replay-bar .replay-speeds button').allTextContents()).join() !== '1×,10×,60×,300×') throw new Error('speeds');
+    });
+
+    await step('the playhead between the sightings: only the earlier ones and the track so far; the vessel where it was', async () => {
+      const mid = (Date.parse(times[1]) + Date.parse(times[2])) / 2;
+      await p.evaluate((t) => wsr.replay.seek(t), mid); await wait(500);
+      const d = await drawn();
+      if (d.sightings !== 2) throw new Error(JSON.stringify(d));
+      const exp = await p.evaluate((t) => { const tr = wsr.S.track; const i = tr.filter((x) => Date.parse(x.DateTime) <= t).length - 1; return [+tr[i].PlatformLat, +tr[i].PlatformLon, i + 1, tr.length]; }, mid);
+      if (Math.abs(d.vessel[0] - exp[0]) > 0.001 || Math.abs(d.vessel[1] - exp[1]) > 0.001) throw new Error(`vessel ${d.vessel} vs ${exp}`);
+      if (d.track < exp[2] - 2 || d.track > exp[2] + 2 || d.track >= exp[3]) throw new Error(`track ${d.track} of ${exp}`);
+    });
+
+    await step('Play at 60× runs to the end and stops; everything drawn', async () => {
+      await p.click('#replay-bar .replay-speeds button:has-text("60×")');
+      await p.click('#replay-play'); await wait(2500);
+      const st = await p.evaluate(() => ({ playing: wsr.replay.playing, at: wsr.replay.at, t1: wsr.replay.t1 }));
+      if (st.playing || st.at !== st.t1) throw new Error(JSON.stringify(st));
+      const d = await drawn();
+      if (d.sightings !== 3) throw new Error(JSON.stringify(d));
+    });
+
+    await step('dragging the playhead back to the start; the tables are untouched and editable while replaying', async () => {
+      const box = await p.locator('#replay-track').boundingBox();
+      await p.mouse.move(box.x + box.width - 2, box.y + 8); await p.mouse.down(); await p.mouse.move(box.x + 1, box.y + 8, { steps: 5 }); await p.mouse.up(); await wait(400);
+      if ((await drawn()).sightings !== 0) throw new Error('not back at the start');
+      await p.evaluate(() => wsr.showTab('sightings')); await wait(300);
+      if ((await p.locator('#pane-sightings tbody tr').count()) < 3) throw new Error('rows hidden');
+      const id = await p.evaluate(() => wsr.S.tables.sightings.rows[0].RowID);
+      await api('/api/tab/sightings/edit', { id, updates: { Count: '4' } }); await wait(800);
+      if (!(await p.locator('#pane-sightings td:text-is("4")').count())) throw new Error('edit not shown');
+      if ((await drawn()).sightings !== 0) throw new Error('an edit drew future sightings');
+      await p.evaluate((t) => wsr.replay.seek(t), Date.parse(times[0]) + 1000); await wait(400);
+      if ((await drawn()).sightings !== 1) throw new Error('the edited sighting not drawn');
+    });
+
+    await step('Close Replay: everything drawn again, the live vessel back', async () => {
+      await p.click('#replay-close'); await wait(800);
+      if (await p.locator('#replay-bar').count()) throw new Error('bar still there');
+      const d = await drawn();
+      if (d.sightings !== 3) throw new Error(JSON.stringify(d));
+      const live = await p.evaluate(() => [wsr.S.vessel.lat, wsr.S.vessel.lon]);
+      await wait(1500);
+      const v = (await drawn()).vessel;
+      if (Math.abs(v[0] - live[0]) > 0.01) throw new Error(`vessel ${v} vs live ${live}`);
+      await p.evaluate(() => wsr.showTab('survey')); await wait(300);
+      if ((await p.locator('#btn-replay').textContent()) !== 'Replay Survey') throw new Error('button');
+    });
+
+    await step('closing the survey ends the replay; Survey → Saved has no Replay button', async () => {
+      await p.click('#btn-replay'); await wait(600);
+      await api('/api/survey/close', {}); await wait(2000);
+      if (await p.evaluate(() => wsr.replay.on) || await p.locator('#replay-bar').count()) throw new Error('still replaying');
+      await p.evaluate(() => wsr.showTab('saved')); await wait(400);
+      if (await p.locator('#pane-saved button:has-text("Replay")').count()) throw new Error('a Replay button in Saved');
+    });
+
+    if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); T.fails++; }
+    } },
 ]);

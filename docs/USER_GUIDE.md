@@ -131,6 +131,8 @@ Open **Tools → Error check** and press **Run error check** (or click **Check**
 
 Then, in **Survey → Current**, press **End Survey…**. This adds the **End** row and stops the trackline. An ended survey can still be corrected, and deleting the End row makes it active again. **Close Survey…** puts a survey away without ending it.
 
+To review it, press **Replay Survey** (see [Replaying a survey](#replaying-a-survey)): the map plays the survey back while you correct the tables.
+
 ### j. Summary, reports and export
 
 - **Tools → Summary** (Ctrl/⌘+4): totals, survey details, species, observers, conditions and right whale sightings. **Save as HTML…** (with an interactive map) or **Save as PDF…**.
@@ -442,6 +444,15 @@ Every time in Spyhop comes from the computer's clock, so Spyhop compares it with
 - **Close Survey…** clears the tabs. Everything is already saved as you go. A closed survey that hasn't ended stays *active*, so you can continue it later.
 - **Survey → Saved** lists every survey with its status (Active/Ended), start and end times and number of sightings, with **Open Data Folder**, **Open Survey Package…** and **Refresh** (reads the folder again, e.g. after copying surveys into it). Press **Open** to open one. An active survey records its trackline whenever it's open, so there's nothing to switch on or off.
 - **Delete Survey Data…** is the only thing that deletes data. It needs two confirmations, the second by typing the survey name, and closes the survey.
+
+### Replaying a survey
+
+**Replay Survey** (Survey → Current, once a survey has ended) plays the survey back on the map, for reviewing it: watch the trackline, the sightings and the events appear in the order they were recorded, and correct the tables as you go. To replay a saved survey, open it (Survey → Saved → **Open**), then press Replay Survey.
+
+- A bar under the map holds the **playhead**. The map shows only what was recorded up to it: the trackline (in the Effort colors), the sightings, events and audio recordings, and the survey's start and end. The vessel is drawn where it was then. Nothing after the playhead is shown. Waypoints, overlays and other inputs are drawn as usual.
+- Replay starts at the beginning, paused. **▶** plays and **❚❚** pauses; **⏮** goes back to the start. The speed is **1×**, **10×**, **60×** (a minute a second) or **300×**. Drag the playhead (or click along the bar) to go to any time; with the bar selected, ← and → move a minute (with Shift, ten minutes), Home and End go to the start and the end, and Space plays or pauses. The colored band along the bar is the Effort, and the times below it span the survey.
+- Only the map changes. The status bar stays live (the clock and the GPS), and the tables are as always: every row is shown and can be edited, and the map follows each change straight away.
+- **✕ Close replay** (or **Close Replay** in Survey → Current) shows the whole survey and the live vessel again. Closing the survey, opening another or continuing it (deleting its End row) closes the replay too.
 
 ### Keeping the computer awake and crash recovery
 
