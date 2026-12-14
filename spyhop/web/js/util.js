@@ -1,3 +1,21 @@
+
+// 0.107: every request this page makes that changes something carries X-Spyhop: 1. The laptop's server refuses
+// changes without it, so a page from another website (which can't add the header) can't drive Spyhop.
+if (!globalThis.__spyhopFetch) {
+  const orig = globalThis.fetch.bind(globalThis);
+  globalThis.__spyhopFetch = orig;
+  globalThis.fetch = (input, init = {}) => {
+    const method = (init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && url.origin === location.origin) {
+      const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+      headers.set('X-Spyhop', '1');
+      init = { ...init, headers };
+    }
+    return orig(input, init);
+  };
+}
+
 // Shared helpers: formatting, geodesy, small UI primitives (toasts, modals).
 
 export const $ = (sel, root = document) => root.querySelector(sel);

@@ -177,6 +177,12 @@ def _extract(data: bytes, into: Path) -> Path:
     return top
 
 
+def confirm_version(info: dict | None, version: str):
+    """0.107: the version the window showed (if it sent one) must be the one check() finds now."""
+    if info is not None and version and str(info.get("latest") or "") != version:
+        raise UpdateError(f"GitHub now offers Spyhop {info.get('latest')}, not {version}. Check for updates again. Nothing was changed.")
+
+
 def install(cfg, info: dict | None = None) -> dict:
     """Install the version check() found. Returns {installed, backup, packages, restart, message}."""
     if git_checkout():

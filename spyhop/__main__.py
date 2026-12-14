@@ -69,11 +69,15 @@ def python_warning() -> str | None:
             "It may still work. If it misbehaves, install Python 3.13, delete the .venv folder in Spyhop's folder and start Spyhop again.")
 
 
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="spyhop", description="Spyhop")
     ap.add_argument("--data-dir", type=Path, default=None, help="where data and config live")
     ap.add_argument("--host", default="127.0.0.1",
-                    help="use 0.0.0.0 to let other devices on the boat network connect")
+                    help="this computer's address to listen on: 127.0.0.1 (the default), localhost or ::1. Other devices "
+                         "connect through Settings → Sharing (or --viewers), never to this full-access window")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--nmea", action="append", default=[],
                     help="extra NMEA source for this run, e.g. serial:COM4:4800, udp:10110, "
@@ -90,6 +94,10 @@ def main(argv=None):
                     help="share view-only with other devices on the network for this session (default port 8766)")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
+    if args.host.strip().strip("[]").lower() not in LOOPBACK:      # 0.107: the full-access app is for this computer only
+        ap.error(f"--host {args.host}: Spyhop's window listens only on this computer (127.0.0.1, localhost or ::1). "
+                 "To let phones, tablets or other computers see the survey or enter data, use Settings → Sharing "
+                 "(or --viewers): they get their own port, with view-only and trusted-device access.")
     if args.install_shortcut:
         from .shortcut import main as install_main
         raise SystemExit(install_main(args.if_needed))

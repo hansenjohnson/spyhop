@@ -20,7 +20,7 @@ for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break
 if [ "$1" = fresh ] && [ -z "$NOSURVEY" ]; then
   sleep 2       # a GPS fix first, for the Start row's position
   for i in $(seq 1 10); do      # 0.99: tried again until it's started (a slow start made some walkthroughs flaky)
-    curl -s -X POST "http://127.0.0.1:$PORT/api/survey/start" -d '{"name": "Survey", "meta": {"platform_name": "Test vessel",
+    curl -s -X POST -H "X-Spyhop: 1" "http://127.0.0.1:$PORT/api/survey/start" -d '{"name": "Survey", "meta": {"platform_name": "Test vessel",
       "platform_type": "Shipboard", "organization": "Test org", "chief_scientist": "A. Person",
       "chief_scientist_email": "a.person@example.org"}}' | grep -q '"ok": *true' && break
     sleep 1

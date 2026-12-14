@@ -2229,7 +2229,7 @@ class App {
     refresh();
     const res = await modal({
       title: re ? 'Reinstall Spyhop' : 'Uninstall Spyhop', body, width: 'min(46em, 94vw)',
-      buttons: [{ label: 'Cancel', value: undefined }, { label: re ? 'Reinstall' : 'Uninstall', primary: true, value: () => ({ ...opts, confirm: typed.value }) }],
+      buttons: [{ label: 'Cancel', value: undefined }, { label: re ? 'Reinstall' : 'Uninstall', primary: true, value: () => ({ ...opts, confirm: typed.value, token: plan?.token || '' }) }],
       onOpen: (box) => {
         go = box.querySelector('.modal-buttons button.primary');
         go.classList.add('danger'); go.classList.remove('primary');
@@ -2305,7 +2305,8 @@ class App {
     if (!asked && !await confirmBox(`Install Spyhop ${u.latest}?`, 'Spyhop downloads the new version, keeps a backup of this one, and installs it. Your surveys, lists and settings are not changed. You restart Spyhop afterwards.', 'Install')) return;
     const box = $('#update-box');
     if (box) box.replaceChildren(el('p', {}, 'Downloading and installing… (this can take a minute)'));
-    try { this.updateResult = (await api('/api/update/install', { update: u })).result; } catch { this.renderAbout(); return; }
+    // 0.107: only the version shown is sent: the server finds the download itself
+    try { this.updateResult = (await api('/api/update/install', { version: u.latest || '' })).result; } catch { this.renderAbout(); return; }
     this.renderAbout();
   }
 

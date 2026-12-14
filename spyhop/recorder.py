@@ -751,20 +751,52 @@ class Recorder:
             out.append(p)
         return out
 
-    def save_package(self, logs: bool = False, audio: bool = True, name: str = "", images: bool = True) -> Path:
-        """Save the open survey as <survey>.spyhop-survey.zip in its exports folder: a top folder named after
-        the survey holding its files as Spyhop keeps them (RowID included, so it opens for editing), the
-        copy of its template, and spyhop-survey.json (what it is, and a checksum of every file)."""
-        import hashlib
+    def frozen(self) -> "Recorder":
+        """0.108: a copy of this recorder for reading in a worker thread (packages, backups, Export Data): its
+        tables' rows, the track's points and the survey taken now, on the event loop, so edits made meanwhile
+        don't change what the worker reads. Read only: it never writes the tables."""
+        import copy
+        f = copy.copy(self)
+        f.tables = {}
+        for k, t in self.tables.items():
+            if isinstance(t, DerivedEvents):
+                f.tables[k] = DerivedEvents(f)
+            else:
+                nt = copy.copy(t)
+                nt.rows = [dict(r) for r in t.rows]
+                nt.undo_stack, nt.redo_stack, nt.dirty = [], [], False
+                f.tables[k] = nt
+        if self.track is not None:
+            f.track = copy.copy(self.track)
+            f.track.points = list(self.track.points)
+        f.survey = dict(self.survey) if self.survey else None
+        return f
+
+    PACKAGE_SMALL = 256 * 1024          # files this small are read when the snapshot is taken
+
+    def package_snapshot(self, logs: bool = False, audio: bool = True, name: str = "", images: bool = True) -> dict:
+        """0.108: what a package will hold, taken on the event loop: the tables' rows (written from these, not
+        from the files, which each edit replaces), the bytes of the other small files, and the length of the
+        large ones (they only grow at the end: track, NMEA readings and logs) or never change (audio, images)."""
         if self.survey is None:
             raise ValueErrorMsg(self.NO_SURVEY)
         for t in self.tables.values():
             if t.dirty:
                 t.save()
+        f = self.frozen()
         prefix = self.survey["prefix"]
         folder = self.cfg.survey_dir(prefix)
         backup = bool(name)                 # 0.86: a backup (Settings → Backups): its own name; no whole-survey recording
-        files = self._package_files(prefix, logs, audio=audio, continuous=not backup, images=images)
+        tables = {Path(t.path).resolve(): t for t in f.tables.values() if isinstance(t, Table) and t.path}
+        items = []
+        for p in self._package_files(prefix, logs, audio=audio, continuous=not backup, images=images):
+            rel = p.relative_to(folder).as_posix()
+            t = tables.get(p.resolve())
+            if t is not None:
+                items.append((rel, "rows", (t.header, t.rows)))
+                continue
+            size = p.stat().st_size
+            items.append((rel, "bytes", p.read_bytes()) if size <= self.PACKAGE_SMALL else (rel, "file", (p, size)))
         start = self.tables["effort"].rows[0]["DateTime"] if self.tables["effort"].rows else ""
         manifest = {
             "spyhop_survey": self.PACKAGE_FORMAT, "min_spyhop": self.PACKAGE_MIN, "made_with": __version__,
@@ -775,17 +807,90 @@ class Recorder:
             "template": self.read_meta_system(prefix).get("template_created", ""),
             "has_template": self.template_copy_path(prefix).is_file(),
             "nmea_logs": bool(logs),
-            "files": {p.relative_to(folder).as_posix(): {"bytes": p.stat().st_size,
-                                                        "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in files},
         }
-        dest = self.cfg.export_dir / (name or f"{prefix}{self.PACKAGE_EXT}")
-        tmp = dest.with_name(dest.name + ".tmp")
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr(f"{prefix}/{self.PACKAGE_MANIFEST}", json.dumps(manifest, indent=2, ensure_ascii=False))
-            for p in files:
-                z.write(p, f"{prefix}/{p.relative_to(folder).as_posix()}")
-        os.replace(tmp, dest)
+        return {"prefix": prefix, "dest": self.cfg.export_dir / (name or f"{prefix}{self.PACKAGE_EXT}"),
+                "items": items, "manifest": manifest, "backup": backup}
+
+    def write_package(self, snap: dict) -> Path:
+        """0.108: write a package from package_snapshot() (in a worker thread): each file hashed from the very
+        bytes put in the zip, then the zip checked before it replaces anything. Raises ValueErrorMsg if the check
+        fails (the bad file is removed)."""
+        import hashlib
+        import tempfile
+        from .store import csv_bytes
+        prefix, dest = snap["prefix"], Path(snap["dest"])
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
+        os.close(fd)
+        tmp = Path(name)
+        files = {}
+        try:
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+                for rel, kind, what in snap["items"]:
+                    arc = f"{prefix}/{rel}"
+                    if kind in ("rows", "bytes"):
+                        b = csv_bytes(*what) if kind == "rows" else what
+                        z.writestr(arc, b)
+                        files[rel] = {"bytes": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+                        continue
+                    p, size = what                  # read once, up to its length at the snapshot
+                    h, left = hashlib.sha256(), size
+                    with open(p, "rb") as src, z.open(arc, "w", force_zip64=True) as out:
+                        while left > 0:
+                            chunk = src.read(min(1 << 20, left))
+                            if not chunk:
+                                break
+                            h.update(chunk)
+                            out.write(chunk)
+                            left -= len(chunk)
+                    files[rel] = {"bytes": size - left, "sha256": h.hexdigest()}
+                manifest = dict(snap["manifest"], files=files)
+                z.writestr(f"{prefix}/{self.PACKAGE_MANIFEST}", json.dumps(manifest, indent=2, ensure_ascii=False))
+            problem = self.check_package_file(tmp)
+            if problem:
+                raise ValueErrorMsg(f"The {'backup' if snap['backup'] else 'package'} was made but failed its check ({problem}), "
+                                    "so it was removed. Try again.")
+            os.replace(tmp, dest)
+        finally:
+            tmp.unlink(missing_ok=True)
         return dest
+
+    MEDIA_DIRS = ("audio", "images")
+
+    def check_package_file(self, path: Path) -> str:
+        """0.108: check a package just written: its manifest can be read and lists every file; each file is there
+        with its size; the tables and other files (not audio or images, which never change) match their checksums.
+        Returns the problem, or ""."""
+        import hashlib
+        try:
+            with zipfile.ZipFile(path) as z:
+                mans = [n for n in z.namelist() if n.endswith("/" + self.PACKAGE_MANIFEST)]
+                if not mans:
+                    return "no manifest"
+                root = mans[0][: -len(self.PACKAGE_MANIFEST)]
+                man = json.loads(z.read(mans[0]).decode("utf-8"))
+                for rel, info in (man.get("files") or {}).items():
+                    try:
+                        zi = z.getinfo(root + rel)
+                    except KeyError:
+                        return f"{rel} is missing"
+                    if zi.file_size != info.get("bytes"):
+                        return f"{rel} has the wrong size"
+                    if rel.split("/", 1)[0] in self.MEDIA_DIRS:
+                        continue
+                    if hashlib.sha256(z.read(zi)).hexdigest() != info.get("sha256"):
+                        return f"{rel} doesn't match its checksum"
+        except (zipfile.BadZipFile, OSError, ValueError) as e:
+            return f"it can't be read: {e}"
+        return ""
+
+    def save_package(self, logs: bool = False, audio: bool = True, name: str = "", images: bool = True) -> Path:
+        """Save the open survey as <survey>.spyhop-survey.zip in its exports folder: a top folder named after
+        the survey holding its files as Spyhop keeps them (RowID included, so it opens for editing), the
+        copy of its template, and spyhop-survey.json (what it is, and a checksum of every file).
+        0.108: the snapshot and the writing in one call; the server takes the snapshot on its event loop and
+        writes in a worker (package_snapshot, then write_package)."""
+        return self.write_package(self.package_snapshot(logs, audio, name, images))
 
     def read_package(self, data: bytes) -> tuple[dict, dict[str, bytes]]:
         """Check a survey package: (manifest, {path inside the survey folder: bytes}). Raises ValueErrorMsg."""

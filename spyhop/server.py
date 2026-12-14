@@ -9,6 +9,7 @@ from urllib.parse import quote
 import logging
 import os
 import platform
+import secrets
 import shutil
 import subprocess
 import sys
@@ -219,6 +220,46 @@ async def errors(request, handler):
     except Exception as e:  # noqa: BLE001
         log.exception("request failed")
         return json_err(f"Internal error: {e}", 500)
+
+
+# 0.107: the laptop's own app answers only this computer's pages. Another website open in a browser on the
+# laptop can send it requests (a form or fetch with text/plain needs no permission), and a site whose name points at
+# 127.0.0.1 (DNS rebinding) could read its answers. So the Host must be this computer, an Origin (when the browser
+# sends one) must be this computer, and anything that changes something must carry the X-Spyhop header, which a page
+# from another site can't add without asking first (and Spyhop never agrees). The phone/tablet port has its own gate.
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
+WRITE_HEADER = "X-Spyhop"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _host_name(host: str) -> str:
+    host = (host or "").strip().lower()
+    if host.startswith("["):
+        return host[: host.find("]") + 1] if "]" in host else host
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def local_request_problem(request) -> str:
+    """Why a request to the laptop's own app is refused ("" if it isn't)."""
+    if _host_name(request.headers.get("Host", "")) not in LOCAL_HOSTS:
+        return f"the Host {request.headers.get('Host', '')!r} isn't this computer"
+    origin = request.headers.get("Origin")
+    if origin is not None:
+        o = origin.strip().lower()
+        if not o.startswith("http://") or _host_name(o[len("http://"):].split("/", 1)[0]) not in LOCAL_HOSTS:
+            return f"it came from another website ({origin})"
+    if request.method not in SAFE_METHODS and request.headers.get(WRITE_HEADER) != "1":
+        return f"it has no {WRITE_HEADER} header (Spyhop's own pages send it)"
+    return ""
+
+
+@web.middleware
+async def local_only(request, handler):
+    why = local_request_problem(request)
+    if why:
+        log.warning("refused %s %s: %s", request.method, request.path, why)
+        return json_err("Refused: Spyhop's laptop window only takes requests from this computer's Spyhop pages.", 403)
+    return await handler(request)
 
 
 @web.middleware
@@ -951,8 +992,8 @@ class App:
     # ---- survey packages (0.36): <survey>.spyhop-survey.zip
     async def survey_package_save(self, request):
         body = await request.json() if request.can_read_body else {}
-        dest = await asyncio.get_running_loop().run_in_executor(
-            None, lambda: self.rec.save_package(bool(body.get("logs")), images=body.get("images") is not False))
+        snap = self.rec.package_snapshot(bool(body.get("logs")), images=body.get("images") is not False)   # 0.108: taken here
+        dest = await asyncio.get_running_loop().run_in_executor(None, self.rec.write_package, snap)
         return json_ok(name=dest.name, path=str(dest), size=dest.stat().st_size, url=f"/api/download/{quote(dest.name)}")
 
     async def survey_package_open(self, request):
@@ -1025,7 +1066,12 @@ class App:
             raise ValueErrorMsg("No survey is open: there's nothing to back up.")
         audio = request.query.get("audio", "1") != "0"
         imgs = request.query.get("images", "1") != "0"               # 0.101
-        p = await asyncio.get_running_loop().run_in_executor(None, self.backups.package, audio, imgs)
+        snap = self.backups.snapshot(audio, imgs)                    # 0.108: taken here, written in a worker
+        try:
+            p = await asyncio.get_running_loop().run_in_executor(None, self.backups.package, snap)
+        except ValueError as e:
+            self._broadcast_soon({"type": "notice", "level": "warn", "text": f"Backup: {e}"})
+            raise
         data = p.read_bytes()
         p.unlink(missing_ok=True)
         if self.is_viewer(request):
@@ -1077,8 +1123,9 @@ class App:
 
     async def export(self, request):
         body = await request.json() if request.can_read_body else {}
+        frozen = self.rec.frozen()          # 0.108: the rows as they are now; the worker writes from these
         f = await asyncio.get_running_loop().run_in_executor(
-            None, lambda: self.rec.export(body.get("formats"), body.get("html"), body.get("report_as"), body.get("html_pdf")))
+            None, lambda: frozen.export(body.get("formats"), body.get("html"), body.get("report_as"), body.get("html_pdf")))
         return json_ok(name=f.name, path=str(f), folder=str(f.parent), zip=f.suffix == ".zip",
                        url=f"/api/download/{quote(f.name)}")
 
@@ -2225,11 +2272,15 @@ class App:
         return json_ok(update=info)
 
     async def update_install(self, request):
+        """0.107: what to install is found here (updater.check), never taken from the request: the window may send
+        the version it showed, which must still be the one on offer."""
         b = await request.json() if request.can_read_body else {}
-        info = b.get("update")
         self.net_check("update")
         try:
-            res = await asyncio.get_running_loop().run_in_executor(None, updater.install, self.rec.cfg, info)
+            loop = asyncio.get_running_loop()
+            info = None if updater.git_checkout() else await loop.run_in_executor(None, updater.check)
+            updater.confirm_version(info, str(b.get("version") or ""))
+            res = await loop.run_in_executor(None, updater.install, self.rec.cfg, info)
         except updater.UpdateError as e:
             raise ValueErrorMsg(str(e))
         res["can_restart"] = updater.can_restart_in_place()
@@ -2258,16 +2309,24 @@ class App:
         mode, ds, dd = self._uninstall_args(b)
         p = await asyncio.get_running_loop().run_in_executor(None, uninstall.plan, self.rec.cfg, mode, ds, dd)
         p["survey_active"] = bool(self.rec.survey_active())
+        p["token"] = self._uninstall_token = secrets.token_urlsafe(16)       # 0.107: one use, at most 10 minutes old
+        self._uninstall_token_at = time.monotonic()
         return json_ok(plan=p)
 
     async def uninstall_start(self, request):
         b = await request.json() if request.can_read_body else {}
         mode, ds, dd = self._uninstall_args(b)
+        # 0.107: the code the window got with the plan it showed (one use, at most 10 minutes old)
+        tok, at = getattr(self, "_uninstall_token", None), getattr(self, "_uninstall_token_at", 0.0)
+        self._uninstall_token = None
+        if not tok or not secrets.compare_digest(str(b.get("token") or ""), tok) or time.monotonic() - at > 600:
+            raise ValueErrorMsg("Open Uninstall (or Reinstall) again and confirm there: nothing was changed.")
         if self.rec.survey_active():
             raise ValueErrorMsg("A survey is under way. End it (Survey tab) before you uninstall or reinstall Spyhop.")
         try:
+            # 0.107: a reinstall's download is found here (uninstall.start → updater.check), never taken from the request
             res = await asyncio.get_running_loop().run_in_executor(
-                None, lambda: uninstall.start(self.rec.cfg, mode, ds, dd, str(b.get("confirm") or ""), b.get("update")))
+                None, lambda: uninstall.start(self.rec.cfg, mode, ds, dd, str(b.get("confirm") or "")))
         except (uninstall.UninstallError, updater.UpdateError) as e:
             raise ValueErrorMsg(str(e))
         log.warning("%s: %s", mode, res["message"])
@@ -2315,7 +2374,7 @@ class App:
     def build(self, viewer: bool = False) -> web.Application:
         """The app: full access (the laptop, on 127.0.0.1), or with viewer=True the view-only copy served to other
         devices when sharing is on (0.53; same handlers, behind sharing.gate, no start-up or clean-up of its own)."""
-        mw = [timing, self.sharing.gate(), errors, no_cache] if viewer else [timing, errors, no_cache]
+        mw = [timing, self.sharing.gate(), errors, no_cache] if viewer else [timing, local_only, errors, no_cache]
         app = web.Application(middlewares=mw, client_max_size=(1024 ** 2 if viewer else 1024 ** 3))     # survey packages with raw NMEA logs can be large
         app[VIEWER_KEY] = viewer
         r = app.router

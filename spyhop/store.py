@@ -6,9 +6,11 @@ replace), so a crash or power cut loses at most the edit in progress.
 from __future__ import annotations
 
 import csv
+import io
 import os
 import re
 import shutil
+import tempfile
 import time
 import uuid
 from datetime import datetime
@@ -30,15 +32,31 @@ def safe_name(s: str) -> str:
     return s[:80] or "survey"
 
 
+def csv_bytes(header: list[str], rows: list[dict]) -> bytes:
+    """A table's CSV file as atomic_write_csv writes it (0.108: for packages, from a snapshot of the rows)."""
+    out = io.StringIO(newline="")
+    w = csv.DictWriter(out, fieldnames=header, extrasaction="ignore")
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: r.get(k, "") for k in header})
+    return out.getvalue().encode("utf-8")
+
+
 def atomic_write_csv(path: Path, header: list[str], rows: list[dict]):
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", newline="", encoding="utf-8") as fh:
+    # 0.108: a temporary file of its own (two writes of one table at once can't use the same .tmp)
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp = Path(name)
+    with os.fdopen(fd, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=header, extrasaction="ignore")
         w.writeheader()
         for r in rows:
             w.writerow({k: r.get(k, "") for k in header})
         fh.flush()
         os.fsync(fh.fileno())
+    try:
+        os.chmod(tmp, 0o644)              # mkstemp makes it private to this user; a table is an ordinary file
+    except OSError:
+        pass
     last = None
     for _ in range(5):  # Windows: the file may be briefly locked (e.g. by a viewer)
         try:
@@ -47,6 +65,7 @@ def atomic_write_csv(path: Path, header: list[str], rows: list[dict]):
         except PermissionError as e:
             last = e
             time.sleep(0.1)
+    tmp.unlink(missing_ok=True)
     raise WriteError(f"Could not save {path.name} — is it open in another program "
                      f"(e.g. Excel)? Your edit is kept in memory and will be saved on the "
                      f"next change. ({last})")

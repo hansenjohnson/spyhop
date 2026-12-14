@@ -151,9 +151,14 @@ class Backups:
         m = max((f.stat().st_mtime_ns for f in files), default=0)
         return f"{sv['prefix']}:{len(files)}:{m}"
 
-    def package(self, audio: bool = True, images: bool = True) -> Path:
-        """A fresh package of the open survey, in its exports folder (the caller moves or sends it)."""
-        return self.rec.save_package(False, audio=audio, name=stamp_name(self.rec.survey["prefix"]), images=images)
+    def snapshot(self, audio: bool = True, images: bool = True) -> dict:
+        """0.108: what the backup will hold, taken now (on the event loop); package() writes it in a worker."""
+        return self.rec.package_snapshot(False, audio=audio, name=stamp_name(self.rec.survey["prefix"]), images=images)
+
+    def package(self, snap: dict) -> Path:
+        """A fresh package of the open survey from snapshot(), in its exports folder (the caller moves or sends
+        it). Raises ValueError if it fails its check."""
+        return self.rec.write_package(snap)
 
     # -- 1. to a drive
     async def backup_to_drive(self, why: str = "") -> dict:
@@ -169,9 +174,10 @@ class Backups:
         try:
             folder = check_folder(d["folder"])
             stamp = self.survey_stamp()
+            snap = self.snapshot(d["audio"], d.get("images", True))
 
             def work():
-                src = self.package(d["audio"], d.get("images", True))
+                src = self.package(snap)
                 dest = folder / src.name
                 tmp = dest.with_name(dest.name + ".part")
                 import shutil

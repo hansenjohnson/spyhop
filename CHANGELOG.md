@@ -6,6 +6,21 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.108.0 — 2026-12-14
+
+Survey packages and backups from the 0.105.0 code review (C2):
+- **A package or backup is the survey at one moment.** Its tables are copied when you press Save (or the backup starts) and written from that copy, so a sighting entered while it's being saved can no longer make it fail to open ("doesn't match its checksum"); the entry goes into the next backup. Export Data works the same way.
+- **Each package and backup is checked once written** (every file there, the tables matching their checksums). One that fails is removed and Spyhop says so in a passing message; the next backup tries again.
+- Two saves of one table at the same moment no longer share a temporary file.
+
+## 0.107.0 — 2026-12-14
+
+Security fixes from the 0.105.0 code review (C1, H1):
+- **Spyhop's laptop window takes requests only from its own pages on this computer.** A web page from another site open in a browser on the laptop can no longer change data or settings, start an update or uninstall Spyhop, or (through a site name pointed at this computer) read the survey. Requests that change something carry a header only Spyhop's pages send; refused requests are logged.
+- **Updates and reinstalls find their download themselves** (from GitHub), never from what the window sends; if GitHub now offers a different version than the window showed, nothing is installed.
+- **Uninstall and Reinstall need a one-time code** the laptop gives the confirmation window (one use, 10 minutes); deleting survey data still needs DELETE typed.
+- **`--host` accepts only this computer** (127.0.0.1, localhost, ::1). Other devices connect through Settings → Sharing (or `--viewers`).
+
 ## 0.106.0 — 2026-12-14
 
 - Phones and tablets: the **Lost connection** banner is at the bottom of the screen and lets taps through (it covered the status bar, so **View only** couldn't be tapped while the connection was down).

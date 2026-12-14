@@ -704,6 +704,8 @@ Spyhop works without the internet. On a metered connection (a ship's satellite W
 
 ## Sharing with other devices
 
+Spyhop's own window on the laptop only answers that laptop, and only Spyhop's pages (not other websites open in its browser). Other devices reach Spyhop only through sharing, on its own port and with the access you give them. Sharing uses plain http (not encrypted): use it on a network you trust, such as the boat's own Wi-Fi.
+
 Phones, tablets or a screen on the bridge or in the galley can follow the survey live, **view only**: the map, the tables, the Summary, Reports, the instruments, resights, the Error check and this guide. Devices you trust can also **enter data** (see *Devices that enter data* below). Otherwise only the laptop running Spyhop enters or changes data and settings.
 
 1. On the laptop, open **Settings → Sharing** and tick **Let other devices on this network connect**.
@@ -753,7 +755,7 @@ Good to know:
 
 ## Backups
 
-**Settings → Backups** keeps copies of the open survey somewhere other than the computer recording it. Each backup is the survey as a survey package (`<survey>_<date>-<time>.spyhop-survey.zip`: its tables, track, details, NMEA readings and template copy, with or without its audio recordings and images, never the whole-survey recording), which opens with **Survey → Saved → Open Survey Package…** on any computer (see [Survey packages](#survey-packages)). Backups never change the survey.
+**Settings → Backups** keeps copies of the open survey somewhere other than the computer recording it. Each backup is the survey as a survey package (`<survey>_<date>-<time>.spyhop-survey.zip`: its tables, track, details, NMEA readings and template copy, with or without its audio recordings and images, never the whole-survey recording), which opens with **Survey → Saved → Open Survey Package…** on any computer (see [Survey packages](#survey-packages)). Backups never change the survey. Each backup holds the survey as it was when the backup started (anything entered while it's being saved goes into the next one) and is checked once it's written; one that fails the check is removed, with a passing message, and the next backup tries again.
 
 - **Backups to a drive:** tick **Back up the open survey to a folder on this computer while it's active**, choose the folder (**Choose…**: an external drive or a USB stick, not the drive Spyhop's data folder is on), how often (every 5 minutes to every 2 hours), how many to keep of each survey, and whether to include the audio recordings and the images. A backup is saved at that interval while the survey is active, only when something has changed, and once more when the survey ends. **Back up now** saves one at once. If the folder can't be written (the drive was unplugged), Spyhop says so here and with a warning, and tries again at the next interval.
 - **Backups pulled by other devices:** with sharing on (Settings → Sharing), a trusted device that you allow (tick **May pull backups**, here or in Settings → Sharing) can copy the open survey over the network, so a second computer keeps a copy if this one fails. The table says when each last pulled one.
