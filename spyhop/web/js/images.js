@@ -351,15 +351,6 @@ export class Images {
       onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.lightbox(imgs[0].RowID, imgs); } }, `📷${imgs.length > 1 ? imgs.length : ''}`);
   }
 
-  // the Links panel: the row's images
-  linksGroup(tab, row) {
-    const imgs = this.on() ? this.of(tab, row.RowID) : [];
-    if (!imgs.length) return null;
-    return el('div', { class: 'lp-group' }, el('b', {}, `Images (${imgs.length})`),
-      el('div', { class: 'lp-chips img-strip' }, imgs.map((r) => el('img', { src: this.fileUrl(r, true), alt: r.Caption || `Image ${r.ImageNo}`,
-        title: `Image ${r.ImageNo}${r.Caption ? `: ${r.Caption}` : ''}`, onclick: () => this.lightbox(r.RowID, imgs) }))));
-  }
-
   // the side panel of the selected image
   show(id) {
     const pane = $('#pane-images');

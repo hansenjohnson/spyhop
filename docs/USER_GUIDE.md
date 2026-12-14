@@ -583,7 +583,7 @@ JPEG, PNG and WebP images are read. A HEIC photo (an iPhone's) taken with 📷 a
 
 One row per image: **No**, the time, a thumbnail (**Image**), **Row** and **Sighting** (the row it shows, and the sighting that row leads to, e.g. a biopsy's sighting), **Caption**, **Taken by**, **Device**, **Camera time** (the camera's own clock), the size, the camera (hidden), **Status** and Notes. Caption, Taken by and Notes can be edited (with Undo).
 
-Click a row for its panel: the image, **Go to** its row, **Change link…**, **Open full size** (← → move through the images, Esc closes), **Download** and **Delete**. Rows of other tables with images have **📷** by their number: click it to see them. The Links panel lists a row's images too.
+Click a row for its panel: the image, **Go to** its row, **Change link…**, **Open full size** (← → move through the images, Esc closes), **Download** and **Delete**. Rows of other tables with images have **📷** by their number: click it to see them.
 
 Deleting an image moves its files to `images/deleted/` in the survey folder (Spyhop never deletes them); **Undo** brings it back. If the row an image shows is deleted, its Status is *no row* until the row comes back (Undo) or you link it to another.
 
@@ -657,7 +657,6 @@ A **link** column holds the number of a sighting (SightNo) or of a row of anothe
 - Editing a link opens a picker of the rows it can point to, newest first, resights indented under their first sighting. A link column can be limited to some rows with a rule (e.g. `Aircraft is M3T`). **Links** opens a checklist.
 - **Links to resights** are off by default (**Links to resights** in Template → Resights; for every table's links, and locked while a survey is open): a link to a resight is saved as a link to its first sighting (Spyhop says so), and the pickers list first sightings only. Switched on, a link to a resight keeps the resight's number and also counts for the first sighting.
 - **For the selected sighting:** a table whose link to Sightings is filled from the selection (Blow, Poop, Biopsy, Follows) adds its row (**Add row**) with the selected sighting's number.
-- **Links** (in the toolbar of a table with link columns, and of Sightings when a table links to sightings) opens a panel beside the table (shown by default; the choice is this computer's): what the selected row links to, and **Linked from**, the rows of other tables that link to it, grouped by table.
 - **Renumbering** a sighting or a row that something links to asks whether to change the links as well (**Change it and the links**) or only the number.
 - **Rules** can count the linked rows, e.g. a sighting with Images must have an Photos row (see [Rules](#rules)).
 

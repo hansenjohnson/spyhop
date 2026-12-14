@@ -154,7 +154,7 @@ function lockControls(app) {
   }
   // the data tables: Add row, Insert, Delete, Undo, Redo and Add resight (Columns… is a view choice)
   // 0.70: not in the tables this device enters data in
-  $$('.toolbar > button:not(.columns-btn):not(.showcols-btn):not(#btn-event-row):not(.links-toggle)').forEach((b) => {
+  $$('.toolbar > button:not(.columns-btn):not(.showcols-btn):not(#btn-event-row)').forEach((b) => {
     const pane = b.closest('.tab-pane');
     const tab = pane?.id?.replace(/^pane-/, '');
     if (!(tab && canEdit(app, tab) && !b.classList.contains('rec-btn'))) off(b);

@@ -122,15 +122,12 @@ run('tables', [
       if (!/^drones_1 · \d\d:\d\d$/.test(chip)) throw new Error(chip);
     });
 
-    await step('Links panel: a Drones row (and its Log row) shows “Linked from Blow”', async () => {
+    await step('no Links button or panel (0.104): the chips show the links', async () => {
       await p.evaluate(() => wsr.selectRow('drones', wsr.S.tables.drones.rows[0].RowID)); await p.waitForTimeout(400);
-      if (!(await p.locator('#pane-drones .links-panel').isVisible())) await p.click('#pane-drones .links-toggle');
-      await p.waitForTimeout(300);
-      let t = await p.locator('.links-panel').textContent();
-      if (!/Blow \(1\)/.test(t)) throw new Error(t.slice(0, 300));
-      await p.evaluate(() => wsr.selectRow('events', wsr.S.tables.events.rows[1].RowID)); await p.waitForTimeout(400);
-      t = await p.locator('#pane-events .links-panel').textContent();
-      if (!/Drones 1/.test(t) || !/Blow \(1\)/.test(t) || !/Its row/.test(t)) throw new Error(t.slice(0, 300));
+      if (await p.locator('.links-toggle, .links-panel').count()) throw new Error('Links button or panel');
+      await p.evaluate(() => wsr.showTab('blow')); await p.waitForTimeout(300);
+      await p.click('#pane-blow td[data-key=Flight] .link-chip'); await p.waitForTimeout(500);
+      if (await p.evaluate(() => wsr.dataTab) !== 'drones') throw new Error('chip did not go to the flight');
     });
 
     await step('renumbering a flight asks, and Blow follows', async () => {
@@ -322,13 +319,6 @@ run('tables', [
       await p.evaluate(() => wsr.showTab('recordings')); await p.waitForTimeout(300);
       const rh = await heads('recordings');
       if (!rh.includes('Notes=Comments') || !rh.includes('Quality=Quality')) throw new Error(rh.join(' '));
-    });
-
-    await step('the Links button: only on tables with link columns', async () => {
-      await p.evaluate(() => wsr.showTab('casts')); await p.waitForTimeout(200);
-      if (await p.isVisible('#pane-casts .links-toggle')) throw new Error('Casts has no links');
-      await p.evaluate(() => wsr.showTab('sightings')); await p.waitForTimeout(200);
-      if (await p.isVisible('#pane-sightings .links-toggle')) throw new Error('nothing links to sightings');
     });
 
     console.log(errs.length ? 'errs ' + errs.join(' / ') : 'no page errors');
@@ -658,7 +648,7 @@ run('tables', [
 
     if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
     } },
-  { name: 'Base map and Links panel kept; standard columns Hidden; export copy', server: 'NOSURVEY=1', // was ui098.js
+  { name: 'Base map kept; standard columns Hidden; export copy', server: 'NOSURVEY=1', // was ui098.js
     fn: async ({ b, T }) => {
     const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true })).newPage();
     p.setDefaultTimeout(8000);
@@ -671,14 +661,12 @@ run('tables', [
     await p.goto('http://127.0.0.1:8765/'); await wait(2500);
 
 
-    await step('the base map and the Links panel are this computer’s choices (kept after a reload)', async () => {
+    await step('the base map is this computer’s choice (kept after a reload)', async () => {
       await p.evaluate(() => wsr.map.setBase(wsr.map.bases['Esri Ocean'])); await wait(800);     // as Settings → Basemap does
-      await p.evaluate(() => wsr.links.togglePanel()); await wait(500);
       const d = (await api('/api/bootstrap')).config.display;
-      if (d.base_map !== 'Esri Ocean' || d.links_panel !== '0') throw new Error(JSON.stringify([d.base_map, d.links_panel]));
+      if (d.base_map !== 'Esri Ocean' || 'links_panel' in d) throw new Error(JSON.stringify(d));
       await p.reload(); await wait(2500);
-      if (await baseName() !== 'Esri Ocean' || await p.evaluate(() => wsr.links.panelOn)) throw new Error('not kept');
-      await p.evaluate(() => wsr.links.togglePanel()); await wait(300);
+      if (await baseName() !== 'Esri Ocean') throw new Error('not kept');
     });
 
     await step('Template → Tables: Events lists Time, PlatformLat, PlatformLon and Notes, the position Hidden; untick PlatformLat', async () => {

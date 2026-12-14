@@ -406,7 +406,6 @@ def clean_combo(combo: str) -> str:
 
 DEFAULT_DISPLAY = {
     "base_map": "Seascape depths (feet)",   # 0.98: the map's base map (the layers menu), this computer's (was the browser's)
-    "links_panel": "1",             # 0.98: the Links panel beside a table (its Links button), this computer's (was the browser's)
     "marker_radius": "8",
     "label_size": "12",
     "track_width": "3",             # on-effort track width (px)

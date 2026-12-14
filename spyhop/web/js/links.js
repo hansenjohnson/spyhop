@@ -1,8 +1,8 @@
-// Custom linked tables (0.65): link cells as chips, the row pickers for link cells, the Links panel and the
-// linked-row tint. Links hold plain numbers: SightNo for Sightings, the table's number column for the
+// Custom linked tables (0.65): link cells as chips and the row pickers for link cells (0.104: no Links panel; 0.73.2:
+// no linked-row tint). Links hold plain numbers: SightNo for Sightings, the table's number column for the
 // template's tables (0.68: e.g. Blow's Flight → Drones). A link to a resight is kept as picked, and counted
 // for its original. The Events tab is made from the tables, so a selected Events row stands for its own row.
-import { $, el, timeParts } from './util.js';
+import { el, timeParts } from './util.js';
 
 export function isLink(c) { return c && (c.type === 'link' || c.type === 'links'); }
 export function linkNums(v) { return String(v || '').split(';').map((s) => s.trim()).filter(Boolean); }
@@ -13,7 +13,6 @@ export class Links {
   }
 
   // 0.98: this computer's choice (the map display), shown by default; was the browser's
-  get panelOn() { return this.app.S.config.display.links_panel !== '0'; }
 
   get S() { return this.app.S; }
   rows(tab) { return this.S.tables[tab]?.rows || []; }
@@ -117,93 +116,4 @@ export class Links {
     return out;
   }
 
-  // ---------------------------------------------------------------- what links to a row
-  // [{tab, col, row}] of custom rows whose link cells point at this row (a sighting's resights included)
-  linkedFrom(tab, row) {
-    if (!this.key(tab)) return [];
-    const no = String(row[this.key(tab)]);
-    const nos = new Set([no]);
-    if (tab === 'sightings') for (const r of this.rows('sightings')) if (String(r.ResightOf) === no) nos.add(String(r.SightNo));
-    const out = [];
-    for (const k of this.custom()) {
-      for (const c of this.S.schema.tabs[k].columns) {
-        if (!isLink(c) || c.target !== tab || c.show_in_links_panel === false) continue;
-        for (const r of this.rows(k)) {
-          const hit = linkNums(r[c.key]).find((n) => nos.has(n));
-          if (hit) out.push({ tab: k, col: c, row: r, via: hit !== no ? hit : null });
-        }
-      }
-    }
-    return out;
-  }
-
-  onSelect(tab, id) {
-    const row = this.rows(tab).find((r) => r.RowID === id);
-    this.selected = row ? { tab, row } : null;       // 0.73.2: no tint of linked rows (the chips show the links)
-    this.renderPanel();
-  }
-
-  // ---------------------------------------------------------------- the Links panel
-  togglePanel() {
-    const on = !this.panelOn;
-    this.app.S.config.display.links_panel = on ? '1' : '0';
-    this.app.saveDisplay({ links_panel: on ? '1' : '0' });
-    document.querySelectorAll('.links-toggle').forEach((b) => b.classList.toggle('active', this.panelOn));
-    this.renderPanel();
-  }
-
-  hasLinks() { return this.custom().some((k) => this.S.schema.tabs[k].columns.some(isLink)); }
-
-  renderPanel() {
-    document.querySelectorAll('.links-panel').forEach((p) => p.remove());
-    document.querySelectorAll('.tab-pane.with-links').forEach((p) => p.classList.remove('with-links'));
-    const sel = this.selected;
-    if (!this.panelOn || !sel || !this.hasLinks()) return;
-    const pane = $(`#pane-${sel.tab}`);
-    if (pane?.querySelector('.links-toggle')?.hidden) return;          // 0.70.3: no Links button on this table, no panel
-    let { tab } = sel;
-    let row = this.rows(tab).find((r) => r.RowID === sel.row.RowID);
-    if (tab === 'events') ({ tab, row } = this.source(row) || {});    // 0.68: the Events row's own row
-    if (!row || !pane || !(tab === 'sightings' || this.S.schema.tabs[tab]?.custom)) return;
-    const spec = this.S.schema.tabs[tab];
-    const title = tab === 'sightings' ? `Sighting ${row.SightNo}` : `${spec.title} ${row[spec.seq] ?? ''}`;
-    const to = [];
-    const problems = [];
-    if (spec.custom) {
-      for (const c of spec.columns.filter(isLink)) {
-        const nums = linkNums(row[c.key]);
-        to.push(el('div', { class: 'lp-line' }, el('span', { class: 'lp-col' }, c.label), nums.length ? this.chips(c, row[c.key]) : el('span', { class: 'hint' }, '—')));
-        for (const n of nums) if (!this.byNo(c.target, n)) problems.push(`${c.label}: there's no ${this.name(c.target, n)}.`);
-      }
-    }
-    if (sel.tab === 'events') to.unshift(el('div', { class: 'lp-line' }, el('span', { class: 'lp-col' }, 'Its row'), this.chip(tab, row[spec.seq])));
-    if (tab === 'sightings' && row.ResightOf) to.push(el('div', { class: 'lp-line' }, el('span', { class: 'lp-col' }, 'Resight of'), this.chip('sightings', row.ResightOf)));
-    // linked from: grouped by table (and by column when a table links here twice)
-    const from = this.linkedFrom(tab, row);
-    const groups = new Map();
-    for (const x of from) {
-      const t = this.S.schema.tabs[x.tab];
-      const twice = t.columns.filter((c) => isLink(c) && c.target === tab).length > 1;
-      const g = `${t.title}${twice ? ` · ${x.col.group || x.col.label}` : ''}`;
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g).push(x);
-    }
-    const imgEl = this.app.images?.linksGroup(tab, row);         // 0.101: its images
-    const fromEls = [...groups].map(([g, xs]) => el('div', { class: 'lp-group' }, el('b', {}, `${g} (${xs.length})`),
-      el('div', { class: 'lp-chips' }, xs.map((x) => {
-        const t = this.S.schema.tabs[x.tab];
-        const p = timeParts(x.row.DateTime, this.app.clock());
-        return el('button', { class: 'link-chip from', title: `Go to ${t.title} ${this.shown(x.tab, x.row[t.seq])}${x.via ? ` (linked to resight ${x.via})` : ''}`,
-          onclick: () => this.app.selectRow(x.tab, x.row.RowID, null, { flash: true }) },
-        `${this.shown(x.tab, x.row[t.seq])}${p ? ` · ${p.time.slice(0, 5)}` : ''}${x.via ? ` (via ${x.via})` : ''}`);
-      }))));
-    const panel = el('aside', { class: 'links-panel', 'aria-label': 'Links' },
-      el('div', { class: 'lp-head' }, el('b', {}, `Links · ${title}`), el('span', { class: 'grow' }),
-        el('button', { class: 'pane-btn', title: 'Hide the Links panel (the Links button shows it again)', onclick: () => this.togglePanel() }, '✕')),
-      to.length ? el('div', { class: 'lp-sec' }, el('h5', {}, 'Links to'), to) : null,
-      el('div', { class: 'lp-sec' }, el('h5', {}, 'Linked from'), fromEls.length || imgEl ? [...fromEls, imgEl] : el('p', { class: 'hint' }, 'Nothing links here.')),
-      problems.length ? el('div', { class: 'lp-sec lp-problems' }, el('h5', {}, 'Problems'), problems.map((p) => el('p', {}, p))) : null);
-    pane.append(panel);
-    pane.classList.add('with-links');
-  }
 }

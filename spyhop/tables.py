@@ -661,8 +661,6 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
                 problems.append(f"{cw}: its condition “{wh}” can't be read ({e}). Write it as in Template → Rules, e.g. EventType is Drone flight.")
         if wh:
             d["where"] = wh
-        if c.get("show_in_links_panel") is False:
-            d["show_in_links_panel"] = False
     if ty == "derived":
         der = c.get("derive") if isinstance(c.get("derive"), dict) else {}
         if "duration" in der:
@@ -935,7 +933,7 @@ def _schema_col(table: str, d: dict, fixed: dict) -> dict:
     label = d["label"] + (f" ({d['unit']})" if d.get("unit") else "")
     c = schema.col(d["key"], stype, label, list=lst, copy=bool(d.get("copy_forward")),
                    help=d.get("help", ""), readonly=ty == "derived", na=bool(d.get("na")), width=110 if ty in ("links", "multi") else None)
-    for k in ("target", "where", "derive", "now_button", "required", "from_selection", "hidden_by_default", "show_in_links_panel", "group", "unit",
+    for k in ("target", "where", "derive", "now_button", "required", "from_selection", "hidden_by_default", "group", "unit",
               "fill"):
         if k in d:
             c[k] = d[k]

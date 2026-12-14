@@ -6,6 +6,10 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.104.0 — 2026-12-14
+
+- **The Links button and panel are gone:** the link chips in the tables show the links (click one to go to its row). Rows with images still have **📷** by their number.
+
 ## 0.103.0 — 2026-12-14
 
 - **Lists of your own are CSV files too**, like the other drop-down lists: `<list>.csv` in the current template (e.g. `whale_catalog.csv`), so **Many changes at once?** works for them: **Open** the file in a spreadsheet program, edit it, save it and press **Reload from the file**. Its first row names the columns as Template → Dropdowns shows them (Label, Code, Definition, then the list's own columns such as Name, Sex, Sample need); a column's key works too, in any order and any case. A column the list doesn't have is left out (add it with Columns… first), and a value that isn't one of a column's choices is listed above the list. Locked while a survey is open, like the other lists.

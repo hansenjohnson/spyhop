@@ -43,7 +43,7 @@ class App {
     setupViewer(this);            // 0.53: a view-only window on another device
     this.voice = new VoiceUI(this);               // 0.64 (before the layout: the Recordings toolbar uses it)
     this.images = new Images(this);               // 0.101
-    this.links = new Links(this);                 // 0.65: custom tables' link cells and the Links panel
+    this.links = new Links(this);                 // 0.65: custom tables' link cells (0.104: no Links panel)
     this.tablesEditor = new TablesEditor(this);   // 0.65: Template → Tables
     this.buildLayout();
     this.map = new MapView(this, $('#map'));
@@ -418,8 +418,6 @@ class App {
           title: 'Go to the selected event’s own row, to change or delete it (or click its ID)' }, 'Go to its row'),
         el('button', { id: `columns-${tab}`, class: 'columns-btn', onclick: () => this.columnsDialog(tab), title: 'Change the order of this table’s columns, or hide some' }, 'Columns…'),
         el('button', { id: `showcols-${tab}`, class: 'showcols-btn hidden', onclick: () => this.showHiddenColumns(tab), title: 'Show the hidden columns' }, 'Show hidden columns'),
-        this.links ? el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !this.customTabs().some((k) => this.S.schema.tabs[k].columns.some(isLink)),
-          title: 'Show or hide the Links panel: what the selected row links to, and what links to it', onclick: () => this.links.togglePanel() }, 'Links') : null,
         el('button', { id: `backup-${tab}`, hidden: true, onclick: () => this.voice?.playAroundSelected(tab),
           title: 'Play the whole-survey audio backup from 30 s before the selected row’s time (Settings → Audio)' }, '▶ Backup'));
       // 0.72: no written description here (it took space): the tab's tooltip says where the events come from
@@ -440,13 +438,6 @@ class App {
       const from = spec.columns.find((c) => isLink(c) && c.from_selection);
       bar.children[0].title = (from ? `Add a row for the selected ${from.target === 'sightings' ? 'sighting' : `${this.S.schema.tabs[from.target]?.title || from.target} row`}` : 'Add a row') + sc(`add:${tab}`);
       // 0.70.2: no written description in the toolbar (it took a row on a phone): the tab's tooltip says what it is
-    }
-    if (this.rowTabs().includes(tab) && this.links) {
-      // 0.70.3: only on a table with link columns (Sightings: when a table links to sightings)
-      const hasLinks = tab === 'sightings' ? this.customTabs().some((k) => this.S.schema.tabs[k].columns.some((c) => isLink(c) && c.target === 'sightings'))
-        : (spec?.columns || []).some(isLink);
-      bar.append(el('button', { class: `links-toggle${this.links.panelOn ? ' active' : ''}`, hidden: !hasLinks,
-        title: 'Show or hide the Links panel: what the selected row links to, and what links to it', onclick: () => this.links.togglePanel() }, 'Links'));
     }
     if (tab === 'marks') {        // 0.57: navigate to the selected waypoint
       bar.insertBefore(el('button', { id: 'btn-nav-mark', onclick: () => this.navToMark(this.grids.marks?.sel?.id),
@@ -989,7 +980,6 @@ class App {
     if (tab === 'sightings') this.updateResightButton();
     if (tab === 'recordings') this.voice?.showRecording(id);           // 0.64: its panel
     if (tab === 'images') this.images?.show(id);                       // 0.101: its panel
-    this.links?.onSelect(tab, id);                                     // 0.65: the Links panel, the tint
   }
 
   // Description of the selected column, shown in the bottom bar.
@@ -1067,15 +1057,13 @@ class App {
         this.reportsTool.onData(m.tab);
         // 0.65: link chips and Details show other tables' rows: draw the tables that show this one
         if (m.tab === 'recordings') for (const k of [...this.rowTabs(), 'events']) this.grids[k]?.render();   // 0.67.1: their ▶
-        if (m.tab === 'images') {                             // 0.101: their 📷, the Links panel, the image's panel
+        if (m.tab === 'images') {                             // 0.101: their 📷, the image's panel
           for (const k of this.rowTabs()) this.grids[k]?.render();
           this.images?.show(this.grids.images?.sel?.id);
-          this.links?.renderPanel();
         }
         if (this.customTabs().length) {
           const show = this.S.schema.tabs[m.tab]?.custom ? this.customTabs().filter((k) => k !== m.tab) : m.tab === 'sightings' ? this.customTabs() : [];
           for (const k of show) this.renderTab(k);
-          this.links?.renderPanel();
         }
         this.updateStatus();
         break;
