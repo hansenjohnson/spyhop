@@ -26,6 +26,7 @@ from .config import Config
 from .nmea import NmeaDecoder, RawLog, VesselState
 import uuid
 
+from . import store
 from .store import Table, Track, WriteError, atomic_write_csv, safe_name
 
 log = logging.getLogger(__name__)
@@ -1789,8 +1790,9 @@ class Recorder:
                 continue
             t2 = self.tables[tab2]
             stack = t2.undo_stack if fn == "undo" else t2.redo_stack
-            if stack and stack[-1] is op2:
-                self._write(lambda t2=t2: getattr(t2, fn)())
+            # 0.110: the step may be under other people's later steps; skipped if they changed its row
+            if any(o is op2 for o in stack) and not (fn == "undo" and t2.blocked_by(op2)):
+                self._write(lambda t2=t2, op2=op2: getattr(t2, fn)(op=op2))
                 done.append(tab2)
         return done
 
@@ -2623,9 +2625,15 @@ class Recorder:
         before = self.survey_ended()
         rows_before = [dict(r) for r in t.rows]
         undo_before, redo_before = list(t.undo_stack), list(t.redo_stack)
-        stack = t.undo_stack if fn == "undo" else t.redo_stack
-        op = stack[-1] if stack else None
-        ok = self._write(lambda: getattr(t, fn)())
+        # 0.110 (code review H5): only the caller's own latest step (the laptop's windows are one author),
+        # refused if someone else has changed that row since
+        op = t.pick(fn, store.AUTHOR.get()[0])
+        if op is None:
+            return False
+        try:
+            ok = self._write(lambda: getattr(t, fn)(op=op))
+        except store.UndoBlocked as e:
+            raise ValueErrorMsg(str(e)) from None
         followed = self._group_follow(tab, op, fn) if ok and op is not None else []
         if tab == "effort" and ok and (not t.rows or t.rows[0].get("Effort") != "Start"):
             # never let undo/redo remove or change the Start row

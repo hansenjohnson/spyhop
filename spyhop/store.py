@@ -5,6 +5,7 @@ replace), so a crash or power cut loses at most the edit in progress.
 """
 from __future__ import annotations
 
+import contextvars
 import csv
 import io
 import os
@@ -69,6 +70,39 @@ def atomic_write_csv(path: Path, header: list[str], rows: list[dict]):
     raise WriteError(f"Could not save {path.name} — is it open in another program "
                      f"(e.g. Excel)? Your edit is kept in memory and will be saved on the "
                      f"next change. ({last})")
+
+
+# 0.110 (code review H5): who is making the change: (id, name). The server sets it for each request: "laptop"
+# for this computer's windows (all one author), "device:<id>" with the device's name for a phone or tablet.
+LAPTOP = ("laptop", "the laptop")
+AUTHOR: contextvars.ContextVar = contextvars.ContextVar("spyhop_author", default=LAPTOP)
+
+
+class Op(tuple):
+    """0.110: an undo step, the tuple Table always used (("edit", i, old, new) …) plus who made it."""
+    author = LAPTOP[0]
+    who = LAPTOP[1]
+
+
+def _as_op(op) -> Op:
+    if isinstance(op, Op):
+        return op
+    o = Op(op)
+    o.author, o.who = AUTHOR.get()
+    return o
+
+
+def op_rows(op) -> set:
+    """The RowIDs an undo step changes."""
+    if op[0] == "many":
+        return set().union(*(op_rows(o) for o in op[1])) if op[1] else set()
+    if op[0] == "edit":
+        return {op[3].get("RowID"), op[2].get("RowID")}
+    return {op[2].get("RowID")}
+
+
+class UndoBlocked(ValueError):
+    """0.110: undoing a step would undo another person's later change to the same row."""
 
 
 class Table:
@@ -156,8 +190,13 @@ class Table:
         return self.rows[self.index_of(row_id)]
 
     def _record(self, op):
+        # 0.110: tagged with its author. The redo steps it makes stale go: the author's own (as before) and
+        # anyone's on the rows it changes; another person's redo of other rows stays.
+        op = _as_op(op)
+        rows = op_rows(op)
         self.undo_stack.append(op)
-        self.redo_stack.clear()
+        self.redo_stack[:] = [o for o in self.redo_stack
+                              if getattr(o, "author", LAPTOP[0]) != op.author and not (op_rows(o) & rows)]
 
     # -- operations ------------------------------------------------------------
     def add(self, row: dict, index: int | None = None) -> dict:
@@ -208,23 +247,50 @@ class Table:
         self._record(("delete", i, dict(old)))
         self.save()
 
-    def undo(self) -> bool:
-        if not self.undo_stack:
+    def pick(self, fn: str, author: str | None = None):
+        """0.110: the step undo (or redo) would take: the author's latest (None: anyone's latest), or None."""
+        stack = self.undo_stack if fn == "undo" else self.redo_stack
+        for op in reversed(stack):
+            if author is None or getattr(op, "author", LAPTOP[0]) == author:
+                return op
+        return None
+
+    def blocked_by(self, op) -> str:
+        """0.110: who changed one of op's rows after op (so undoing op would undo their change too), or ""."""
+        stack = self.undo_stack
+        i = next((k for k, o in enumerate(stack) if o is op), None)
+        if i is None:
+            return ""
+        rows = op_rows(op)
+        mine = getattr(op, "author", LAPTOP[0])
+        for o in stack[i + 1:]:
+            if getattr(o, "author", LAPTOP[0]) != mine and op_rows(o) & rows:
+                return getattr(o, "who", LAPTOP[1])
+        return ""
+
+    def _step(self, fn: str, author: str | None, op) -> bool:
+        src, dst = (self.undo_stack, self.redo_stack) if fn == "undo" else (self.redo_stack, self.undo_stack)
+        if op is None:
+            op = self.pick(fn, author)
+        i = next((k for k in range(len(src) - 1, -1, -1) if src[k] is op), None) if op is not None else None
+        if i is None:
             return False
-        op = self.undo_stack.pop()
-        self._apply_inverse(op)
-        self.redo_stack.append(op)
+        if fn == "undo":
+            who = self.blocked_by(op)
+            if who:
+                raise UndoBlocked(f"Can't undo: {who} changed that row since. Change it back by hand if needed.")
+        src.pop(i)
+        (self._apply_inverse if fn == "undo" else self._apply)(op)
+        dst.append(op)
         self.save()
         return True
 
-    def redo(self) -> bool:
-        if not self.redo_stack:
-            return False
-        op = self.redo_stack.pop()
-        self._apply(op)
-        self.undo_stack.append(op)
-        self.save()
-        return True
+    def undo(self, author: str | None = None, op=None) -> bool:
+        """Undo the latest step (0.110: the author's latest, or the given step)."""
+        return self._step("undo", author, op)
+
+    def redo(self, author: str | None = None, op=None) -> bool:
+        return self._step("redo", author, op)
 
     def _find(self, row_id):
         try:

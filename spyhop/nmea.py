@@ -152,7 +152,7 @@ class NmeaDecoder:
         self.inst_src: dict[str, dict[str, dict]] = {}
         self._order: dict[str, int] = {}
         self.raw_logger = None           # callable(line, source), set while raw logging is on
-        self.counts: dict[str, int] = {}
+        self.counts: dict[str, int] = {}     # sentences of each type read; "other": types Spyhop doesn't read
         self.errors = 0
         # source name -> priority (lower wins): with no primary, or for failover, a lower-priority
         # source only supplies position when the preferred one has been quiet for 5 s.
@@ -181,8 +181,11 @@ class NmeaDecoder:
         except ValueError:
             self.errors += 1
             return False
-        self.counts[typ] = self.counts.get(typ, 0) + 1
-        handler = getattr(self, "_" + typ, None)
+        # 0.110 (code review H2): only the types in HANDLERS are read; any other type (a typo, a device's own
+        # sentences, junk sent to a UDP port) is counted under one "other" key and ignored.
+        handler = self.HANDLERS.get(typ)
+        key = typ if handler is not None else "other"
+        self.counts[key] = self.counts.get(key, 0) + 1
         if handler is None:
             return False
         self._cur = (typ, source)
@@ -190,8 +193,8 @@ class NmeaDecoder:
         st = self.state if main else self.others.setdefault(source, VesselState())
         saved, self.state = self.state, st
         try:
-            ok = bool(handler(f, source))
-        except (IndexError, ValueError):
+            ok = bool(handler(self, f, source))
+        except Exception:  # noqa: BLE001 — 0.110: one bad sentence never stops an input
             self.errors += 1
             ok = False
         finally:
@@ -598,6 +601,13 @@ class NmeaDecoder:
             else:
                 self.put(f"xdr_{typ}_{name}", val, unit, name or f"Transducer {typ}")
         return got
+
+
+# 0.110 (code review H2): the sentence types Spyhop reads, each with its method. Before, the type sent by the
+# device chose the method by name (getattr), so a sentence could call any of the decoder's own functions.
+SENTENCE_TYPES = ("VDM", "VDO", "RMC", "GGA", "GLL", "VTG", "HDT", "THS", "HDG", "HDM", "VHW", "VBW", "ROT", "RSA",
+                  "DPT", "DBT", "DBS", "DBK", "MWV", "VWR", "VWT", "MWD", "MTW", "MTA", "MHU", "MMB", "MDA", "RPM", "XDR")
+NmeaDecoder.HANDLERS = {t: getattr(NmeaDecoder, "_" + t) for t in SENTENCE_TYPES}
 
 
 class RawLog:

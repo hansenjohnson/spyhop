@@ -6,6 +6,14 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.110.0 — 2026-12-14
+
+From the 0.105.0 code review (H2, H3, H4, H5):
+- **Undo is per person.** Undo and Redo on a phone or tablet reach only that device's own changes, and the laptop's reach only the laptop's (all its windows together). If someone else has changed that row since, Undo says who and changes nothing. A change by one person no longer throws away another's Redo, unless it was to the same row.
+- **GPS / NMEA inputs read only the sentence types Spyhop knows.** Any other type is counted as "other" (it was one count per type, and a few odd sentences could call Spyhop's own functions or stop an input). A sentence that can't be read never stops its input.
+- **Settings survive a power cut while saving.** Each settings file is written to the disk before it replaces the old one, and the previous version is kept. A damaged file is set aside and the previous copy used, with a message (they went back to their defaults without a word).
+- **Sharing PIN:** after 10 wrong PINs a device is locked out for 15 minutes; guesses sent at the same time now each wait longer. The PIN stays optional. The guide says plainly that sharing is for a trusted network only and isn't encrypted.
+
 ## 0.109.0 — 2026-12-14
 
 Packaging from the 0.105.0 code review (C3):

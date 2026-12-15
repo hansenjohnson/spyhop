@@ -253,7 +253,7 @@ The tables work like a spreadsheet:
 - **Times** are shown in the survey clock (Settings → General → Clock), with the zone in each cell (e.g. `15:52:22 EST`). Type `14:05` to change only the time of day. The files always store each time with its UTC offset, so switching the clock never changes data. The clock can be:
   - **From the platform's position:** the time zone at the GPS position, from an offline map, daylight saving included. At sea, the nearest coast's zone within 150 nm (so a survey off Cape Cod keeps Eastern time), and the nautical zone further out. Settings shows which zone was found and how; it's checked again every 5 nm.
   - **This computer's time zone**, **UTC**, or **any fixed UTC offset** (UTC−12:00 … UTC+14:00, including half and quarter hours).
-- Every edit is saved to disk immediately. Undo/redo is unlimited per table.
+- Every edit is saved to disk immediately. Undo/redo is unlimited per table, and reaches only the changes made on this computer (or, on a phone or tablet, on that device): see *Devices that enter data*.
 
 ### Sightings
 
@@ -704,7 +704,7 @@ Spyhop works without the internet. On a metered connection (a ship's satellite W
 
 ## Sharing with other devices
 
-Spyhop's own window on the laptop only answers that laptop, and only Spyhop's pages (not other websites open in its browser). Other devices reach Spyhop only through sharing, on its own port and with the access you give them. Sharing uses plain http (not encrypted): use it on a network you trust, such as the boat's own Wi-Fi.
+Spyhop's own window on the laptop only answers that laptop, and only Spyhop's pages (not other websites open in its browser). Other devices reach Spyhop only through sharing, on its own port and with the access you give them. Sharing uses plain http (not encrypted): use it on a network you trust, such as the boat's own Wi-Fi. Without a PIN, anyone on that network who finds the address can watch the survey; with one, someone on the same network could still read what devices send (the PIN and their keys included). Sharing isn't meant for public Wi-Fi such as a marina's or a conference's.
 
 Phones, tablets or a screen on the bridge or in the galley can follow the survey live, **view only**: the map, the tables, the Summary, Reports, the instruments, resights, the Error check and this guide. Devices you trust can also **enter data** (see *Devices that enter data* below). Otherwise only the laptop running Spyhop enters or changes data and settings.
 
@@ -713,7 +713,7 @@ Phones, tablets or a screen on the bridge or in the galley can follow the survey
 
 Settings → Sharing lists who is watching. **Disconnect all viewers** closes their connections.
 
-- **A PIN** (optional, 4–12 letters or digits): viewers type it once on each device. Leave it blank to let anyone on the network watch. Changing the PIN, or Disconnect all viewers, asks every viewer for it again. A wrong PIN is refused, and each wrong try makes the next one wait longer.
+- **A PIN** (optional, 4–12 letters or digits): viewers type it once on each device. Leave it blank to let anyone on the network watch. Changing the PIN, or Disconnect all viewers, asks every viewer for it again. A wrong PIN is refused, and each wrong try makes the next one wait longer; after 10 wrong tries a device is locked out for 15 minutes.
 - **What viewers see:** everything but the laptop's folders, its GPS / NMEA inputs and the details remembered from earlier surveys. The survey details shown in the Summary are included. Viewers see the settings tabs, but nothing there can be changed except how Spyhop looks in that browser: text size, the map display, columns, lat/lon format, clock. **Use the laptop's settings again** (in their Settings → General) undoes those. Each viewer also keeps its own tab, map view and Follow vessel choice.
 - **Online overlays** (AIS, weather radar, map feeds) aren't offered to viewers, and a viewer's map uses only the map tiles already on the laptop (viewed before, downloaded areas and offline charts), so viewers never make the laptop use the internet.
 - **If the laptop goes away** (asleep, Spyhop closed, out of range), viewers show **Lost connection to the laptop running Spyhop — retrying…** at the bottom of the screen and pick up again by themselves when it's back. The banner doesn't block taps: **View only** at the top still works.
@@ -746,7 +746,7 @@ Neither changes settings, templates, inputs, voice recording, sharing, or opens,
 
 Good to know:
 
-- **Undo** works per table and is shared: Undo in Drones on the tablet undoes the last change to Drones, wherever it was made.
+- **Undo** works per table and per person: Undo on the tablet undoes the tablet's own last change to that table, never the laptop's or another device's (all the laptop's windows count as the laptop). If someone else has changed that row since, Undo says who and leaves it: change it back by hand if needed. Redo is the same.
 - **Voice recording** stays on the laptop running Spyhop, with its microphone: a device that enters data types its rows. (A browser lets a page use the device's own microphone only over a secure https connection, which sharing on the vessel's network doesn't have.)
 - The laptop's log (Settings → About → diagnostics) records each change a device makes.
 
@@ -942,6 +942,8 @@ A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's
 - **A record of changes** (who changed what, and when) and the oldest Spyhop that can use it.
 
 **Settings are never in a template.** Everything in Settings (units, clock, bearings, the default observer altitude, the Log tab, audio and voice, keep awake, the raw NMEA log, the GPS / NMEA inputs, internet use, sharing, backups), the map display, the reminders, the map feeds and which online overlays are on are this computer's own, kept in `spyhop-local.json`. A recorder can change them at a watch change, to suit the situation or their own way of working, without changing the data or the template. (Spyhop 0.94 and before kept many of them in the template: using an older template leaves them out.)
+
+Each save of the settings files (`spyhop-local.json` and the template's `spyhop-config.json`) keeps the one before as a hidden copy. If a file can't be read when Spyhop starts (a power cut while it was being saved, say), Spyhop uses that copy and says so; the damaged file is kept beside it (hidden, named `.<file>.damaged-<date>`), never overwritten.
 
 Every computer has a **current template**: the one in use, kept unzipped in `templates/current` in Spyhop's folder. Editing anything in the Template tab changes the current template; Template → Current says when it no longer matches the saved template it came from (**modified**).
 

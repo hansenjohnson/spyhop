@@ -1430,13 +1430,13 @@ class App {
   async undo(tab) {
     tab = tab || this.tab;
     if (!this.grids[tab]) return;
-    try { const r = await api(`/api/tab/${tab}/undo`, {}); if (!r.done) toast('Nothing to undo', 'info', 1500); } catch {}
+    try { const r = await api(`/api/tab/${tab}/undo`, {}); if (!r.done) toast(r.message || 'Nothing to undo', 'info', r.message ? 4000 : 1500); } catch {}
   }
 
   async redo(tab) {
     tab = tab || this.tab;
     if (!this.grids[tab]) return;
-    try { const r = await api(`/api/tab/${tab}/redo`, {}); if (!r.done) toast('Nothing to redo', 'info', 1500); } catch {}
+    try { const r = await api(`/api/tab/${tab}/redo`, {}); if (!r.done) toast(r.message || 'Nothing to redo', 'info', r.message ? 4000 : 1500); } catch {}
   }
 
   // 0.42: while a secondary stands in for the primary, a red banner across the top of the window (and a

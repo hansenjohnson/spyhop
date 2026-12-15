@@ -1101,7 +1101,7 @@ class Config:
             from . import tables as T
             self.tables_path.parent.mkdir(parents=True, exist_ok=True)
             self.tables_path.write_text(T.dump(T.clean([T.preset("other_events")])[0]), encoding="utf-8")
-        if not self.config_path.exists():               # 0.96: saved reports are the template's again (0.95 the computer's)
+        if not self.config_path.exists() and not _bak(self.config_path).exists():  # 0.96: saved reports are the template's again (0.95 the computer's)
             reps = {}
             for p in sorted((Path(__file__).parent / "report_defs").glob("*.json")):     # the starting reports
                 try:
@@ -1402,11 +1402,11 @@ class Config:
         """Read spyhop-local.json and templates/current/spyhop-config.json into settings, display,
         reports and history."""
         s = json.loads(json.dumps(DEFAULT_SETTINGS))
-        local = _read_json(self.local_path)
+        local = _read_json(self.local_path, self.notices)
         loc = local.get("settings") if isinstance(local.get("settings"), dict) else {}
         s.update({k: v for k, v in loc.items() if k in DEFAULT_SETTINGS and k not in SHARED_SETTINGS})
         self.survey_record = local.get("current_survey") if isinstance(local.get("current_survey"), dict) else None
-        doc = _read_json(self.config_path)
+        doc = _read_json(self.config_path, self.notices)
         self.doc = doc
         shared = doc.get("settings") if isinstance(doc.get("settings"), dict) else {}
         s.update({k: v for k, v in shared.items() if k in SHARED_SETTINGS})
@@ -1670,16 +1670,91 @@ def rules_info() -> dict:
     return schema_info()
 
 
-def _read_json(p: Path) -> dict:
+def _parse_json(p: Path) -> dict | None:
+    """The file's JSON object, or None if it can't be read or isn't one."""
     try:
         d = json.loads(p.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
-        return {}
-    return d if isinstance(d, dict) else {}
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _bak(p: Path) -> Path:
+    return p.with_name("." + p.name + ".bak")            # hidden: never read as part of a template folder
+
+
+def _read_json(p: Path, notices: list | None = None) -> dict:
+    """0.110 (code review H3): a settings file. Missing: {} (a new computer). Damaged (a power cut while it was
+    saved, say): the copy kept by the save before (.<name>.bak) is used, and the damaged file is kept aside as
+    .<name>.damaged-<time> (never overwritten); with no good copy, {} (the defaults). Either way a notice says so."""
+    if not p.exists():
+        d = _parse_json(_bak(p)) if _bak(p).exists() else None      # a save stopped between its two renames
+        return d or {}
+    d = _parse_json(p)
+    if d is not None:
+        return d
+    import logging
+    from datetime import datetime
+    aside = p.with_name(f".{p.name}.damaged-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
+    try:
+        os.replace(p, aside)
+    except OSError:
+        aside = p
+    good = _parse_json(_bak(p))
+    if good is not None:
+        msg = (f"{p.name} couldn't be read, so Spyhop used the copy from the save before it. "
+               f"The damaged file was kept as {aside.name}.")
+    else:
+        msg = (f"{p.name} couldn't be read and there was no good copy of it, so its settings are back to their "
+               f"defaults. The damaged file was kept as {aside.name}.")
+    logging.getLogger(__name__).warning(msg)
+    if notices is not None and msg not in notices:
+        notices.append(msg)
+    return good or {}
+
+
+def _fsync_dir(d: Path):
+    if os.name == "nt":                     # Windows can't open a folder to flush it; its renames are journaled
+        return
+    try:
+        fd = os.open(d, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
 
 
 def _write_json(p: Path, d: dict):
+    """0.110 (code review H3): written to a temporary file and flushed to the disk before it replaces the old
+    one, whose last good version is kept as .<name>.bak (so a power cut can't leave only a damaged file)."""
+    import tempfile
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name("." + p.name + ".tmp")
-    tmp.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, p)
+    fd, name = tempfile.mkstemp(prefix=f".{p.name}.", suffix=".tmp", dir=p.parent)
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.chmod(tmp, 0o644)
+        except OSError:
+            pass
+        if p.exists() and _parse_json(p) is not None:       # keep the last good version
+            bak = _bak(p)
+            fd2, name2 = tempfile.mkstemp(prefix=f".{bak.name}.", suffix=".tmp", dir=p.parent)
+            os.close(fd2)
+            try:
+                import shutil
+                shutil.copyfile(p, name2)
+                os.replace(name2, bak)
+            finally:
+                Path(name2).unlink(missing_ok=True)
+        os.replace(tmp, p)
+    finally:
+        tmp.unlink(missing_ok=True)
+    _fsync_dir(p.parent)

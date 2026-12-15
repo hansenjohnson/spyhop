@@ -26,6 +26,7 @@ from .recorder import Recorder, ValueErrorMsg
 from . import awake, battery, net, __version__, diag, feeds, images, reports, routes, schema, templates, uninstall, updater
 from .browser import find_chrome, html_to_pdf, PdfError
 from .sources import SourceManager, list_serial_ports, clean_path
+from . import store
 from .store import safe_name
 mimetypes.add_type("text/javascript", ".mjs")   # the MapLibre modules
 from . import tiles as tiles_mod
@@ -904,10 +905,21 @@ class App:
         return json_ok(partner=None, refs=refs)            # 0.68: nothing is paired any more
 
     async def tab_undo(self, request):
-        return json_ok(done=self.rec.undo(request.match_info["tab"]))
+        return self._undo_reply(request, "undo")
 
     async def tab_redo(self, request):
-        return json_ok(done=self.rec.redo(request.match_info["tab"]))
+        return self._undo_reply(request, "redo")
+
+    def _undo_reply(self, request, fn: str):
+        """0.110: undo/redo reach only the caller's own changes; when there are only other people's, say so."""
+        tab = request.match_info["tab"]
+        done = getattr(self.rec, fn)(tab)
+        if done:
+            return json_ok(done=True)
+        t = self.rec.tables.get(tab)
+        others = bool(t is not None and (t.undo_stack if fn == "undo" else t.redo_stack))
+        return json_ok(done=False, message=f"Nothing of yours to {fn} in this table: its latest changes were made "
+                                           "by someone else." if others else "")
 
     async def qc(self, request):
         from .qc import run_qc, snapshot
@@ -2375,10 +2387,25 @@ class App:
         self._broadcast_soon({"type": "overlays"})
         return json_ok()
 
+    def author_mw(self):
+        """0.110 (code review H5): changes made through the phone/tablet port are a device's (its name in messages);
+        the laptop's are store.LAPTOP, the default."""
+        @web.middleware
+        async def author(request, handler):
+            d = self.sharing.device_of(request)
+            if d is None:
+                return await handler(request)
+            tok = store.AUTHOR.set((f"device:{d['hash'][:16]}", str(d.get("name") or "another device")))
+            try:
+                return await handler(request)
+            finally:
+                store.AUTHOR.reset(tok)
+        return author
+
     def build(self, viewer: bool = False) -> web.Application:
         """The app: full access (the laptop, on 127.0.0.1), or with viewer=True the view-only copy served to other
         devices when sharing is on (0.53; same handlers, behind sharing.gate, no start-up or clean-up of its own)."""
-        mw = [timing, self.sharing.gate(), errors, no_cache] if viewer else [timing, local_only, errors, no_cache]
+        mw = [timing, self.sharing.gate(), self.author_mw(), errors, no_cache] if viewer else [timing, local_only, errors, no_cache]
         app = web.Application(middlewares=mw, client_max_size=(1024 ** 2 if viewer else 1024 ** 3))     # survey packages with raw NMEA logs can be large
         app[VIEWER_KEY] = viewer
         r = app.router

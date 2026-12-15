@@ -68,6 +68,19 @@ run('sharing', [
       if (!(await V.locator('#pane-survey input:not(.view-locked)').count())) throw new Error('survey still locked');
     });
 
+    await step('Undo on the tablet: only its own change; then says nothing of its own is left', async () => {
+      await api('/api/tab/sightings/add', {}); await L.waitForTimeout(800);        // the laptop's, after the tablet's
+      const before = await rows('sightings');
+      if (before.length !== 2) throw new Error(`rows ${before.length}`);
+      await V.evaluate(() => wsr.showTab('sightings')); await V.waitForTimeout(300);
+      await V.click('#undo-sightings'); await V.waitForTimeout(1000);
+      const after = await rows('sightings');
+      if (after.length !== 1 || after[0].RowID !== before[1].RowID) throw new Error('the laptop\'s row was undone');
+      await V.click('#undo-sightings');
+      await V.locator('.toast:has-text("Nothing of yours to undo")').first().waitFor({ timeout: 4000 }).catch(() => { throw new Error('no message'); });
+      if ((await rows('sightings')).length !== 1) throw new Error('undid the laptop\'s row');
+    });
+
     await step('removed: the tablet is view only again', async () => {
       L.once('dialog', (d) => d.accept());
       await L.click('#sharing-trusted button.danger'); await L.waitForTimeout(300);

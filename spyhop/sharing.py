@@ -480,18 +480,41 @@ class Sharing:
             raise web.HTTPFound("/")
         return web.Response(text=PIN_PAGE.format(error=""), content_type="text/html")
 
+    _wait = staticmethod(asyncio.sleep)     # (tests replace it)
+    LOCK_AFTER = 10          # 0.110: wrong PINs from one address before it's locked out
+    LOCK_S = 15 * 60         # for this long
+    FORGET_S = 60 * 60       # wrong PINs older than this are forgotten
+
+    def prune_failures(self, now: float | None = None):
+        """0.110 (code review H4): forget addresses whose last wrong PIN is old (the dict grew for ever)."""
+        now = time.time() if now is None else now
+        for who, (n, t) in list(self.failures.items()):
+            if now - t > max(self.FORGET_S, self.LOCK_S):
+                del self.failures[who]
+
     async def pin_post(self, request):
         pin = self.settings()["pin"]
         if not pin:
             raise web.HTTPFound("/")
         who = request.remote or "?"
-        n, _ = self.failures.get(who, (0, 0.0))
+        now = time.time()
+        self.prune_failures(now)
+        n, last = self.failures.get(who, (0, 0.0))
+        if n >= self.LOCK_AFTER:
+            if now - last < self.LOCK_S:                 # 0.110 (code review H4): locked out for a while
+                left = max(1, round((self.LOCK_S - (now - last)) / 60))
+                log.warning("viewer PIN: %s is locked out (%d wrong PINs)", who, n)
+                return web.Response(text=PIN_PAGE.format(
+                    error=f'<p class="err">Too many wrong PINs from this device. Try again in {left} minute{"s" if left != 1 else ""}.</p>'),
+                    content_type="text/html", status=429)
+            n = 0                                        # the lockout has passed: start again
+        # 0.110 (code review H4): counted before waiting, so guesses sent at the same time each wait longer
+        self.failures[who] = (n + 1, now)
         form = await request.post()
         given = str(form.get("pin", "")).strip()
         if n:
-            await asyncio.sleep(min(2 ** (n - 1), 30))          # slower after each wrong PIN
+            await self._wait(min(2 ** (n - 1), 30))             # slower after each wrong PIN
         if not secrets.compare_digest(given, pin):
-            self.failures[who] = (n + 1, time.time())
             log.info("viewer PIN wrong from %s (%d)", who, n + 1)
             return web.Response(text=PIN_PAGE.format(error='<p class="err">That PIN isn’t right.</p>'),
                                 content_type="text/html", status=401)
