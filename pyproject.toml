@@ -26,11 +26,13 @@ test = ["pytest>=8"]
 [project.scripts]
 spyhop = "spyhop.__main__:main"
 
-[tool.setuptools]
-packages = ["spyhop"]
+# 0.109: every subpackage (spyhop/narwc was left out). Spyhop isn't installed with pip (the start files run it
+# from its folder); tests/test_packaging_files.py checks the built package holds every file anyway.
+[tool.setuptools.packages.find]
+include = ["spyhop*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "spyhop.__version__"}
 
 [tool.setuptools.package-data]
-spyhop = ["report_defs/*", "web/*.html", "web/css/*", "web/js/*", "web/img/*", "web/vendor/*", "web/vendor/*/*", "web/vendor/*/*/*"]
+spyhop = ["report_defs/*", "web/**/*"]

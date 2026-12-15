@@ -25,3 +25,7 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# the browser walkthroughs' Playwright install (tests/ui/package.json)
+tests/ui/node_modules/
+tests/ui/package-lock.json

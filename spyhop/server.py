@@ -735,18 +735,22 @@ class App:
         return json_ok(self.rec.instrument_history(request.query.get("key", "")))
 
     async def changelog(self, request):
-        return self._markdown(Path(__file__).parent.parent / "CHANGELOG.md")
+        return self._markdown(Path(__file__).parent.parent / "CHANGELOG.md", "the changelog")
 
     async def guide(self, request):
         # 0.49: the tutorial and the user guide are one document; its Quick start is the old tutorial
-        return self._markdown(Path(__file__).parent.parent / "docs" / "USER_GUIDE.md")
+        return self._markdown(Path(__file__).parent.parent / "docs" / "USER_GUIDE.md", "the user guide")
 
     @staticmethod
-    def _markdown(p: Path):
+    def _markdown(p: Path, what: str):
+        """A document kept beside the spyhop folder (Spyhop runs from its own folder, never installed with pip).
+        0.109: if it can't be read, the page says so (it was blank)."""
         try:
             return web.Response(text=p.read_text(encoding="utf-8"), content_type="text/markdown")
-        except OSError:
-            return web.Response(text="", content_type="text/markdown")
+        except OSError as e:
+            log.warning("can't read %s: %s", p, e)
+            return web.Response(text=f"This copy of Spyhop is missing {what} (`{p}`). "
+                                     "Reinstall Spyhop (Settings → About) to get it back.", content_type="text/markdown")
 
     async def on_shutdown(self, app):
         """0.53: close the windows' websockets first, so quitting doesn't wait for them (it took up to 30 s)."""

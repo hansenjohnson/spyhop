@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.109.0 — 2026-12-14
+
+Packaging from the 0.105.0 code review (C3):
+- The Python package description (`pyproject.toml`) now includes every part of Spyhop (the NARWC export was left out) and all of the web page's files. Spyhop is still run from its own folder, not installed with pip; a test builds the package and checks nothing is missing.
+- If the user guide or the changelog file is missing from Spyhop's folder, its page says so and how to get it back (it was blank).
+
 ## 0.108.0 — 2026-12-14
 
 Survey packages and backups from the 0.105.0 code review (C2):
