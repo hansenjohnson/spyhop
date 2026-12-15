@@ -1057,6 +1057,7 @@ The data folder holds the surveys and nothing else: to wipe the surveys off a co
 
 - `<survey>_metadata.csv` holds the survey details, plus rows Spyhop writes itself: the Spyhop version, the template the survey was started with, and the clock difference at the start.
 - The track CSV's **Effort** column is `Start` from the start, then the Effort value in force, and `End` on the final point. A script can tell the start and end of the track apart from off-effort periods.
+- If you edit a survey's files by hand (or in a spreadsheet), Spyhop checks them when it opens the survey: a file whose columns don't match is set aside (renamed, nothing deleted) and a row with more values than columns (a stray comma) loses the extra values, with a copy of the file kept. A message says what happened in each case.
 - The working CSVs have a **RowID** column. Spyhop uses it to tell rows apart (for undo/redo and for keeping open windows in step). Leave it alone if you edit a file by hand. Exports leave it out.
 - When a new version adds or removes columns, survey files are updated automatically: data is carried over by column name and a copy of the original is kept as `*.csv.bak-<time>`. Nothing is overwritten.
 - If a CSV is open in Excel on Windows, saving can fail. Spyhop warns you, keeps the edit in memory and saves it with your next change. It's safer to open exported copies than the live files.

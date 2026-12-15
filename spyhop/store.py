@@ -160,14 +160,26 @@ class Table:
                 self.notice = (f"{self.path.name} had different columns from this version, so it was "
                                f"renamed to {bak.name} and the tab starts empty. Nothing was deleted.")
                 return
+            extra = 0
             for rec in reader:
                 if not any(rec):
                     continue
+                if any(x.strip() for x in rec[len(self.header):]):
+                    extra += 1                  # 0.111 (code review L6): more values than columns
                 row = {k: (rec[i] if i < len(rec) else "") for i, k in enumerate(self.header)}
                 row.update({k: "" for k in self.off})
                 if not row.get("RowID"):
                     row["RowID"] = uuid.uuid4().hex[:12]
                 self.rows.append(row)
+        if extra:
+            # 0.111 (code review L6): the extra values (a stray comma, often from editing the file in a
+            # spreadsheet) would be lost at the next save without a word: keep a copy and say so
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            bak = self.path.with_name(f"{self.path.name}.bak-{stamp}")
+            shutil.copy2(self.path, bak)
+            self.notice = (f"{extra} row{'s' if extra != 1 else ''} of {self.path.name} had more values than "
+                           f"columns (a stray comma, perhaps from editing the file in a spreadsheet). The extra "
+                           f"values were left out; a copy of the file as it was is kept as {bak.name}.")
 
     def save(self):
         if self.path is None:
@@ -360,6 +372,7 @@ class Track:
     def __init__(self, path: Path | None):
         self.path = path
         self.points: list[dict] = []
+        self.notice = ""
         if path is not None and path.exists():
             with open(path, newline="", encoding="utf-8-sig") as fh:
                 r = csv.DictReader(fh)
@@ -368,7 +381,11 @@ class Track:
                 else:
                     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
                     fh.close()
-                    os.replace(path, path.with_name(f"{path.name}.bak-{stamp}"))
+                    bak = path.with_name(f"{path.name}.bak-{stamp}")
+                    os.replace(path, bak)
+                    # 0.111 (code review L5): said, like a table's (the trackline vanished from the map silently)
+                    self.notice = (f"{path.name} had different columns from this version, so it was renamed to "
+                                   f"{bak.name} and the trackline starts again from here. Nothing was deleted.")
 
     def append(self, point: dict):
         if self.path is None:

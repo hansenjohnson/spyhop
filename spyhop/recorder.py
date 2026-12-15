@@ -451,6 +451,8 @@ class Recorder:
         if self.survey:
             self.cfg.survey_dir(self.survey["prefix"]).mkdir(parents=True, exist_ok=True)
         self.track = Track(self._file(self.survey["prefix"], "track") if self.survey else None)
+        if self.track.notice:                       # 0.111 (code review L5)
+            self.notices.append(self.track.notice)
         self._raw_log_follow()
         self._load_instruments()
         self._load_externals()
@@ -1912,9 +1914,14 @@ class Recorder:
             r = dict(t.get(ref["row_id"]))
             parts = [x.strip() for x in str(r.get(ref["column"], "")).split(";") if x.strip()]
             r[ref["column"]] = "; ".join(new if x == old else x for x in parts)
-            self._write(lambda t=t, r=r: t.replace(ref["row_id"], r))
-            pairs.append((ref["tab"], t.undo_stack[-1]))
-            touched.add(ref["tab"])
+            n = len(t.undo_stack)
+            self._write(lambda t=t, r=r, rid=ref["row_id"]: t.replace(rid, r))
+            # 0.111 (code review L1): only a step this replace made joins the group: a replace that changed
+            # nothing (the cell already read that way, or the same row listed twice) records none, and taking
+            # the stack's top then grouped an unrelated earlier edit into the renumbering's Undo
+            if len(t.undo_stack) > n:
+                pairs.append((ref["tab"], t.undo_stack[-1]))
+                touched.add(ref["tab"])
         if len(pairs) > 1:
             self._group(*pairs)
         for k in touched - {tab}:

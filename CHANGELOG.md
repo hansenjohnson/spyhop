@@ -6,6 +6,14 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.111.0 — 2026-12-15
+
+Small fixes from the 0.105.0 code review (L1, L5, L6, L9):
+- **Undo after renumbering** no longer takes an unrelated earlier edit with it. When changing a SightNo (or another number) moved its links and one of the linked cells needed no change, Undo could also revert the last edit in that cell's table.
+- **A trackline file with the wrong columns** is still set aside (renamed, nothing deleted), and now a message says so; the track used to vanish from the map without a word.
+- **Rows with more values than columns** (a stray comma, often from editing a survey file in a spreadsheet): a message says how many, and a copy of the file as it was is kept, since the extra values are left out.
+- **Background work that fails** (backups, trackers, feeds) is now always written to the log; only a window closing mid-update is left out.
+
 ## 0.110.0 — 2026-12-14
 
 From the 0.105.0 code review (H2, H3, H4, H5):

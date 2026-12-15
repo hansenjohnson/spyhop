@@ -208,6 +208,16 @@ def json_err(msg, status=400):
     return web.json_response({"ok": False, "error": msg}, status=status)
 
 
+def window_closed(e: BaseException) -> bool:
+    """0.111 (code review L9): a send to a window (or viewer) that closed meanwhile: normal, not logged."""
+    if isinstance(e, (ConnectionResetError, BrokenPipeError, asyncio.CancelledError)):
+        return True
+    if isinstance(e, (RuntimeError, ConnectionError)):
+        m = str(e).lower()
+        return any(w in m for w in ("closing", "closed", "transport", "websocket"))
+    return False
+
+
 @web.middleware
 async def errors(request, handler):
     try:
@@ -379,8 +389,10 @@ class App:
             self._tasks.discard(t)
             if not t.cancelled():
                 e = t.exception()
-                if e is not None and not isinstance(e, (ConnectionError, RuntimeError, asyncio.CancelledError)):
-                    log.warning("background task failed: %r", e)
+                if e is not None and not window_closed(e):
+                    # 0.111 (code review L9): every other failure is logged (backups, trackers, feeds…), with
+                    # where it happened; before, any RuntimeError or ConnectionError was hidden
+                    log.warning("background task failed: %r", e, exc_info=(type(e), e, e.__traceback__))
         t.add_done_callback(done)
         return t
 
