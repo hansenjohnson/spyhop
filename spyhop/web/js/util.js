@@ -88,6 +88,8 @@ export function parseOffsetMin(mode) {
   const v = +m[2] * 60 + +(m[3] || 0);
   return m[1] === '-' ? -v : v;
 }
+// 0.112: one formatter per clock, reused: making one per call was half the time of redrawing a table
+const _fmts = new Map();
 export function timeParts(iso, mode = 'local') {
   const d = iso instanceof Date ? iso : new Date(iso);
   if (!iso || isNaN(d)) return null;
@@ -98,10 +100,14 @@ export function timeParts(iso, mode = 'local') {
   if (off !== null) { when = new Date(d.getTime() + off * 60000); opts.timeZone = 'UTC'; abbr = off ? mode : 'UTC'; }
   else if (mode === 'UTC') opts.timeZone = 'UTC';
   else if (mode && mode !== 'local') {
-    try { new Intl.DateTimeFormat('en-US', { timeZone: mode }); opts.timeZone = mode; } catch { /* unknown zone: local */ }
+    if (_fmts.has(mode)) opts.timeZone = mode;
+    else try { new Intl.DateTimeFormat('en-US', { timeZone: mode }); opts.timeZone = mode; } catch { /* unknown zone: local */ }
   }
   const p = {};
-  for (const x of new Intl.DateTimeFormat('en-US', opts).formatToParts(when)) p[x.type] = x.value;
+  const key = opts.timeZone || '';
+  let fmt = _fmts.get(key);
+  if (!fmt) { fmt = new Intl.DateTimeFormat('en-US', opts); _fmts.set(key, fmt); }
+  for (const x of fmt.formatToParts(when)) p[x.type] = x.value;
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}:${p.second}`, abbr: abbr ?? (p.timeZoneName || (mode === 'UTC' ? 'UTC' : '')) };
 }
 // minutes ahead of UTC in that clock at that moment

@@ -1023,7 +1023,15 @@ export class MapView {
     const rows = S.tables.effort?.rows;
     const states = trackStates(S.track, rows), brks = trackBreaks(S.track, rows);
     const n = this.replayCount();                   // 0.100: replay: the points up to the playhead
-    for (let i = 0; i < n; i++) this.appendTrack(S.track[i], false, states[i], brks[i]);
+    // 0.112: the points are put in each line's list and every line is drawn once at the end. addLatLng
+    // per point made Leaflet re-project the whole line each time: 73 s for a 10-hour trackline.
+    this._batch = new Set();
+    try {
+      for (let i = 0; i < n; i++) this.appendTrack(S.track[i], false, states[i], brks[i]);
+    } finally {
+      for (const line of this._batch) line.setLatLngs(line.getLatLngs());
+      this._batch = null;
+    }
     if (this.replayAt !== null) { this._replayN = n; this._replayStates = states; this._replayBrks = brks; this._trackRows = rows; }
     this.drawSurveyLabels();
   }
@@ -1074,7 +1082,7 @@ export class MapView {
           line.on('click', (e) => this.trackPopup(e, null, at));   // 0.48: says Effort: ERROR
           this.trackSeg = { line, key: 'ERROR', last: [+prev.p.PlatformLat, +prev.p.PlatformLon] };
         }
-        this.trackSeg.line.addLatLng(ll);
+        this._addPt(this.trackSeg.line, ll);
         this.trackSeg.last = ll;
       } else this.trackSeg = null;
       if (state === 'ERROR') return;                 // still inside it
@@ -1096,9 +1104,14 @@ export class MapView {
       }
       this.trackSeg = { line, key, last: ll };
     } else {
-      this.trackSeg.line?.addLatLng(ll);
+      if (this.trackSeg.line) this._addPt(this.trackSeg.line, ll);
       this.trackSeg.last = ll;
     }
+  }
+
+  // 0.112: a point onto a line: at once (a live point), or into its list while drawTrack batches them
+  _addPt(line, ll) {
+    if (this._batch) { line.getLatLngs().push(L.latLng(ll)); this._batch.add(line); } else line.addLatLng(ll);
   }
 
   // errorAt (0.48): the click was on a stretch flagged with a GPS error: Effort ERROR and its segment

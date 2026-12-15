@@ -6,6 +6,13 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.112.0 — 2026-12-15
+
+Speed on long surveys and older computers (from the 0.105.0 code review and measuring a 10-hour survey):
+- **Opening Spyhop late in a survey is fast again.** The map drew the trackline a point at a time, re-working the whole line for each point: with 10 hours of track at one point a second, the window (and each phone or tablet that connected) was frozen for over a minute, longer on an older computer. It now takes under a second.
+- **Entering data in the tables is about twice as quick.** Each change redraws the table, and half of that time went into formatting the times; with 400 sightings, the pause after each entry on a slower computer goes from about 1 s to under half a second.
+- **Inserted rows, images and "position at" columns** look up the vessel's position and heading from a copy of the trackline read once, instead of re-reading the whole trackline each time.
+
 ## 0.111.0 — 2026-12-15
 
 Small fixes from the 0.105.0 code review (L1, L5, L6, L9):

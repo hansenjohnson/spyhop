@@ -572,4 +572,62 @@ run('map', [
 
     if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); T.fails++; }
     } },
+  { name: 'A long survey: the trackline opens quickly; times in each clock (0.112)', server: '',
+    fn: async ({ b, T }) => {
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load|net::/.test(m.text())) errs.push(m.text()); });
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_longtrack_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (u, body) => p.evaluate(([u, body]) => fetch(u, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [u, body]);
+    const drawn = () => p.evaluate(() => { let n = 0; wsr.map.layers.track.eachLayer((l) => { if (l.getLatLngs) n += l.getLatLngs().length; }); return n; });
+
+    await p.goto('http://127.0.0.1:8765/'); await p.waitForTimeout(1500);
+    await api('/api/tab/effort/add', { prefill: { Effort: 'ON' } });
+    await api('/api/tab/sightings/add', {});
+    await p.waitForTimeout(1500);
+    // ten hours of track at one point a second, written with Spyhop stopped (before 0.112 it took over a minute to draw)
+    execSync('pkill -f "[s]pyhop --data-dir /tmp/wsrdata" || true'); await new Promise((r) => setTimeout(r, 1500));
+    const f = '/tmp/wsrdata/data/Survey/Survey_track.csv';
+    const head = fs.readFileSync(f, 'utf8').split('\n')[0];
+    const cols = head.split(','), t0 = Date.now() - 10 * 3600 * 1000;
+    const out = [head];
+    for (let i = 0; i < 36000; i++) {
+      const v = { DateTime: new Date(t0 + i * 1000).toISOString().slice(0, 19) + '+00:00', PlatformLat: (41 + i * 1e-5).toFixed(6), PlatformLon: (-70 + i * 1e-5).toFixed(6), SOG: '10.0', COG: '45', Effort: 'ON' };
+      out.push(cols.map((c) => v[c] ?? '').join(','));
+    }
+    fs.writeFileSync(f, out.join('\n') + '\n');
+    execSync(`bash ${path.join(__dirname, 'restart.sh')}`);
+
+    await step('a 10-hour trackline (36,000 points) is drawn in a few seconds', async () => {
+      const a = Date.now();
+      await p.goto('http://127.0.0.1:8765/');
+      await p.click('.modal button:has-text("Continue survey")', { timeout: 3000 }).catch(() => {});
+      await p.waitForFunction(() => { let n = 0; wsr.map.layers.track.eachLayer((l) => { if (l.getLatLngs) n += l.getLatLngs().length; }); return n >= 36000; }, null, { timeout: 30000 });
+      const ms = Date.now() - a;
+      if (ms > 15000) throw new Error(`took ${ms} ms`);
+      const n = await drawn();
+      if (n < 36000 || n > 36100) throw new Error(`${n} points drawn`);
+      console.log(`      (drawn in ${ms} ms)`);
+    });
+
+    await step('new points still join the line live', async () => {
+      const n = await drawn(); await p.waitForTimeout(6000);
+      if (await drawn() <= n) throw new Error('no live points');
+    });
+
+    await step('a sighting’s time follows the clock setting (UTC, UTC−03:30, UTC+05:45)', async () => {
+      await p.evaluate(() => wsr.showTab('sightings')); await p.waitForTimeout(300);
+      const iso = await p.evaluate(() => wsr.S.tables.sightings.rows[0].DateTime);
+      const d = new Date(iso);
+      const at = (offMin) => new Date(d.getTime() + offMin * 60000).toISOString().slice(11, 19);
+      for (const [mode, off] of [['UTC', 0], ['UTC-03:30', -210], ['UTC+05:45', 345], ['UTC', 0]]) {
+        await api('/api/settings', { updates: { timezone: mode } }); await p.waitForTimeout(900);
+        const cell = (await p.locator('#pane-sightings tbody tr').first().textContent()) || '';
+        if (!cell.includes(at(off))) throw new Error(`${mode}: expected ${at(off)} in ${cell.slice(0, 120)}`);
+      }
+    });
+
+    if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); T.fails++; }
+    } },
 ]);

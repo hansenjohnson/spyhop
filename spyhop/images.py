@@ -177,7 +177,7 @@ def add(rec, meta: dict, image: bytes, thumb: bytes, device: str = "laptop") -> 
             when, time_from, status = (_ms_time(meta.get("file_time")) or now).astimezone(tz), "file", "time from file date"
         when = when.astimezone(tz)
     if lat is None:
-        pos = rec._position_from(rec._track_points(), when, slack=300)
+        pos = rec.position_at(when, slack=300)
         if pos:
             lat, lon = pos
         elif exif.get("GPSLatitude") not in (None, "") and exif.get("GPSLongitude") not in (None, ""):

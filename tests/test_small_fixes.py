@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
+import pytest
+
 from spyhop.recorder import Recorder
 from spyhop.server import window_closed
 from test_core import _custom_rec
@@ -88,3 +90,37 @@ def test_background_failures_are_logged(tmp_path, caplog):
         asyncio.run(go())
     text = caplog.text
     assert "backup folder vanished" in text and "tracker server down" in text and "closing transport" not in text
+
+
+# ---------------------------------------------------------------- 0.112: the trackline parsed once
+def test_track_lookups_use_one_parsed_copy(tmp_path):
+    import time as _time
+    from datetime import timedelta
+    r = Recorder(tmp_path)
+    r.start_survey("Track")
+    t0 = r.now().replace(microsecond=0) - timedelta(hours=10)
+
+    def pt(i, lat, cog="45"):
+        return {"DateTime": (t0 + timedelta(seconds=i)).isoformat(timespec="seconds"), "PlatformLat": f"{lat:.6f}",
+                "PlatformLon": "-70.000000", "SOG": "10", "COG": cog, "Effort": "ON"}
+    r.track.points = [pt(i, 41 + i * 1e-5) for i in range(36000)]
+    when = t0 + timedelta(seconds=1000, milliseconds=500)
+    assert r.track_position_at(when)[0] == pytest.approx(41 + 1000.5e-5)
+    assert r.track_position_at(t0 - timedelta(hours=1))[0] == pytest.approx(41)       # before: the first point
+    assert r.position_at(t0 - timedelta(hours=1)) is None                               # beyond 60 s
+    assert r.heading_at(when) == 45
+    a = _time.perf_counter()
+    for k in range(200):
+        r.track_position_at(t0 + timedelta(seconds=k * 100))
+        r.heading_at(t0 + timedelta(seconds=k * 100))
+    assert _time.perf_counter() - a < 1.0                         # was ~30 ms a lookup: 12 s for these
+    # points added live are seen; a point out of order is put in its place
+    r.track.points.append(pt(36000, 50, cog="90"))
+    assert r.heading_at(t0 + timedelta(seconds=36000)) == 90
+    r.track.points.append(pt(500, 60))
+    assert r.track_position_at(t0 + timedelta(seconds=500))[0] == pytest.approx(60)
+    # a new track (another survey, Clear): parsed again
+    r.track.points = [pt(0, 10), pt(10, 20)]
+    assert r.track_position_at(t0 + timedelta(seconds=5))[0] == pytest.approx(15)
+    r.track.points.clear()
+    assert r.track_position_at(t0) is None and r.heading_at(t0) is None

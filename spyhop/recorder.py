@@ -1815,18 +1815,15 @@ class Recorder:
         if not t or not cols or not t.rows:
             return False
         changed = False
-        track = None
         for c in cols:
             d = c["derive"]
             if "position_at" in d and len(d["position_at"]) == 2:
                 # 0.89: the platform's latitude or longitude at the time in another column, from the trackline
                 # (between the track points either side of it; blank more than 60 s outside the track)
                 src, which = d["position_at"]
-                if track is None:
-                    track = self._track_points()
                 for r in t.rows:
                     when = parse_time(r.get(src, ""))
-                    pos = self._position_from(track, when) if when else None
+                    pos = self.position_at(when) if when else None          # 0.112: the cached trackline
                     v = f"{pos[0 if which == 'lat' else 1]:.6f}" if pos else ""
                     if r.get(c["key"], "") != v:
                         r[c["key"]], changed = v, True
@@ -2203,19 +2200,51 @@ class Recorder:
                       "previous": "copied from the row before", "next": "copied from the row after",
                       "time": "at a time typed in"}
 
+    def _track_index(self) -> dict:
+        """0.112: the trackline parsed once: {"pts": [(time, lat, lon)], "times": [time], "cog": [(timestamp, cog)]},
+        in time order. Kept until the track changes; points added since are parsed on their own (the track only
+        grows at the end). Before, every lookup parsed every point's time: ~30 ms for a 10-hour track at 1 s."""
+        points = self.track.points if self.track else []
+        key = (id(self.track), id(points))
+        c = getattr(self, "_track_cache", None)
+        if c is None or c["key"] != key or c["n"] > len(points):
+            c = {"key": key, "n": 0, "pts": [], "times": [], "cog": []}
+        new = points[c["n"]:]
+        if new:
+            pts, cog = [], []
+            for p in new:
+                pt = parse_time(p.get("DateTime", ""))
+                if pt is None:
+                    continue
+                try:
+                    pts.append((pt, float(p["PlatformLat"]), float(p["PlatformLon"])))
+                except (TypeError, ValueError, KeyError):
+                    pass
+                try:
+                    cog.append((pt.timestamp(), float(p.get("COG") or "") % 360))
+                except ValueError:
+                    pass
+            pts.sort(key=lambda x: x[0])
+            cog.sort(key=lambda x: x[0])
+            all_pts = c["pts"] + pts
+            all_cog = c["cog"] + cog
+            if c["pts"] and pts and pts[0][0] < c["pts"][-1][0]:
+                all_pts.sort(key=lambda x: x[0])         # a point out of order (rare): sort the lot
+            if c["cog"] and cog and cog[0][0] < c["cog"][-1][0]:
+                all_cog.sort(key=lambda x: x[0])
+            # a new dict (never changed in place): a frozen copy of the recorder shares the old one
+            c = {"key": key, "n": len(points), "pts": all_pts, "times": [x[0] for x in all_pts], "cog": all_cog}
+            self._track_cache = c
+        elif c is not getattr(self, "_track_cache", None):
+            self._track_cache = c
+        return c
+
     def _track_points(self) -> list[tuple]:
-        """0.89: the trackline as [(time, lat, lon)], in time order."""
-        pts = []
-        for p in self.track.points if self.track else []:
-            pt = parse_time(p.get("DateTime", ""))
-            try:
-                pts.append((pt, float(p["PlatformLat"]), float(p["PlatformLon"])))
-            except (TypeError, ValueError, KeyError):
-                continue
-        return sorted((x for x in pts if x[0] is not None), key=lambda x: x[0])
+        """0.89: the trackline as [(time, lat, lon)], in time order (0.112: cached; don't change the list)."""
+        return self._track_index()["pts"]
 
     @staticmethod
-    def _position_from(pts: list[tuple], when: datetime, slack: float = 60) -> tuple[float, float] | None:
+    def _position_from(pts: list[tuple], when: datetime, slack: float = 60, times: list | None = None) -> tuple[float, float] | None:
         """0.89: the position at a time from track points: in proportion between the two either side; within
         `slack` seconds before the first or after the last, that point; else None."""
         if not pts or when is None:
@@ -2224,31 +2253,20 @@ class Recorder:
             return (pts[0][1], pts[0][2]) if (pts[0][0] - when).total_seconds() <= slack else None
         if when >= pts[-1][0]:
             return (pts[-1][1], pts[-1][2]) if (when - pts[-1][0]).total_seconds() <= slack else None
-        i = bisect.bisect_right([p[0] for p in pts], when)
+        i = bisect.bisect_right(times if times is not None else [p[0] for p in pts], when)
         (t0, a0, b0), (t1, a1, b1) = pts[i - 1], pts[i]
         f = 0.0 if t1 == t0 else (when - t0) / (t1 - t0)
         return a0 + (a1 - a0) * f, b0 + (b1 - b0) * f
 
+    def position_at(self, when: datetime, slack: float = 60) -> tuple[float, float] | None:
+        """0.112: _position_from over the cached trackline."""
+        c = self._track_index()
+        return self._position_from(c["pts"], when, slack, c["times"])
+
     def track_position_at(self, when: datetime) -> tuple[float, float] | None:
         """The platform's position at a time, from the trackline: between the two track points either side
         of it (in proportion), or the nearest point when it's before the first or after the last."""
-        pts = []
-        for p in self.track.points if self.track else []:
-            pt = parse_time(p.get("DateTime", ""))
-            try:
-                pts.append((pt, float(p["PlatformLat"]), float(p["PlatformLon"])))
-            except (TypeError, ValueError, KeyError):
-                continue
-        pts = sorted((x for x in pts if x[0] is not None), key=lambda x: x[0])
-        if not pts:
-            return None
-        if when <= pts[0][0]:
-            return pts[0][1], pts[0][2]
-        for (t0, a0, b0), (t1, a1, b1) in zip(pts, pts[1:]):
-            if t0 <= when <= t1:
-                f = 0.0 if t1 == t0 else (when - t0) / (t1 - t0)
-                return a0 + (a1 - a0) * f, b0 + (b1 - b0) * f
-        return pts[-1][1], pts[-1][2]
+        return self.position_at(when, slack=float("inf"))
 
     COG_HEADING_MSG = ("this bearing is relative to the bow (Ref {ref}), but there's no heading sensor (NMEA HDT/HDG) at "
                        "{when}, so it was turned into a true bearing with the GPS course over ground (COG). A slow or "
@@ -2291,16 +2309,10 @@ class Recorder:
                 near = [pts[j] for j in (i - 1, i) if 0 <= j < len(pts) and abs(pts[j][0] - target) <= 60]
                 if near:
                     return min(near, key=lambda p: abs(p[0] - target))[1] % 360
-        best = None
-        for p in self.track.points if self.track else []:
-            pt = parse_time(p.get("DateTime", ""))
-            try:
-                c = float(p.get("COG") or "")
-            except ValueError:
-                continue
-            if pt is not None and abs(pt.timestamp() - target) <= 60 and (best is None or abs(pt.timestamp() - target) < best[0]):
-                best = (abs(pt.timestamp() - target), c % 360)
-        return best[1] if best else None
+        cog = self._track_index()["cog"]            # 0.112: the cached trackline, nearest point within 60 s
+        i = bisect.bisect_left(cog, (target, float("-inf")))
+        near = [cog[j] for j in (i - 1, i) if 0 <= j < len(cog) and abs(cog[j][0] - target) <= 60]
+        return min(near, key=lambda p: abs(p[0] - target))[1] if near else None
 
     def _heading_prefill(self, tab: str, prefill: dict, when: datetime, src: list | None = None):
         """0.84: an inserted row's VesHdg: from the rows it's made from (their mean), else the heading at its time."""
