@@ -495,7 +495,9 @@ run('map', [
       await wait(3000);
       for (const sp of ['Fin whale', 'Humpback whale', 'Minke whale']) {
         const r = await api('/api/tab/sightings/add', { prefill: { Species: sp, Count: '1' } });
-        times.push(r.row.DateTime); await wait(6000);
+        times.push(r.row.DateTime); await wait(3000);
+        if (sp === 'Humpback whale') await api('/api/tab/other_events/add', {});     // 0.114: an event on the timeline
+        await wait(3000);
       }
       await api('/api/survey/end', {}); await wait(1500);
       await p.evaluate(() => wsr.showTab('survey')); await wait(500);
@@ -526,6 +528,20 @@ run('map', [
       if (d.track < exp[2] - 2 || d.track > exp[2] + 2 || d.track >= exp[3]) throw new Error(`track ${d.track} of ${exp}`);
     });
 
+    await step('the timeline (0.114): sightings above the ribbon and the event below, numbered, in their map colors; a click goes to one', async () => {
+      const marks = await p.evaluate(() => [...document.querySelectorAll('#replay-bar .replay-mark')].map((m) => ({
+        cls: m.className, text: m.textContent, bg: getComputedStyle(m).backgroundColor, above: !!m.closest('.above'), left: parseFloat(m.style.left) })));
+      const sig = marks.filter((m) => m.above), ev = marks.filter((m) => !m.above);
+      if (sig.map((m) => m.text).join() !== '1,2,3' || ev.length !== 1 || ev[0].text !== '1') throw new Error(JSON.stringify(marks));
+      if (!(sig[0].left < sig[1].left && sig[1].left < ev[0].left && ev[0].left < sig[2].left)) throw new Error('order ' + JSON.stringify(marks));
+      const want = await p.evaluate(() => { const r = wsr.S.tables.sightings.rows[0]; const d = document.createElement('span'); d.style.background = wsr.map.markerColor('sightings', r); document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
+      if (sig[0].bg !== want) throw new Error(`color ${sig[0].bg} vs ${want}`);
+      await p.click('#replay-bar .replay-mark.sightings:has-text("2")'); await wait(500);
+      const at = await p.evaluate(() => wsr.replay.at);
+      if (Math.abs(at - Date.parse(times[1])) > 1500) throw new Error(`at ${at} vs ${times[1]}`);
+      if ((await drawn()).sightings !== 2) throw new Error('sightings drawn: ' + (await drawn()).sightings);
+    });
+
     await step('Play at 60× runs to the end and stops; everything drawn', async () => {
       await p.click('#replay-bar .replay-speeds button:has-text("60×")');
       await p.click('#replay-play'); await wait(2500);
@@ -533,6 +549,26 @@ run('map', [
       if (st.playing || st.at !== st.t1) throw new Error(JSON.stringify(st));
       const d = await drawn();
       if (d.sightings !== 3) throw new Error(JSON.stringify(d));
+    });
+
+    await step('the HTML summary (0.114): a replay timeline under its map; the whole survey to start with; the playhead shows what came before', async () => {
+      await p.evaluate(() => wsr.showTab('summary')); await wait(800);
+      const html = await p.evaluate(() => import('/static/js/summary_html.js').then((m) => m.buildSummaryHtml(wsr)));
+      const q = await p.context().newPage();
+      const qerr = []; q.on('pageerror', (e) => qerr.push(e.message));
+      await q.setContent(html); await q.waitForTimeout(1500);
+      const markers = () => q.evaluate(() => document.querySelectorAll('#map .data-marker').length);
+      if (!(await q.locator('#sum-replay .replay-seg').count())) throw new Error('no ribbon');
+      const marks = await q.locator('#sum-replay .replay-mark').allTextContents();
+      if (marks.join() !== '1,2,3,1') throw new Error('marks ' + marks.join());
+      if (await markers() !== 4) throw new Error('at the end: ' + await markers());
+      await q.click('#sum-replay .replay-mark.sightings:has-text("2")'); await q.waitForTimeout(400);
+      if (await markers() !== 2) throw new Error('at sighting 2: ' + await markers());
+      if (!/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/.test(await q.textContent('#sum-replay .replay-time'))) throw new Error('time');
+      await q.click('#sum-replay button:has-text("60×")'); await q.click('#sum-replay-play'); await q.waitForTimeout(2500);
+      if (await markers() !== 4) throw new Error('after playing: ' + await markers());
+      if (qerr.length) throw new Error(qerr.join(' | '));
+      await q.close();
     });
 
     await step('dragging the playhead back to the start; the tables are untouched and editable while replaying', async () => {

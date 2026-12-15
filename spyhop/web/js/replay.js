@@ -108,8 +108,10 @@ export class Replay {
     const body = document.querySelector('#map-pane .pane-body');
     const ribbon = el('div', { class: 'replay-ribbon' });
     const head = el('div', { class: 'replay-head', 'aria-hidden': 'true' });
+    // 0.114: the sightings above the ribbon and the events below it, in their map colors, with their numbers
+    const above = el('div', { class: 'replay-marks above' }), below = el('div', { class: 'replay-marks below' });
     const track = el('div', { class: 'replay-track', id: 'replay-track', role: 'slider', tabindex: '0', 'aria-label': 'Replay time',
-      onpointerdown: (e) => this.drag(e), onkeydown: (e) => this.key(e) }, ribbon, head);
+      onpointerdown: (e) => this.drag(e), onkeydown: (e) => this.key(e) }, above, ribbon, below, head);
     const bar = el('div', { id: 'replay-bar' },
       el('div', { class: 'replay-row' },
         el('button', { id: 'replay-start', title: 'Back to the start', 'aria-label': 'Back to the start', onclick: () => { this.pause(); this.seek(this.t0); } }, '⏮'),
@@ -133,28 +135,21 @@ export class Replay {
     const S = this.app.S, ribbon = document.querySelector('#replay-bar .replay-ribbon'), hours = $('#replay-hours');
     if (!ribbon) return;
     const span = this.t1 - this.t0, pct = (t) => `${((t - this.t0) / span) * 100}%`;
-    const pts = S.track || [], states = trackStates(pts, S.tables.effort?.rows);
-    const segs = [];
-    pts.forEach((p, i) => {
-      const t = Date.parse(p.DateTime);
-      if (!Number.isFinite(t)) return;
-      const st = states[i], last = segs.at(-1);
-      if (last && last.st === st) last.to = t;
-      else { if (last) last.to = t; segs.push({ st, from: t, to: t }); }
-    });
-    ribbon.replaceChildren(...segs.filter((s) => s.to > s.from).map((s) => el('span', {
-      class: `replay-seg ${isOn(s.st) ? 'on' : 'off'}`, title: s.st,
-      style: `left:${pct(s.from)};width:${((s.to - s.from) / span) * 100}%;background:${effortColor(s.st)}` })));
-    // times along the bar: the start and the end, and round times between (about eight at most)
-    const hhmm = (t, secs) => { const p = timeParts(new Date(t).toISOString(), this.app.clock()); return p ? p.time.slice(0, secs ? 8 : 5) : ''; };
-    const stepMs = [60e3, 300e3, 600e3, 1800e3, 3600e3, 7200e3, 14400e3].find((s) => span / s <= 8) || 14400e3;
-    const short = span < 600e3;
-    const marks = [el('span', { class: 'first' }, hhmm(this.t0, short)), el('span', { class: 'last' }, hhmm(this.t1, short))];
-    for (let t = Math.ceil(this.t0 / stepMs) * stepMs; t <= this.t1; t += stepMs) {
-      const f = (t - this.t0) / span;
-      if (f > 0.07 && f < 0.93) marks.push(el('span', { style: `left:${pct(t)}` }, hhmm(t)));
-    }
+    ribbon.replaceChildren(...ribbonSegments(S).map((s) => el('span', {
+      class: `replay-seg ${s.on ? 'on' : 'off'}`, title: s.st,
+      style: `left:${pct(s.from)};width:${((s.to - s.from) / span) * 100}%;background:${s.color}` })));
+    const marks = hourMarks(this.t0, this.t1, this.app.clock()).map((m) => el('span',
+      m.pos === 'first' || m.pos === 'last' ? { class: m.pos } : { style: `left:${pct(m.t)}` }, m.label));
     hours.replaceChildren(...marks);
+    // 0.114: a click on a sighting or event moves the playhead to it
+    const items = timelineItems(this.app);
+    for (const [cls, tab] of [['above', 'sightings'], ['below', 'events']]) {
+      const box = document.querySelector(`#replay-bar .replay-marks.${cls}`);
+      if (!box) continue;
+      box.replaceChildren(...items.filter((m) => m.tab === tab && m.t >= this.t0 && m.t <= this.t1).map((m) => el('span', {
+        class: `replay-mark ${tab}`, 'data-id': m.id, title: m.title, style: `left:${pct(m.t)};background:${m.color}`,
+        onpointerdown: (e) => { e.stopPropagation(); this.pause(); this.seek(m.t); } }, m.num)));
+    }
   }
 
   paint() {
@@ -196,6 +191,51 @@ export class Replay {
 }
 
 const $ = (s) => document.querySelector(s);
+
+// 0.114: the Effort states along the trackline: [{st, on, color, from, to}] (Replay's ribbon, the HTML summary's)
+export function ribbonSegments(S) {
+  const pts = S.track || [], states = trackStates(pts, S.tables.effort?.rows);
+  const segs = [];
+  pts.forEach((p, i) => {
+    const t = Date.parse(p.DateTime);
+    if (!Number.isFinite(t)) return;
+    const st = states[i], last = segs.at(-1);
+    if (last && last.st === st) last.to = t;
+    else { if (last) last.to = t; segs.push({ st, on: isOn(st), color: effortColor(st), from: t, to: t }); }
+  });
+  return segs.filter((x) => x.to > x.from);
+}
+
+// times along the bar: the start and the end, and round times between (about eight at most): [{t, label, pos}]
+export function hourMarks(t0, t1, clock) {
+  const span = t1 - t0;
+  const hhmm = (t, secs) => { const p = timeParts(new Date(t).toISOString(), clock); return p ? p.time.slice(0, secs ? 8 : 5) : ''; };
+  const stepMs = [60e3, 300e3, 600e3, 1800e3, 3600e3, 7200e3, 14400e3].find((x) => span / x <= 8) || 14400e3;
+  const short = span < 600e3;
+  const out = [{ t: t0, label: hhmm(t0, short), pos: 'first' }, { t: t1, label: hhmm(t1, short), pos: 'last' }];
+  for (let t = Math.ceil(t0 / stepMs) * stepMs; t <= t1; t += stepMs) {
+    const f = (t - t0) / span;
+    if (f > 0.07 && f < 0.93) out.push({ t, label: hhmm(t), pos: '' });
+  }
+  return out;
+}
+
+// 0.114: the sightings and events along a survey's timeline (Replay, and the HTML summary's): the ones the map
+// shows (Map ticked, with a position), at their time, in their map color, numbered as in their table
+export function timelineItems(app) {
+  const S = app.S, map = app.map, out = [];
+  for (const tab of ['sightings', 'events']) {
+    for (const r of S.tables[tab]?.rows || []) {
+      const t = Date.parse(r.DateTime);
+      if (r.Map === '0' || !Number.isFinite(t) || !map.rowPos(tab, r)) continue;
+      let num = tab === 'sightings' ? r.SightNo : r.EventNo;
+      const pre = tab === 'events' ? S.schema.tabs[r.SrcTab]?.prefix : '';
+      if (pre && String(num).startsWith(pre)) num = String(num).slice(pre.length);
+      out.push({ tab, t, num: String(num ?? ''), color: map.markerColor(tab, r), title: map.title(tab, r) || '', id: r.RowID });
+    }
+  }
+  return out;
+}
 const $bar = () => document.getElementById('replay-bar');
 
 // The vessel at time t from the recorded trackline: between the points either side (its course from them),

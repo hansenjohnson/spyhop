@@ -895,7 +895,6 @@ body.viewer .view-locked { cursor: not-allowed; pointer-events: none; }      /* 
 .rec-status.st-no-row { background: #fdf0d5; color: #8a5a00; }
 .rec-status.st-failed { background: #fbe3e1; color: #a1271c; }
 .voice-play { border: none; background: none; padding: 0 0 0 3px; color: #2a6f97; font-size: 0.85em; cursor: pointer; }
-.rec-filter button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 .rec-marker { background: none; border: none; }
 .rec-marker .mic-live circle { animation: blink 1s infinite; }
 #script-table input.sc-label { width: 10em; }
@@ -1044,8 +1043,8 @@ td.if-n .if-none { color: #999; font-style: italic; font-size: 0.85em; }
 .plan-corner span { display: block; width: 12px; height: 12px; box-sizing: border-box; background: #fff; border: 2px solid #333; transform: rotate(45deg); cursor: move; }
 
 /* 0.100: Replay Survey: a bar under the map with the playhead and the Effort ribbon */
-#map-pane.replaying #map { bottom: 78px; }
-#replay-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; box-sizing: border-box; padding: 6px 12px 4px;
+#map-pane.replaying #map { bottom: 108px; }
+#replay-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 108px; box-sizing: border-box; padding: 6px 12px 4px;
   background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; z-index: 5; }
 #replay-bar .replay-row { display: flex; align-items: center; gap: 6px; }
 #replay-bar .replay-row button { min-width: 34px; height: 28px; }
@@ -1056,18 +1055,27 @@ td.if-n .if-none { color: #999; font-style: italic; font-size: 0.85em; }
 #replay-bar .replay-speeds button + button { border-left-width: 0; }
 #replay-bar .replay-speeds button.active { background: var(--sel); font-weight: 700; }
 #replay-time { font-weight: 700; margin-left: 8px; }
-.replay-track { position: relative; height: 16px; cursor: pointer; touch-action: none; }
+.replay-track { position: relative; height: 46px; cursor: pointer; touch-action: none; }
 .replay-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.replay-ribbon { position: absolute; left: 0; right: 0; top: 4px; height: 8px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.replay-ribbon { position: absolute; left: 0; right: 0; top: 19px; height: 8px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
 .replay-seg { position: absolute; top: 0; bottom: 0; }
 .replay-seg.off { opacity: 0.45; }
-.replay-head { position: absolute; top: 0; width: 12px; height: 16px; margin-left: -6px; box-sizing: border-box;
+.replay-head { position: absolute; top: 15px; width: 12px; height: 16px; margin-left: -6px; box-sizing: border-box;
   background: var(--panel); border: 2px solid var(--accent); border-radius: 3px; pointer-events: none; }
 .replay-hours { position: relative; height: 13px; font-size: 11px; color: var(--muted); }
 .replay-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .replay-hours span.first { left: 0; transform: none; }
 .replay-hours span.last { right: 0; transform: none; }
 #replay-pill { margin-left: 8px; background: var(--accent); color: var(--accent-text); }
+/* 0.114: sightings above the ribbon, events below, in their map colors with their numbers */
+.replay-marks { position: absolute; left: 0; right: 0; height: 15px; }
+.replay-marks.above { top: 0; }
+.replay-marks.below { top: 31px; }
+.replay-mark { position: absolute; top: 0; transform: translateX(-50%); min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box;
+  border-radius: 8px; border: 1px solid rgba(0,0,0,0.55); font: 700 9px/13px system-ui, sans-serif; text-align: center; color: #fff;
+  text-shadow: 0 0 2px #000, 0 0 1px #000; cursor: pointer; white-space: nowrap; }
+.replay-mark.events { border-radius: 3px; }
+.replay-mark:hover { z-index: 2; outline: 2px solid var(--accent); }
 
 /* 0.101: Images */
 #pane-images.with-panel .grid-wrap { margin-right: min(26em, 45%); }

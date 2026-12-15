@@ -355,7 +355,7 @@ class VoiceService:
         rr = self.rec.system_add("recordings", {
             "RecNo": recno, "DateTime": iso, "PlatformLat": row.get("PlatformLat") if row else (f"{v['lat']:.6f}" if v.get("has_fix") else ""),
             "PlatformLon": row.get("PlatformLon") if row else (f"{v['lon']:.6f}" if v.get("has_fix") else ""),
-            "Alt": self.rec.platform()[1], "Obs": observer, "For": schema.REC_FOR[table], "Status": "recording",
+            "Obs": observer, "For": schema.REC_FOR[table], "Status": "recording",
             "Row": self.rec.row_label(table, row) if row else "", "LinkedTab": table if row else "",
             "LinkedRowID": row["RowID"] if row else "", "File": name,
             "ContFile": cont[0] if cont else "", "ContOffset": f"{cont[1]:.1f}" if cont else "", "Map": "1"})

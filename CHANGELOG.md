@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.114.0 — 2026-12-15
+
+- **Audio table:** **● Record audio** in its toolbar (like 📷 Take photo in Images) records a note; choose a table in the recorder to make it a row. The Show: All / Not linked buttons are gone. The columns **Len (s)** and **For** are now headed **Duration (s)** and **Table** (the CSV keeps Len and For), and **Alt** is no longer recorded (a survey's existing Audio file is updated when it's opened, with a copy of the original kept, as for any column change).
+- **Replay timeline:** sightings are marked above the Effort band and events below it, in their map colors with their numbers; click one to go to it.
+- **The HTML summary has the replay timeline too**, under its map: drag the playhead, click a sighting or event, or play it, and the map shows the survey up to that time with the vessel; it opens on the whole survey (and its print and PDF are unchanged).
+
 ## 0.113.0 — 2026-12-15
 
 - **Taken by in the add-an-image box:** who took the photo, from the Crew list. Each phone or computer remembers its last choice.

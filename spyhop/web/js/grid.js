@@ -253,7 +253,6 @@ export class Grid {
   get rows() { return this.app.S.tables[this.tab].rows; }
   // rows in the order shown: Sightings can nest each sighting's resights under it (Settings → General)
   shownRows() {
-    if (this.tab === 'recordings') return { rows: this.app.voice ? this.app.voice.filterRows(this.rows) : this.rows, rs: null };   // 0.64: Show: All / Not linked
     if (this.tab !== 'sightings') return { rows: this.rows, rs: null };
     const rs = new Resights(this.rows);
     return { rows: this.app.S.config.display.resight_order === 'nested' ? rs.nested() : this.rows, rs };

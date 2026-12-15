@@ -16,7 +16,6 @@ export class VoiceUI {
     this.levelTimer = null;
     this.lastLevel = null;
     this.player = null;
-    this.recFilter = 'all';
     this.scriptTab = 'sightings';
     this.scriptDraft = null;
     this.ticks = {};
@@ -251,12 +250,15 @@ export class VoiceUI {
     b.dataset.k = key;
     b.classList.toggle('recording', on);
     b.classList.toggle('disabled', !!why);
-    b.title = on ? `Stop and save recording ${c.recno}${k ? ` (${k})` : ''}` : why || `Record a new ${this.forLabel(tab).toLowerCase()} row: it's added now, and what you say is kept with it${k ? ` (${k})` : ''}`;
-    b.replaceChildren(el('span', { class: 'rec-dot' }, on ? '■' : '●'), on ? ' Stop ' : ' Record', on ? el('span', { class: 'rec-time' }, fmtDuration(Date.now() / 1000 - c.t0)) : '');
+    // 0.114: in the Audio table, Record audio: a note (no row); the recorder's Table menu can still make it a row
+    b.title = on ? `Stop and save recording ${c.recno}${k ? ` (${k})` : ''}` : why || (tab === 'note'
+      ? `Record audio: a note in the Audio table (choose a table in the recorder to make it a row)${k ? ` (${k})` : ''}`
+      : `Record a new ${this.forLabel(tab).toLowerCase()} row: it's added now, and what you say is kept with it${k ? ` (${k})` : ''}`);
+    b.replaceChildren(el('span', { class: 'rec-dot' }, on ? '■' : '●'), on ? ' Stop ' : tab === 'note' ? ' Record audio' : ' Record', on ? el('span', { class: 'rec-time' }, fmtDuration(Date.now() / 1000 - c.t0)) : '');
   }
 
   updateRecButtons() {
-    for (const tab of this.app.rowTabs()) { const b = $(`#rec-${tab}`); if (b) this.paintRecButton(b, tab); }
+    for (const tab of [...this.app.rowTabs(), 'note']) { const b = $(`#rec-${tab}`); if (b) this.paintRecButton(b, tab); }
   }
 
   onStatusClick() {
@@ -646,17 +648,6 @@ export class VoiceUI {
   // ---------------------------------------------------------------- the Recordings table
   recRows() { return this.S.tables.recordings?.rows || []; }
 
-  filterRows(rows) {
-    return this.recFilter === 'unlinked' ? rows.filter((r) => ['note', 'no-row', 'failed'].includes(r.Status)) : rows;
-  }
-
-  recToolbarExtras(tab) {
-    return el('span', { class: 'inline rec-filter' }, 'Show: ',
-      [['all', 'All'], ['unlinked', 'Not linked']].map(([k, l]) => el('button', { 'data-filter': k, class: this.recFilter === k ? 'active' : '',
-        title: k === 'unlinked' ? 'Notes, recordings whose row was deleted, and failed ones' : 'Every recording', onclick: (e) => {
-          this.recFilter = k; e.target.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.filter === k));
-          this.app.grids[tab]?.render(); } }, l)));
-  }
 
   // the side panel of the selected recording
   showRecording(id) {

@@ -5491,3 +5491,12 @@ def test_viewer_errors_go_to_the_laptops_log(tmp_path, caplog):
     lines = [r.getMessage() for r in caplog.records if r.name == "spyhop.viewer"]
     assert len(lines) == 20 and "viewer (Safari on iPhone, 127.0.0.1): boom 0" in lines[0]
     assert not any("window perf" in r.getMessage() for r in caplog.records)
+
+
+def test_audio_table_columns(tmp_path):
+    """0.114: the Audio table has no Alt; Len and For are headed Duration (s) and Table (the CSV keeps their keys)."""
+    cols = {c["key"]: c["label"] for c in schema.TABS["recordings"]["columns"]}
+    assert "Alt" not in cols and cols["Len"] == "Duration (s)" and cols["For"] == "Table"
+    r = Recorder(tmp_path)
+    r.start_survey("A", meta={"platform_type": "Shipboard"})
+    assert "Alt" not in r.tables["recordings"].header and "Len" in r.tables["recordings"].header

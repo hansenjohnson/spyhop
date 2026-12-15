@@ -416,7 +416,7 @@ class App {
     if (tab === 'images' && this.images) return this.images.toolbar(this, tab);      // 0.101
     if (tab === 'recordings') {       // 0.64: made by the record keys; Notes and Obs can be edited (and undone)
       return el('div', { class: 'toolbar' },
-        this.voice ? this.voice.recToolbarExtras(tab) : null,
+        this.voice && !this.S.viewer ? this.voice.recButton('note') : null,      // 0.114: Record audio (was Show: All / Not linked)
         el('button', { id: `undo-${tab}`, onclick: () => this.undo(tab), title: 'Undo an edit of Notes or Obs' }, '↶ Undo'),
         el('button', { id: `redo-${tab}`, onclick: () => this.redo(tab), title: 'Redo' }, '↷ Redo'),
         el('button', { id: `columns-${tab}`, class: 'columns-btn', onclick: () => this.columnsDialog(tab), title: 'Change the order of this table’s columns, or hide some' }, 'Columns…'),

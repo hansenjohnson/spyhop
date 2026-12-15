@@ -71,6 +71,26 @@ run('voice', [
       if (t.sightings.rows.length !== 1 || /rec=/.test(t.sightings.rows[0].Voice || '')) throw new Error(JSON.stringify(t.sightings.rows));
     });
 
+    await step('the Audio table (0.114): ● Record audio (no Show filter) records a note; Duration (s) and Table, no Alt', async () => {
+      await p.evaluate(() => wsr.showTab('recordings')); await p.waitForTimeout(400);
+      if (await p.locator('#pane-recordings .rec-filter').count()) throw new Error('Show filter still there');
+      const heads = (await p.locator('#pane-recordings thead th').allTextContents()).map((x) => x.trim());
+      if (!heads.includes('Duration (s)') || !heads.includes('Table') || heads.includes('Alt') || heads.includes('For') || heads.includes('Len (s)')) throw new Error(heads.join('|'));
+      if (!/Record audio/.test(await p.textContent('#rec-note'))) throw new Error(await p.textContent('#rec-note'));
+      await p.click('#rec-note'); await p.waitForTimeout(1200);
+      if (!/Stop/.test(await p.textContent('#rec-note'))) throw new Error('not recording: ' + await p.textContent('#rec-note'));
+      let rec;
+      for (let i = 0; i < 20; i++) {
+        rec = (await boot()).tables.recordings.rows[0];
+        if (rec && rec.Status !== 'recording') break;
+        await p.waitForTimeout(1000);
+      }
+      if (!rec || rec.For !== 'Note' || rec.LinkedTab || 'Alt' in rec) throw new Error(JSON.stringify(rec));
+      if ((await boot()).tables.sightings.rows.length !== 1) throw new Error('a note made a row');
+      await p.waitForTimeout(800);
+      if (!/Record audio/.test(await p.textContent('#rec-note'))) throw new Error('button not back');
+    });
+
     if (errs.length) { console.log('ERRORS', errs.slice(0, 5).join(' | ')); T.fails++; }
     } },
   { name: 'Touch drop-downs, recording again, phone editing', server: '', // was ui070b.js
