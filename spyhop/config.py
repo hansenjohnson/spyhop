@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import platform
@@ -344,6 +345,25 @@ def other_row(name: str) -> dict:
     hdr, rows = DEFAULT_LISTS[name]
     row = next(r for r in rows if r[0] == OTHER)
     return dict(zip(hdr, row))
+
+
+def _only_shown_differs(a: bytes | None, b: bytes | None) -> bool:
+    """0.113: two CSV texts of a team's own list that differ only in their Shown column (or one has none)."""
+    if a is None or b is None:
+        return False
+
+    def rows(x):
+        try:
+            r = list(csv.reader(io.StringIO(x.decode("utf-8-sig"))))
+        except (UnicodeDecodeError, csv.Error):
+            return None
+        r = [row for row in r if any(c.strip() for c in row)]
+        if not r:
+            return []
+        keep = [i for i, h in enumerate(r[0]) if h.strip().lower() != "shown"]
+        return [[row[i].strip() if i < len(row) else "" for i in keep] for row in r]
+    ra, rb = rows(a), rows(b)
+    return ra is not None and ra == rb
 
 
 def without_colors(rows) -> list[dict]:
@@ -1150,7 +1170,7 @@ class Config:
                 now = p.read_bytes()
             except OSError:
                 now = None
-            if now != b:
+            if now != b and not _only_shown_differs(now, b):     # 0.113: Shown ticks may change during a survey
                 if b is None:
                     p.unlink(missing_ok=True)
                 else:
@@ -1183,10 +1203,15 @@ class Config:
         return known + [h for h in have if h not in known]
 
     def colors_only_change(self, name: str, rows: list[dict]) -> bool:
-        """True if `rows` differ from the list in use only in their colors (allowed during a survey)."""
-        if name not in DEFAULT_LISTS:                 # 0.73: the team's own lists have no colors
-            return False
-        hdr = self.list_header(name)
+        """True if `rows` differ from the list in use only in their colors, groups or Shown ticks (allowed during a survey)."""
+        if name not in DEFAULT_LISTS:
+            # 0.113: the team's own lists: only their Shown ticks (they have no colors or groups)
+            x = next((x for x in self.custom_lists if x["key"] == name), None)
+            if x is None:
+                return False
+            hdr = _tables().list_csv_header(x)[0]
+        else:
+            hdr = self.list_header(name)
         new = [{c: str((r or {}).get(c, "") or "").strip() for c in hdr} for r in rows or []]
         new = [r for r in new if any(r.values())]
         old = [{c: str(r.get(c, "") or "").strip() for c in hdr} for r in self.lists.get(name, [])]
@@ -1615,9 +1640,9 @@ class Config:
             "shortcuts": self.shortcuts,
             "list_columns": {**{k: self.list_header(k) for k in DEFAULT_LISTS},
                              **{x["key"]: [k for k in ("name", "code", "definition") if k not in x.get("hide", [])]
-                                + [c["key"] for c in x.get("columns", [])] for x in self.custom_lists}},       # 0.105: Code, Definition untickable
+                                + [c["key"] for c in x.get("columns", [])] + ["shown"] for x in self.custom_lists}},       # 0.105: Code, Definition untickable; 0.113: Shown
             "list_labels": {**LIST_COLUMNS, **{x["key"]: {"name": "Label", "code": "Code", "definition": "Definition",
-                                                          **{c["key"]: c["label"] for c in x.get("columns", [])}} for x in self.custom_lists}},
+                                                          **{c["key"]: c["label"] for c in x.get("columns", [])}, "shown": "Shown"} for x in self.custom_lists}},
             # 0.73; 0.102: with the list's own columns
             "custom_lists": [{"key": x["key"], "label": x["label"], "columns": x.get("columns", []), "hide": x.get("hide", [])} for x in self.custom_lists],
             "own_list_problems": getattr(self, "own_list_problems", {}),          # 0.103: what a list's CSV file had wrong

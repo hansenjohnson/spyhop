@@ -83,7 +83,7 @@ export class Images {
     const at = Date.now();
     files = files.filter((f) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
     if (!files.length) { toast('Those aren’t image files.', 'warn'); return; }
-    let ask = { caption: '', link };
+    let ask = { caption: '', link, takenBy: this.lastTakenBy() };
     if (this.set.images_caption !== false) {
       ask = await this.askDetails(files, link);
       if (!ask) return;
@@ -96,6 +96,7 @@ export class Images {
         const meta = {
           client_id: id, from_camera: fromCamera, taken_at: fromCamera ? at : null, file_time: f.lastModified || null,
           orig_name: f.name || '', caption: ask.caption, link_tab: ask.link?.tab || '', link_row: ask.link?.row || '',
+          taken_by: ask.takenBy || '', tz_offset_min: -new Date(at).getTimezoneOffset(),
           width: p.width, height: p.height, exif: p.exif,
         };
         await this.put({ id, meta, image: p.image, thumb: p.thumb, tries: 0, next: 0, error: '', added: at });
@@ -107,10 +108,17 @@ export class Images {
     if (n) this.pump(true);
   }
 
-  // the caption box: a caption, and the row the image shows
+  // 0.113: who took the images, remembered by this browser for the next ones
+  lastTakenBy() { try { return localStorage.getItem('wsr.images.takenBy') || ''; } catch { return ''; } }
+
+  // the caption box: a caption, who took it (0.113) and the row the image shows
   async askDetails(files, link) {
     const opts = this.linkOptions(link);
     const sel = el('select', { id: 'img-link' }, opts.map(([v, l]) => el('option', { value: v, selected: v === (link ? `${link.tab}|${link.row}` : '') }, l)));
+    const last = this.lastTakenBy();
+    const crew = (this.S.config.lists.crew || []).filter((r) => r.name && (r.shown !== 'no' || r.name === last));
+    const who = el('select', { id: 'img-taken-by' }, el('option', { value: '' }, '—'),
+      crew.map((r) => el('option', { value: r.name, selected: r.name === last }, r.full_name ? `${r.name} · ${r.full_name}` : r.name)));
     const cap = el('input', { type: 'text', id: 'img-caption', maxlength: 500, placeholder: 'What it shows (optional)' });
     const previews = el('div', { class: 'img-previews' });
     for (const f of files.slice(0, 6)) {
@@ -120,13 +128,15 @@ export class Images {
     const ok = await modal({ title: files.length > 1 ? `Add ${files.length} images` : 'Add an image', width: 'min(30em, 94vw)',
       body: el('div', { class: 'img-ask' }, previews, files.length > 6 ? el('p', { class: 'hint' }, `and ${files.length - 6} more`) : null,
         el('label', { class: 'row' }, el('span', { class: 'lbl' }, 'Caption'), cap),
+        el('label', { class: 'row' }, el('span', { class: 'lbl' }, 'Taken by'), who),
         el('label', { class: 'row' }, el('span', { class: 'lbl' }, 'Shows'), sel),
         el('p', { class: 'hint' }, 'The row the image shows (Change link… in its panel changes it later). Settings → Images can skip this box.')),
       buttons: [{ label: 'Cancel', value: false }, { label: 'Add', primary: true, value: true }],
       onOpen: () => { setTimeout(() => cap.focus(), 0); return true; } });
     if (!ok) return null;
     const [tab, row] = sel.value ? sel.value.split('|') : [];
-    return { caption: cap.value.trim(), link: tab ? { tab, row } : null };
+    try { localStorage.setItem('wsr.images.takenBy', who.value); } catch { /* private browsing: not remembered */ }
+    return { caption: cap.value.trim(), takenBy: who.value, link: tab ? { tab, row } : null };
   }
 
   // rows an image can show: the one asked for and the last few of each table this window can edit
@@ -447,7 +457,7 @@ export class Images {
       el('h4', {}, 'Adding images'),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'img-ask', checked: st.images_caption !== false,
         onchange: (e) => this.app.saveSettings({ images_caption: e.target.checked }) }),
-      el('span', {}, 'Ask for a caption and the row it shows when an image is added')),
+      el('span', {}, 'Ask for a caption, who took it and the row it shows when an image is added')),
       el('h4', {}, 'Disk'), disk);
     api('/api/images/status').then((s) => {
       if (!disk.isConnected) return;

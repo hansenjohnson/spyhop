@@ -180,3 +180,37 @@ def test_routes_and_device_access(tmp_path):
     asyncio.run(go())
     assert len(rec.tables["images"].rows) == 2
     assert "images" in schema.TABS and schema.TABS["images"]["title"] == "Images"
+
+
+def test_taken_by_and_the_phones_own_clock_as_camera_time(rec):
+    """0.113: Taken by from the add-an-image box; a photo taken in the page without an EXIF time gets the phone's
+    own clock (and time zone) as its Camera time, so a phone clock that's off shows in the Error check."""
+    rec.cfg.save_list("crew", [{"name": "HJ", "full_name": "Hansen Johnson"}, {"name": "AB"}])
+    now = rec.now()
+    r = _add(rec, taken_by="HJ", taken_at=now.timestamp() * 1000, sent_at=now.timestamp() * 1000, tz_offset_min=-300)["row"]
+    assert r["TakenBy"] == "HJ"
+    want = now.astimezone(timezone(timedelta(hours=-5))).strftime("%Y-%m-%d %H:%M:%S -05:00")
+    assert r["CaptureTime"] == want and images.capture_time(r) is not None
+    # a phone 3 minutes fast: its own clock in Camera time, and the Error check says the clocks differ
+    fast = _add(rec, taken_at=(now + timedelta(minutes=3)).timestamp() * 1000, sent_at=(now + timedelta(minutes=3)).timestamp() * 1000,
+                tz_offset_min=-300)["row"]
+    rep = json.dumps(qc.run_qc(rec), default=str)
+    assert f"Image {fast['ImageNo']}" in rep and "differs from the camera" in rep
+    # an EXIF time wins; a file with none (not from the camera) has no Camera time
+    assert images.add(rec, {"exif": {"DateTimeOriginal": "2026:11:04 08:05:00", "OffsetTimeOriginal": "-04:00"}, "from_camera": True,
+                            "taken_at": now.timestamp() * 1000, "tz_offset_min": -300}, JPEG, JPEG)["row"]["CaptureTime"] == "2026-11-04 08:05:00 -04:00"
+    assert images.add(rec, {"file_time": now.timestamp() * 1000}, JPEG, JPEG)["row"]["CaptureTime"] == ""
+
+
+def test_image_time_inside_an_active_survey_is_not_flagged(rec):
+    """0.113: an image 13 min after the Start row, with no row since, was "outside the survey's rows"."""
+    eff = rec.tables["effort"]
+    start = rec.now() - timedelta(minutes=13)
+    eff.rows[0]["DateTime"] = start.isoformat(timespec="seconds")
+    eff.save()
+    _add(rec)
+    assert "outside the survey" not in json.dumps(qc.run_qc(rec), default=str)
+    # after the survey's End: flagged
+    rec.end_survey()
+    rec.tables["images"].rows[0]["DateTime"] = (rec.now() + timedelta(hours=1)).isoformat(timespec="seconds")
+    assert "outside the survey" in json.dumps(qc.run_qc(rec), default=str)

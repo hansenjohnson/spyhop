@@ -755,6 +755,15 @@ def clean_lists(items, taken=()) -> tuple[list[dict], list[str]]:
                         problems.append(f"{where}, row {j}: {lc['label']} “{'; '.join(bad)}” isn't one of its choices ({', '.join(lc['options'])}).")
             if not any(r.values()):
                 continue
+            # 0.113: Shown (in the drop-down; an entry not shown is still valid and found by typing): yes or no
+            sh = str(src.get("shown", "") or "").strip().lower()
+            if sh in ("", "yes", "y", "1", "true", "x", "✓"):
+                r["shown"] = "yes"
+            elif sh in ("no", "n", "0", "false"):
+                r["shown"] = "no"
+            else:
+                r["shown"] = "yes"
+                problems.append(f"{where}, row {j}: Shown must be yes or no.")
             if not r["name"]:
                 problems.append(f"{where}, row {j}: the name is empty.")
                 continue
@@ -769,7 +778,7 @@ def clean_lists(items, taken=()) -> tuple[list[dict], list[str]]:
         main += problems[:12] + ([f"{where}: and {len(problems) - 12} more problems."] if len(problems) > 12 else [])
         problems = main
         other = next((r for r in rows if r["name"] == "Other"), None) or \
-            {"name": "Other", "code": "OTH", "definition": "Not in the list: fill in the right entry after the survey."}
+            {"name": "Other", "code": "OTH", "definition": "Not in the list: fill in the right entry after the survey.", "shown": "yes"}
         rows = [r for r in rows if r is not other] + [other]          # always there, and last
         hide = [k for k in ("code", "definition") if k in (x.get("hide") or [])]        # 0.105: Code / Definition not used
         if hide:
@@ -871,13 +880,13 @@ def dump(tabs: list[dict], lists: list[dict] | None = None) -> str:
 
 
 # -------------------------------------------------------------- 0.103: a list of the team's own as a CSV file
-BASE_LABELS = {"name": "Label", "code": "Code", "definition": "Definition"}
+BASE_LABELS = {"name": "Label", "code": "Code", "definition": "Definition", "shown": "Shown"}
 
 
 def list_csv_header(x: dict) -> tuple[list[str], list[str]]:
-    """(keys, headings) of a list's CSV file: Label, Code, Definition, then its own columns, by the names shown in
-    Template → Dropdowns."""
-    keys = [k for k in LIST_COLUMNS if k not in (x.get("hide") or [])] + [c["key"] for c in x.get("columns") or []]   # 0.105
+    """(keys, headings) of a list's CSV file: Label, Code, Definition, then its own columns, then Shown (0.113), by
+    the names shown in Template → Dropdowns. A file without a Shown column: every entry shown."""
+    keys = [k for k in LIST_COLUMNS if k not in (x.get("hide") or [])] + [c["key"] for c in x.get("columns") or []] + ["shown"]   # 0.105
     return keys, [BASE_LABELS.get(k) or next(c["label"] for c in x["columns"] if c["key"] == k) for k in keys]
 
 

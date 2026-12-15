@@ -6,6 +6,13 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.113.0 — 2026-12-15
+
+- **Taken by in the add-an-image box:** who took the photo, from the Crew list. Each phone or computer remembers its last choice.
+- **Camera time is filled in for photos taken in Spyhop's page.** Phones' browsers often leave the time out of the photo itself; Camera time is then the phone's or tablet's own clock when it was taken (an image file keeps the time written in it). The Error check says when that clock differs from the laptop's by more than two minutes.
+- **Error check: "Its time is outside the survey's rows" no longer appears for an image taken during a survey** after its last row. The survey now runs from its first row to its End (or to now while it's under way), counting every table's rows and the trackline; before, only Sightings and Effort rows counted.
+- **Shown for your own lists** (Template → Dropdowns), like Species: an entry not shown is left out of the drop-down but is still valid and found by typing, e.g. whales in a catalog presumed dead. Shown ticks can change during a survey. The list's CSV file gets a Shown column (yes or no); a file without one shows every entry.
+
 ## 0.112.0 — 2026-12-15
 
 Speed on long surveys and older computers (from the 0.105.0 code review and measuring a 10-hour survey):

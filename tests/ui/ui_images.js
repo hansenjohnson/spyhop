@@ -63,6 +63,26 @@ run('images', [
       if (await p.locator('#sf-images').isVisible()) throw new Error('queue pill still shown');
     });
 
+    await step('Taken by in the box (the Crew list); remembered for the next photo; Camera time from the phone’s clock', async () => {
+      const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pane-sightings .img-row-btn')]);
+      await fc.setFiles(PLAIN);                                     // no EXIF time, as from a phone's browser
+      await p.waitForSelector('#img-taken-by');
+      const opts = await p.locator('#img-taken-by option').allTextContents();
+      if (!opts.includes('OBS2 · Observer 2')) throw new Error(opts.join(' | '));
+      await p.selectOption('#img-taken-by', 'OBS2');
+      await p.click('.modal-buttons button:has-text("Add")');
+      const r = (await waitRows(api, 2))[1];
+      if (r.TakenBy !== 'OBS2') throw new Error('Taken by ' + r.TakenBy);
+      if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d\d:\d\d$/.test(r.CaptureTime)) throw new Error('Camera time ' + r.CaptureTime);
+      const [fc2] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pane-sightings .img-row-btn')]);
+      await fc2.setFiles(PLAIN);
+      await p.waitForSelector('#img-taken-by');
+      if (await p.inputValue('#img-taken-by') !== 'OBS2') throw new Error('not remembered');
+      await p.click('.modal-buttons button:has-text("Cancel")'); await p.waitForTimeout(300);
+      // the extra photo is taken out again, so the steps after see one image
+      await api('/api/tab/images/delete', { id: r.RowID }); await p.waitForTimeout(600);
+    });
+
     await step('the Images table: a thumbnail; its panel; full size with Esc to close', async () => {
       await p.evaluate(() => wsr.showTab('images')); await p.waitForTimeout(600);
       const w = await p.locator('#pane-images img.img-thumb').evaluate((i) => i.complete && i.naturalWidth);

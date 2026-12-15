@@ -93,7 +93,7 @@ run('matching', [
       if (!/Remove Code\?/.test(await p.locator('.modal h3').last().textContent())) throw new Error('no question');
       await p.locator('.modal-buttons button:has-text("Remove")').last().click(); await p.waitForTimeout(1500);
       const c = (await boot()).config;
-      if (c.lists.cameras[0].code !== '' || c.lists.cameras[0].definition !== 'D850' || c.list_columns.cameras.join() !== 'name,definition') throw new Error(JSON.stringify(c.lists.cameras[0]));
+      if (c.lists.cameras[0].code !== '' || c.lists.cameras[0].definition !== 'D850' || c.list_columns.cameras.join() !== 'name,definition,shown') throw new Error(JSON.stringify(c.lists.cameras[0]));
     });
 
     await step('a survey: Add row from the selected sighting; the Whale ID picker shows the name; Name, Sex, Sample need and Field ID copied', async () => {
@@ -123,6 +123,23 @@ run('matching', [
       await p.evaluate(() => { wsr.ddTab = 'whale_catalog'; wsr.showTab('dropdowns'); }); await p.waitForTimeout(400);
       if (await p.locator('#btn-dd-columns').count()) throw new Error('Columns… while locked');
       if (!await p.locator('#pane-dropdowns button:has-text("Add entry")').isDisabled()) throw new Error('Add entry while locked');
+    });
+
+    await step('Shown (0.113): during the survey a whale can be hidden from the drop-down, and is still found by typing', async () => {
+      const row = p.locator('#pane-dropdowns tbody tr').filter({ has: p.locator('input[data-col=name][value="9003"]') });
+      const box = row.locator('input[data-col=shown]');
+      if (!await box.isChecked() || await box.isDisabled()) throw new Error('Shown tick');
+      await box.uncheck(); await p.click('#btn-dd-save'); await p.waitForTimeout(1200);
+      const e = (await boot()).config.lists.whale_catalog.find((x) => x.name === '9003');
+      if (e?.shown !== 'no') throw new Error('not saved: ' + JSON.stringify(e));
+      await p.evaluate(() => wsr.showTab('matching')); await p.waitForTimeout(400);
+      await p.dblclick('#pane-matching tbody tr:first-child td[data-key=WhaleID]'); await p.waitForTimeout(400);
+      await p.keyboard.press('Control+A'); await p.keyboard.press('Backspace'); await p.waitForTimeout(300);
+      const all = (await p.locator('.dd-item').allTextContents()).join(' | ');
+      if (/9003/.test(all) || !/9001/.test(all)) throw new Error('drop-down: ' + all);
+      await p.keyboard.type('9003'); await p.waitForTimeout(300);
+      if (!/9003/.test(await p.locator('.dd-item').first().textContent())) throw new Error('not found by typing');
+      await p.keyboard.press('Escape'); await p.waitForTimeout(300);
       if (errs.length) throw new Error(errs.join(' | '));
     });
   } },

@@ -734,7 +734,13 @@ def run_qc(rec, data: tuple | None = None) -> dict:
     if img_rows:
         from . import images as _img
         d = _img.folder(rec)
-        times = [t for t in (_t(r.get("DateTime", "")) for rows in (S, E) for r in rows) if t]
+        # 0.113: the survey's span: its rows (all tables) and trackline, and, until it ends, up to now. Before, only
+        # Sightings and Effort rows counted, so an image taken 13 min after the Start row, with no row since, was
+        # "outside the survey's rows".
+        times = [t for t in (_t(r.get("DateTime", "")) for rows in (S, E, V) for r in rows) if t]
+        times += [t for t in (_t(p.get("DateTime", "")) for p in (T[:1] + T[-1:])) if t]
+        if times and not any(r.get("Effort") == "End" for r in E):
+            times.append(now)
         t0, t1 = (min(times), max(times)) if times else (None, None)
         for r in img_rows:
             il = f"Image {r.get('ImageNo') or '?'}"
@@ -748,7 +754,7 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             if dt and ct and ct.tzinfo is not None and abs((dt - ct).total_seconds()) > _img.SLACK_S:
                 add("warning", "Image times", f"Its time differs from the camera's by {_fmt_dur(abs((dt - ct).total_seconds()))}: one of the clocks may be off.", "images", r, "DateTime", il)
             if dt and t0 and (dt < t0 - timedelta(minutes=5) or dt > t1 + timedelta(minutes=5)):
-                add("warning", "Image times", "Its time is outside the survey's rows.", "images", r, "DateTime", il)
+                add("warning", "Image times", "Its time is outside the survey (before its first row or after its End).", "images", r, "DateTime", il)
 
     # ---- rules (0.52: Template → Rules, the template's rules.csv)
     run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V, **X})      # 0.71: and the template's tables

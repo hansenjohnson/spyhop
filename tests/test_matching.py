@@ -81,7 +81,7 @@ def test_preset_and_list_columns_travel_in_the_template(tmp_path):
     assert cols["SampleNeed"]["readonly"] and cols["PlatformLat"].get("hidden_by_default")
     assert T.PRESET_LISTS["matching"]["rows"] == []                     # the preset brings an empty list
     pub = r.cfg.public()
-    assert pub["list_columns"]["whale_catalog"] == ["name", "whale_name", "sex", "sample_need"]
+    assert pub["list_columns"]["whale_catalog"] == ["name", "whale_name", "sex", "sample_need", "shown"]
     assert pub["custom_lists"][0]["columns"][2]["type"] == "multi"
     t = templates.read_template(templates.unzip(templates.make_zip(r.cfg)))
     b = Recorder(tmp_path / "b")
@@ -97,7 +97,7 @@ def test_own_lists_are_csv_files_edited_by_hand(tmp_path):
     import json
     r = _setup(tmp_path)
     p = r.cfg.list_path("whale_catalog")
-    assert p.read_text().splitlines()[:2] == ["Label,Name,Sex,Sample need", "9001,ALPHA,F,Dart"]      # 0.105: no Code, Definition
+    assert p.read_text().splitlines()[:2] == ["Label,Name,Sex,Sample need,Shown", "9001,ALPHA,F,Dart,yes"]      # 0.105: no Code, Definition
     assert "rows" not in json.loads(r.cfg.tables_text())["lists"][0]
     # edited in a spreadsheet: headings by name or key, any order, in Windows' encoding, an extra column
     p.write_bytes("Whale ID,Sex,sample_need,Name,Darted?\r\n9100,F,Dart; Blow,CAFÉ,No\r\n9101,M,,,Yes\r\n".encode("cp1252"))
@@ -126,7 +126,7 @@ def test_own_lists_are_csv_files_edited_by_hand(tmp_path):
 def test_a_deleted_list_takes_its_csv_file(tmp_path):
     r = Recorder(tmp_path)
     r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A"}]}])
-    assert r.cfg.list_path("cameras").read_text() == "Label,Code,Definition\nA,,\nOther,OTH,Not in the list: fill in the right entry after the survey.\n"
+    assert r.cfg.list_path("cameras").read_text() == "Label,Code,Definition,Shown\nA,,,yes\nOther,OTH,Not in the list: fill in the right entry after the survey.,yes\n"
     r.cfg.save_custom_lists([])
     assert not r.cfg.list_path("cameras").exists()
     with pytest.raises(ValueError, match="Spyhop's own lists"):
@@ -140,15 +140,65 @@ def test_code_and_definition_can_be_switched_off(tmp_path):
     their values are dropped when switched off."""
     r = Recorder(tmp_path)
     r.cfg.save_custom_lists([{"label": "Cameras", "rows": [{"name": "A", "code": "CA", "definition": "first"}]}])
-    assert r.cfg.public()["list_columns"]["cameras"] == ["name", "code", "definition"]
+    assert r.cfg.public()["list_columns"]["cameras"] == ["name", "code", "definition", "shown"]
     r.cfg.save_custom_lists([{"label": "Cameras", "hide": ["code"], "rows": r.cfg.lists["cameras"]}])
-    assert r.cfg.public()["list_columns"]["cameras"] == ["name", "definition"]
+    assert r.cfg.public()["list_columns"]["cameras"] == ["name", "definition", "shown"]
     assert r.cfg.public()["custom_lists"][0]["hide"] == ["code"]
-    assert r.cfg.list_path("cameras").read_text().splitlines()[:2] == ["Label,Definition", "A,first"]
+    assert r.cfg.list_path("cameras").read_text().splitlines()[:2] == ["Label,Definition,Shown", "A,first,yes"]
     assert r.cfg.lists["cameras"][0]["code"] == ""
     # a file with a Code column for a list without one: the column is left out (and said)
     r.cfg.list_path("cameras").write_text("Label,Code\nB,CB\n")
     r.cfg.reload()
-    assert r.cfg.lists["cameras"][0] == {"name": "B", "code": "", "definition": ""}
+    assert r.cfg.lists["cameras"][0] == {"name": "B", "code": "", "definition": "", "shown": "yes"}
     assert "Code" in r.cfg.public()["own_list_problems"]["cameras"][0]
     assert T.PRESET_LISTS["matching"]["hide"] == ["code", "definition"]
+
+
+def test_own_lists_have_shown_ticks(tmp_path):
+    """0.113: a list of the team's own has Shown (an entry not shown is still valid and found by typing), like Species;
+    a file without the column shows every entry; Shown ticks may change during a survey, nothing else may."""
+    r = _setup(tmp_path)
+    p = r.cfg.list_path("whale_catalog")
+    assert all(x["shown"] == "yes" for x in r.cfg.lists["whale_catalog"])
+    p.write_text("Label,Sex,Shown\n9001,F,no\n9002,M,\n9003,X,maybe\n", encoding="utf-8")
+    r.cfg.reload()
+    rows = r.cfg.lists["whale_catalog"]
+    assert [x["shown"] for x in rows] == ["no", "yes", "yes", "yes"]
+    assert "Shown must be yes or no" in r.cfg.public()["own_list_problems"]["whale_catalog"][0]
+    p.write_text("Label,Sex\n9001,F\n9002,M\n", encoding="utf-8")         # an older file: no Shown column
+    r.cfg.reload()
+    assert [x["shown"] for x in r.cfg.lists["whale_catalog"]] == ["yes", "yes", "yes"]
+    r.start_survey("M", meta={"platform_type": "Shipboard"})
+    rows = [dict(x) for x in r.cfg.lists["whale_catalog"]]
+    rows[0]["shown"] = "no"
+    assert r.cfg.colors_only_change("whale_catalog", rows)
+    rows[1]["sex"] = "F"
+    assert not r.cfg.colors_only_change("whale_catalog", rows)
+    # a hand edit of only the Shown column is kept on Reload during the survey; anything else is put back
+    snap = r.cfg.locked_snapshot()
+    lines = p.read_text(encoding="utf-8").splitlines()                    # the file as it is, plus a Shown column
+    p.write_text("\n".join([lines[0] + ",Shown", lines[1] + ",no"] + [x + ",yes" for x in lines[2:]]) + "\n", encoding="utf-8")
+    r.cfg.reload()
+    assert r.cfg.restore_locked(snap) == []
+    assert r.cfg.lists["whale_catalog"][0]["shown"] == "no"
+
+
+def test_shown_ticks_of_an_own_list_saved_during_a_survey(tmp_path):
+    import asyncio
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop.server import App
+    a = App(tmp_path)
+    a.rec.cfg.save_custom_lists([dict(T.PRESET_LISTS["matching"], rows=ROWS)])
+    a.rec.start_survey("M", meta={"platform_type": "Shipboard"})
+
+    async def go():
+        async with TestClient(TestServer(a.build())) as c:
+            rows = [dict(x) for x in a.rec.cfg.lists["whale_catalog"]]
+            rows[2]["shown"] = "no"
+            r = await c.post("/api/config/list", json={"list": "whale_catalog", "rows": rows})
+            assert r.status == 200, await r.text()
+            assert a.rec.cfg.lists["whale_catalog"][2]["shown"] == "no"
+            rows[0]["sex"] = "M"
+            r = await c.post("/api/config/list", json={"list": "whale_catalog", "rows": rows})
+            assert r.status == 400 and "locked" in (await r.json())["error"]
+    asyncio.run(go())

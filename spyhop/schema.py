@@ -248,7 +248,7 @@ TABS = {
             col("Caption", "text", "Caption", width=200, help="What the image shows."),
             col("TakenBy", "choice", "Taken by", list="crew", width=90, help="Who took it. List: Template → Dropdowns → Crew."),
             col("Device", "text", "Device", readonly=True, width=90, help="The device that sent it (the laptop, or a shared device's name)."),
-            col("CaptureTime", "text", "Camera time", readonly=True, width=150, help="The time in the image itself (its EXIF), by the device's or camera's own clock."),
+            col("CaptureTime", "text", "Camera time", readonly=True, width=150, help="The time in the image itself (its EXIF), by the camera's own clock; for a photo taken in Spyhop's page that has none, the phone's or tablet's own clock when it was taken."),
             {**col("PlatformLat", "lat", "PlatformLat", readonly=True, help="Platform latitude when it was taken."), "hidden_by_default": True},
             {**col("PlatformLon", "lon", "PlatformLon", readonly=True, help="Platform longitude when it was taken."), "hidden_by_default": True},
             col("Width", "int", "Width", readonly=True, width=60, help="Width of the stored image (px)."),

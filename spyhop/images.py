@@ -205,6 +205,18 @@ def add(rec, meta: dict, image: bytes, thumb: bytes, device: str = "laptop") -> 
     cap = re.sub(r"^(\d{4}):(\d\d):(\d\d)", r"\1-\2-\3", str(exif.get("DateTimeOriginal") or "").strip())
     if cap and exif.get("OffsetTimeOriginal"):
         cap += f" {exif['OffsetTimeOriginal']}"
+    if not cap and meta.get("from_camera"):
+        # 0.113: a photo taken in the page often has no EXIF time (phones' browsers leave it out): the camera time
+        # is then the phone's own clock when the shutter was pressed, in its time zone (so a clock that's off shows)
+        dev = _ms_time(meta.get("taken_at"))
+        try:
+            off = int(meta.get("tz_offset_min"))
+        except (TypeError, ValueError):
+            off = None
+        if dev is not None and off is not None and abs(off) <= 14 * 60:
+            from datetime import timedelta
+            loc = dev.astimezone(timezone(timedelta(minutes=off)))
+            cap = loc.strftime("%Y-%m-%d %H:%M:%S ") + f"{'-' if off < 0 else '+'}{abs(off) // 60:02d}:{abs(off) % 60:02d}"
 
     def num(v):
         try:
