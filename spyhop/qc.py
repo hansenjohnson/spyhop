@@ -756,6 +756,15 @@ def run_qc(rec, data: tuple | None = None) -> dict:
             if dt and t0 and (dt < t0 - timedelta(minutes=5) or dt > t1 + timedelta(minutes=5)):
                 add("warning", "Image times", "Its time is outside the survey (before its first row or after its End).", "images", r, "DateTime", il)
 
+    # ---- checklists (0.118): a run with required items not ticked (nor N/A)
+    for run in rec.checks.public()["runs"]:
+        if run["left"]:
+            names = [i["text"] for i in run["items"] if i["kind"] in ("tick", "note", "check") and i["required"]
+                     and not (run["marks"].get(i["id"]) or {}).get("done")]
+            add("warning", "Checklists", f"{run['title']} (time {run['run']}): {run['left']} required item"
+                f"{'s' if run['left'] > 1 else ''} not ticked: " + "; ".join(names[:4]) + (" …" if len(names) > 4 else "") + ".",
+                "survey", None, "", f"Checklist: {run['title']}")
+
     # ---- rules (0.52: Template → Rules, the template's rules.csv)
     run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V, **X})      # 0.71: and the template's tables
     rec.__dict__.pop("_qc_coded", None)
@@ -894,6 +903,7 @@ CHECKS = [
     ("Image files", "Each image's file is in the survey's images folder."),
     ("Image rows", "The row an image showed is still there (info)."),
     ("Image times", "An image's time is from its capture (not the file's date), within two minutes of the camera's clock, and within the survey."),
+    ("Checklists", "Each time a checklist was gone through (Tools → Checklists), its required items were ticked or marked N/A."),
     ("Rules", "Your team's rules (Template → Rules, part of the template): each row that breaks one is listed with the rule's level and message. The default rule: Num is at least Calves."),
     ("Relative bearings and the GPS course", "Shipboard surveys: a sighting's bearing relative to the bow (Ref R or C) "
      "when there was no heading sensor (NMEA HDT/HDG), so the vessel heading is the GPS course over ground, which can be far "

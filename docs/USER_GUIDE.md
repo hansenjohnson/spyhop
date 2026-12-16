@@ -213,6 +213,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Dropdowns:** the drop-down lists of the current template.
   - **Tables:** the columns of Sightings, Effort, the Log and Audio, and your own data tables (see [Custom tables](#custom-tables)).
   - **Rules:** your team's own checks, run by the Error check (see [Rules](#rules)).
+  - **Checklists:** the team's checklists and when each shows (see [Checklists](#checklists)).
   - **Resights:** **Links to resights** (locked while a survey is open: it changes what a link stores) and **Combining resights** (see [Resights](#resights)).
   - **Reports:** the saved reports (see [Reports](#reports)).
   - **NARWC** (when switched on in Configuration): the NARWC export's format and field mapping.
@@ -223,6 +224,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Overlays:** offline overlays (imported files and past surveys) and online overlays (AIS, weather radar, map feeds).
   - **Routes:** saved routes and the route being designed or activated.
   - **Reminders:** Weather (the conditions check) and your own reminders, and the battery warning (see [Reminders and battery](#reminders-and-battery)).
+  - **Checklists:** the template's checklists, to go through any of them, and each time one was gone through in the open survey (see [Checklists](#checklists)).
   - **Instruments:** instrument readings (click one to plot it) and the raw NMEA log.
   - **Resights:** swim speeds and dive times of animals with resights.
   - **Error check** and **Summary**.
@@ -464,6 +466,44 @@ Every time in Spyhop comes from the computer's clock, so Spyhop compares it with
 - Replay starts at the beginning, paused. **▶** plays and **❚❚** pauses; **⏮** goes back to the start. The speed is **1×**, **10×**, **60×** (a minute a second) or **300×**. Drag the playhead (or click along the bar) to go to any time; with the bar selected, ← and → move a minute (with Shift, ten minutes), Home and End go to the start and the end, and Space plays or pauses. The colored band along the bar is the Effort, and the times below it span the survey. The **sightings** are marked above the band and the **events** below it, each in its map color with its number (SigNo, or the event's number in its table); click one to move the playhead to it.
 - Only the map changes. The status bar stays live (the clock and the GPS), and the tables are as always: every row is shown and can be edited, and the map follows each change straight away.
 - **✕ Close replay** (or **Close Replay** in Survey → Current) shows the whole survey and the live vessel again. Closing the survey, opening another or continuing it (deleting its End row) closes the replay too.
+
+### Checklists
+
+A **checklist** is a list of things to do and tick: safety and equipment checks before a survey, the steps after it, what to do when an entangled whale is seen. Checklists are part of the template (**Template → Checklists**), so every team using it sees the same lists. They're part of its protocol, so they can change during a survey.
+
+**When each one shows** (its trigger, one per checklist):
+
+- **When Spyhop opens** (once each time Spyhop starts).
+- **When Start New Survey… is pressed**, before the survey details. Spyhop's own *Before a survey* checklist shows here.
+- **The first time Effort goes on** in a survey, and **each time Effort goes off**.
+- **On an event**: when a row is added to a table you choose (Drones, Events…).
+- **When a column is set to a value**: a table, a column and a value, such as Sightings → Behaviors is *Entangled* for an entanglement protocol, or a darting protocol. A multi-choice column counts when the value is one of its choices.
+- **When End Survey is pressed**, once the survey has ended. Spyhop's own *After a survey* checklist shows here.
+- **When Export Data… is pressed**, before the export.
+- **When Close Survey is pressed**, before closing.
+- **Only from Tools → Checklists**, for a checklist you go through when you need it (a drone flight, say).
+
+Any checklist can also be gone through from **Tools → Checklists** at any time. Those shown by rows (Effort, an event, a value) show on this computer as soon as the row is saved, whoever added it, and as a note with an **Open** button on phones and tablets.
+
+**Going through one:** tick each item as it's done. Items marked **\*** are required. **N/A** is there for items the template allows to skip (no drone today), and some items have a box for a note (who the ground contact is, say). A button beside an item opens the part of Spyhop it's about (the Crew list, Settings → Inputs, Error check, Replay Survey, Export Data…): the checklist closes and you can carry on with it later from Tools → Checklists. Each tick records who ticked it (this computer, or a phone's or tablet's name) and when.
+
+**Items Spyhop checks itself** show how things stand while the checklist is open (green when it's so, amber when not), and Spyhop ticks them as soon as they're true, as *Spyhop*:
+
+- **A GPS position is coming in** (how old the last position is).
+- **The template in use is saved, unchanged** (its name and version).
+- **Internet use** (shown only, as the setting is a choice: tick it yourself).
+- **Backups to a drive are on and working** (where, how often, the last one).
+- **The Error check finds no errors** (how many errors and warnings).
+- **Survey notes are written**, and **The survey has ended**.
+- **Export Data… was saved**, and **A survey package was saved** (saved or downloaded from Spyhop).
+
+Once ticked, an item stays ticked: the record says it was so at that time. You can still tick one by hand, or mark it N/A if the template allows. An **Export Data…** button on an item can come with the boxes it ticks in Export Data (the template's choice of files). At the bottom, **Signed off by** takes a name from the Crew list: the person who checked the whole list. **Finish later** closes it unfinished.
+
+**Required items:** a checklist shown before something (Start New Survey…, Export Data…, Close Survey) lets you go on with required items left (*Continue … anyway*). The template can make it strict instead (*Must all be ticked (or N/A) and signed off*): then you can't go on until they are.
+
+**Kept with the survey:** each time a checklist is gone through is saved in the survey's folder as `<survey>_checklists.csv`: one row per item (whether it was done, N/A or not, who, when and the note) and one for the sign-off. It goes into survey packages and into Export Data's CSV files. A checklist gone through before the survey started (*Before a survey*) is saved with it when it starts. The Error check warns about a checklist with required items not ticked.
+
+**Editing them** (Template → Checklists): each checklist has a name, a trigger (with its table, column and value where needed), whether required items must be done, and whether it's signed off. Its items are **sections** (headings), **ticks**, **ticks with a note**, items **Spyhop checks** (choose what it checks) and **reminders** (text to read, with no tick, such as the season's sampling priorities). An Export Data… button has **Formats…**, the boxes it ticks. A tick can be **required**, allow **N/A**, be a sub-item of the one above (⇥) and have a **button** to a part of Spyhop. Drag the handles to reorder. Spyhop's own template has a short *Before a survey* and *After a survey*.
 
 ### Keeping the computer awake and crash recovery
 
@@ -958,6 +998,7 @@ A **template** is one small file, `<name>.spyhop-template.zip`, holding a team's
   - links to resights (Template → Resights)
 - **The protocol**, the team's way of working that doesn't change the data, which can change at any time:
   - the rules (Template → Rules)
+  - the checklists (Template → Checklists)
   - the rules for combining resights (Template → Resights)
   - the NARWC export's settings (Template → NARWC)
   - the saved reports (Template → Reports)

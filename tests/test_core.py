@@ -1897,7 +1897,7 @@ def test_template_holds_data_and_protocol_settings_stay_local(tmp_path):
         names = set(z.namelist())
         doc = json.loads(z.read("spyhop-config.json"))
     assert names == {"spyhop-config.json", "species.csv", "event_types.csv", "crew.csv", "behaviors.csv", "shortcuts.csv",
-                     "visibility.csv", "weather.csv", "cues.csv", "reticles.csv", "effort.csv", "rules.csv", "tables.json",
+                     "visibility.csv", "weather.csv", "cues.csv", "reticles.csv", "effort.csv", "rules.csv", "tables.json", "checklists.json",
                      "cloud.csv", "sea_state.csv", "glare.csv", "count_precision.csv", "id_reliability.csv", "photos.csv",
                      "waypoints.csv", "routes/Line 1.gpx", "overlays/zones.geojson"}
     assert doc["min_spyhop"] == "0.28.0" and doc["includes"] == ["waypoints", "routes", "overlays"] and doc["made_with"] == __version__

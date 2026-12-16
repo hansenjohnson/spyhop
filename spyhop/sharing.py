@@ -74,6 +74,9 @@ TAB_ROUTES = {("POST", "/api/tab/{tab}/add"), ("POST", "/api/tab/{tab}/insert"),
 BACKUP_ROUTES = {("GET", "/api/backup/info"), ("GET", "/api/backup/pull")}
 # 0.101: adding images and changing the row one shows (Full and Events access; the handler checks the row's table)
 IMAGE_ROUTES = {("POST", "/api/images/add"), ("POST", "/api/images/link")}
+# 0.118: checklists: devices with Events or Full access go through them too
+CHECKLIST_ROUTES = {("POST", "/api/checklists/run"), ("POST", "/api/checklists/tick"), ("POST", "/api/checklists/signoff"),
+                    ("POST", "/api/checklists/refresh")}
 # running the survey (full only)
 FULL_ROUTES = {("POST", "/api/survey/start"), ("POST", "/api/survey/end"), ("POST", "/api/survey/meta"),
                ("POST", "/api/toggle-effort"), ("POST", "/api/qc/fix")}
@@ -94,7 +97,7 @@ def allows(access: str, key: tuple, tab: str | None) -> bool:
         return True
     if key in TAB_ROUTES:
         return bool(tab) and tab in tabs_for(access)
-    if key in IMAGE_ROUTES:
+    if key in IMAGE_ROUTES or key in CHECKLIST_ROUTES:
         return access in ("events", "full")
     return access == "full" and key in FULL_ROUTES
 
@@ -105,7 +108,7 @@ def allowed_list(access: str) -> list[str]:
     for t in tabs_for(access):
         out |= {f"{m} {p.replace('{tab}', t)}" for m, p in TAB_ROUTES}
     if access in ("events", "full"):
-        out |= {f"{m} {p}" for m, p in IMAGE_ROUTES}
+        out |= {f"{m} {p}" for m, p in IMAGE_ROUTES | CHECKLIST_ROUTES}
     if access == "full":
         out |= {f"{m} {p}" for m, p in FULL_ROUTES}
     return sorted(out)

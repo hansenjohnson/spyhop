@@ -354,6 +354,8 @@ class App:
         self._nmea_lines0 = 0
         self.sharing = sharing_mod.Sharing(self)       # 0.53: view-only devices on the network
         self.backups = backups_mod.Backups(self)       # 0.86: Settings → Backups
+        self._made: dict[str, str] = {}                # 0.119: files made by Export Data / Save Survey Package
+        self.rec.checks.extra = lambda: {"backups": self.backups.status()}
         from .voice_service import VoiceService
         self.voice = VoiceService(self)                 # 0.64: voice recording
         # 0.55: SPOT / inReach feeds, polled in the background; their devices are "other" sources
@@ -1025,6 +1027,7 @@ class App:
         body = await request.json() if request.can_read_body else {}
         snap = self.rec.package_snapshot(bool(body.get("logs")), images=body.get("images") is not False)   # 0.108: taken here
         dest = await asyncio.get_running_loop().run_in_executor(None, self.rec.write_package, snap)
+        self._made[dest.name] = "package"                            # 0.119: for the checklists, once it's saved
         return json_ok(name=dest.name, path=str(dest), size=dest.stat().st_size, url=f"/api/download/{quote(dest.name)}")
 
     async def survey_package_open(self, request):
@@ -1140,6 +1143,7 @@ class App:
         except OSError as e:
             raise ValueErrorMsg(f"Couldn't save it there ({e.strerror or e}). Choose another place.") from None
         src.unlink(missing_ok=True)                      # 0.117: saved where the user chose; no copy kept
+        self._saved_made(src.name)
         self.rec.cfg.save_settings({"last_save_folder": str(dest.parent)})
         return json_ok(path=str(dest))
 
@@ -1159,6 +1163,7 @@ class App:
         frozen = self.rec.frozen()          # 0.108: the rows as they are now; the worker writes from these
         f = await asyncio.get_running_loop().run_in_executor(
             None, lambda: frozen.export(body.get("formats"), body.get("html"), body.get("report_as"), body.get("html_pdf")))
+        self._made[f.name] = "exported"                              # 0.119: for the checklists, once it's saved
         return json_ok(name=f.name, path=str(f), folder=str(f.parent), zip=f.suffix == ".zip",
                        url=f"/api/download/{quote(f.name)}")
 
@@ -1281,9 +1286,16 @@ class App:
                 while chunk := await asyncio.get_running_loop().run_in_executor(None, fh.read, 1 << 20):
                     await resp.write(chunk)
             await resp.write_eof()
+            self._saved_made(name)
         finally:
             p.unlink(missing_ok=True)
         return resp
+
+    def _saved_made(self, name: str):
+        """0.119: an export or a survey package was saved or downloaded: tick the checklists' items for it."""
+        kind = self._made.pop(name, None)
+        if kind:
+            self.rec.checks.mark_saved(kind)
 
     async def settings(self, request):
         body = await request.json()
@@ -1422,6 +1434,65 @@ class App:
         log.info("rules saved from Template → Rules (%d rules)", len(self.rec.cfg.rules))
         self._broadcast_soon({"type": "reload"})
         return json_ok(rules=self.rec.cfg.rules)
+
+    async def save_checklists(self, request):
+        """0.118: Template → Checklists (the template's protocol part: they can change during a survey)."""
+        b = await request.json()
+        try:
+            self.rec.cfg.save_checklists(b.get("checklists") or [])
+        except ValueError as e:
+            raise ValueErrorMsg(str(e))
+        self.rec.checks.baseline()
+        log.info("checklists saved from Template → Checklists (%d)", len(self.rec.cfg.checklists))
+        self._broadcast_soon({"type": "reload"})
+        return json_ok(checklists=self.rec.cfg.checklists)
+
+    async def checklist_run(self, request):
+        """0.118: go through a checklist (Start New Survey…, End Survey, Close Survey, Export Data…, Tools → Checklists):
+        the unfinished time there is, or a new one."""
+        b = await request.json()
+        reason = str(b.get("reason") or "manual")
+        try:
+            run = self.rec.checks.start(str(b.get("key") or ""), reason if reason in ("open", "start", "end", "export", "close", "manual") else "manual",
+                                        new=bool(b.get("new")))
+        except KeyError as e:
+            raise ValueErrorMsg(e.args[0]) from None
+        return json_ok(run=run)
+
+    async def checklist_tick(self, request):
+        b = await request.json()
+        try:
+            run = self.rec.checks.tick(str(b.get("key") or ""), int(b.get("run") or 0), str(b.get("item") or ""),
+                                       str(b.get("done") or ""), b.get("note"), bool(b.get("pending")))
+        except (KeyError, ValueError) as e:
+            raise ValueErrorMsg(e.args[0]) from None
+        return json_ok(run=run)
+
+    async def checklist_signoff(self, request):
+        b = await request.json()
+        try:
+            run = self.rec.checks.signoff(str(b.get("key") or ""), int(b.get("run") or 0), str(b.get("by") or ""), bool(b.get("pending")))
+        except (KeyError, ValueError) as e:
+            raise ValueErrorMsg(e.args[0]) from None
+        return json_ok(run=run)
+
+    async def checklist_refresh(self, request):
+        """0.119: an open checklist window: how Spyhop's own checks stand (it ticks the ones that are true)."""
+        b = await request.json()
+        try:
+            run = await asyncio.get_running_loop().run_in_executor(
+                None, self.rec.checks.refresh, str(b.get("key") or ""), int(b.get("run") or 0), bool(b.get("pending")))
+        except KeyError as e:
+            raise ValueErrorMsg(e.args[0]) from None
+        return json_ok(run=run)
+
+    async def checklists_opened(self, request):
+        """0.118: the laptop's window opened: the checklists shown when Spyhop opens, once each time it starts."""
+        ch = self.rec.checks
+        if ch.opened:
+            return json_ok(runs=[])
+        ch.opened = True
+        return json_ok(runs=[ch.start(c["key"], "open") for c in ch.defs() if c["trigger"]["on"] == "open"])
 
     async def test_rule(self, request):
         """0.52: the rows of the open survey that break one rule (from Template → Rules, saved or not)."""
@@ -2509,6 +2580,12 @@ class App:
         r.add_post("/api/config/list", self.save_list)
         r.add_post("/api/config/shortcuts", self.save_shortcuts)
         r.add_post("/api/config/rules", self.save_rules)
+        r.add_post("/api/config/checklists", self.save_checklists)        # 0.118
+        r.add_post("/api/checklists/run", self.checklist_run)
+        r.add_post("/api/checklists/tick", self.checklist_tick)
+        r.add_post("/api/checklists/signoff", self.checklist_signoff)
+        r.add_post("/api/checklists/refresh", self.checklist_refresh)      # 0.119
+        r.add_post("/api/checklists/opened", self.checklists_opened)
         r.add_post("/api/config/tables", self.save_tables)          # 0.65: Template → Tables
         r.add_post("/api/config/own-lists", self.save_own_lists)    # 0.73: Template → Dropdowns → + New list
         r.add_post("/api/rules/test", self.test_rule)

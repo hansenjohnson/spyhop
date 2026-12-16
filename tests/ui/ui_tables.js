@@ -411,7 +411,7 @@ run('tables', [
       const srv = await p.locator('#subtabs button[data-group=srv]').allTextContents();
       if (srv.join('|') !== 'Current|Saved') throw new Error(srv.join('|'));
       const tpl = await p.locator('#subtabs button[data-group=tpl]').allTextContents();
-      if (tpl.join('|') !== 'Current|Online|Configuration|Shortcuts|Dropdowns|Tables|Rules|Resights|Reports') throw new Error(tpl.join('|'));
+      if (tpl.join('|') !== 'Current|Online|Configuration|Shortcuts|Dropdowns|Tables|Rules|Checklists|Resights|Reports') throw new Error(tpl.join('|'));
       const tools = await p.locator('#subtabs button[data-group=tools]').allTextContents();
       if (tools.includes('Rules')) throw new Error(tools.join('|'));
       if ((await p.locator('#subtabs button[data-group=config]').allTextContents()).includes('Shortcuts')) throw new Error('Shortcuts in Settings');

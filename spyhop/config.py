@@ -986,6 +986,22 @@ class Config:
         return self.current_dir / "rules.csv"
 
     @property
+    def checklists_path(self) -> Path:
+        """0.118: the checklists (checklists.py), part of the template's protocol part."""
+        return self.current_dir / "checklists.json"
+
+    def save_checklists(self, items) -> list[dict]:
+        """Replace the checklists (Template → Checklists). Raises ValueError listing the problems."""
+        from . import checklists as C
+        out, probs = C.clean(items)
+        if probs:
+            raise ValueError("\n".join(probs[:12]))
+        self.checklists_path.parent.mkdir(parents=True, exist_ok=True)
+        self.checklists_path.write_text(C.dump(out), encoding="utf-8")
+        self.reload()
+        return self.checklists
+
+    @property
     def tables_path(self) -> Path:
         """0.65: the custom tables (tables.py), part of the template's data part."""
         return self.current_dir / "tables.json"
@@ -1136,6 +1152,10 @@ class Config:
         if not self.rules_path.exists():
             from .rules import DEFAULT_RULES
             _write_csv(self.rules_path, *DEFAULT_RULES)
+        if not self.checklists_path.exists():             # 0.118: a short generic checklist before and after a survey
+            from . import checklists as C
+            self.checklists_path.parent.mkdir(parents=True, exist_ok=True)
+            self.checklists_path.write_text(C.dump(C.clean(C.DEFAULT)[0]), encoding="utf-8")
         if not self.tables_path.exists():                 # 0.68: the default template has the Events table
             from . import tables as T
             self.tables_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1413,6 +1433,11 @@ class Config:
         except FileNotFoundError:
             self.shortcuts = []
         self.reload_rules()
+        from . import checklists as C                  # 0.118
+        try:
+            self.checklists = C.load_text(self.checklists_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            self.checklists = []
         from . import tables as T                      # 0.65: custom tables
         self.tables_loaded = self.tables_text()
         self.custom_lists = T.load_lists(self.tables_loaded)      # 0.73: the team's own lists
@@ -1673,6 +1698,8 @@ class Config:
             "default_shortcuts": [dict(zip(DEFAULT_SHORTCUTS[0], r)) for r in DEFAULT_SHORTCUTS[1]],
             "rules": self.rules,
             "rule_problems": self.rule_problems,
+            "checklists": getattr(self, "checklists", []),                                   # 0.118
+            "checklists_info": __import__("spyhop.checklists", fromlist=["info"]).info(),
             "rules_info": rules_info(),
             "combine_info": __import__("spyhop.combine", fromlist=["info"]).info(),     # 0.89: Tools → Resights
             "tables": self.tables, "table_problems": self.table_problems,     # 0.65: custom tables

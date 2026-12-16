@@ -78,6 +78,7 @@ TABLES = {
     "rules.csv": ["table", "if", "then"],          # 0.52: Template → Rules (rules.py)
 }
 JSON_FILES = ("tables.json",)        # 0.65: the custom tables (tables.py), in the data part
+CHECKLISTS = "checklists.json"       # 0.118: the checklists (checklists.py), in the protocol part
 OPTIONAL = ("waypoints", "routes", "overlays")
 WAYPOINTS = "waypoints.csv"
 WAYPOINT_COLS = [h for h in schema.headers("marks") if h != "RowID"]
@@ -591,7 +592,7 @@ def make_zip(cfg, note: str = "", backup: bool = False, include=(), min_spyhop: 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(CONFIG, json.dumps(config_doc(cfg, include, min_spyhop, None, note, backup, survey_copy),
                                       indent=2, ensure_ascii=False))
-        for name in (*TABLES, *JSON_FILES, *own_list_files(cfg)):      # 0.103: the team's own lists' CSV files
+        for name in (*TABLES, *JSON_FILES, CHECKLISTS, *own_list_files(cfg)):      # 0.103: the team's own lists' CSV files
             p = cfg.current_dir / name
             if p.is_file():
                 z.write(p, name)
@@ -609,7 +610,7 @@ def make_zip(cfg, note: str = "", backup: bool = False, include=(), min_spyhop: 
 # ------------------------------------------------------------------ reading a template
 def _root(files: dict[str, bytes]) -> str:
     """The folder inside the zip that holds the template (zips often have one top folder)."""
-    known = set(TABLES) | {CONFIG, WAYPOINTS, *JSON_FILES}
+    known = set(TABLES) | {CONFIG, WAYPOINTS, *JSON_FILES, CHECKLISTS}
     cands = []
     for n in files:
         parts = n.split("/")
@@ -682,6 +683,17 @@ def read_template(files: dict[str, bytes]) -> dict:
                 _tabs, tprobs = T.clean(doc)
                 probs.extend(f"{name}: {p}" for p in tprobs)
                 if not tprobs:
+                    t["csv"][name] = text
+            elif name == CHECKLISTS:                # 0.118
+                from . import checklists as C
+                text = _text(b, name)
+                try:
+                    _cl, cprobs = C.clean(json.loads(text))
+                except ValueError as e:
+                    probs.append(f"{name} isn't valid JSON ({e}).")
+                    continue
+                probs.extend(f"{name}: {p}" for p in cprobs)
+                if not cprobs:
                     t["csv"][name] = text
             elif name == WAYPOINTS:
                 t["waypoints"] = _read_waypoints(_text(b, name), probs)
@@ -843,6 +855,13 @@ def compare(cfg, t: dict) -> list[dict]:
             out.append({"file": name, "status": st, "here": len(mine) if here is not None else None, "in_template": len(theirs),
                         "unit": "tables", "detail": detail})
             continue
+        if name == CHECKLISTS:                              # 0.118
+            from . import checklists as C
+            mine, theirs = C.load_text(here), C.load_text(text)
+            st = "new" if here is None else ("same" if mine == theirs else "changed")
+            out.append({"file": name, "status": st, "here": len(mine) if here is not None else None, "in_template": len(theirs),
+                        "unit": "checklists", "detail": ", ".join(c["title"] for c in theirs) or "none"})
+            continue
         st = "new" if here is None else ("same" if _norm(here) == _norm(text) else "changed")
         row = {"file": name, "status": st, "here": _count(here), "in_template": _count(text), "unit": "rows"}
         if st == "changed" and name in DATA_TABLES and without_colors(_dict_rows(here)) == without_colors(_dict_rows(text)):
@@ -936,7 +955,7 @@ def fingerprints(cfg) -> dict[str, str]:
     to tell later what changed."""
     t = read_template(unzip(make_zip(cfg, include=OPTIONAL)))
     h = lambda o: hashlib.sha1(json.dumps(o, sort_keys=True, default=str).encode()).hexdigest()  # noqa: E731
-    out = {name: h(_norm(text) if name not in JSON_FILES else json.loads(text)) for name, text in t["csv"].items()}
+    out = {name: h(_norm(text) if name not in (*JSON_FILES, CHECKLISTS) else json.loads(text)) for name, text in t["csv"].items()}
     for fn, text in (t["reports"] or {}).items():
         out[f"Saved report: {_report_name(text, fn)}"] = h(json.loads(text))
     s = t["settings"] or {}

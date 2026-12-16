@@ -17,6 +17,10 @@ export SPYHOP_FAKE_BATTERY="${SPYHOP_FAKE_BATTERY:-/tmp/spyhop_bat.json}"
 export SPYHOP_FAKE_MIC="${SPYHOP_FAKE_MIC:-/tmp/spyhop_fake_mic.wav}"
 cd "$REPO" && (nohup python3 -m spyhop --data-dir "$DATA" --port "$PORT" --no-browser $SIMFLAG > /tmp/spyhop_ui_server.log 2>&1 &)
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
+# 0.118: no checklists (Spyhop's defaults would show at Start New Survey… and End Survey), unless CHECKLISTS=1
+if [ "$1" = fresh ] && [ -z "$CHECKLISTS" ]; then
+  curl -s -o /dev/null -X POST -H "X-Spyhop: 1" "http://127.0.0.1:$PORT/api/config/checklists" -d '{"checklists": []}'
+fi
 if [ "$1" = fresh ] && [ -z "$NOSURVEY" ]; then
   sleep 2       # a GPS fix first, for the Start row's position
   for i in $(seq 1 10); do      # 0.99: tried again until it's started (a slow start made some walkthroughs flaky)

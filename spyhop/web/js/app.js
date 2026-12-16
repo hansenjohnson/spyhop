@@ -15,6 +15,7 @@ import { Reminders } from './reminders.js';
 import { VoiceUI } from './voice.js';
 import { Images } from './images.js';
 import { FollowEntry, followSpec, followGroups } from './follow.js';
+import { Checklists } from './checklists.js';
 import { columnsDialog, ownColumns } from './lists_ui.js';
 import { Links, isLink } from './links.js';
 import { TablesEditor } from './tables_ui.js';
@@ -45,6 +46,7 @@ class App {
     this.voice = new VoiceUI(this);               // 0.64 (before the layout: the Recordings toolbar uses it)
     this.images = new Images(this);               // 0.101
     this.follow = new FollowEntry(this);          // 0.115
+    this.checklists = new Checklists(this);       // 0.118
     this.links = new Links(this);                 // 0.65: custom tables' link cells (0.104: no Links panel)
     this.tablesEditor = new TablesEditor(this);   // 0.65: Template → Tables
     this.buildLayout();
@@ -100,6 +102,7 @@ class App {
     // a survey open at startup (active or ended): show all of it, once the panes have their sizes
     if (this.S.survey) setTimeout(() => { this.map.map.invalidateSize(); this.map.fitSurvey({ quiet: true, startup: true }); }, 300);
     if (this.S.resume_prompt) this.askResume();
+    else this.checklists.opened();                // 0.118: the checklists shown when Spyhop opens
   }
 
   // Send errors in this window to Spyhop's diagnostic log, plus a performance note every 5 minutes.
@@ -281,11 +284,11 @@ class App {
       // 0.96: Online (the official templates and web addresses, from Current), Configuration (was Data collection),
       // Reports (from Tools), NARWC (from Tools → NARWC and 0.95's Exports; shown when the template has the NARWC export)
       ['tpl', 'Template', [['templates', 'Current'], ...(this.S?.viewer ? [] : [['tplonline', 'Online']]), ['datacollection', 'Configuration'], ['shortcuts', 'Shortcuts'],
-        ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['rules', 'Rules'], ['tplresights', 'Resights'], ['reports', 'Reports'],
+        ['dropdowns', 'Dropdowns'], ['tablesconfig', 'Tables'], ['rules', 'Rules'], ...(this.S?.viewer ? [] : [['tplchecklists', 'Checklists']]), ['tplresights', 'Resights'], ['reports', 'Reports'],
         ...(this.narwcShown() ? [['narwc', 'NARWC']] : [])]],
       ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ...(this.audioOn() ? [['voicesettings', 'Audio']] : []), ...(this.imagesOn() && !this.S?.viewer ? [['imagesettings', 'Images']] : []),
         ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['backups', 'Backups'], ['guide', 'Guide'], ['about', 'About']]],
-      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary']]],
+      ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['checklists', 'Checklists'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary']]],
       ...(this.entryTabs().length ? [['entry', 'Entry', this.entryTabs()]] : [])];          // 0.64: ways of entering data (0.115: Follow)
   }
   // 0.96: Template → NARWC, once switched on (Template → Configuration → Export tools; 0.76–0.95 Tools → NARWC)
@@ -839,6 +842,7 @@ class App {
       qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), narwc: () => this.narwcTool.render(), guide: this.renderGuide, about: this.renderAbout,
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
       voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(), 'entry-follow': () => this.follow.render(),
+      checklists: () => this.checklists.renderTool(), tplchecklists: () => this.checklists.renderEditor(),
       imagesettings: () => this.images?.renderSettings($('#pane-imagesettings')),
       tablesconfig: () => this.tablesEditor?.render(), backups: () => this.backupsUI.render(),
       tplresights: this.renderTplResights, tplonline: this.renderTemplates }[tab];
@@ -1159,6 +1163,7 @@ class App {
       case 'closing': this.showClosing(m.message); break;
       case 'backups': this.backupsUI.onMessage(m.backups); break;          // 0.86
       case 'reports': this.reportsTool.onDefsChanged(); break;
+      case 'checklists': this.checklists.onMessage(m); break;            // 0.118
       case 'routes': this.planner.loadSaved(); break;
       case 'feeds': this.online.loadFeeds(); break;
       default: break;
@@ -1525,6 +1530,7 @@ class App {
       try { await api(`/api/survey/${how}`, {}); } catch { return; }
     }
     if (!await this.offerTemplateSave()) return;
+    if (!await this.checklists.gate('start', 'Continue to the survey details')) return;      // 0.118
     const last = this.S.config.settings.last_meta || {};
     const nameBox = el('input', { type: 'text', style: { width: '100%' } });
     const fields = {};
@@ -1568,7 +1574,8 @@ class App {
     const sv = this.S.survey;
     if (!sv) return;
     if (!await confirmBox('End survey?', `End “${sv.prefix}” now? An End row is added to the Effort tab and the trackline stops. You can still correct its data afterwards.`, 'End survey')) return;
-    try { await api('/api/survey/end', {}); toast(`Survey “${sv.prefix}” ended`); } catch {}
+    try { await api('/api/survey/end', {}); toast(`Survey “${sv.prefix}” ended`); } catch { return; }
+    this.checklists.after('end');                  // 0.118
   }
 
   async closeSurvey() {
@@ -1576,7 +1583,8 @@ class App {
     if (!sv) return;
     const text = `Close “${sv.prefix}”? Everything is already saved. The tabs are cleared, and you can reopen it any time from the list below.` +
       (sv.active ? ' It stays active (it has no End row), so you can continue it later.' : '');
-    if (!await confirmBox('Close survey?', text, 'Close survey')) return;
+    if (this.checklists.has('close')) { if (!await this.checklists.gate('close', 'Close the survey')) return; }     // 0.118
+    else if (!await confirmBox('Close survey?', text, 'Close survey')) return;
     try { await api('/api/survey/close', {}); toast(`Closed “${sv.prefix}”`); } catch {}
   }
 
@@ -1818,9 +1826,10 @@ class App {
     input.click();
   }
 
-  async exportData() {
+  async exportData(opts = {}) {
     const sv = this.S.survey;
     if (!sv) { toast('Open a survey to export it.', 'warn'); return; }
+    if (!opts.skipChecklists && !await this.checklists.gate('export', 'Continue to Export Data…')) return;     // 0.118
     const FORMATS = [
       ['csv', 'Separate CSV files', 'Sightings, effort, the template’s tables (Events, Drones…), track, instrument readings, survey details and waypoints — one file each, as Spyhop records them.'],
       ['merged', 'Merged CSV file', 'Sightings, effort, events and track points in one file in time order, with the survey details and the effort and conditions at the time on every row.'],
@@ -1849,6 +1858,7 @@ class App {
     let chosen;
     try { chosen = JSON.parse(localStorage.getItem('wsr.exportFormats') || 'null'); } catch {}
     if (!Array.isArray(chosen)) chosen = ['csv', 'merged', 'gpx', 'geojson', 'html'];
+    if (opts.formats?.length) chosen = opts.formats;            // 0.119: a checklist's Export Data… (the template's boxes)
     const boxes = {};
     const note = el('p', { class: 'hint' });
     const okBtn = () => document.querySelector('.modal-buttons button.primary');

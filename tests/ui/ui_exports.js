@@ -132,6 +132,7 @@ run('exports', [
       if (!r.ok || (r.warnings || []).length) throw new Error(JSON.stringify(r).slice(0, 400));
       p.evaluate(() => { wsr.newSurvey(); }); await p.waitForTimeout(900);
       if (await p.locator('#tpl-start-prompt').count()) { await p.click('.modal button:has-text("Start without saving")'); await p.waitForTimeout(800); }
+      if (await p.locator('#ck-go').count()) { await p.click('#ck-go'); await p.waitForTimeout(800); }     // 0.118: the template's Before a survey
       await p.fill('.modal input[type=text] >> nth=0', 'Gappy');
       await p.click('.modal button:has-text("Start")'); await p.waitForTimeout(1500);
       for (let i = 0; i < 3 && !(await boot()).survey; i++) {     // GPS / clock checks

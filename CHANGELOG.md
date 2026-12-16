@@ -6,6 +6,24 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.119.0 — 2026-12-16
+
+- **Checklists, batch 2: items Spyhop checks itself.** A checklist item can be one Spyhop checks: a GPS position coming in, the template in use saved and unchanged, Internet use (shown), backups to a drive working, no errors in the Error check, survey notes written, the survey ended, Export Data… saved, a survey package saved. While the checklist is open each shows how things stand; Spyhop ticks it (as *Spyhop*) as soon as it's true, and it stays ticked.
+- **Export Data… from a checklist** can tick the boxes the template chose (Template → Checklists → an item's Export Data… button → Formats…).
+- A checklist's buttons do what the checklist says now, also for one started before it changed.
+- Spyhop's own checklists use these (GPS, Error check, notes, exported, package). The NARWC template (3.3) now has Spyhop's own checklists; a team's own go in Template → Checklists.
+
+## 0.118.0 — 2026-12-16
+
+- **Checklists** (Template → Checklists, Tools → Checklists): lists of things to do and tick, part of the template's protocol (so every team using it has the same lists, and they can change during a survey).
+  - **When each shows:** when Spyhop opens; when Start New Survey… is pressed (before the survey details); the first time Effort goes on; each time Effort goes off; on an event (a row added to a table); when a column is set to a value (an entanglement or darting protocol, say); when End Survey is pressed (once it has ended); when Export Data… or Close Survey is pressed; or only from Tools → Checklists. Any can be gone through from Tools → Checklists.
+  - **Items:** sections, ticks, ticks with a note, and reminders (text to read). A tick can be required, allow N/A, be a sub-item, and have a button to a part of Spyhop (Crew list, Settings → Inputs, Error check, Replay Survey, Export Data…).
+  - **Signed off** by a name from the Crew list at the bottom of each checklist.
+  - **Required items:** by default you can go on with some left (*… anyway*); the template can make a checklist strict (all ticked or N/A, and signed off).
+  - **Phones and tablets** with Events or Full access tick them too (each tick says who and when); checklists shown by rows open on the laptop at once and as a note on phones.
+  - **Kept with the survey** as `<survey>_checklists.csv` (in packages and Export Data's CSV files); one done before Start New Survey… is saved with the survey when it starts. The Error check warns about required items not ticked.
+  - Spyhop's own template has a short *Before a survey* and *After a survey*. The NARWC template (3.2) has the team's.
+
 ## 0.117.1 — 2026-12-16
 
 - **Entry → Audio is switched on in Settings → General → Entry tab**, beside Entry → Follow (it was in Settings → Audio). It's greyed while audio recording is off.

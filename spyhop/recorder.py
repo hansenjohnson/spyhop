@@ -200,6 +200,8 @@ class Recorder:
         self._last_track_t = 0.0
         self._platform_cache, self._platform_cache_t = "", 0.0     # platform type, for the tracker
         self.rawlog: RawLog | None = None
+        from .checklists import Runs
+        self.checks = Runs(self)                        # 0.118: checklists gone through
         # 0.45: the trackline is recorded whenever the open survey is active, and only then (no setting)
         if self.cfg.settings.get("tracking_enabled"):
             self.cfg.save_settings({"tracking_enabled": False})
@@ -246,6 +248,10 @@ class Recorder:
                    "can_undo": bool(t.undo_stack), "can_redo": bool(t.redo_stack)})
         if tab in schema.event_tabs():                              # 0.68: Events is made from these
             self._emit_rows("events")
+        try:
+            self.checks.watch(tab)                                  # 0.118: checklists shown by rows
+        except Exception:  # noqa: BLE001 — never stops an edit
+            log.exception("checking the checklists' triggers failed")
 
     def _emit_rows(self, tab: str):
         t = self.tables[tab]
@@ -456,6 +462,7 @@ class Recorder:
         self._raw_log_follow()
         self._load_instruments()
         self._load_externals()
+        self.checks.load()                          # 0.118
 
     def _survey_exists(self, prefix: str) -> bool:
         # explicit paths, not glob(): survey names may contain [ ] * etc.
@@ -676,6 +683,7 @@ class Recorder:
         self.cfg.save_settings({"last_meta": {k: v for k, v in meta.items() if k != "survey_notes"}})
         self._set_tracking(True)
         self._record_point("Start")                   # the track's first point is marked Start
+        self.checks.attach_pending()                  # 0.118: checklists gone through before it started
         self.emit({"type": "reload"})
 
     # -- the template a survey was recorded with (0.36) ---------------------------------
@@ -2960,6 +2968,9 @@ class Recorder:
                 files[ip.name] = ip.read_bytes()
             for xp in self._ext_files():                     # 0.43: each recorded external's track
                 files[xp.name] = xp.read_bytes()
+            cp = self.checks.path()                          # 0.118: the checklists gone through
+            if cp and cp.exists():
+                files[cp.name] = cp.read_bytes()
         if "events" in formats:                         # 0.68: the Events tab as a file
             hdr = [c["key"] for c in schema.TABS["events"]["columns"] if (not c.get("hidden") or c["key"] == "Table") and c["key"] != "RowID"]
             files[f"{prefix}_events.csv"] = csv_bytes(hdr, self.tables["events"].rows)
@@ -3258,6 +3269,7 @@ class Recorder:
                        # 0.75: the legs (the effort list's codes, 0.78), the survey details shown as text boxes
                        "meta_multiline": sorted(schema.META_MULTILINE)},
             "survey": self.survey_info(),
+            "checklists": self.checks.public(),             # 0.118: checklists gone through
             "resume_prompt": self.pending_resume,
             "surveys": self.list_surveys(),
             "tables": {tab: {"rows": t.rows, "can_undo": bool(t.undo_stack),

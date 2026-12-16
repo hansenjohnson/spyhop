@@ -335,4 +335,122 @@ run('survey', [
 
     if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
     } },
+  { name: 'Checklists: edited in the template, shown by their triggers, ticked, signed off and kept (0.118)', server: 'NOSURVEY=1 CHECKLISTS=1',
+    fn: async ({ b, T }) => {
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_survey_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (u, body) => p.evaluate(([u, body]) => fetch(u, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [u, body]);
+    const boot = () => api('/api/bootstrap');
+    const wait = (ms) => p.waitForTimeout(ms);
+    await p.goto('http://127.0.0.1:8765/'); await wait(2500);
+
+    await step('Template → Checklists: Spyhop’s two (Before and After a survey); a new one shown when Species is Humpback whale', async () => {
+      await p.evaluate(() => wsr.showTab('tplchecklists')); await wait(500);
+      const names = await p.locator('#pane-tplchecklists .ck-ed-pick b').allInnerTexts();
+      if (names.join() !== 'Before a survey,After a survey') throw new Error(names.join());
+      if (await p.inputValue('#ck-trigger') !== 'start') throw new Error(await p.inputValue('#ck-trigger'));
+      await p.click('#ck-new'); await wait(300);
+      await p.fill('#ck-title', 'Entangled whale');
+      await p.selectOption('#ck-trigger', 'value'); await wait(300);
+      await p.selectOption('#ck-trig-table', 'sightings'); await wait(300);
+      await p.selectOption('#ck-trig-column', 'Species'); await wait(300);
+      await p.fill('#ck-trig-value', 'Humpback whale');
+      await p.locator('#pane-tplchecklists .ck-ed-text').first().fill('Call the entanglement hotline');
+      await p.locator('#pane-tplchecklists .ck-ed-req').first().check();
+      await p.click('#ck-add-item'); await wait(300);
+      await p.locator('#pane-tplchecklists .ck-ed-text').nth(1).fill('Photograph the gear');
+      await p.locator('#pane-tplchecklists .ck-ed-indent').nth(1).click(); await wait(300);
+      await p.click('#ck-save'); await wait(1500);
+      const c = (await boot()).config.checklists.find((x) => x.key === 'entangled_whale');
+      if (!c || c.trigger.column !== 'Species' || c.trigger.value !== 'Humpback whale' || c.items.length !== 2 || !c.items[0].required || c.items[1].level !== 1) throw new Error(JSON.stringify(c));
+    });
+
+    await step('Start New Survey… shows Before a survey first: required left, ticks, N/A, a note, signed off from the Crew list; then the survey details', async () => {
+      await p.evaluate(() => wsr.showTab('survey')); await wait(400);
+      await p.locator('#pane-survey button:has-text("Start New Survey…")').first().click(); await wait(800);
+      if (await p.locator('.modal-buttons button:has-text("Start without saving")').count()) { await p.locator('.modal-buttons button:has-text("Start without saving")').click(); await wait(700); }
+      if (!/Before a survey/.test(await p.locator('.modal h3').innerText())) throw new Error(await p.locator('.modal h3').innerText());
+      if (!/anyway \(1 required left\)/.test(await p.innerText('#ck-go'))) throw new Error(await p.innerText('#ck-go'));   // 0.119: the GPS one ticked by Spyhop
+      const gps = p.locator('.ck-item').nth(3);
+      if (!(await gps.locator('input[type=checkbox]').isChecked()) || !/Spyhop/.test(await gps.locator('.ck-who').innerText()) || !/Position \d+ s old/.test(await gps.locator('.ck-live.ok').innerText())) throw new Error(await gps.innerText());
+      const items = p.locator('.ck-item');
+      await items.nth(0).locator('input[type=checkbox]').check(); await wait(600);
+      await items.nth(1).locator('.ck-note').fill('J. Ortiz, every 2 h'); await items.nth(1).locator('.ck-note').press('Tab'); await wait(600);
+      await items.nth(2).locator('.ck-na').click(); await wait(600);
+      await items.nth(3).locator('input[type=checkbox]').check(); await wait(600);
+      if (!/Laptop/.test(await items.nth(0).locator('.ck-who').innerText())) throw new Error('who');
+      if (!/anyway \(not signed off\)/.test(await p.innerText('#ck-go'))) throw new Error(await p.innerText('#ck-go'));
+      await p.selectOption('#ck-signoff', 'Observer 1 (OBS1)'); await wait(800);
+      if (await p.innerText('#ck-go') !== 'Continue to the survey details') throw new Error(await p.innerText('#ck-go'));
+      await p.click('#ck-go'); await wait(800);
+      await p.locator('.modal .stack input[type=text]').fill('Day 1');
+      await p.locator('.modal .meta-form label[data-meta=platform_type] select').selectOption('Shipboard');
+      await p.locator('.modal-buttons button').filter({ hasText: /^Start$/ }).click(); await wait(1000);
+      for (let i = 0; i < 3 && !(await boot()).survey; i++) {
+        const go = p.locator('.modal-buttons button').filter({ hasText: /Start anyway|Continue|Start/ });
+        if (await go.count()) await go.first().click();
+        await wait(1200);
+      }
+      const s = await boot();
+      const run = s.checklists.runs[0];
+      if (!s.survey || s.checklists.pending.length || run?.key !== 'before' || run.signed?.by !== 'Observer 1 (OBS1)' || run.left) throw new Error(JSON.stringify(s.checklists));
+    });
+
+    await step('a Humpback whale sighting shows Entangled whale at once (from the row); the gear item is a sub-item', async () => {
+      await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale' } }); await wait(1500);
+      if (!/Entangled whale/.test(await p.locator('.modal h3').innerText())) throw new Error('not shown');
+      if (!/Sightings row 1/.test(await p.locator('.ck-win .hint').first().innerText())) throw new Error(await p.locator('.ck-win .hint').first().innerText());
+      if (await p.locator('.ck-item.sub').count() !== 1) throw new Error('sub');
+      await p.locator('.ck-item').first().locator('input[type=checkbox]').check(); await wait(500);
+      await p.click('#ck-later'); await wait(500);
+    });
+
+    await step('End Survey… then After a survey; a button closes it and opens the part of Spyhop (Error check)', async () => {
+      await p.click('#pane-survey button:has-text("End Survey…")'); await wait(400);
+      await p.locator('.modal-buttons button').filter({ hasText: /End survey/ }).click(); await wait(1800);
+      if (!/After a survey/.test(await p.locator('.modal h3').innerText())) throw new Error('not shown');
+      await p.locator('.ck-act').first().click(); await wait(800);
+      if (!(await p.locator('#pane-qc').isVisible())) throw new Error('not Error check');
+      const q = (await api('/api/qc', {})).report.issues.filter((x) => x.check === 'Checklists').map((x) => x.message);
+      if (q.length !== 1 || !/^After a survey \(time 1\): 2 required items not ticked/.test(q[0])) throw new Error(JSON.stringify(q));
+    });
+
+    await step('After a survey shows how Spyhop’s checks stand; its Export Data… button ticks the template’s boxes, and saving it ticks the item (0.119)', async () => {
+      const cl = (await boot()).config.checklists;
+      cl.find((c) => c.key === 'after').items.find((i) => i.check === 'exported').formats = ['merged', 'gpx'];
+      const r = await api('/api/config/checklists', { checklists: cl });
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      await wait(1500);
+      await p.evaluate(() => wsr.showTab('checklists')); await wait(400);
+      await p.locator('#pane-checklists .ck-runs tr:has-text("After a survey") button').click(); await wait(1200);
+      const live = await p.locator('.ck-live').allInnerTexts();
+      if (!live.some((t) => /^\d+ errors?, \d+ warnings?$/.test(t)) || !live.includes('No survey notes yet') || !live.includes('Not saved yet')) throw new Error(live.join(' | '));
+      await p.locator('.ck-item:has-text("Data exported") .ck-act').click(); await wait(1000);
+      const ticked = await p.locator('.export-choices input[type=checkbox]:checked').evaluateAll((xs) => xs.map((x) => x.id).join());
+      if (ticked !== 'export-merged,export-gpx') throw new Error(ticked);
+      const dl = p.waitForEvent('download');
+      await p.locator('.modal-buttons button.primary').click();
+      await dl; await wait(1500);
+      await p.locator('.modal-buttons button:has-text("Done")').click().catch(() => {}); await wait(400);
+      const run = (await boot()).checklists.runs.find((x) => x.key === 'after');
+      const it = run.items.find((i) => i.check === 'exported');
+      if (run.marks[it.id]?.done !== 'yes' || run.marks[it.id].by !== 'Spyhop') throw new Error(JSON.stringify(run.marks));
+    });
+
+    await step('Tools → Checklists lists them and the times gone through; the survey keeps them in its checklists file', async () => {
+      await p.evaluate(() => wsr.showTab('checklists')); await wait(500);
+      const txt = await p.locator('#pane-checklists').innerText();
+      if (!/Gone through in Day 1/.test(txt) || !/Signed off by Observer 1/.test(txt) || !/After a survey\s+\S+\s+1 of 5 · 1 required left/.test(txt)) throw new Error(txt.slice(0, 500));
+      await p.locator('#pane-checklists .ck-runs button').last().click(); await wait(500);
+      if (!/After a survey|Entangled whale|Before a survey/.test(await p.locator('.modal h3').innerText())) throw new Error('not opened');
+      await p.click('#ck-later'); await wait(300);
+      const csv = fs.readFileSync('/tmp/wsrdata/data/Day 1/Day 1_checklists.csv', 'utf8');
+      if (!/Observer 1 \(OBS1\)/.test(csv) || !/J\. Ortiz, every 2 h/.test(csv) || !/entangled_whale/.test(csv) || !/,NA,/.test(csv)) throw new Error(csv.slice(0, 600));
+    });
+
+    if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
+    } },
 ]);

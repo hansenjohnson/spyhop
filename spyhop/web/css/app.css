@@ -1145,3 +1145,54 @@ table.grid td[data-key="File"] { padding-top: 1px; padding-bottom: 1px; }
 .follow-clock-btn { position: absolute; width: 2.5em; height: 2.5em; margin: -1.25em 0 0 -1.25em; border-radius: 50%; padding: 0; font-weight: 600; }
 .follow-clock-btn.on { border: 2px solid var(--accent); background: var(--sel); }
 .follow-clock-bow { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 0.85em; line-height: 1.1; opacity: 0.6; pointer-events: none; }
+
+/* 0.118: checklists (checklists.js): the window, Tools → Checklists, Template → Checklists */
+.ck-modal .modal-buttons:empty { display: none; }
+.ck-win { display: flex; flex-direction: column; gap: 4px; max-height: min(70vh, 760px); overflow: auto; padding-right: 4px; }
+.ck-progress { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+.ck-bar { flex: 1; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+.ck-bar > div { height: 100%; background: var(--accent); }
+.ck-req { color: var(--alert); font-weight: 600; }
+.ck-section { margin: 10px 0 2px; font-size: 1.05em; }
+.ck-item { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--panel2); }
+.ck-item.sub { margin-left: 34px; }
+.ck-item > input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.ck-item.na .ck-text { color: var(--muted); text-decoration: line-through; }
+.ck-text { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-height: 22px; }
+.ck-act { font-size: 0.92em; padding: 2px 9px; }
+.ck-note { flex-basis: 100%; min-height: 2em; }
+.ck-who { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.92em; white-space: nowrap; }
+.ck-na { font-size: 0.85em; padding: 1px 8px; border-radius: 9px; }
+.ck-na.on { background: var(--sel); border-color: var(--accent); font-weight: 600; }
+.ck-reminder { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 4px 0; white-space: pre-line; }
+.ck-reminder.sub { margin-left: 34px; }
+.ck-sign { display: flex; align-items: center; gap: 8px; padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--line); }
+.ck-sign label.row { display: flex; gap: 8px; align-items: center; }
+.ck-sign select { min-height: 2.2em; min-width: 14em; }
+.ck-foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 12px; }
+.ck-foot button { min-height: 2.4em; }
+.ck-defs td, .ck-runs td { padding: 5px 10px 5px 0; vertical-align: middle; }
+.ck-ed { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.ck-ed-list { display: flex; flex-direction: column; gap: 6px; width: 15em; }
+.ck-ed-pick { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 7px 10px; }
+.ck-ed-pick.on { background: var(--sel); border-color: var(--accent); }
+.ck-ed-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.ck-ed-form label.row { display: grid; grid-template-columns: 9em 1fr; gap: 8px; align-items: center; margin: 4px 0; }
+.ck-trig { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ck-ed-items { border-collapse: collapse; width: 100%; }
+.ck-ed-items th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.92em; padding: 4px; }
+.ck-ed-items td { padding: 3px 4px; border-top: 1px solid var(--panel2); }
+.ck-ed-items td.c { text-align: center; }
+.ck-ed-items .ck-ed-text { width: 100%; box-sizing: border-box; }
+.ck-ed-sec .ck-ed-text { font-weight: 600; }
+@media (pointer: coarse) { .ck-item > input[type=checkbox] { width: 28px; height: 28px; } .ck-item { min-height: 40px; } }
+.ck-ed-items td:nth-child(2) { width: 100%; min-width: 14em; }
+.ck-ed-items select { max-width: 11em; }
+/* 0.119: Spyhop's own checks in a checklist */
+.ck-live { font-size: 0.85em; border-radius: 9px; padding: 1px 8px; font-weight: 600; }
+.ck-live.ok { background: rgba(30, 140, 70, 0.15); color: var(--ok, #1b6b3d); }
+.ck-live.no { background: rgba(200, 120, 0, 0.16); color: var(--warn, #8a5300); }
+.ck-live.info { background: var(--panel2); color: var(--muted); }
+.ck-formats { display: flex; flex-direction: column; gap: 4px; }
+.ck-ed-check { margin-top: 3px; display: block; max-width: 15em; }
+.ck-ed-formats { margin-top: 3px; display: block; font-size: 0.9em; }

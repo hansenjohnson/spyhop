@@ -71,7 +71,7 @@ run('templates', [
     // the stand-in repository: index.json and the NARWC POP template's zip
     const zip = fs.readFileSync(path.join(__dirname, '..', 'data', 'narwc', 'narwc.spyhop-template.zip'));
     const index = { format: 1, templates: [
-      { name: 'narwc', version: '3.1', description: 'NARWC formats.', min_spyhop: '0.96.0', file: 'zips/narwc.spyhop-template.zip' },
+      { name: 'narwc', version: '3.3', description: 'NARWC formats.', min_spyhop: '0.96.0', file: 'zips/narwc.spyhop-template.zip' },
       { name: 'future', version: '1.0', description: 'Needs a newer Spyhop.', min_spyhop: '9.0.0', file: 'zips/future.spyhop-template.zip' }] };
     const srv = http.createServer((req, res) => {
       if (req.url === '/index.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(index)); return; }
@@ -118,7 +118,7 @@ run('templates', [
       if (!st.settings.narwc_export) throw new Error('not used');
       await p.evaluate(() => wsr.showTab('tplonline')); await p.waitForTimeout(800);
       const state = await p.locator('#tpl-official tr[data-official=narwc] td').nth(2).innerText();
-      if (!/narwc 3\.1/.test(state) || !/in use/.test(state)) throw new Error(state);
+      if (!/narwc 3\.3/.test(state) || !/in use/.test(state)) throw new Error(state);
       await p.locator('#tpl-official').screenshot({ path: '/tmp/ui085_official.png' });
     });
 
@@ -127,8 +127,8 @@ run('templates', [
       await p.evaluate(() => { wsr.loadTemplates(); wsr.showTab('templates'); }); await p.waitForTimeout(800);
       await p.click('#tpl-save-new'); await p.waitForTimeout(800);
       const v = await p.locator('#tpl-id-version').inputValue();
-      if (v !== '3.2') throw new Error('version ' + v);
-      if (!/went up from 3\.1/.test(await p.locator('#tpl-version-hint').innerText())) throw new Error('no hint');
+      if (v !== '3.4') throw new Error('version ' + v);
+      if (!/went up from 3\.3/.test(await p.locator('#tpl-version-hint').innerText())) throw new Error('no hint');
       await p.fill('#tpl-id-version', '3.0');
       await p.fill('#tpl-name', 'mine'); await p.fill('#tpl-by', 'Tester'); await p.fill('#tpl-notes', 'altitude');
       await p.click('.modal button:has-text("Save the template")'); await p.waitForTimeout(1500);
@@ -165,7 +165,7 @@ run('templates', [
       if (top.join('|') !== 'Survey|Template|Settings|Tools') throw new Error(top.join('|'));
       if ((await texts('srv')).join('|') !== 'Current|Saved') throw new Error((await texts('srv')).join('|'));
       const tpl = (await texts('tpl')).join('|');
-      if (tpl !== 'Current|Online|Configuration|Shortcuts|Dropdowns|Tables|Rules|Resights|Reports') throw new Error(tpl);      // 0.96
+      if (tpl !== 'Current|Online|Configuration|Shortcuts|Dropdowns|Tables|Rules|Checklists|Resights|Reports') throw new Error(tpl);      // 0.96
       if ((await texts('config')).includes('Shortcuts') || (await texts('tools')).includes('Rules') || (await texts('tools')).includes('Reports')) throw new Error('left behind');
       await p.click('#util-tabs button[data-group=tpl]'); await wait(500);
       if (!(await p.locator('#pane-templates.active').count())) throw new Error('Template opens Current');
@@ -225,7 +225,7 @@ run('templates', [
 
     await step('Template’s tabs in order; Reports moved from Tools; NARWC only once switched on', async () => {
       const tpl = (await texts('tpl')).join('|');
-      if (tpl !== 'Current|Online|Configuration|Shortcuts|Dropdowns|Tables|Rules|Resights|Reports') throw new Error(tpl);
+      if (tpl !== 'Current|Online|Configuration|Shortcuts|Dropdowns|Tables|Rules|Checklists|Resights|Reports') throw new Error(tpl);
       const tools = await texts('tools');
       if (tools.includes('Reports') || tools.includes('NARWC')) throw new Error(tools.join('|'));
       await p.evaluate(() => wsr.showTab('datacollection')); await wait(400);
