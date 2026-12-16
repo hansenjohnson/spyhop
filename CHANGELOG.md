@@ -6,6 +6,11 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.116.0 — 2026-12-16
+
+- **Entry → Follow is in the Entry tab again** when the template's follow table is keyed `follow`: 0.115 drew it in that table's pane instead.
+- **Settings → General → Entry tab → Entry → Follow** switches it on or off (off by default, kept on this computer); it's greyed until the template has the Follow table. Phones and tablets sharing the survey get it when the laptop has it on.
+
 ## 0.115.0 — 2026-12-16
 
 - **The Follow table** (Template → Tables → Follow, replacing the Follows preset) times a followed whale's surfacings, blows and dives: SigNo, **Field ID** (which animal of the sighting), Event (First blow, Blow, Fluke dive, Dive (no flukes), Behavior, End), Behaviors and Obs, with the time and the vessel's position (hidden). **Time up**, **Time down**, **Blows** and Since prev (the blow interval) are worked out from the times, per sighting and Field ID; End stops a follow. Surveys recorded with the old Follows table keep it.

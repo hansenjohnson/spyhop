@@ -275,10 +275,11 @@ run('sharing', [
       const cfg = (await L.evaluate(() => fetch('/api/bootstrap').then((r) => r.json()))).config;
       const r1 = await api('/api/config/tables', { tables: [...cfg.tables, cfg.table_presets.follows] });
       if (!r1.ok) throw new Error('tables ' + JSON.stringify(r1));
+      await api('/api/settings', { updates: { entry_follow: true } });
       await api('/api/survey/start', { name: 'PF', meta: { platform_type: 'Shipboard', platform_name: 'V' } }); await L.waitForTimeout(1500);
       await api('/api/tab/sightings/add', { prefill: { Species: 'Fin whale' } }); await L.waitForTimeout(1500);
       await V.goto('http://127.0.0.1:8766/'); await V.waitForTimeout(3000);
-      await V.evaluate(() => wsr.showTab('follow')); await V.waitForTimeout(800);
+      await V.evaluate(() => wsr.showTab('entry-follow')); await V.waitForTimeout(800);
       if (await V.inputValue('#follow-sig') !== '1') throw new Error('sighting ' + await V.inputValue('#follow-sig'));
       await V.tap('.follow-btn[data-event="First blow"]'); await V.waitForTimeout(1500);
       const rows = (await L.evaluate(() => fetch('/api/bootstrap').then((r) => r.json()))).tables.follows.rows;

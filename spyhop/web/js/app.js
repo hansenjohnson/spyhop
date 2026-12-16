@@ -260,9 +260,14 @@ class App {
   imagesOn() { return !!this.S?.config?.settings?.images; }      // 0.101
   // 0.86: the Entry tab (Entry → Audio: big record buttons) only when Settings → Audio says so (off by default)
   entryOn() { return this.audioOn() && !!this.S?.config?.settings?.entry_tab; }
-  // 0.115: Entry → Follow whenever the template has a Follow table (and this window may add its rows)
-  followOn() { const sp = this.S?.schema ? followSpec(this.S) : null; return !!sp && (!this.S.viewer || canEdit(this, sp.tab)); }
-  entryTabs() { return [...(this.entryOn() ? [['voice', 'Audio']] : []), ...(this.followOn() ? [['follow', 'Follow']] : [])]; }
+  // 0.115: Entry → Follow when the template has a Follow table (and this window may add its rows); 0.116: and
+  // Settings → General → Entry tab says so. Its key can't be a table's (a table key has no "-"): 0.115 used
+  // "follow", so a template table keyed follow drew it in the data pane
+  followOn() {
+    const sp = this.S?.schema ? followSpec(this.S) : null;
+    return !!sp && !!this.S.config.settings.entry_follow && (!this.S.viewer || canEdit(this, sp.tab));
+  }
+  entryTabs() { return [...(this.entryOn() ? [['voice', 'Audio']] : []), ...(this.followOn() ? [['entry-follow', 'Follow']] : [])]; }
   topTabs() { return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings', 'images']; }       // 0.101: Images     // custom (0.65), then Events and Recordings (made from the others: 0.68), after dividers
   tabGroups() {
     // 0.72: Survey, Settings, Tools, Entry. Survey holds the survey (Current: the pane called 'survey'; Saved) and
@@ -833,7 +838,7 @@ class App {
       inputs: this.renderInputs, templates: this.renderTemplates, overlays: this.renderOverlays, basemap: this.renderBasemap,
       qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), narwc: () => this.narwcTool.render(), guide: this.renderGuide, about: this.renderAbout,
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
-      voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(), follow: () => this.follow.render(),
+      voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(), 'entry-follow': () => this.follow.render(),
       imagesettings: () => this.images?.renderSettings($('#pane-imagesettings')),
       tablesconfig: () => this.tablesEditor?.render(), backups: () => this.backupsUI.render(),
       tplresights: this.renderTplResights, tplonline: this.renderTemplates }[tab];
@@ -1069,7 +1074,7 @@ class App {
         if (this.replay?.on) this.replay.check();             // 0.100: an edit can change the survey's span or its Effort
         if (this.shown('summary')) this.renderSummary();
         if (this.shown('resights') && m.tab === 'sightings') this.resightTool.render();
-        if (this.shown('follow') && (m.tab === 'sightings' || m.tab === followSpec(this.S)?.tab)) this.follow.render();   // 0.115
+        if (this.shown('entry-follow') && (m.tab === 'sightings' || m.tab === followSpec(this.S)?.tab)) this.follow.render();   // 0.115
         this.reportsTool.onData(m.tab);
         // 0.65: link chips and Details show other tables' rows: draw the tables that show this one
         if (m.tab === 'recordings') for (const k of [...this.rowTabs(), 'events']) this.grids[k]?.render();   // 0.67.1: their ▶
@@ -1342,14 +1347,27 @@ class App {
       el('p', { class: 'hint' }, 'This computer’s own setting (not part of the template); devices sharing its survey follow it. Switching back turns the paused features on again. Your devices may still use data for system updates and cloud sync: mark the network as metered on each. ', meter));
   }
 
+  // 0.116: Settings → General → Entry tab: Entry → Follow on or off (greyed until the template has the Follow table)
+  entryFollowSection(sec) {
+    const sp = followSpec(this.S);
+    return sec('Entry tab',
+      el('div', { class: 'grid2 checks' },
+        el('label', { class: `check${sp ? '' : ' dim'}`, title: sp ? '' : 'Add the Follow table first (Template → Tables → Add a table → Follow)' },
+          el('input', { type: 'checkbox', id: 'settings-entry-follow', disabled: !sp, checked: !!sp && !!this.S.config.settings.entry_follow,
+            onchange: (e) => this.saveSettings({ entry_follow: e.target.checked }) }),
+          el('span', {}, 'Entry → Follow: big buttons for timing a followed whale’s blows and dives'))),
+      el('p', { class: 'hint help' }, sp ? `Adds rows to ${sp.title}. Devices sharing the survey with Events or Full access get it too. Kept on this computer.`
+        : 'Needs the Follow table: add it in Template → Tables (Add a table → Follow). Kept on this computer.'));
+  }
+
   async saveSettings(updates, quiet = false) {
-    const netWas = this.netMode(), narwcWas = this.narwcShown(), logWas = this.eventLogShown(), audioWas = this.audioOn(), entryWas = this.entryOn(), imagesWas = this.imagesOn();
+    const netWas = this.netMode(), narwcWas = this.narwcShown(), logWas = this.eventLogShown(), audioWas = this.audioOn(), entryWas = this.entryOn(), imagesWas = this.imagesOn(), followWas = this.followOn();
     Object.assign(this.S.config.settings, updates);
     if (this.netMode() !== netWas) this.applyNet();          // 0.74 (the broadcast then finds it unchanged)
     this.refreshFormats();
     this.updateStatus();
     try { await api('/api/settings', { updates }); } catch { if (!quiet) this.reload(); return; }
-    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn() || entryWas !== this.entryOn() || imagesWas !== this.imagesOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Log; 0.101: Images
+    if (narwcWas !== this.narwcShown() || logWas !== this.eventLogShown() || audioWas !== this.audioOn() || entryWas !== this.entryOn() || imagesWas !== this.imagesOn() || followWas !== this.followOn()) this.reload();   // 0.76: Tools → NARWC; 0.78: the Log; 0.101: Images
   }
 
   // column order and widths: saved one after another, and while a save is on its way a settings
@@ -3284,6 +3302,7 @@ class App {
             onchange: (e) => this.saveSettings({ audio: e.target.checked }) }),
           el('span', {}, 'Audio recording: record by voice, and keep a whole-survey backup if you like'))),
         el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and the ● Record buttons (and the Entry tab, if Settings → Audio shows it). Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. Kept on this computer.')),
+      this.S.viewer ? null : this.entryFollowSection(sec),       // 0.116
       this.S.viewer ? null : sec('Images',            // 0.101
         el('div', { class: 'grid2 checks' },
           el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'settings-images', checked: this.imagesOn(),

@@ -523,6 +523,7 @@ DEFAULT_SETTINGS = {
     "observer_altitude": "",     # 0.54: the default observer altitude, filled in as new sightings' Alt (was the survey details' Platform altitude); 0.78: in altitude_unit (was _ft)
     "event_log": "auto",            # 0.78: the Log tab (Events before): auto (two or more event tables), show, hide; 0.80: shared
     "entry_tab": False,             # 0.86: the Entry tab (Entry → Audio), off by default (Settings → Audio)
+    "entry_follow": False,          # 0.116: Entry → Follow (needs the Follow table), off by default (Settings → General)
     "audio": True,                  # 0.80: audio recording (Settings → Audio, the Audio table, Entry → Audio); off: none of them
     # 0.101: images (photos from a device's camera, or files added): the Images table, Settings → Images, the 📷 buttons
     "images": False,                # off: none of them (a survey's images and its CSV are kept)
@@ -1539,6 +1540,8 @@ class Config:
             updates = {**updates, "backup_pull": clean_pull(updates["backup_pull"])}
         if updates and "entry_tab" in updates:
             updates = {**updates, "entry_tab": bool(updates["entry_tab"])}
+        if updates and "entry_follow" in updates:
+            updates = {**updates, "entry_follow": bool(updates["entry_follow"])}
         if updates and "all_species" in updates:
             updates = {**updates, "all_species": bool(updates["all_species"])}
         if updates and "observer_altitude" in updates:

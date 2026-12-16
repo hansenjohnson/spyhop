@@ -217,7 +217,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Reports:** the saved reports (see [Reports](#reports)).
   - **NARWC** (when switched on in Configuration): the NARWC export's format and field mapping.
 - **Entry → Audio** (only when **Show the Entry tab** is ticked in Settings → Audio; off by default): big record buttons (Sighting, Effort, Event, Note only), the microphone and the backup (see [Voice recording](#voice-recording)).
-- **Entry → Follow** (when the template has the Follow table): big buttons for timing a followed whale's blows and dives (see [Follow](#follow)).
+- **Entry → Follow** (when the template has the Follow table and **Entry → Follow** is ticked in Settings → General → Entry tab; off by default): big buttons for timing a followed whale's blows and dives (see [Follow](#follow)).
 - **Tools:**
   - **Waypoints:** the waypoints table.
   - **Overlays:** offline overlays (imported files and past surveys) and online overlays (AIS, weather radar, map feeds).
@@ -634,7 +634,7 @@ The **Follow** preset times the surfacings, blows and dives of a followed sighti
 - **Obs**, and the time and the vessel's position at each row (hidden by default).
 - Worked out from the times, per sighting and Field ID: **Since prev** (on a blow, the blow interval), **Time up** (on a dive: from the surfacing's first blow), **Time down** (on a first blow after a dive: the dive's length) and **Blows** (each blow's number in its surfacing, and the surfacing's total on the dive). A blow after a dive or after End starts a surfacing like a first blow; nothing is worked out across an End. Editing a time works them all out again.
 
-**Entry → Follow** (shown whenever the template has the Follow table) is made for entering a follow as it happens, on the laptop or on a phone or tablet with Events or Full access (see [Sharing](#sharing-with-other-devices)):
+**Entry → Follow** is made for entering a follow as it happens, on the laptop or on a phone or tablet with Events or Full access (see [Sharing](#sharing-with-other-devices)). Switch it on in **Settings → General → Entry tab** (off by default, kept on this computer; greyed until the template has the Follow table); devices sharing the survey get it when the laptop has it on:
 - **Following:** the sighting (the one selected in Sightings, or the follow still going, to start with), any follow still going as a button, and the **Field ID** box.
 - A timer: **Up** since the first blow (with the blows so far) or **Down** since the dive (with the last and mean dive times), and the last surfacing (blows, time up, blow interval).
 - A big button for each entry of the Event list (renamed entries work too: one with "first" and "blow" starts a surfacing, "blow" is a blow, "dive" ends a surfacing, "end", "stop" or "lost" stops). Each press adds a row at the moment of the press. **Behavior…** asks which behaviours first.

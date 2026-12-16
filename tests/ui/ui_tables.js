@@ -719,18 +719,25 @@ run('tables', [
     const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
     const boot = () => p.evaluate(() => fetch('/api/bootstrap').then((r) => r.json()));
     const wait = (ms) => p.waitForTimeout(ms);
-    const rows = async () => (await boot()).tables.follows.rows;
+    const rows = async () => (await boot()).tables.follow.rows;
     await p.goto('http://127.0.0.1:8765/'); await wait(2500);
 
-    await step('Template → Tables: the Follow preset (SigNo, Field ID, Event, Behaviors…; Time up, Time down, Blows worked out)', async () => {
+    await step('Settings → General → Entry tab: Entry → Follow is greyed until the template has the Follow table (0.116)', async () => {
+      await p.evaluate(() => wsr.showTab('settings')); await wait(500);
+      if (!(await p.locator('#settings-entry-follow').isDisabled())) throw new Error('not greyed');
+      if (!/Add the Follow table first/.test(await p.locator('#settings-entry-follow').locator('xpath=..').getAttribute('title'))) throw new Error('no hint');
+    });
+
+    await step('Template → Tables: the Follow preset (SigNo, Field ID, Event, Behaviors…; Time up, Time down, Blows worked out), saved under the key follow', async () => {
       await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
       await p.selectOption('#tables-preset', 'follows'); await p.click('#tables-add-preset'); await wait(600);
       if (await p.locator('.modal').count()) { await p.locator('.modal button').last().click(); await wait(400); }
       await p.click('#pane-tablesconfig .tbl-item[data-key=follows] .tbl-name'); await wait(300);
       const what = await p.$$eval('#pane-tablesconfig .tbl-derive-what', (xs) => xs.map((x) => x.value));
       if (what.join() !== 'up,down,blows') throw new Error('surfacing columns: ' + what.join());
-      await p.click('#tables-save'); await wait(1500);
-      const t = (await boot()).config.tables.find((x) => x.key === 'follows');
+      await p.fill('#tbl-key', 'follow'); await p.press('#tbl-key', 'Tab');      // 0.116: a key like the Entry tab's of 0.115
+      await p.click('#tables-save'); await wait(2500);
+      const t = (await boot()).config.tables.find((x) => x.key === 'follow');
       if (!t || t.label !== 'Follow') throw new Error(JSON.stringify(t));
     });
 
@@ -739,9 +746,18 @@ run('tables', [
     await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale', Count: '2' } }); await wait(400);
     await api('/api/tab/sightings/add', { prefill: { Species: 'Fin whale', Count: '1' } }); await wait(800);
 
-    await step('Entry → Follow appears (audio Entry off); it follows the selected sighting; the event buttons come from the Event list', async () => {
+    await step('Entry → Follow only once ticked in Settings (audio Entry off); in the Entry tab, not the table’s pane; it follows the selected sighting', async () => {
+      if (await p.evaluate(() => wsr.groupTabs().some(([k]) => k === 'entry-follow'))) throw new Error('shown before ticking');
+      await p.evaluate(() => wsr.showTab('settings')); await wait(500);
+      await p.locator('#settings-entry-follow').check(); await wait(2500);
+      if (!(await boot()).config.settings.entry_follow) throw new Error('not saved');
       await p.evaluate(() => { wsr.showTab('sightings'); wsr.grids.sightings.select(wsr.S.tables.sightings.rows[0].RowID); }); await wait(300);
-      await p.evaluate(() => wsr.showTab('follow')); await wait(600);
+      await p.evaluate(() => wsr.showTab('entry-follow')); await wait(600);
+      if (!(await p.locator('#util-body #pane-entry-follow #follow-sig').isVisible())) throw new Error('not in the Entry tab');
+      if (await p.locator('#data-body #follow-sig').count()) throw new Error('in the data pane');
+      await p.evaluate(() => wsr.showTab('follow')); await wait(400);
+      if (!(await p.locator('#data-body #pane-follow .grid, #data-body #pane-follow table').first().isVisible())) throw new Error('the Follow table isn’t its grid');
+      await p.evaluate(() => wsr.showTab('entry-follow')); await wait(400);
       if (await p.inputValue('#follow-sig') !== '1') throw new Error('sighting ' + await p.inputValue('#follow-sig'));
       const evs = await p.$$eval('.follow-btn', (xs) => xs.map((x) => x.dataset.event || x.id));
       if (evs.join() !== 'First blow,Blow,Fluke dive,Dive (no flukes),Behavior,End,follow-position') throw new Error(evs.join());

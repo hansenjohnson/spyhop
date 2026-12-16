@@ -109,7 +109,7 @@ export class FollowEntry {
   hms(iso) { return timeParts(iso, this.app.clock())?.time?.slice(0, 8) || ''; }
 
   render() {
-    const pane = $('#pane-follow');
+    const pane = $('#pane-entry-follow');
     if (!pane) return;
     const spec = this.spec();
     if (!spec) { pane.replaceChildren(el('p', { class: 'hint' }, 'Add the Follow table (Template → Tables → Add a table → Follow) to time surfacings, blows and dives here.')); return; }

@@ -78,3 +78,15 @@ def test_a_renamed_or_hand_made_surfacing_column(tmp_path):
     t["columns"][-1]["derive"] = {"surfacing": ["sideways", "FEvent"]}
     _, problems = T.clean([t])
     assert any("time up, time down or blows" in p for p in problems)
+
+
+def test_entry_follow_setting_is_this_computers(tmp_path):
+    """0.116: Settings → General → Entry tab → Entry → Follow: off by default, a yes/no, kept on this computer
+    (not in the template)."""
+    from spyhop import config
+    r = Recorder(tmp_path)
+    assert r.cfg.settings["entry_follow"] is False
+    r.cfg.save_settings({"entry_follow": 1})
+    assert r.cfg.settings["entry_follow"] is True
+    assert "entry_follow" not in config.SHARED_SETTINGS
+    assert Recorder(tmp_path).cfg.settings["entry_follow"] is True
