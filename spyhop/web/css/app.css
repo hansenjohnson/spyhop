@@ -1137,3 +1137,11 @@ table.grid td[data-key="File"] { padding-top: 1px; padding-bottom: 1px; }
 .follow-dir { height: 2.6em; }
 .follow-dir.on { border: 2px solid var(--accent); background: var(--sel); font-weight: 700; }
 .follow-pos .row { display: grid; grid-template-columns: 9em 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+/* 0.117: touch-friendly: bigger boxes, a clock face for the bearing (12 at the bow) */
+.follow-pos input, .follow-pos select { min-height: 2.3em; font-size: 1.05em; }
+.follow-pos .inline { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.follow-pos label.row > select, .follow-pos label.row > input { margin-right: 6px; }
+.follow-clock { position: relative; width: 12.6em; height: 12.6em; margin: 8px 0 2px; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); }
+.follow-clock-btn { position: absolute; width: 2.5em; height: 2.5em; margin: -1.25em 0 0 -1.25em; border-radius: 50%; padding: 0; font-weight: 600; }
+.follow-clock-btn.on { border: 2px solid var(--accent); background: var(--sel); }
+.follow-clock-bow { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 0.85em; line-height: 1.1; opacity: 0.6; pointer-events: none; }

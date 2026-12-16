@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.117.0 — 2026-12-16
+
+- **No copies of exports are kept.** Export Data, survey packages, the Summary (HTML and PDF) and reports are saved where you choose and nowhere else: the survey's `exports` folder is gone. Everything can be exported again from the survey's data at any time. Cancel in the Save dialog saves nothing (export again to save it); on another device, or where no Save dialog can be shown, the browser downloads the file. Files are made in a hidden staging folder and removed once saved, downloaded or cancelled, and anything left there is cleared when Spyhop starts. Run Reports always asks for a folder. Old `exports` folders from earlier versions are left as they are (they were never in survey packages): delete them if you like.
+- **New rows show:** when rows are added by any route (Entry → Follow, a voice recording, another device…), not only Add row, a table in view scrolls to show the newest one.
+- **Entry → Follow → Position…** is easier on a touch screen or a small screen: a **clock face** (tap an hour: a clock bearing, 12 at the bow), **Pick (m)…** with distances from 0 to 500 m in 50 m steps, larger boxes, and the distance in metres to start with.
+
 ## 0.116.0 — 2026-12-16
 
 - **Entry → Follow is in the Entry tab again** when the template's follow table is keyed `follow`: 0.115 drew it in that table's pane instead.

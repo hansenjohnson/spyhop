@@ -1093,15 +1093,33 @@ class Config:
         cur = self.current_survey()
         return cur["prefix"] if cur else None
 
+    EXPORTS_STAGING = ".exports"
+
     @property
     def export_dir(self) -> Path | None:
-        """Where exports, reports and summaries go: the open survey's exports folder (0.97: None without one)."""
-        pre = self._open_prefix()
-        if not pre:
+        """Where an export, a report, a summary or a survey package is made before it's saved where the user chooses
+        (or downloaded): 0.117, a hidden folder beside the data folder, emptied as each file is saved, downloaded or
+        cancelled, and at startup; no copy is kept in the survey's folder (0.97–0.116: <survey>/exports). None
+        without an open survey."""
+        if not self._open_prefix():
             return None
-        d = self.survey_dir(pre) / "exports"
+        d = self.root / self.EXPORTS_STAGING
         d.mkdir(parents=True, exist_ok=True)
         return d
+
+    def clear_export_staging(self) -> int:
+        """0.117: remove files left in the staging folder (an export never saved or downloaded). Returns how many."""
+        d = self.root / self.EXPORTS_STAGING
+        n = 0
+        if d.is_dir():
+            for p in d.iterdir():
+                try:
+                    if p.is_file():
+                        p.unlink()
+                        n += 1
+                except OSError:
+                    pass
+        return n
 
     @property
     def nmea_log_dir(self) -> Path | None:

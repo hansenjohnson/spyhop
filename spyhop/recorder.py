@@ -888,7 +888,7 @@ class Recorder:
         return ""
 
     def save_package(self, logs: bool = False, audio: bool = True, name: str = "", images: bool = True) -> Path:
-        """Save the open survey as <survey>.spyhop-survey.zip in its exports folder: a top folder named after
+        """Save the open survey as <survey>.spyhop-survey.zip in the export staging folder (0.117), to be saved or downloaded and then removed: a top folder named after
         the survey holding its files as Spyhop keeps them (RowID included, so it opens for editing), the
         copy of its template, and spyhop-survey.json (what it is, and a checksum of every file).
         0.108: the snapshot and the writing in one call; the server takes the snapshot on its event loop and
@@ -2896,7 +2896,7 @@ class Recorder:
 
     def export(self, formats: list[str] | None = None, html: str | None = None,
                report_as: list[str] | None = None, html_pdf: str | None = None) -> Path:
-        """Write the chosen formats to the exports folder.
+        """Write the chosen formats to the export staging folder (0.117: removed once saved, downloaded or cancelled).
 
         One file comes back as itself; several files come back as one zip.
         formats: any of EXPORT_FORMATS (default: all but the summary, which the browser builds),

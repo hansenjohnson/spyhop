@@ -135,7 +135,7 @@ run('survey', [
       if (!/Survey/.test(await p.locator('#pane-survey tr:has(th:text-is("Folder"))').innerText())) throw new Error('folder row');
     });
 
-    await step('Save Survey Package…: downloads <survey>.spyhop-survey.zip, also kept in the survey’s exports', async () => {
+    await step('Save Survey Package…: downloads <survey>.spyhop-survey.zip; no copy kept (0.117)', async () => {
       await p.click('#btn-save-package');
       await p.locator('.modal #pkg-logs').check();
       const [dl] = await Promise.all([p.waitForEvent('download'), p.click('.modal button:has-text("Save")')]);
@@ -143,7 +143,8 @@ run('survey', [
       await dl.saveAs(pkgPath);
       await p.waitForSelector('.modal:has-text("Survey package saved")');
       await p.click('.modal button:has-text("Done")');
-      if (!fs.existsSync(`${D}/Survey/exports/Survey.spyhop-survey.zip`)) throw new Error('not in exports');
+      await p.waitForTimeout(500);
+      if (fs.existsSync(`${D}/Survey/exports`) || fs.readdirSync(`${D}/../.exports`).length) throw new Error('a copy was kept');
       const head = fs.readFileSync(pkgPath).subarray(0, 2).toString();
       if (head !== 'PK') throw new Error('not a zip');
     });
@@ -326,7 +327,7 @@ run('survey', [
     await step('closed: no exports folder; Export GPX of a route downloads', async () => {
       await api('/api/survey/end', {}); await api('/api/survey/close', {}); await wait(500);
       const o = await api('/api/open', { what: 'exports' });
-      if (o.ok || !/Open a survey/.test(o.error)) throw new Error(JSON.stringify(o));
+      if (o.ok) throw new Error(JSON.stringify(o));   // 0.117: there's no exports folder at all
       if ((await p.evaluate(() => fetch('/api/plan/gpx', { method: 'POST', body: '{}' }).then((r) => r.status))) !== 404) throw new Error('plan/gpx still there');
       const dirs = fs.readdirSync('/tmp/wsrdata/data');
       if (dirs.join() !== 'S97') throw new Error('data: ' + dirs);

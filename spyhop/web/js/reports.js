@@ -219,7 +219,7 @@ export class ReportsTool {
         r.totals ? el('tfoot', {}, el('tr', {}, r.totals.map((v, i) => el('td', { class: right(i) }, i === 0 && !v ? `Total (${r.count})` : v)))) : null));
     }
     this.$result.replaceChildren(head, body, saveRow,
-      el('p', { class: 'hint' }, survey && r?.rows?.length ? 'Click a row to show it in its table. Number columns get a total. Exports are saved in the exports folder. ' : '',
+      el('p', { class: 'hint' }, survey && r?.rows?.length ? 'Click a row to show it in its table. Number columns get a total. ' : '',
         'Saved reports are part of the template (Template → Current to share them), and can change at any time.'));
   }
 
@@ -241,8 +241,9 @@ export class ReportsTool {
     const name = this.savedOne()?.name || this.spec.name || 'report';
     let r;
     try { r = await api('/api/reports/export', { spec: { ...this.spec, name }, format }); } catch { return; }
-    const copy = await this.app.saveCopy(r, 'Save a copy of the report as');
-    toast(`Saved ${r.name} (${r.count} row${r.count === 1 ? '' : 's'}) in the exports folder${copy ? `, and a copy as ${copy}` : ''}.`, 'info', 6000);
+    const copy = await this.app.saveCopy(r, 'Save the report as');
+    const rows = `${r.count} row${r.count === 1 ? '' : 's'}`;
+    toast(copy ? `Saved as ${copy} (${rows}).` : copy === false ? `The report is downloading (${rows}).` : 'Not saved (cancelled).', 'info', 6000);
   }
 
   async save(asNew) {
@@ -304,14 +305,12 @@ export class ReportsTool {
     const fmts = {};
     const note = el('p', { class: 'hint' });
     const folderIn = el('input', { type: 'text', value: last.folder || this.defs.last_folder || '', placeholder: 'Full path of a folder', style: { flex: '1', minWidth: '14em' },
-      oninput: () => { whereOther.checked = true; update(); } });
-    const whereExports = el('input', { type: 'radio', name: 'rr-where', checked: last.where !== 'folder', onchange: () => update() });
-    const whereOther = el('input', { type: 'radio', name: 'rr-where', checked: last.where === 'folder', onchange: () => update() });
+      oninput: () => update() });
     const okBtn = () => document.querySelector('.modal-buttons button.primary');
     const update = () => {
       const n = Object.values(boxes).filter((b) => b.checked).length;
       const k = Object.values(fmts).filter((b) => b.checked).length;
-      const noFolder = whereOther.checked && !folderIn.value.trim();
+      const noFolder = !folderIn.value.trim();     // 0.117: always a folder of your choice (no exports folder)
       note.textContent = !n ? 'Choose at least one report.' : !k ? 'Choose at least one format.'
         : noFolder ? 'Choose the folder to save them in.' : `${n * k} file${n * k === 1 ? '' : 's'} will be saved.`;
       const b = okBtn(); if (b) b.disabled = !n || !k || noFolder;
@@ -331,14 +330,12 @@ export class ReportsTool {
         return el('label', { class: 'check', title: k === 'pdf' && !pdf ? 'Needs Google Chrome or Microsoft Edge' : '' }, fmts[k], ` ${l}`);
       })),
       el('h4', {}, 'Save them in'),
-      el('label', { class: 'check' }, whereExports, el('span', {}, 'The exports folder', el('br'), el('span', { class: 'hint' }, this.defs.exports))),
-      el('label', { class: 'check' }, whereOther, el('span', { style: { flex: '1' } }, 'This folder:',
-        el('span', { class: 'rr-folder' }, folderIn,
-          el('button', { type: 'button', onclick: async (e) => {
-            e.preventDefault();
-            let r; try { r = await api('/api/pick-folder', {}); } catch { return; }
-            if (r.path) { folderIn.value = r.path; whereOther.checked = true; update(); }
-          } }, 'Choose…')))),
+      el('div', { class: 'rr-folder' }, folderIn,
+        el('button', { type: 'button', onclick: async (e) => {
+          e.preventDefault();
+          let r; try { r = await api('/api/pick-folder', {}); } catch { return; }
+          if (r.path) { folderIn.value = r.path; update(); }
+        } }, 'Choose…')),
       note);
     const ok = await modal({ title: 'Run Reports', body, width: '36em',
       onOpen: () => { setTimeout(update, 0); return false; },
@@ -346,9 +343,8 @@ export class ReportsTool {
     if (!ok) return;
     const files = list.map((x) => x.file).filter((f) => boxes[f].checked);
     const formats = Object.keys(fmts).filter((k) => fmts[k].checked);
-    const where = whereOther.checked ? 'folder' : 'exports';
-    const folder = where === 'folder' ? folderIn.value.trim() : '';
-    try { localStorage.setItem('wsr.runReports', JSON.stringify({ files, formats, where, folder: folderIn.value.trim() })); } catch {}
+    const folder = folderIn.value.trim();
+    try { localStorage.setItem('wsr.runReports', JSON.stringify({ files, formats, folder })); } catch {}
     if (formats.includes('pdf')) toast('Making the PDFs (a few seconds each)…', 'info', 4000);
     let r;
     try { r = await api('/api/reports/batch', { files, formats, folder }); } catch { return; }

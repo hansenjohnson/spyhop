@@ -444,6 +444,7 @@ export class Grid {
         : `No ${this.spec.title.toLowerCase()} yet.${this.app.canEdit(this.tab) ? " Use “Add row” or a keyboard shortcut." : ""}`));
     }
     [this.wrap.scrollLeft, this.wrap.scrollTop] = scroll;
+    this.showNewRows();
     // 0.88: only for columns hidden here (not the ones a table hides to start with, such as VesHdg)
     const dflt = new Set(this.defaultHidden());
     document.getElementById(`showcols-${this.tab}`)?.classList.toggle('hidden', !this.hiddenKeys().some((k) => !dflt.has(k)));
@@ -472,6 +473,26 @@ export class Grid {
     if (focus && !this.editing) this.wrap.focus({ preventScroll: true });
     this.app.onRowSelected(this.tab, id);
     this.app.showHelp(this.tab, key);
+  }
+
+  // 0.117: rows added by any route (Entry → Follow, voice, another device, the map…), not only Add row: when the
+  // table is in view, scroll it (up and down only, the selection unchanged) so the newest of them shows. Not for
+  // the first drawing, nor when every row is new (another survey was opened).
+  showNewRows() {
+    const ids = new Set((this.app.S.tables[this.tab]?.rows || []).map((r) => r.RowID));
+    const before = this._ids;
+    this._ids = ids;
+    if (!before || !this.wrap.clientHeight) return;
+    const added = [...ids].filter((id) => !before.has(id));
+    if (!added.length || (before.size && added.length === ids.size)) return;
+    const trs = added.map((id) => this.wrap.querySelector(`tr[data-id="${CSS.escape(id)}"]`)).filter(Boolean);
+    if (!trs.length) return;                              // filtered out of view
+    const tr = trs.reduce((a, t) => (t.offsetTop > a.offsetTop ? t : a));
+    const w = this.wrap, r = tr.getBoundingClientRect(), b = w.getBoundingClientRect();
+    const head = w.querySelector('thead')?.getBoundingClientRect().height || 0;
+    const top = b.top + head, bottom = b.top + w.clientHeight - GRID_BOTTOM_GAP;
+    if (r.bottom > bottom) w.scrollTop += r.bottom - bottom;
+    else if (r.top < top) w.scrollTop -= top - r.top;
   }
 
   // scroll the table (only the table: scrollIntoView would also scroll the panes around it) to show a cell

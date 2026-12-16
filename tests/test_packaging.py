@@ -46,7 +46,7 @@ def test_a_package_that_fails_its_check_is_removed(rec, monkeypatch):  # noqa: F
     snap = rec.package_snapshot()
     with pytest.raises(ValueErrorMsg, match="failed its check"):
         rec.write_package(snap)
-    exports = rec.cfg.survey_dir(rec.survey["prefix"]) / "exports"
+    exports = rec.cfg.export_dir
     assert not any(exports.glob("*.zip")) and not any(exports.glob("*.tmp"))
 
 
@@ -125,3 +125,34 @@ def test_frozen_copy_doesnt_follow_edits(rec):  # noqa: F811
     rec.tables["sightings"].rows[0]["Species"] = "Minke whale"
     assert [r["Species"] for r in f.tables["sightings"].rows] == ["Humpback whale"]
     assert len(f.tables["events"].rows) <= 1                         # the Events tab reads the copy
+
+
+def test_exports_are_not_kept(tmp_path):
+    """0.117: an export is made in a hidden staging folder beside the data folder (never in the survey's folder) and
+    removed once it's downloaded; leftovers (never saved or downloaded) go at the next startup."""
+    import asyncio
+    from aiohttp.test_utils import TestClient, TestServer
+    from spyhop.server import App
+    a = App(tmp_path)
+    a.rec.start_survey("X", meta={"platform_type": "Shipboard"})
+    a.rec.new_row("sightings", {"Species": "Fin whale"})
+    staging = tmp_path / ".exports"
+
+    async def go():
+        async with TestClient(TestServer(a.build())) as c:
+            r = await (await c.post("/api/export", json={"formats": ["csv"]})).json()
+            assert r["ok"] and (staging / r["name"]).is_file()
+            got = await c.get(r["url"])
+            assert got.status == 200 and len(await got.read()) > 0
+            for _ in range(50):                                   # removed just after the last byte goes out
+                if not (staging / r["name"]).exists():
+                    break
+                await asyncio.sleep(0.02)
+            assert not (staging / r["name"]).exists()            # downloaded: removed
+            assert (await c.get(r["url"])).status == 404
+            r = await (await c.post("/api/reports/batch", json={"files": ["x"], "formats": ["csv"]})).json()
+            assert not r["ok"]
+    asyncio.run(go())
+    assert not (a.rec.cfg.survey_dir("X") / "exports").exists()
+    (staging / "left.csv").write_text("x")
+    assert a.rec.cfg.clear_export_staging() == 1 and not any(staging.iterdir())

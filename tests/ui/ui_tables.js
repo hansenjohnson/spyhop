@@ -1,4 +1,5 @@
 // Template → Tables (0.99: the area walkthrough; each part starts its own Spyhop).
+const fs = require('fs');
 // Server: parts (lib.js restarts Spyhop for each part)
 const { chromium } = require('playwright');
 
@@ -499,7 +500,7 @@ run('tables', [
     });
 
     await step('the audio CSV is <survey>_audio.csv', async () => {
-      const fs = require('fs');
+      // fs: at the top
       const dir = fs.readdirSync('/tmp/wsrdata/data/S72');
       if (dir.includes('S72_recordings.csv')) throw new Error(dir.join(','));
     });
@@ -693,7 +694,7 @@ run('tables', [
       if (await p.locator('#pane-tplresights .tpl-lock').count()) throw new Error('a lock note');
     });
 
-    await step('Export Data…: kept in the exports folder; a copy (downloaded here: no Save dialog on this computer)', async () => {
+    await step('Export Data…: downloaded here (no Save dialog on this computer), and no copy kept (0.117)', async () => {
       await api('/api/tab/sightings/add', { prefill: { Species: 'Fin whale', Count: '1' } }); await wait(500);
       await p.evaluate(() => wsr.showTab('survey')); await wait(400);
       await p.click('#survey-buttons button:has-text("Export Data")'); await wait(600);
@@ -702,7 +703,9 @@ run('tables', [
       const d = await dl;
       await wait(800);
       const body = await p.locator('.modal').textContent();
-      if (!/exports folder/.test(body) || !/A copy is downloading now/.test(body)) throw new Error(body.slice(0, 300));
+      if (/exports folder/.test(body) || !/downloading now/.test(body) || await p.locator('.modal-buttons button:has-text("Open exports")').count()) throw new Error(body.slice(0, 300));
+      await wait(500);
+      if (fs.existsSync('/tmp/wsrdata/data/S98/exports') || (fs.existsSync('/tmp/wsrdata/.exports') && fs.readdirSync('/tmp/wsrdata/.exports').length)) throw new Error('a copy was kept');
       if (!/S98/.test(d.suggestedFilename())) throw new Error(d.suggestedFilename());
       await p.click('.modal-buttons button:has-text("Done")');
     });
@@ -812,6 +815,38 @@ run('tables', [
       await p.evaluate(() => wsr.showTab('summary')); await wait(800);
       const txt = await p.locator('#report-summary').textContent();
       if (!/Follows/.test(txt) || !/SigNo 1 · Humpback whale ×2 · A/.test(txt)) throw new Error(txt.slice(0, 300));
+    });
+
+    await step('Position… for a touch screen: metres to start with, a list of distances (0–500 m), a clock face for the bearing (0.117)', async () => {
+      await p.evaluate(() => wsr.showTab('entry-follow')); await wait(400);
+      await p.click('#follow-position'); await wait(400);
+      if (await p.inputValue('#fp-unit') !== 'm') throw new Error('unit ' + await p.inputValue('#fp-unit'));
+      const opts = await p.locator('#fp-distpick option').evaluateAll((o) => o.map((x) => x.value).filter(Boolean).join());
+      if (opts !== '0,50,100,150,200,250,300,350,400,450,500') throw new Error(opts);
+      if (await p.locator('.follow-clock-btn').count() !== 12) throw new Error('clock buttons');
+      await p.selectOption('#fp-distpick', '250');
+      if (await p.inputValue('#fp-dist') !== '250') throw new Error('dist');
+      await p.click('.follow-clock-btn[data-clock="3"]');
+      if (await p.inputValue('#fp-bearing') !== '3' || await p.inputValue('#fp-brgref') !== 'C') throw new Error('clock');
+      if (!(await p.locator('.follow-clock-btn[data-clock="3"]').getAttribute('class')).includes('on')) throw new Error('not marked');
+      await p.click('.modal-buttons button:has-text("Save resight")'); await wait(1800);
+      const re = (await boot()).tables.sightings.rows.filter((x) => x.ResightOf === '1').at(-1);
+      if (re.Bearing !== '3' || re.BrgRef !== 'C' || re.Distance !== '250' || re.DistUnit !== 'm') throw new Error(JSON.stringify(re));
+    });
+
+    await step('rows added from Entry → Follow scroll the table into view, like Add row (0.117)', async () => {
+      for (let i = 0; i < 40; i++) await api('/api/tab/follow/add', { prefill: { SigNo: '1', FieldID: 'C', FEvent: 'Behavior' } });
+      await p.evaluate(() => wsr.showTab('follow')); await p.evaluate(() => wsr.showTab('entry-follow')); await wait(1200);
+      const wrap = '#pane-follow .grid-wrap';
+      await p.evaluate((w) => { document.querySelector(w).scrollTop = 0; }, wrap); await wait(200);
+      await p.fill('#follow-fid', 'B'); await p.press('#follow-fid', 'Tab'); await wait(300);
+      await p.click('.follow-btn[data-event="Blow"]'); await wait(1500);
+      const seen = await p.evaluate((w) => {
+        const box = document.querySelector(w), b = box.getBoundingClientRect();
+        const last = [...box.querySelectorAll('tbody tr')].at(-1).getBoundingClientRect();
+        return { top: box.scrollTop, inView: last.bottom <= b.bottom + 1 && last.top >= b.top };
+      }, wrap);
+      if (!seen.top || !seen.inView) throw new Error(JSON.stringify(seen));
     });
 
     if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }

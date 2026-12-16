@@ -2473,7 +2473,7 @@ def test_one_folder_per_survey_with_its_template(tmp_path):
     assert [p.name for p in rec.cfg.data_dir.iterdir()] == ["Leg 1"]
     assert rec.cfg.waypoints_path == tmp_path / "waypoints" / "waypoints.csv" and rec.cfg.waypoints_path.is_file()
     assert rec.raw_log_status()["folder"] == str(d / "nmea_logs") and any((d / "nmea_logs").iterdir())
-    assert rec.cfg.export_dir == d / "exports"
+    assert rec.cfg.export_dir == tmp_path / ".exports" and not (d / "exports").exists()     # 0.117: outside the survey
     st = rec.template_status()
     assert st["saved"] and st["differs"] == []
     with zipfile.ZipFile(d / "Leg 1_template.zip") as z:
@@ -2500,9 +2500,9 @@ def test_survey_package_save_and_open(tmp_path):
     rec.cfg.save_settings({"nmea_log_enabled": True})
     rec.set_raw_logging()
     _sim_fix(rec)
-    rec.save_package()                                          # makes exports/; it isn't packaged
+    rec.save_package()                                          # made in the staging folder (0.117), never packaged
     p = rec.save_package()
-    assert p.name == "Leg 2.spyhop-survey.zip" and p.parent == rec.cfg.survey_dir("Leg 2") / "exports"
+    assert p.name == "Leg 2.spyhop-survey.zip" and p.parent == rec.cfg.root / ".exports"
     with zipfile.ZipFile(p) as z:
         names = z.namelist()
         man = json.loads(z.read("Leg 2/spyhop-survey.json"))
@@ -5412,7 +5412,7 @@ def test_hidden_by_default_and_folders(tmp_path):
             r = await (await c.post("/api/summary/pdf", json={"html": "<!DOCTYPE html><p>x"})).json()
             assert not r["ok"] and "Open a survey" in r["error"]
             r = await (await c.post("/api/open", json={"what": "exports"})).json()
-            assert not r["ok"] and "Open a survey" in r["error"]
+            assert not r["ok"] and "Unknown target" in r["error"]      # 0.117: no exports folder to open
             assert (await c.get("/api/download/x.csv")).status == 404
     asyncio.run(go())
     assert not any((tmp_path / "b" / "data").iterdir()) and (tmp_path / "b" / "waypoints").is_dir()
@@ -5454,12 +5454,18 @@ def test_standard_columns_hidden_and_save_a_copy_as(tmp_path, monkeypatch):
 
     async def go():
         async with TestClient(TestServer(a.build())) as c:
+            assert not src.exists()                              # 0.117: leftovers are cleared at startup
+            src.write_text("a\n")
             r = await (await c.post("/api/save-as", json={"name": "S98_x.csv"})).json()
             assert r["ok"] and r["path"] == str(out / "S98_x.csv") and (out / "S98_x.csv").read_text() == "a\n"
             assert seen["name"] == "S98_x.csv" and a.rec.cfg.settings["last_save_folder"] == str(out)
+            assert not src.exists()                              # 0.117: saved, so no copy is kept
+            src.write_text("a\n")
             seen["cancel"] = True
             r = await (await c.post("/api/save-as", json={"name": "S98_x.csv"})).json()
             assert r["ok"] and r["path"] is None and seen["start"] == str(out)
+            assert not src.exists()                              # cancelled: removed too
+            src.write_text("a\n")
             r = await (await c.post("/api/save-as", json={"name": "../spyhop-local.json"})).json()
             assert not r["ok"]
             # no Save dialog on this computer: an error the page shows before downloading the copy instead

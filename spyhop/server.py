@@ -193,7 +193,7 @@ def choose_save_dialog(start: str, name: str, prompt: str = "Save a copy as") ->
             return (r.stdout.strip() or None) if r.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
         pass
-    raise ValueErrorMsg("Couldn't show a Save dialog on this computer: the file is in the survey's exports folder.")
+    raise ValueErrorMsg("Couldn't show a Save dialog on this computer: the browser downloads the file instead.")
 
 
 def json_ok(data=None, **kw):
@@ -651,6 +651,9 @@ class App:
 
     # -- lifecycle ------------------------------------------------------------------
     async def on_startup(self, app):
+        n = self.rec.cfg.clear_export_staging()           # 0.117: exports never saved or downloaded
+        if n:
+            log.info("removed %d unsaved export file(s)", n)
         await self.start_inputs()
         self._loop_task = asyncio.create_task(self.ticker())
         self._watch_task = asyncio.create_task(self.stall_watch())
@@ -1126,15 +1129,17 @@ class App:
         last = clean_path(str(self.rec.cfg.settings.get("last_save_folder") or ""))
         start = last if last and Path(last).is_dir() else str(Path.home())
         path = await asyncio.get_running_loop().run_in_executor(
-            None, choose_save_dialog, start, src.name, str(b.get("prompt") or "Save a copy as"))
+            None, choose_save_dialog, start, src.name, str(b.get("prompt") or "Save as"))
         if not path:
+            src.unlink(missing_ok=True)                  # 0.117: cancelled: nothing is kept
             return json_ok(path=None)
         dest = Path(clean_path(path))
         try:
             if dest.resolve() != src.resolve():
                 await asyncio.get_running_loop().run_in_executor(None, shutil.copy2, src, dest)
         except OSError as e:
-            raise ValueErrorMsg(f"Couldn't save the copy there ({e.strerror or e}).") from None
+            raise ValueErrorMsg(f"Couldn't save it there ({e.strerror or e}). Choose another place.") from None
+        src.unlink(missing_ok=True)                      # 0.117: saved where the user chose; no copy kept
         self.rec.cfg.save_settings({"last_save_folder": str(dest.parent)})
         return json_ok(path=str(dest))
 
@@ -1264,8 +1269,21 @@ class App:
         if p is None:
             raise web.HTTPNotFound()
         ascii_name = name.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
-        return web.FileResponse(p, headers={"Content-Disposition":
-                                            f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"})
+        # 0.117: sent, then removed (no copy is kept); a download cut off midway is made again by exporting again
+        import mimetypes
+        resp = web.StreamResponse(headers={
+            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}",
+            "Content-Type": mimetypes.guess_type(name)[0] or "application/octet-stream"})
+        resp.content_length = p.stat().st_size
+        try:
+            await resp.prepare(request)
+            with open(p, "rb") as fh:
+                while chunk := await asyncio.get_running_loop().run_in_executor(None, fh.read, 1 << 20):
+                    await resp.write(chunk)
+            await resp.write_eof()
+        finally:
+            p.unlink(missing_ok=True)
+        return resp
 
     async def settings(self, request):
         body = await request.json()
@@ -1462,7 +1480,7 @@ class App:
         body = await request.json()
         what = body.get("what", "")
         cfg = self.rec.cfg
-        targets = {"data": cfg.root, "app": cfg.root, "program": updater.PROGRAM_DIR, "exports": cfg.export_dir, "charts": cfg.charts_dir,
+        targets = {"data": cfg.root, "app": cfg.root, "program": updater.PROGRAM_DIR, "charts": cfg.charts_dir,
                    "overlays": cfg.overlays_dir, "datafolder": cfg.data_dir,
                    "survey": cfg.survey_dir(self.rec.survey["prefix"]) if self.rec.survey else cfg.data_dir,
                    "nmealogs": cfg.nmea_log_dir, "logs": diag.log_dir(cfg.root),
@@ -1470,8 +1488,8 @@ class App:
                    "current": cfg.current_dir}
         if what in targets:
             p = targets[what]
-            if p is None:                                  # 0.97: exports and raw NMEA logs are the open survey's
-                raise ValueErrorMsg("Open a survey first: its exports and NMEA logs are in its own folder.")
+            if p is None:                                  # 0.97: raw NMEA logs are the open survey's
+                raise ValueErrorMsg("Open a survey first: its NMEA logs are in its own folder.")
             if what in ("backups", "templates", "current", "nmealogs", "logs"):
                 p.mkdir(parents=True, exist_ok=True)
         elif what.startswith("config:"):
@@ -1484,10 +1502,6 @@ class App:
             if not self.last_reports_dir:
                 raise ValueErrorMsg("No reports have been saved yet.")
             p = self.last_reports_dir
-        elif what.startswith("export:"):
-            p = plain_file(cfg.export_dir, what.split(":", 1)[1])
-            if p is None:
-                raise ValueErrorMsg("That export isn't there any more.")
         else:
             raise ValueErrorMsg("Unknown target")
         try:
@@ -1977,7 +1991,7 @@ class App:
         cfg = self.rec.cfg
         saved, errors = reports.load(cfg)
         return json_ok(reports=saved, errors=errors,
-                       exports=str(cfg.export_dir or ""), last_folder=str(self.last_reports_dir or ""),
+                       last_folder=str(self.last_reports_dir or ""),
                        columns={t: reports.columns(t) for t in reports.TABLES}, ops=reports.OPS,
                        pdf=find_chrome() is not None)
 
@@ -2059,9 +2073,9 @@ class App:
         if missing:
             raise ValueErrorMsg(f"There's no saved report {', '.join(missing)}.")
         raw = str(b.get("folder") or "").strip()
-        folder = Path(raw).expanduser() if raw else cfg.export_dir
-        if folder is None:
-            raise ValueErrorMsg("Open a survey first, or choose a folder.")
+        if not raw:                                      # 0.117: no exports folder in the survey any more
+            raise ValueErrorMsg("Choose the folder to save the reports in.")
+        folder = Path(raw).expanduser()
         if raw and not folder.is_absolute():
             raise ValueErrorMsg("Give the full path of the folder.")
         try:

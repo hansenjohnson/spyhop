@@ -1613,7 +1613,7 @@ class App {
     if (!sv) return;
     const name = sv.prefix;
     if (!await confirmBox('Delete survey data?',
-      `This permanently deletes the survey “${name}” from disk: its folder, with every sighting, effort, event and track record, its template copy, raw NMEA logs and exports. It is closed first. Save a survey package or export first if you need a copy.`, 'Continue…', true)) return;
+      `This permanently deletes the survey “${name}” from disk: its folder, with every sighting, effort, event and track record, its template copy and raw NMEA logs. It is closed first. Save a survey package or export first if you need a copy.`, 'Continue…', true)) return;
     const typed = await promptBox('Really delete?', `Type the survey name “${name}” to confirm.`, '', 'Delete everything');
     if (typed === null) return;
     if (typed.trim() !== name) { toast('Name did not match — nothing was deleted.', 'warn'); return; }
@@ -1718,7 +1718,7 @@ class App {
         el('button', { id: 'btn-open-package', title: 'Open a survey saved with Save Survey Package (a .spyhop-survey.zip file): it is added to this data folder with its template', onclick: () => this.openPackage() }, 'Open Survey Package…'),
         el('button', { id: 'btn-surveys-refresh', title: 'Read the survey data folder again (e.g. after copying survey folders into it)',
           onclick: () => this.refreshFolders() }, 'Refresh')),
-      el('p', { class: 'hint help' }, `Surveys are saved in Spyhop’s data folder (${S.config.data_dir}), a folder each, holding its tables, survey details, instrument readings, a copy of the template it was started with, its raw NMEA logs and its exports. The data folder holds nothing else (waypoints are in Spyhop’s waypoints folder), so deleting the folders in it removes the surveys from this computer. To open a survey from another computer, use Open Survey Package…`));
+      el('p', { class: 'hint help' }, `Surveys are saved in Spyhop’s data folder (${S.config.data_dir}), a folder each, holding its tables, survey details, instrument readings, a copy of the template it was started with and its raw NMEA logs (exports are saved wherever you choose, not here). The data folder holds nothing else (waypoints are in Spyhop’s waypoints folder), so deleting the folders in it removes the surveys from this computer. To open a survey from another computer, use Open Survey Package…`));
     pane.replaceChildren(list);       // 0.53: a viewer doesn't see the laptop's folders (no Saved tab)
   }
 
@@ -1773,10 +1773,10 @@ class App {
     if (!ok) return;
     let r;
     try { r = await api('/api/survey/package/save', { logs: logs.checked, images: imgs.checked }); } catch { return; }
-    const copy = await this.saveCopy(r, 'Save a copy of the survey package as');
+    const copy = await this.saveCopy(r, 'Save the survey package as');
     const mb = r.size > 1e6 ? `${(r.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(r.size / 1024))} KB`;
-    await modal({ title: 'Survey package saved', body: el('div', {}, el('p', {}, `Saved ${r.name} (${mb}) in the survey’s exports folder.`), this.copyLine(copy)),
-      buttons: [{ label: 'Open exports folder', value: () => this.open('exports') }, { label: 'Done', primary: true, value: true }] });
+    await modal({ title: copy === null ? 'Survey package not saved' : 'Survey package saved', body: el('div', {}, el('p', {}, `${r.name} (${mb})`), this.copyLine(copy)),
+      buttons: [{ label: 'Done', primary: true, value: true }] });
   }
 
   openPackage() {
@@ -1884,12 +1884,11 @@ class App {
     }
     let r;
     try { r = await api('/api/export', { formats, html, html_pdf, report_as }); } catch { return; }
-    const copy = await this.saveCopy(r, 'Save a copy of the export as');
-    await modal({ title: 'Export complete', body: el('div', {},
-      el('p', {}, r.zip ? 'Saved in the survey’s exports folder as one zip file:' : 'Saved in the survey’s exports folder:'),
-      el('p', { class: 'mono' }, r.path),
+    const copy = await this.saveCopy(r, 'Save the export as');
+    await modal({ title: copy === null ? 'Export not saved' : 'Export complete', body: el('div', {},
+      el('p', {}, r.zip ? `${r.name} (one zip file)` : r.name),
       this.copyLine(copy)),
-      buttons: [{ label: 'Open exports folder', value: () => this.open('exports') }, { label: 'Done', primary: true, value: true }] });
+      buttons: [{ label: 'Done', primary: true, value: true }] });
   }
 
   // ---------------------------------------------------------------- quality control
@@ -2246,7 +2245,7 @@ class App {
       el('label', { class: 'check' }, setBox, el('span', {}, re
         ? 'Also reset the settings, templates, offline maps, overlays, routes, waypoints and feeds (Spyhop’s folder) to a fresh start'
         : 'Also delete the settings, templates, offline maps, overlays, routes, waypoints and feeds (Spyhop’s folder)')),
-      re ? null : el('label', { class: 'check' }, dataBox, el('span', {}, 'Also delete the survey data (the data folder: a folder per survey, with its NMEA logs and exports)')),
+      re ? null : el('label', { class: 'check' }, dataBox, el('span', {}, 'Also delete the survey data (the data folder: a folder per survey, with its NMEA logs)')),
       re ? null : el('div', { class: 'indent hint' }, 'To delete the survey data, type ', el('b', { class: 'mono' }, 'DELETE'), ': ', typed),
       planBox,
       re ? null : el('p', { class: 'hint' }, 'Export any surveys you need first (Survey tab). A data folder you chose yourself is never deleted, because it may hold other files.'));
@@ -2340,11 +2339,11 @@ class App {
     if (box) box.replaceChildren(el('p', {}, 'Restarting… the window reloads by itself in a few seconds.'));
   }
 
-  // 0.98: a file just saved in the open survey's exports folder (r.name, r.url): on this computer the computer's own
-  // Save dialog asks where a copy goes (the browser's download put it in Downloads without asking); on another
-  // device (or when the dialog can't be shown), the browser downloads it. The path of the copy, null (cancelled) or
-  // false (downloaded).
-  async saveCopy(r, prompt = 'Save a copy as') {
+  // 0.98: a file just made (r.name, r.url): on this computer the computer's own Save dialog asks where it goes (the
+  // browser's download put it in Downloads without asking); on another device (or when the dialog can't be shown),
+  // the browser downloads it. The path, null (cancelled) or false (downloaded). 0.117: no copy is kept in the
+  // survey's folder: the file is removed once saved, downloaded or cancelled.
+  async saveCopy(r, prompt = 'Save as') {
     const download = () => { const a = el('a', { href: r.url, download: r.name }); document.body.append(a); a.click(); a.remove(); };
     if (this.S.viewer) { download(); return false; }
     let res;
@@ -2353,7 +2352,7 @@ class App {
   }
 
   copyLine(copy) {
-    return el('p', { class: copy ? 'mono copy-line' : 'hint copy-line' }, copy ? `A copy: ${copy}` : copy === false ? 'A copy is downloading now.' : 'No copy saved elsewhere (Save a copy as… was cancelled).');
+    return el('p', { class: copy ? 'mono copy-line' : 'hint copy-line' }, copy ? `Saved as ${copy}` : copy === false ? 'It’s downloading now (your browser’s downloads).' : 'Not saved: Save as… was cancelled. Do it again to save it.');
   }
 
   async saveDiagnostics() {
@@ -2670,17 +2669,16 @@ class App {
     try { html = await buildSummaryHtml(this, { pdf: format === 'pdf' }); } catch (e) { toast(`Couldn't build the summary: ${e.message}`, 'error'); return; }
     if (format === 'pdf') {
       try { r = await api('/api/summary/pdf', { html }); } catch { return; }
-      const copy = await this.saveCopy(r, 'Save a copy of the summary as');
-      toast(`Saved ${r.name} in the exports folder${copy ? `, and a copy as ${copy}` : ''}.`, 'info', 6000);
+      const copy = await this.saveCopy(r, 'Save the summary as');
+      toast(copy ? `Saved as ${copy}.` : copy === false ? 'The summary is downloading.' : 'Not saved (cancelled).', 'info', 6000);
       return;
     }
     try { r = await api('/api/summary/save', { html }); } catch { return; }
-    const copy = await this.saveCopy(r, 'Save a copy of the summary as');
-    await modal({ title: 'Summary saved', body: el('div', {},
-      el('p', {}, 'The summary and an interactive map of the survey were saved as one HTML file (it opens in any web browser, even offline):'),
-      el('p', { class: 'mono' }, r.path),
+    const copy = await this.saveCopy(r, 'Save the summary as');
+    await modal({ title: copy === null ? 'Summary not saved' : 'Summary saved', body: el('div', {},
+      el('p', {}, 'The summary and an interactive map of the survey, as one HTML file (it opens in any web browser, even offline).'),
       this.copyLine(copy)),
-      buttons: [{ label: 'Open it', value: () => this.open(`export:${r.name}`) }, { label: 'Done', primary: true, value: true }] });
+      buttons: [{ label: 'Done', primary: true, value: true }] });
   }
 
   // ---------------------------------------------------------------- templates (templates.py)

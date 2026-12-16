@@ -223,10 +223,31 @@ export class FollowEntry {
     if (!orig) { toast('That sighting no longer exists.', 'warn'); return; }
     const latest = rows.filter((x) => String(x.ResightOf) === String(orig.SightNo)).at(-1) || orig;
     const brg = el('input', { type: 'text', id: 'fp-bearing', inputmode: 'decimal', style: 'width:6em' });
+    // 0.117: for a touch screen or a small screen: a clock face (Bearing = the hour, BrgRef C) and a list of
+    // distances (0–500 m in 50s), beside the boxes for typing
     const ref = el('select', { id: 'fp-brgref' }, ['R', 'T', 'M', 'C'].map((v) => el('option', { value: v, selected: v === (S.config.settings.bearing_reference || 'R') },
       { R: 'Relative', T: 'True', M: 'Magnetic', C: 'Clock (1–12)' }[v])));
     const dist = el('input', { type: 'text', id: 'fp-dist', inputmode: 'decimal', style: 'width:6em' });
-    const unit = el('select', { id: 'fp-unit' }, (S.schema.fixed_lists.distunit || ['m', 'km', 'nm']).map((v) => el('option', { value: v, selected: v === (S.config.settings.distance_unit || 'nm') }, v)));
+    const units = S.schema.fixed_lists.distunit || ['m', 'km', 'nm'];
+    const unit = el('select', { id: 'fp-unit' }, units.map((v) => el('option', { value: v, selected: v === (units.includes('m') ? 'm' : units[0]) }, v)));
+    const pick = el('select', { id: 'fp-distpick', title: 'Pick a distance in metres', onchange: () => {
+      if (pick.value === '') return;
+      dist.value = pick.value; unit.value = 'm';
+    } }, el('option', { value: '' }, 'Pick (m)…'), Array.from({ length: 11 }, (_, i) => el('option', { value: String(i * 50) }, `${i * 50} m`)));
+    dist.addEventListener('input', () => { pick.value = ''; });
+    unit.addEventListener('change', () => { if (unit.value !== 'm') pick.value = ''; });
+    const clockBtns = Array.from({ length: 12 }, (_, i) => {
+      const h = i + 1, a = h / 12 * 2 * Math.PI;
+      return el('button', { type: 'button', class: 'follow-clock-btn', 'data-clock': String(h), title: `${h} o’clock`,
+        style: { left: `calc(50% + ${(Math.sin(a) * 4.6).toFixed(2)}em)`, top: `calc(50% - ${(Math.cos(a) * 4.6).toFixed(2)}em)` },
+        onclick: (e) => {
+          brg.value = String(h); ref.value = 'C';
+          clockBtns.forEach((b) => b.classList.toggle('on', b === e.currentTarget));
+        } }, String(h));
+    });
+    const clock = el('div', { class: 'follow-clock', title: 'Clock bearing: 12 is the bow' }, el('span', { class: 'follow-clock-bow' }, '▲', el('br'), 'bow'), clockBtns);
+    brg.addEventListener('input', () => clockBtns.forEach((b) => b.classList.remove('on')));
+    ref.addEventListener('change', () => { if (ref.value !== 'C') clockBtns.forEach((b) => b.classList.remove('on')); });
     const head = el('input', { type: 'text', id: 'fp-head', inputmode: 'decimal', style: 'width:6em', placeholder: '°' });
     let headRef = '';
     const dirs = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]];
@@ -240,7 +261,8 @@ export class FollowEntry {
     const ok = await modal({ title: `Position of ${this.sightingLabel(orig.SightNo)}`, width: '34em',
       body: el('div', { class: 'follow-pos' },
         el('p', { class: 'hint' }, 'Saved as a resight of the sighting in Sightings, at this time and the vessel’s position, so it’s on the map, combined and exported like any resight. It doesn’t add a Follow row.'),
-        row('Bearing', brg, ref), row('Distance', dist, unit),
+        el('div', { class: 'row' }, el('span', { class: 'lbl' }, 'Bearing'), el('div', {}, el('span', { class: 'inline' }, brg, ref), clock)),
+        row('Distance', el('span', { class: 'inline' }, dist, unit, pick)),
         el('div', { class: 'row' }, el('span', { class: 'lbl' }, 'Animal heading'), el('div', {}, el('div', { class: 'follow-dirs' }, dirBtns), el('span', { class: 'inline' }, head, el('span', { class: 'hint' }, ' ° (the compass buttons: true)')))),
         row('Count', count)),
       buttons: [{ label: 'Cancel', value: false }, { label: 'Save resight', value: true, primary: true }] });

@@ -156,7 +156,7 @@ class Backups:
         return self.rec.package_snapshot(False, audio=audio, name=stamp_name(self.rec.survey["prefix"]), images=images)
 
     def package(self, snap: dict) -> Path:
-        """A fresh package of the open survey from snapshot(), in its exports folder (the caller moves or sends
+        """A fresh package of the open survey from snapshot(), in the export staging folder (the caller moves or sends
         it). Raises ValueError if it fails its check."""
         return self.rec.write_package(snap)
 
