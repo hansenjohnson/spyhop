@@ -731,6 +731,22 @@ run('tables', [
       if (!/Add the Follow table first/.test(await p.locator('#settings-entry-follow').locator('xpath=..').getAttribute('title'))) throw new Error('no hint');
     });
 
+    await step('Settings → General → Entry tab: Entry → Audio is here (not in Settings → Audio), greyed while audio recording is off (0.117.1)', async () => {
+      if (await p.locator('#settings-entry-audio').isDisabled()) throw new Error('greyed with audio on');
+      await p.locator('#settings-entry-audio').check(); await wait(2500);
+      await p.evaluate(() => wsr.showTab('settings')); await wait(500);
+      if ((await p.evaluate(() => wsr.entryTabs().map((x) => x[0]).join())) !== 'voice') throw new Error('no Entry → Audio');
+      await p.evaluate(() => wsr.showTab('voicesettings')); await wait(500);
+      if (await p.locator('#voice-entry-tab').count()) throw new Error('still in Settings → Audio');
+      await p.evaluate(() => wsr.showTab('settings')); await wait(400);
+      await p.locator('#settings-audio').uncheck(); await wait(2500);
+      await p.evaluate(() => wsr.showTab('settings')); await wait(500);
+      if (!(await p.locator('#settings-entry-audio').isDisabled()) || await p.locator('#settings-entry-audio').isChecked()) throw new Error('not greyed with audio off');
+      await p.locator('#settings-audio').check(); await wait(2500);
+      await p.evaluate(() => wsr.showTab('settings')); await wait(500);
+      await p.locator('#settings-entry-audio').uncheck(); await wait(2500);       // as before, for the steps after
+    });
+
     await step('Template → Tables: the Follow preset (SigNo, Field ID, Event, Behaviors…; Time up, Time down, Blows worked out), saved under the key follow', async () => {
       await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
       await p.selectOption('#tables-preset', 'follows'); await p.click('#tables-add-preset'); await wait(600);

@@ -216,7 +216,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **Resights:** **Links to resights** (locked while a survey is open: it changes what a link stores) and **Combining resights** (see [Resights](#resights)).
   - **Reports:** the saved reports (see [Reports](#reports)).
   - **NARWC** (when switched on in Configuration): the NARWC export's format and field mapping.
-- **Entry → Audio** (only when **Show the Entry tab** is ticked in Settings → Audio; off by default): big record buttons (Sighting, Effort, Event, Note only), the microphone and the backup (see [Voice recording](#voice-recording)).
+- **Entry → Audio** (only when **Entry → Audio** is ticked in Settings → General → Entry tab; off by default, and greyed while audio recording is off): big record buttons (Sighting, Effort, Event, Note only), the microphone and the backup (see [Voice recording](#voice-recording)).
 - **Entry → Follow** (when the template has the Follow table and **Entry → Follow** is ticked in Settings → General → Entry tab; off by default): big buttons for timing a followed whale's blows and dives (see [Follow](#follow)).
 - **Tools:**
   - **Waypoints:** the waypoints table.
@@ -230,7 +230,7 @@ The **map** (top left), **Survey, Tools and Settings** (top right), and the **da
   - **General:** **Internet use** (see [Internet use](#internet-use)), the clock check, then sleep, bearings, distances and time, altitude and reticles, navigation, text size (the tables, the interface, the status bar, and the pane tabs and buttons: the tab titles along the top of each pane, the Error check and the minimize / maximize buttons, larger for a touch screen), the map display, tables and resights, and **Export tools** (extra exports in Tools for databases that take data in their own format, each with its own help; off until ticked, and kept on this computer). Its **contents** sit beside it, like the Guide's (in a narrow pane, a bar across the top naming the section you're in: click it for the list).
   - **Basemap:** the map tiles, downloading areas for offline use, and the charts folder.
   - **Inputs:** the GPS / NMEA inputs, and how "other" inputs are drawn.
-  - **Audio:** whether to show the Entry tab, the microphone, how recordings start and stop, the record keys, the whole-survey backup and the scripts.
+  - **Audio:** the microphone, how recordings start and stop, the record keys, the whole-survey backup and the scripts.
   - **Sharing:** let phones, tablets or other screens on the network watch, and trust some to enter data (see [Sharing with other devices](#sharing-with-other-devices)).
   - **Backups:** copies of the open survey to a drive, and backups pulled by (or from) another computer (see [Backups](#backups)).
   - **Guide:** this guide, with its contents beside it (above it in a narrow pane).
@@ -493,7 +493,7 @@ An observer presses a key (or a foot pedal, or a button) and speaks. Spyhop adds
 
 With **speech to text** on (see below), each recording is then transcribed on the laptop, without the internet, and what was said is read into its row: the species, numbers, bearing, distance, behaviors and so on. The cells filled this way are tinted until someone checks them.
 
-**Switching it on and off:** Settings → General → **Audio** → *Audio recording*. On (in the default template), you have Settings → Audio and the Audio table (and Entry → Audio, if **Show the Entry tab** is ticked in Settings → Audio: it's off by default). Off, nothing is recorded and they're hidden; recordings already made stay in their surveys. The setting travels with the template.
+**Switching it on and off:** Settings → General → **Audio** → *Audio recording*. On (in the default template), you have Settings → Audio and the Audio table (and Entry → Audio, if it's ticked in Settings → General → Entry tab: it's off by default). Off, nothing is recorded and they're hidden; recordings already made stay in their surveys. The setting travels with the template.
 
 ### Recording
 
@@ -517,7 +517,7 @@ The audio is in the survey folder's `audio/` folder: `<survey>_rec001_<time>.wav
 
 ### Settings → Audio
 
-- **Entry tab:** **Show the Entry tab** (off by default) adds Entry → Audio, with a big record button for each table, handy on a touch screen. It travels with the template.
+- **Entry tab:** **Entry → Audio** in Settings → General → Entry tab (off by default, kept on this computer) adds a big record button for each table, handy on a touch screen. It's greyed while audio recording is off.
 - **Microphone:** which one (the computer's default unless chosen), **Test: record 5 s and play back**, start and stop (press / hold), stop after quiet, the **pre-roll** (the 1.5 or 3 s before the press are kept, so the first word isn't cut: this needs the microphone on, so tick *Keep the microphone on* in Entry → Audio), the longest recording, the file format (WAV 16 kHz, about 115 MB an hour of speech; FLAC 16 kHz, about 30–60 MB; WAV 48 kHz) and beeps.
 - If the chosen microphone is unplugged, Spyhop records with the default and says so; it goes back when it returns.
 - **Record the whole survey:** see below.

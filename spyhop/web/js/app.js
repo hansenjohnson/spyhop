@@ -1348,9 +1348,17 @@ class App {
   }
 
   // 0.116: Settings → General → Entry tab: Entry → Follow on or off (greyed until the template has the Follow table)
+  // 0.116: Entry → Follow; 0.117.1: Entry → Audio too (moved from Settings → Audio), greyed while audio recording is off
   entryFollowSection(sec) {
-    const sp = followSpec(this.S);
+    const sp = followSpec(this.S), audio = this.audioOn();
     return sec('Entry tab',
+      el('div', { class: 'grid2 checks' },
+        el('label', { class: `check${audio ? '' : ' dim'}`, title: audio ? '' : 'Switch audio recording on first (Settings → General → Audio)' },
+          el('input', { type: 'checkbox', id: 'settings-entry-audio', disabled: !audio, checked: audio && !!this.S.config.settings.entry_tab,
+            onchange: (e) => this.saveSettings({ entry_tab: e.target.checked }) }),
+          el('span', {}, 'Entry → Audio: a big record button for each table, and the microphone’s level'))),
+      el('p', { class: 'hint help' }, audio ? 'Recording works without it, with the record keys and the ● Record buttons beside Add row; the Entry tab is handy on a touch screen. Kept on this computer.'
+        : 'Needs audio recording: switch it on in Settings → General → Audio. Kept on this computer.'),
       el('div', { class: 'grid2 checks' },
         el('label', { class: `check${sp ? '' : ' dim'}`, title: sp ? '' : 'Add the Follow table first (Template → Tables → Add a table → Follow)' },
           el('input', { type: 'checkbox', id: 'settings-entry-follow', disabled: !sp, checked: !!sp && !!this.S.config.settings.entry_follow,
@@ -3299,7 +3307,7 @@ class App {
           el('label', { class: 'check' }, el('input', { type: 'checkbox', id: 'settings-audio', checked: this.audioOn(),
             onchange: (e) => this.saveSettings({ audio: e.target.checked }) }),
           el('span', {}, 'Audio recording: record by voice, and keep a whole-survey backup if you like'))),
-        el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and the ● Record buttons (and the Entry tab, if Settings → Audio shows it). Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. Kept on this computer.')),
+        el('p', { class: 'hint help' }, 'On, you get Settings → Audio (the microphone, keys, scripts and the backup), the Audio table (one row per recording) and the ● Record buttons (and Entry → Audio, if ticked under Entry tab below). Off, nothing is recorded and they’re hidden; recordings already made stay in their surveys. Kept on this computer.')),
       this.S.viewer ? null : this.entryFollowSection(sec),       // 0.116
       this.S.viewer ? null : sec('Images',            // 0.101
         el('div', { class: 'grid2 checks' },

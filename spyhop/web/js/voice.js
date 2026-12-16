@@ -436,10 +436,7 @@ export class VoiceUI {
     const keys = this.S.config.shortcuts.filter((x) => x.action.startsWith('record:'));
     const bk = st?.backup || {};
     pane.replaceChildren(
-      // 0.86: the Entry tab (off by default): big record buttons, for a touch screen
-      view ? null : el('section', { class: 'settings-sec', id: 'voice-entry-tab-sec' }, el('h3', {}, 'Entry tab'),
-        el('div', { class: 'grid2 checks' }, chk('entry_tab', 'Show the Entry tab (Entry → Audio: a big record button for each table, and the microphone’s level)', 'voice-entry-tab')),
-        el('p', { class: 'hint help' }, 'Recording works without it, with the record keys and the ● Record buttons beside Add row; the Entry tab is handy on a touch screen. It’s this computer’s own setting.')),
+      // 0.117.1: the Entry tab's switch (entry_tab) moved to Settings → General → Entry tab
       el('section', { class: 'settings-sec', id: 'voice-mic' }, el('h3', {}, 'Microphone'),
         this.statusLines(),
         el('div', { class: 'grid2' },
