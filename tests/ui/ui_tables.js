@@ -709,4 +709,95 @@ run('tables', [
 
     if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
     } },
+  { name: 'The Follow table and Entry → Follow (0.115)', server: 'NOSURVEY=1',
+    fn: async ({ b, T }) => {
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/40[034]|204|50[24]|ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_follow_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (path, body) => p.evaluate(([path, body]) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [path, body]);
+    const boot = () => p.evaluate(() => fetch('/api/bootstrap').then((r) => r.json()));
+    const wait = (ms) => p.waitForTimeout(ms);
+    const rows = async () => (await boot()).tables.follows.rows;
+    await p.goto('http://127.0.0.1:8765/'); await wait(2500);
+
+    await step('Template → Tables: the Follow preset (SigNo, Field ID, Event, Behaviors…; Time up, Time down, Blows worked out)', async () => {
+      await p.evaluate(() => wsr.showTab('tablesconfig')); await wait(500);
+      await p.selectOption('#tables-preset', 'follows'); await p.click('#tables-add-preset'); await wait(600);
+      if (await p.locator('.modal').count()) { await p.locator('.modal button').last().click(); await wait(400); }
+      await p.click('#pane-tablesconfig .tbl-item[data-key=follows] .tbl-name'); await wait(300);
+      const what = await p.$$eval('#pane-tablesconfig .tbl-derive-what', (xs) => xs.map((x) => x.value));
+      if (what.join() !== 'up,down,blows') throw new Error('surfacing columns: ' + what.join());
+      await p.click('#tables-save'); await wait(1500);
+      const t = (await boot()).config.tables.find((x) => x.key === 'follows');
+      if (!t || t.label !== 'Follow') throw new Error(JSON.stringify(t));
+    });
+
+    await api('/api/survey/start', { name: 'FW', meta: { platform_type: 'Shipboard', platform_name: 'V' } });
+    await wait(2500);
+    await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale', Count: '2' } }); await wait(400);
+    await api('/api/tab/sightings/add', { prefill: { Species: 'Fin whale', Count: '1' } }); await wait(800);
+
+    await step('Entry → Follow appears (audio Entry off); it follows the selected sighting; the event buttons come from the Event list', async () => {
+      await p.evaluate(() => { wsr.showTab('sightings'); wsr.grids.sightings.select(wsr.S.tables.sightings.rows[0].RowID); }); await wait(300);
+      await p.evaluate(() => wsr.showTab('follow')); await wait(600);
+      if (await p.inputValue('#follow-sig') !== '1') throw new Error('sighting ' + await p.inputValue('#follow-sig'));
+      const evs = await p.$$eval('.follow-btn', (xs) => xs.map((x) => x.dataset.event || x.id));
+      if (evs.join() !== 'First blow,Blow,Fluke dive,Dive (no flukes),Behavior,End,follow-position') throw new Error(evs.join());
+      if (!/press First blow/.test(await p.textContent('#follow-timer'))) throw new Error(await p.textContent('#follow-timer'));
+    });
+
+    await step('pressing First blow, Blow, Fluke dive: rows at the press, Up worked out, the timer runs down', async () => {
+      await p.fill('#follow-fid', 'A'); await p.press('#follow-fid', 'Tab'); await wait(300);
+      await p.click('.follow-btn[data-event="First blow"]'); await wait(1200);
+      if (!/Up since the first blow/.test(await p.textContent('#follow-timer'))) throw new Error(await p.textContent('#follow-timer'));
+      await p.click('.follow-btn[data-event="Blow"]'); await wait(1200);
+      await p.click('.follow-btn[data-event="Fluke dive"]'); await wait(1500);
+      const r = await rows();
+      if (r.map((x) => x.FEvent).join() !== 'First blow,Blow,Fluke dive' || r.some((x) => x.SigNo !== '1' || x.FieldID !== 'A')) throw new Error(JSON.stringify(r.map((x) => [x.SigNo, x.FieldID, x.FEvent])));
+      if (!/^0:0[1-9]$/.test(r[2].Up) || r[2].Blows !== '2' || r[1].Blows !== '2') throw new Error(JSON.stringify(r[2]));
+      const t1 = await p.textContent('#follow-timer .follow-timer-big'); await wait(2100);
+      if (!/Down since the dive/.test(await p.textContent('#follow-timer')) || t1 === await p.textContent('#follow-timer .follow-timer-big')) throw new Error('timer ' + t1);
+      if (!/1 blow|2 blows/.test(await p.textContent('.follow-last'))) throw new Error(await p.textContent('.follow-last'));
+      if ((await p.locator('.follow-recent-row').count()) !== 3) throw new Error('latest');
+    });
+
+    await step('Behavior… asks which; Undo last takes the last row away; End stops the follow', async () => {
+      await p.click('.follow-btn[data-event="Behavior"]'); await wait(400);
+      await p.locator('.follow-behavs input').first().check();
+      await p.click('.modal-buttons button:has-text("Add")'); await wait(1200);
+      let r = await rows();
+      if (r.at(-1).FEvent !== 'Behavior' || !r.at(-1).Behavior) throw new Error(JSON.stringify(r.at(-1)));
+      await p.click('#follow-undo'); await wait(1200);
+      if ((await rows()).length !== 3) throw new Error('undo');
+      await p.click('.follow-btn[data-event="End"]'); await wait(1200);
+      if (!/ended/.test(await p.textContent('#follow-timer'))) throw new Error(await p.textContent('#follow-timer'));
+      r = await rows();
+      if (r.at(-1).FEvent !== 'End') throw new Error('end');
+    });
+
+    await step('Position… saves a resight of the sighting with bearing, distance, heading and count (no Follow row)', async () => {
+      await p.click('#follow-position'); await wait(400);
+      await p.fill('#fp-bearing', '320'); await p.fill('#fp-dist', '400'); await p.selectOption('#fp-unit', 'm');
+      await p.click('.follow-dir[data-dir=NE]'); await p.fill('#fp-count', '2');
+      await p.click('.modal-buttons button:has-text("Save resight")'); await wait(1800);
+      const s = (await boot()).tables.sightings.rows;
+      const re = s.find((x) => x.ResightOf === '1');
+      if (!re || re.Bearing !== '320' || re.Distance !== '400' || re.DistUnit !== 'm' || re.AnHead !== '45' || re.AnHeadRef !== 'T' || re.Count !== '2') throw new Error(JSON.stringify(re));
+      if ((await rows()).length !== 4) throw new Error('a Follow row was added');
+    });
+
+    await step('another animal (Field ID B) is timed apart; Tools → Summary has a Follows table', async () => {
+      await p.fill('#follow-fid', 'B'); await p.press('#follow-fid', 'Tab'); await wait(300);
+      if (!/press First blow/.test(await p.textContent('#follow-timer'))) throw new Error('B shares A’s follow');
+      await p.click('.follow-btn[data-event="First blow"]'); await wait(1200);
+      if (await p.locator('.follow-chip[data-fid=B]').count() !== 1) throw new Error('no chip for B');
+      await p.evaluate(() => wsr.showTab('summary')); await wait(800);
+      const txt = await p.locator('#report-summary').textContent();
+      if (!/Follows/.test(txt) || !/SigNo 1 · Humpback whale ×2 · A/.test(txt)) throw new Error(txt.slice(0, 300));
+    });
+
+    if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
+    } },
 ]);

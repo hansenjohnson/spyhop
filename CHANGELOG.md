@@ -6,6 +6,14 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.115.0 — 2026-12-16
+
+- **The Follow table** (Template → Tables → Follow, replacing the Follows preset) times a followed whale's surfacings, blows and dives: SigNo, **Field ID** (which animal of the sighting), Event (First blow, Blow, Fluke dive, Dive (no flukes), Behavior, End), Behaviors and Obs, with the time and the vessel's position (hidden). **Time up**, **Time down**, **Blows** and Since prev (the blow interval) are worked out from the times, per sighting and Field ID; End stops a follow. Surveys recorded with the old Follows table keep it.
+- **Entry → Follow** (whenever the template has the Follow table, on the laptop and on phones or tablets with Events or Full access): big buttons that add a row at the moment of the press, an up/down timer, the last surfacing, **Position…** (saves where the animals are as a resight in Sightings, with bearing, distance, the animal's heading and count) and the latest rows with Undo last.
+- **Tools → Summary** has a **Follows** table: per sighting and Field ID, surfacings, blows per surfacing, blow interval, time up, dive time, longest dive and fluke dives.
+- In Template → Tables, a worked-out column can be **Surfacing (blows and dives)**: time up, time down or blows, from an event column, per group.
+- The guide explains how to read **NMEA 2000** through a converting gateway or Signal K (e.g. a Raspberry Pi with a PiCAN-M board).
+
 ## 0.114.0 — 2026-12-15
 
 - **Audio table:** **● Record audio** in its toolbar (like 📷 Take photo in Images) records a note; choose a table in the recorder to make it a row. The Show: All / Not linked buttons are gone. The columns **Len (s)** and **For** are now headed **Duration (s)** and **Table** (the CSV keeps Len and For), and **Alt** is no longer recorded (a survey's existing Audio file is updated when it's opened, with a copy of the original kept, as for any column change).

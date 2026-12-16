@@ -269,5 +269,22 @@ run('sharing', [
       await V.waitForTimeout(11500);
       if (!/spyhop\.viewer.*\(Safari on iPhone.*phone test error 106/.test(logText())) throw new Error(logText().split('\n').filter((l) => /viewer/.test(l)).slice(-3).join(' | '));
     });
+
+    await step('Entry → Follow on the Events phone (0.115): its buttons add Follow rows; Position… needs Full access', async () => {
+      await api('/api/survey/end', {}); await api('/api/survey/close', {}); await L.waitForTimeout(800);
+      const cfg = (await L.evaluate(() => fetch('/api/bootstrap').then((r) => r.json()))).config;
+      const r1 = await api('/api/config/tables', { tables: [...cfg.tables, cfg.table_presets.follows] });
+      if (!r1.ok) throw new Error('tables ' + JSON.stringify(r1));
+      await api('/api/survey/start', { name: 'PF', meta: { platform_type: 'Shipboard', platform_name: 'V' } }); await L.waitForTimeout(1500);
+      await api('/api/tab/sightings/add', { prefill: { Species: 'Fin whale' } }); await L.waitForTimeout(1500);
+      await V.goto('http://127.0.0.1:8766/'); await V.waitForTimeout(3000);
+      await V.evaluate(() => wsr.showTab('follow')); await V.waitForTimeout(800);
+      if (await V.inputValue('#follow-sig') !== '1') throw new Error('sighting ' + await V.inputValue('#follow-sig'));
+      await V.tap('.follow-btn[data-event="First blow"]'); await V.waitForTimeout(1500);
+      const rows = (await L.evaluate(() => fetch('/api/bootstrap').then((r) => r.json()))).tables.follows.rows;
+      if (rows.length !== 1 || rows[0].FEvent !== 'First blow' || rows[0].SigNo !== '1') throw new Error(JSON.stringify(rows));
+      if (!(await V.locator('#follow-position').isDisabled()) || !/Full access/.test(await V.getAttribute('#follow-position', 'title'))) throw new Error('Position… open to an Events phone');
+      await V.screenshot({ path: '/tmp/ui_follow_phone.png' });
+    });
   } },
 ]);

@@ -33,7 +33,7 @@ function instrumentDetails(c, lock, sources, ch) {
     el('select', { 'aria-label': 'Unit', class: 'tbl-fill-unit', disabled: lock || src.units.length < 2, onchange: (e) => { c.unit = e.target.value; ch(false); } },
       src.units.map((u) => el('option', { value: u, selected: (c.unit || src.unit) === u }, u))));
 }
-const PRESETS = [['other_events', 'Events'], ['photos', 'Photos'], ['follows', 'Follows'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy'], ['matching', 'Matching']];
+const PRESETS = [['other_events', 'Events'], ['photos', 'Photos'], ['follows', 'Follow'], ['drones', 'Drones'], ['acoustics', 'Acoustics'], ['casts', 'Casts'], ['blow', 'Blow'], ['poop', 'Poop'], ['biopsy', 'Biopsy'], ['matching', 'Matching']];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const BUILTINS = ['sightings', 'effort', 'events', 'recordings', 'images'];          // 0.70.3: Events and Recordings too
 const DERIVED = new Set(['events', 'recordings', 'images']);
@@ -198,23 +198,37 @@ export class TablesEditor {
     } else if (c.fill) details = instrumentDetails(c, lock, this.S.config.fill_sources, (re) => { ch(); if (re) this.render(); });
     else if (c.type === 'float') details = txt('unit', 'unit (m, kn…)', '6em');
     else if (c.type === 'derived') {
-      const kind = c.derive?.since_prev ? 'since_prev' : c.derive?.position_at ? 'position_at' : c.derive?.from_list ? 'from_list' : c.derive?.from_link ? 'from_link' : 'duration';
+      const kind = c.derive?.since_prev ? 'since_prev' : c.derive?.surfacing ? 'surfacing' : c.derive?.position_at ? 'position_at' : c.derive?.from_list ? 'from_list' : c.derive?.from_link ? 'from_link' : 'duration';
       const others = cols.filter((x) => x.type === 'time').map((x) => x.key);
       // 0.102: copied from a list of the team's own (its entry chosen in a choice column), or from a linked row
       const own = this.S.config.custom_lists || [];
       const listCols = cols.filter((x) => x.type === 'choice' && own.some((l) => l.key === x.list));
       const linkCols = cols.filter((x) => x.type === 'link');
+      const choiceCols = cols.filter((x) => x.type === 'choice');
       const pick = el('select', { disabled: lock, class: 'tbl-derive', onchange: (e) => {
         const v = e.target.value;
         c.derive = v === 'duration' ? { duration: others.slice(0, 2) } : v === 'position_at' ? { position_at: [others[0] || 'DateTime', 'lat'] }
-          : v === 'from_list' ? { from_list: [listCols[0]?.key || '', 'name'] } : v === 'from_link' ? { from_link: [linkCols[0]?.key || '', ''] } : { since_prev: [] };
+          : v === 'from_list' ? { from_list: [listCols[0]?.key || '', 'name'] } : v === 'from_link' ? { from_link: [linkCols[0]?.key || '', ''] }
+          : v === 'surfacing' ? { surfacing: ['up', choiceCols[0]?.key || '', ...linkCols.slice(0, 1).map((x) => x.key)] } : { since_prev: [] };
         ch(); this.render();
       } },
       el('option', { value: 'duration', selected: kind === 'duration' }, 'Duration between'), el('option', { value: 'since_prev', selected: kind === 'since_prev' }, 'Time since the previous row of'),
       el('option', { value: 'position_at', selected: kind === 'position_at' }, 'Platform position at the time in'),
       el('option', { value: 'from_list', selected: kind === 'from_list' }, 'Copied from the list entry in'),
-      el('option', { value: 'from_link', selected: kind === 'from_link' }, 'From the linked row of'));
-      if (kind === 'from_list' || kind === 'from_link') {
+      el('option', { value: 'from_link', selected: kind === 'from_link' }, 'From the linked row of'),
+      el('option', { value: 'surfacing', selected: kind === 'surfacing' }, 'Surfacing (blows and dives) from'));
+      if (kind === 'surfacing') {
+        // 0.115: time up / time down / blows of a follow, from its event column (first blow, blow, dive, end)
+        const sf = c.derive.surfacing;
+        details = el('span', { class: 'inline' }, pick,
+          el('select', { disabled: lock, class: 'tbl-derive-what', 'aria-label': 'What it works out', onchange: (e) => { sf[0] = e.target.value; ch(); } },
+            [['up', 'Time up'], ['down', 'Time down'], ['blows', 'Blows']].map(([v, l]) => el('option', { value: v, selected: sf[0] === v }, l))),
+          el('select', { disabled: lock, class: 'tbl-derive-src', 'aria-label': 'The event column', onchange: (e) => { sf[1] = e.target.value; ch(); } },
+            el('option', { value: '', selected: !sf[1] }, '—'), choiceCols.map((x) => el('option', { value: x.key, selected: sf[1] === x.key }, x.label || x.key))),
+          el('span', { class: 'hint' }, ' per '),
+          el('input', { type: 'text', disabled: lock, class: 'tbl-derive-group', style: 'width:10em', value: sf.slice(2).join(', '), placeholder: 'group columns, e.g. SigNo, FieldID',
+            oninput: (e) => { c.derive.surfacing = [sf[0], sf[1], ...e.target.value.split(',').map((x) => x.trim()).filter(Boolean)]; ch(); } }));
+      } else if (kind === 'from_list' || kind === 'from_link') {
         const [src, fld] = c.derive[kind];
         const sc = cols.find((x) => x.key === src);
         let fields = [];
@@ -242,7 +256,7 @@ export class TablesEditor {
         el('select', { disabled: lock, class: 'tbl-derive-which', 'aria-label': 'Latitude or longitude', onchange: (e) => { c.derive.position_at[1] = e.target.value; ch(); } },
           [['lat', 'latitude'], ['lon', 'longitude']].map(([v, l]) => el('option', { value: v, selected: c.derive.position_at[1] === v }, l))))
         : el('span', { class: 'inline' }, pick,
-          el('input', { type: 'text', disabled: lock, style: 'width:12em', value: (c.derive?.[kind] || []).join(', '), placeholder: kind === 'duration' ? 'Start, End (time columns)' : 'group columns, e.g. Follow, Animal',
+          el('input', { type: 'text', disabled: lock, style: 'width:12em', value: (c.derive?.[kind] || []).join(', '), placeholder: kind === 'duration' ? 'Start, End (time columns)' : 'group columns, e.g. SigNo, FieldID',
             oninput: (e) => { c.derive = { [kind]: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }; ch(); } }));
       }
     } else if (c.type === 'time') details = flag('now_button', 'Now button', 'An empty cell shows a Now button');

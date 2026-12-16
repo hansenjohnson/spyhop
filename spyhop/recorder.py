@@ -1846,6 +1846,16 @@ class Recorder:
                     v = str(lr.get(fld, "") or "") if lr else ""
                     if r.get(c["key"], "") != v:
                         r[c["key"]], changed = v, True
+            elif d.get("surfacing") and len(d["surfacing"]) >= 2:
+                # 0.115: a follow's surfacings: per group (sighting, Field ID), in time order, a first blow (or a
+                # blow outside a surfacing) starts one, a dive ends it, End stops the follow. Time up on the dive,
+                # time down on the first blow after a dive, the blow count on each blow and on the dive.
+                what, evc, grp = d["surfacing"][0], d["surfacing"][1], d["surfacing"][2:]
+                vals = self.surfacing_values(t.rows, evc, grp)
+                for i, r in enumerate(t.rows):
+                    v = vals[i].get(what, "")
+                    if r.get(c["key"], "") != v:
+                        r[c["key"]], changed = v, True
             elif "since_prev" in d:
                 grp = d["since_prev"]
                 last: dict = {}
@@ -1863,6 +1873,35 @@ class Recorder:
         if changed:
             self._write(t.save)
         return changed
+
+    def surfacing_values(self, rows: list[dict], evc: str, grp: list[str]) -> list[dict]:
+        """0.115: for each row, {"up", "down", "blows"} (blank where they don't apply): see derive_columns."""
+        from .tables import follow_kind
+        out = [{} for _ in rows]
+        order = sorted(((parse_time(r.get("DateTime", "")), i) for i, r in enumerate(rows)), key=lambda x: (x[0] is None, x[0] or 0, x[1]))
+        st: dict = {}                     # group → {"state": None|"up"|"down", "since": time, "blows": n}
+        for when, i in order:
+            if when is None:
+                continue
+            r = rows[i]
+            g = st.setdefault(tuple(str(r.get(k, "")).strip() for k in grp), {"state": None, "since": None, "blows": 0})
+            kind = follow_kind(r.get(evc, ""))
+            if kind == "first" or (kind == "blow" and g["state"] != "up"):
+                if g["state"] == "down" and g["since"] is not None:
+                    out[i]["down"] = self._fmt_span((when - g["since"]).total_seconds())
+                g.update(state="up", since=when, blows=1)
+                out[i]["blows"] = "1"
+            elif kind == "blow":
+                g["blows"] += 1
+                out[i]["blows"] = str(g["blows"])
+            elif kind == "dive":
+                if g["state"] == "up" and g["since"] is not None:
+                    out[i]["up"] = self._fmt_span((when - g["since"]).total_seconds())
+                    out[i]["blows"] = str(g["blows"])
+                g.update(state="down", since=when, blows=0)
+            elif kind == "end":
+                g.update(state=None, since=None, blows=0)
+        return out
 
     def _copy_from_lists(self, tab: str, row: dict, changed: set[str]):
         """0.102: columns copied from the list entry chosen in another column (a catalog's Name, Sex…): copied when

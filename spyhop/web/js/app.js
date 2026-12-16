@@ -14,6 +14,7 @@ import { Replay } from './replay.js';
 import { Reminders } from './reminders.js';
 import { VoiceUI } from './voice.js';
 import { Images } from './images.js';
+import { FollowEntry, followSpec, followGroups } from './follow.js';
 import { columnsDialog, ownColumns } from './lists_ui.js';
 import { Links, isLink } from './links.js';
 import { TablesEditor } from './tables_ui.js';
@@ -43,6 +44,7 @@ class App {
     setupViewer(this);            // 0.53: a view-only window on another device
     this.voice = new VoiceUI(this);               // 0.64 (before the layout: the Recordings toolbar uses it)
     this.images = new Images(this);               // 0.101
+    this.follow = new FollowEntry(this);          // 0.115
     this.links = new Links(this);                 // 0.65: custom tables' link cells (0.104: no Links panel)
     this.tablesEditor = new TablesEditor(this);   // 0.65: Template → Tables
     this.buildLayout();
@@ -258,6 +260,9 @@ class App {
   imagesOn() { return !!this.S?.config?.settings?.images; }      // 0.101
   // 0.86: the Entry tab (Entry → Audio: big record buttons) only when Settings → Audio says so (off by default)
   entryOn() { return this.audioOn() && !!this.S?.config?.settings?.entry_tab; }
+  // 0.115: Entry → Follow whenever the template has a Follow table (and this window may add its rows)
+  followOn() { const sp = this.S?.schema ? followSpec(this.S) : null; return !!sp && (!this.S.viewer || canEdit(this, sp.tab)); }
+  entryTabs() { return [...(this.entryOn() ? [['voice', 'Audio']] : []), ...(this.followOn() ? [['follow', 'Follow']] : [])]; }
   topTabs() { return ['sightings', 'effort', ...this.customTabs(), 'events', 'recordings', 'images']; }       // 0.101: Images     // custom (0.65), then Events and Recordings (made from the others: 0.68), after dividers
   tabGroups() {
     // 0.72: Survey, Settings, Tools, Entry. Survey holds the survey (Current: the pane called 'survey'; Saved) and
@@ -276,7 +281,7 @@ class App {
       ['config', 'Settings', [['settings', 'General'], ['basemap', 'Basemap'], ['inputs', 'Inputs'], ...(this.audioOn() ? [['voicesettings', 'Audio']] : []), ...(this.imagesOn() && !this.S?.viewer ? [['imagesettings', 'Images']] : []),
         ...(this.S?.viewer ? [] : [['sharing', 'Sharing']]), ['backups', 'Backups'], ['guide', 'Guide'], ['about', 'About']]],
       ['tools', 'Tools', [['marks', 'Waypoints'], ['overlays', 'Overlays'], ['route', 'Routes'], ['reminders', 'Reminders'], ['nmea', 'Instruments'], ['resights', 'Resights'], ['qc', 'Error check'], ['summary', 'Summary']]],
-      ...(this.entryOn() ? [['entry', 'Entry', [['voice', 'Audio']]]] : [])];          // 0.64: ways of entering data (Focal follow, Scan later)
+      ...(this.entryTabs().length ? [['entry', 'Entry', this.entryTabs()]] : [])];          // 0.64: ways of entering data (0.115: Follow)
   }
   // 0.96: Template → NARWC, once switched on (Template → Configuration → Export tools; 0.76–0.95 Tools → NARWC)
   // 0.81: only the switch (a template made for it switches it on when used), so unticking it hides the tool
@@ -828,7 +833,7 @@ class App {
       inputs: this.renderInputs, templates: this.renderTemplates, overlays: this.renderOverlays, basemap: this.renderBasemap,
       qc: this.renderQc, summary: this.renderSummaryPane, resights: () => this.resightTool.render(), reports: () => this.reportsTool.render(), narwc: () => this.narwcTool.render(), guide: this.renderGuide, about: this.renderAbout,
       route: () => this.planner.render(), reminders: () => this.reminders?.render(),
-      voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(),
+      voice: () => this.voice?.renderEntry(), voicesettings: () => this.voice?.renderSettings(), follow: () => this.follow.render(),
       imagesettings: () => this.images?.renderSettings($('#pane-imagesettings')),
       tablesconfig: () => this.tablesEditor?.render(), backups: () => this.backupsUI.render(),
       tplresights: this.renderTplResights, tplonline: this.renderTemplates }[tab];
@@ -1064,6 +1069,7 @@ class App {
         if (this.replay?.on) this.replay.check();             // 0.100: an edit can change the survey's span or its Effort
         if (this.shown('summary')) this.renderSummary();
         if (this.shown('resights') && m.tab === 'sightings') this.resightTool.render();
+        if (this.shown('follow') && (m.tab === 'sightings' || m.tab === followSpec(this.S)?.tab)) this.follow.render();   // 0.115
         this.reportsTool.onData(m.tab);
         // 0.65: link chips and Details show other tables' rows: draw the tables that show this one
         if (m.tab === 'recordings') for (const k of [...this.rowTabs(), 'events']) this.grids[k]?.render();   // 0.67.1: their ▶
@@ -2607,6 +2613,7 @@ class App {
       riwhTable ? el('p', { class: 'hint' }, riwhTotals) : null,
       imgRows.length ? el('h3', {}, 'Images by table') : null,      // 0.101
       imgRows.length ? tbl(['Table', 'Images'], imgRows) : null,
+      ...this.followSummary(tbl),                                   // 0.115
       el('h3', {}, 'Observers on watch'),
       obsRows.length ? tbl(['Observer', ...posKeys.map(([, l]) => l), 'Total'], obsRows) : el('p', { class: 'hint' }, `No observers logged on effort yet (${posKeys.map(([, l]) => l).join(' / ') || 'the watch positions'} in the Effort tab).`),
       obsRows.length ? el('p', { class: 'hint' }, `Time in each position while on effort (${ON_EFFORT.join(', ')}), from the Effort tab.`) : null,
@@ -2614,6 +2621,26 @@ class App {
       condRows.length ? tbl(['Condition', 'Whole survey', 'On effort'], condRows) : el('p', { class: 'hint' }, 'No conditions logged yet.'),
       el('h3', {}, 'Events by type'),
       Object.keys(byEv).length ? tbl(['Event', 'Count'], Object.entries(byEv).sort((a, b) => b[1] - a[1])) : el('p', { class: 'hint' }, 'No events yet.'));
+  }
+
+  // 0.115: one line per followed sighting (and Field ID): complete surfacings (first blow to dive) and dives
+  // (dive to first blow) only, so ones cut off by the start or end of a follow don't skew the means
+  followSummary(tbl) {
+    const spec = followSpec(this.S);
+    if (!spec) return [];
+    const gs = followGroups(this.S, spec).filter((g) => g.story.first != null);
+    if (!gs.length) return [];
+    const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+    const t = (x) => (x == null ? '—' : fmtDuration(x));
+    const rows = gs.sort((a, b) => a.story.first - b.story.first).map((g) => {
+      const st = g.story, sf = st.surfacings;
+      return [this.follow.sightingLabel(g.sig) + (g.fid ? ` · ${g.fid}` : ''), t((st.last - st.first) / 1000), sf.length,
+        sf.length ? avg(sf.map((x) => x.blows)).toFixed(1) : '—', t(avg(st.intervals)), t(avg(sf.map((x) => x.up))),
+        t(avg(st.dives)), st.dives.length ? t(Math.max(...st.dives)) : '—', sf.length ? `${sf.filter((x) => x.fluke).length} of ${sf.length}` : '—'];
+    });
+    return [el('h3', {}, 'Follows'),
+      el('div', { class: 'table-scroll' }, tbl(['Sighting', 'Followed', 'Surfacings', 'Blows / surfacing', 'Blow interval', 'Time up', 'Dive time', 'Longest dive', 'Fluke dives'], rows)),
+      el('p', { class: 'hint' }, `From ${spec.title}: means of complete surfacings (first blow to dive) and dives (dive to the next first blow).`)];
   }
 
   async saveSummaryHtml(format = 'html') {

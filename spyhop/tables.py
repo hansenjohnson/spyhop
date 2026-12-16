@@ -44,6 +44,26 @@ def _c(key, type="text", label=None, **kw):
 
 
 OBS = {"list": "crew"}
+# 0.115: the Follow table's events, and how a "surfacing" worked-out column reads them (by words, so renamed
+# options still work): a first blow starts a surfacing, a blow outside one starts one too, a dive ends it, End stops
+FOLLOW_EVENTS = ("First blow", "Blow", "Fluke dive", "Dive (no flukes)", "Behavior", "End")
+SURFACING_WHAT = ("up", "down", "blows")
+
+
+def follow_kind(event: str) -> str:
+    """first | blow | dive | end | "" (anything else, e.g. a behavior: no change)."""
+    e = str(event or "").strip().lower()
+    if not e:
+        return ""
+    if "first" in e and "blow" in e:
+        return "first"
+    if "blow" in e:
+        return "blow"
+    if "dive" in e or "sound" in e:
+        return "dive"
+    if e in ("end", "stop", "stopped", "lost") or e.startswith(("end ", "stop", "lost")):
+        return "end"
+    return ""
 SIG = _c("SigNo", "link", "SigNo", target="sightings", required=True, from_selection=True,
          help="The sighting (SigNo) this row belongs to. A resight counts for its original.")
 FLIGHT = _c("Flight", "link", "Flight", target="drones", from_selection=False,
@@ -60,25 +80,28 @@ PRESETS = {
             _c("ID", help="An ID for it if it has one: a tag, a station, a sample…"),
         ]},
     "follows": {
-        "key": "follows", "label": "Follows", "file": "follows", "number": {"column": "No"},
+        # 0.115: surfacing, blows and dives of a followed sighting (or of one animal of it, by Field ID); where it
+        # was is a resight in Sightings (Entry → Follow → Position…). Was a general follow table (0.65–0.114).
+        "key": "follows", "label": "Follow", "file": "follows", "number": {"column": "No"},
         "per_parent": "many per sighting",
-        "standard": {"time": True, "position": True, "heading": False, "notes": True},
+        "standard": {"time": True, "position": True, "heading": False, "notes": True, "hidden": ["PlatformLat", "PlatformLon"]},
         "columns": [
-            _c("Follow", help="Which follow (F1, F2…): rows of one follow share it.", copy_forward=True),
             SIG,
-            _c("Animal", "choice", options=["Group", "A", "B", "C", "Other"], copy_forward=True),
-            _c("FEvent", "choice", "Event", options=["Follow start", "Surface", "Blow", "Dive", "Fluke-up dive", "Behaviour",
-                                                     "Position fix", "Lost contact", "Regained", "Follow end", "Other"]),
-            _c("Behavior", "multi", list="behaviors"),
-            _c("Bearing", "float", unit="°"),
-            _c("BrgRef", "choice", "Ref", list="brgref"),
-            _c("Distance", "float", "Dist"),
-            _c("DistUnit", "choice", "Unit", list="distunit"),
-            _c("Resight", "link", target="sightings", help="The resight (in Sightings) a position fix belongs to."),
-            _c("Certainty", "choice", options=["Seen", "Probable", "Missed (inferred)"]),
+            _c("FieldID", "text", "Field ID", copy_forward=True,
+               help="Which animal of the sighting is followed (A, B, a photo-ID…), so animals of one sighting are "
+                    "timed apart; blank for the sighting as a whole."),
+            _c("FEvent", "choice", "Event", required=True, options=list(FOLLOW_EVENTS),
+               help="First blow starts a surfacing; a dive ends it; End stops the follow (a later row starts it again)."),
+            _c("Behavior", "multi", "Behaviors", list="behaviors", help="What it did (with Event Behavior, or on any row)."),
             _c("Obs", "choice", copy_forward=True, **OBS),
-            _c("SincePrev", "derived", "Since prev", derive={"since_prev": ["Follow", "Animal"]},
-               help="Time since the previous row of the same follow and animal."),
+            _c("SincePrev", "derived", "Since prev", derive={"since_prev": ["SigNo", "FieldID"]},
+               help="Time since the previous row of the same sighting and Field ID (on a blow: the blow interval)."),
+            _c("Up", "derived", "Time up", derive={"surfacing": ["up", "FEvent", "SigNo", "FieldID"]},
+               help="On a dive: how long the animal was up, from the first blow of the surfacing."),
+            _c("Down", "derived", "Time down", derive={"surfacing": ["down", "FEvent", "SigNo", "FieldID"]},
+               help="On a first blow: how long the dive before it lasted."),
+            _c("Blows", "derived", derive={"surfacing": ["blows", "FEvent", "SigNo", "FieldID"]},
+               help="The blow's number in its surfacing; on a dive, the surfacing's blows."),
         ]},
     "drones": {
         "key": "drones", "label": "Drones", "file": "drones", "number": {"column": "No"},
@@ -550,7 +573,7 @@ def clean(doc, lists: dict | None = None, event_types: list[str] | None = None) 
         # derived columns refer to columns of this table
         for d in cols:
             der = d.get("derive") or {}
-            for ref in (der.get("duration") or []) + (der.get("since_prev") or []) + (der.get("position_at") or [])[:1]:
+            for ref in (der.get("duration") or []) + (der.get("since_prev") or []) + (der.get("position_at") or [])[:1] + (der.get("surfacing") or [])[1:]:
                 if ref not in ckeys and ref not in ("DateTime",):
                     problems.append(f"{where}, column “{d['label']}”: “{ref}” isn't a column of this table.")
             for ref in (der.get("duration") or []) + (der.get("position_at") or [])[:1]:
@@ -671,6 +694,11 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
         elif "since_prev" in der:
             grp = der["since_prev"] if isinstance(der["since_prev"], list) else []
             d["derive"] = {"since_prev": [str(g) for g in grp]}
+        elif "surfacing" in der:                # 0.115: time up / time down / blows, from an event column
+            sf = [str(x).strip() for x in der["surfacing"]] if isinstance(der["surfacing"], list) else []
+            if len(sf) < 2 or sf[0] not in SURFACING_WHAT or not sf[1]:
+                problems.append(f"{cw}: say what it works out (time up, time down or blows) and which column holds the events.")
+            d["derive"] = {"surfacing": (sf + ["up", ""])[:2] if len(sf) < 2 else sf}
         elif "from_list" in der or "from_link" in der:
             # 0.102: copied from the list entry chosen in another column (when it's chosen), or from the row a link
             # column points at (kept up to date)
@@ -685,7 +713,7 @@ def _clean_col(c, ci, where, problems, lists, known_tables, ckeys, types=TYPES):
                 problems.append(f"{cw}: a position at a time needs a time column and latitude or longitude.")
             d["derive"] = {"position_at": [str(pa[0]).strip() if pa else "", pa[1] if len(pa) > 1 and pa[1] in ("lat", "lon") else "lat"]}
         else:
-            problems.append(f"{cw}: say what it works out (a duration, the time since the previous row, a position at a time, or a value copied from a list or a linked row).")
+            problems.append(f"{cw}: say what it works out (a duration, the time since the previous row, a position at a time, a surfacing's times or blows, or a value copied from a list or a linked row).")
     if c.get("fill"):                       # 0.79: an instrument reading (spyhop/fill.py)
         from . import fill as FILL
         fl, unit, prob = FILL.clean(c["fill"], c.get("unit"))

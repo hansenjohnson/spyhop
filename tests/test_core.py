@@ -3887,10 +3887,10 @@ def test_custom_tables_rows_files_and_survey_copy(tmp_path):
     with pytest.raises(ValueErrorMsg, match="single number"):
         r.edit("blow", b["RowID"], {"SigNo": "1; 2"})
     r.undo("blow")
-    # copy forward: Follow and Obs from the row before; since_prev per Follow + Animal
-    f1 = r.new_row("follows", {"Follow": "F1", "Animal": "A", "SigNo": "1"})["row"]
-    f2 = r.new_row("follows", {"Animal": "A"})["row"]
-    assert f2["Follow"] == "F1"
+    # copy forward: Field ID from the row before; since_prev per SigNo + Field ID (0.115)
+    f1 = r.new_row("follows", {"FieldID": "A", "SigNo": "1", "FEvent": "First blow"})["row"]
+    f2 = r.new_row("follows", {"SigNo": "1", "FEvent": "Blow"})["row"]
+    assert f2["FieldID"] == "A"
     r.edit("follows", f1["RowID"], {"DateTime": "11:00:00"})
     r.edit("follows", f2["RowID"], {"DateTime": "11:02:30"})
     assert r.tables["follows"].get(f2["RowID"])["SincePrev"] == "2:30"
