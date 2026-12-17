@@ -47,6 +47,8 @@ export function el(tag, attrs = {}, ...children) {
     if (c === null || c === undefined || c === false) continue;
     e.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
+  // 0.121: a textarea shows its value property, not a value attribute (Survey notes looked empty once drawn again)
+  if (tag === 'textarea' && attrs?.value !== undefined && attrs.value !== null && attrs.value !== false) e.value = String(attrs.value);
   return e;
 }
 

@@ -918,6 +918,8 @@ def test_track_break_fix(rec):
     assert res["added"] == 2
     effs = [r_["Effort"] for r_ in rec.tables["effort"].rows]
     assert effs == ["Start", "ON", "ERROR", "ON"]
+    # 0.121: numbered like Add row and Insert row (the next EffNo), not left blank
+    assert [r_["EffNo"] for r_ in rec.tables["effort"].rows] == ["1", "2", "3", "4"]
     err = rec.tables["effort"].rows[2]
     assert err["PlatformLat"] == "41.900500" and err["Visibility"] == "10+ nm"
     # one second after the last good track point (t0 + 20 s), so it sorts after it in the merged export

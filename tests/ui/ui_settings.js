@@ -161,7 +161,7 @@ run('settings', [
       if (!(await p.isChecked('#net-full'))) throw new Error('not Full');
       if (await p.locator('#net-section .net-opt .help-btn').count() !== 3) throw new Error('help buttons');
       if (!(await p.locator('#net-section > p .help-btn').count())) throw new Error('metered help');
-      if (await p.isVisible('#sf-net')) throw new Error('pill in Full');
+      if (await p.locator('#sf-net').count()) throw new Error('an Internet use pill');      // 0.121: none in the status bar
       if ((await boot()).config.settings.internet_use !== 'full') throw new Error('setting');
     });
 
@@ -174,7 +174,7 @@ run('settings', [
     await step('radar on in Full; Low data pauses it, locks radar and AIS, marks online maps “cached only”', async () => {
       await p.evaluate(() => wsr.online.setOn('us', true)); await p.waitForTimeout(300);
       await mode('low');
-      if ((await p.locator('#sf-net').innerText()).trim() !== 'Low data') throw new Error('pill');
+      if (await p.locator('#sf-net').count()) throw new Error('a Low data pill');           // 0.121
       if (await p.evaluate(() => wsr.online.isOn('us'))) throw new Error('radar still on');
       await p.evaluate(() => wsr.map.layerControl.expand()); await p.waitForTimeout(200);
       const radar = menuLabel(/radar, US/i).first();
@@ -196,10 +196,9 @@ run('settings', [
       await p.click('.modal-buttons button:has-text("Cancel")');
     });
 
-    await step('No data: pill, notes on updates, map areas, web templates; the server refuses too', async () => {
+    await step('No data: no pill (0.121); notes on updates, map areas, web templates; the server refuses too', async () => {
       await mode('none');
-      const pill = p.locator('#sf-net');
-      if ((await pill.innerText()).trim() !== 'No data' || !(await pill.evaluate((x) => x.classList.contains('net-none')))) throw new Error('pill');
+      if (await p.locator('#sf-net').count()) throw new Error('a No data pill');
       await p.evaluate(() => wsr.showTab('about')); await p.waitForTimeout(400);
       if (await p.isEnabled('#btn-check-update') || !(await p.locator('#updates-section .net-note').count())) throw new Error('updates');
       await p.evaluate(() => wsr.showTab('basemap')); await p.waitForTimeout(500);
@@ -210,13 +209,12 @@ run('settings', [
       if (r.ok !== false && !/No data/.test(JSON.stringify(r))) throw new Error(JSON.stringify(r));
     });
 
-    await step('the pill opens the setting; Full brings radar back', async () => {
-      await p.evaluate(() => wsr.showTab('summary')); await p.waitForTimeout(200);
-      await p.click('#sf-net'); await p.waitForTimeout(600);
+    await step('a note’s link opens the setting; Full brings radar back', async () => {
+      await p.evaluate(() => wsr.showTab('about')); await p.waitForTimeout(300);
+      await p.locator('#updates-section .net-note a').click(); await p.waitForTimeout(600);
       if (!(await p.locator('#pane-settings').isVisible()) || !(await p.isChecked('#net-none'))) throw new Error('not the setting');
       await p.check('#net-full'); await p.waitForTimeout(800);
       if (!(await p.evaluate(() => wsr.online.isOn('us')))) throw new Error('radar not back');
-      if (await p.isVisible('#sf-net')) throw new Error('pill in Full');
       await p.evaluate(() => wsr.online.setOn('us', false));
     });
 

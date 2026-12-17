@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.121.0 — 2026-12-16
+
+- **Fixed: Survey notes looked empty after clicking away.** They were saved, but the box showed nothing once Survey → Current was drawn again. The same went for every multi-line box Spyhop draws.
+- **Error check → Fix numbers its Effort rows:** the ERROR row (and the row after it) get the next EffNo, as Add row and Insert row do, rather than none. EffNo identifies a row (like SigNo); it isn't its place in time, so an inserted row's number can be higher than the rows after it.
+- **No Low data / No data pill** in the status bar: Internet use is in Settings → General, and what it stops says so where it matters.
+
 ## 0.120.0 — 2026-12-16
 
 - **An open checklist is a floating panel**, not a window that blocks Spyhop: the map, the tables and the tabs stay usable while you work through it, and its buttons (Crew list, Error check, Export Data…) open their part of Spyhop beside it.

@@ -558,6 +558,16 @@ run('survey', [
       if (await p.locator('#sf-checklists .ck-chip').count()) throw new Error('chip left after closing');
     });
 
+    await step('Survey notes stay in their box once saved (clicking away) and after the pane is drawn again (0.121)', async () => {
+      await p.evaluate(() => wsr.showTab('survey')); await wait(400);
+      await p.fill('#survey-notes', 'Calm day, good sightings.');
+      await p.click('#pane-survey h3 >> nth=0'); await wait(1500);
+      if (await p.inputValue('#survey-notes') !== 'Calm day, good sightings.') throw new Error(JSON.stringify(await p.inputValue('#survey-notes')));
+      await p.evaluate(() => wsr.renderSurvey()); await wait(300);
+      if (await p.inputValue('#survey-notes') !== 'Calm day, good sightings.') throw new Error('gone after drawing again');
+      if ((await boot()).survey.meta.survey_notes !== 'Calm day, good sightings.') throw new Error('not saved');
+    });
+
     if (errs.length) { console.log('page errors:', errs.slice(0, 5)); T.fails++; }
     } },
 ]);

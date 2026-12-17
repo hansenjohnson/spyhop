@@ -2807,6 +2807,8 @@ class Recorder:
                     row[c["key"]] = state_row.get(c["key"], "")
             row["Effort"] = effort
             row["DateTime"] = when.astimezone(tz).isoformat(timespec="seconds")
+            if spec.get("seq"):                          # 0.121: the next EffNo, as Add row and Insert row give
+                row[spec["seq"]] = str(t.next_seq(spec["seq"]))
             p = nearest_point(when)
             if p:
                 row["PlatformLat"], row["PlatformLon"] = p.get("PlatformLat", ""), p.get("PlatformLon", "")

@@ -363,7 +363,6 @@ class App {
       f('sf-track', 'Internal trackline (recorded while a survey is active)'),
       f('sf-effort', 'Latest effort state'),
       f('sf-viewer', 'This window is view only: data and settings are changed on the laptop running Spyhop', 'View only'),
-      f('sf-net', 'Internet use (Settings → General): click to change it'),                 // 0.74: Low data / No data
       el('div', { class: 'sf grow' }),
       f('sf-checklists', 'Checklists open on this computer: click one to open or fold it'),       // 0.120
       f('sf-version', 'Spyhop version — click for details (Settings → About)', `Spyhop ${this.S.about?.spyhop || ''}`));
@@ -381,8 +380,6 @@ class App {
     // 0.63.1: no battery percentage in the status bar (the computer shows it); the warnings stay
     $('#sf-survey').addEventListener('click', () => this.showTab('survey'));
     $('#sf-viewer').hidden = !this.S.viewer;
-    $('#sf-net').addEventListener('click', () => this.goToNetSetting());
-    this.paintNetPill();
     paintAccessPill(this);                  // 0.70: View only, or this device's name and access
     this.updateSharingStatus();
     this.updateQcStatus();
@@ -1311,17 +1308,8 @@ class App {
     this.showTab('settings');
     setTimeout(() => $('#set-internet-use')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
   }
-  paintNetPill() {
-    const p = $('#sf-net');
-    if (!p) return;
-    const m = this.netMode();
-    p.hidden = m === 'full';
-    p.textContent = this.netLabel();
-    p.classList.toggle('net-none', m === 'none');
-  }
   // the mode changed (here or in another window): everything that depends on it follows
   applyNet() {
-    this.paintNetPill();
     this.online?.applyNet();
     this.map?.layerControl?._update?.();
     if (this.utilTab && this.utilTab !== 'settings') this.renderPane(this.utilTab);     // (Settings shows the radios already)
