@@ -189,6 +189,11 @@ table.grid td[data-key="ResightOf"] { white-space: nowrap; color: #6b4700; }
 table.grid td[data-key="ResightOf"].dangling { color: var(--alert); text-decoration: line-through; }
 table.grid tr.selrow td { background: var(--sel); }
 table.grid tr.selrow td.rownum { color: var(--text); font-weight: 700; }
+/* 0.122: Audio's and Images' ⓘ opens the row's panel (a click on the row only selects it) */
+table.grid td.rownum .row-inspect { border: 0; background: none; color: var(--accent, #2a7ae2); cursor: pointer; padding: 0 0 0 .25em; font-size: 1em; line-height: 1; }
+table.grid td.rownum:has(.row-inspect) { white-space: nowrap; }
+table.grid td.rownum .row-inspect:hover { filter: brightness(1.3); }
+@media (pointer: coarse) { table.grid td.rownum .row-inspect { padding: .2em .1em .2em .45em; font-size: 1.15em; } }
 table.grid td.sel { outline: 2px solid var(--sel-cell); outline-offset: -2px; }
 /* Error check → Show: the row flashes so it's easy to find */
 @keyframes rowflash { 0%, 40% { background: #ffd54f; } 100% { background: var(--sel); } }

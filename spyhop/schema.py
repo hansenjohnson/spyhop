@@ -214,9 +214,9 @@ TABS = {
             col("PlatformLon", "lon", "PlatformLon", readonly=True, help="Platform longitude at the press."),
             col("Len", "float", "Duration (s)", readonly=True, width=70, help="How long the recording is, in seconds (without the pre-roll)."),
             col("Obs", "choice", "Obs", list="crew", width=70, help="Who spoke. List: Template → Dropdowns → Crew."),
-            col("For", "choice", "Table", list="rec_for", readonly=True, width=75, help="The table it was recorded for: a Sighting, Effort or Event row, or a Note only (no row)."),
+            col("For", "choice", "Table", list="rec_for", readonly=True, hidden=True, width=75, help="The table it was recorded for: a Sighting, Effort or Event row, or a Note only (no row)."),     # 0.122: not shown (Link says it)
             col("Status", "text", "Status", readonly=True, width=80, help="recording · saved (not transcribed) · waiting / transcribing · filled (values in its row to check) · checked · transcribed (a note, or no row) · no-speech · note (no row) · no-row (its row was deleted) · failed (see Notes)."),
-            col("Row", "text", "Row", readonly=True, width=110, help="The row it made (e.g. Sighting 12). Select the recording to go to it."),
+            {**col("Row", "text", "Link", width=110, help="The row it's linked to (e.g. Sighting 12, biopsy_3): type or pick another, or clear it. Its ⓘ panel goes to the row."), "row_link": True},     # 0.122: Link, edited in the cell
             col("LinkedTab", "text", "LinkedTab", hidden=True, readonly=True),
             col("LinkedRowID", "text", "LinkedRowID", hidden=True, readonly=True),
             col("File", "text", "File", readonly=True, width=200, help="The audio file, in the survey folder's audio folder."),
@@ -242,7 +242,7 @@ TABS = {
             col("DateTime", "datetime", "Time", auto=True, readonly=True,
                 help="When the image was taken: the laptop's clock when it arrived from a camera (or when it was taken, for one sent later), or the image's own time for a file added."),
             col("File", "text", "Image", readonly=True, width=74, help="The image (select the row for a larger view). Its file is in the survey folder's images folder."),
-            col("Row", "text", "Row", readonly=True, width=120, help="The row it shows (e.g. biopsy_3): select the image, then Change link… in its panel."),
+            {**col("Row", "text", "Link", width=120, help="The row it shows (e.g. Sighting 12, biopsy_3): type or pick another, or clear it."), "row_link": True},     # 0.122: Link, edited in the cell
             col("Sighting", "text", "Sighting", readonly=True, width=80, help="The sighting its row links to, if any (through the row's own links)."),
             col("Caption", "text", "Caption", width=200, help="What the image shows."),
             col("TakenBy", "choice", "Taken by", list="crew", width=90, help="Who took it. List: Template → Dropdowns → Crew."),
@@ -256,7 +256,7 @@ TABS = {
             {**col("Camera", "text", "Camera", readonly=True, width=120, help="The camera or phone (EXIF make and model)."), "hidden_by_default": True},
             col("Status", "text", "Status", readonly=True, width=110, help="ok · no row (not linked, or its row was deleted) · time from file date (the file had no capture time)."),
             col("Notes", "text", "Notes", width=200, help="Free-text notes."),
-            col("Map", "bool", "Map", default="1", width=40, help=MAP_HELP),
+            col("Map", "bool", "Map", default="0", width=40, help=MAP_HELP + " Off to start with for images: tick it to show the image on the map (its Images layer comes on)."),
             col("LinkedTab", "text", "LinkedTab", hidden=True, readonly=True),
             col("LinkedRowID", "text", "LinkedRowID", hidden=True, readonly=True),
             col("ClientID", "text", "ClientID", hidden=True, readonly=True),

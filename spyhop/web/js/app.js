@@ -1002,8 +1002,14 @@ class App {
   onRowSelected(tab, id) {
     this.map?.focusRow(tab, id);
     if (tab === 'sightings') this.updateResightButton();
-    if (tab === 'recordings') this.voice?.showRecording(id);           // 0.64: its panel
-    if (tab === 'images') this.images?.show(id);                       // 0.101: its panel
+    // 0.122: a panel that's open follows the selection; it opens only from the row's ⓘ (openPanel)
+    if (tab === 'recordings' && $('#rec-panel')) this.voice?.showRecording(id);           // 0.64: its panel
+    if (tab === 'images' && $('#img-panel')) this.images?.show(id);                       // 0.101: its panel
+  }
+
+  openPanel(tab, id) {
+    if (tab === 'recordings') this.voice?.showRecording(id);
+    if (tab === 'images') this.images?.show(id);
   }
 
   // Description of the selected column, shown in the bottom bar.
@@ -1084,7 +1090,7 @@ class App {
         if (m.tab === 'recordings') for (const k of [...this.rowTabs(), 'events']) this.grids[k]?.render();   // 0.67.1: their ▶
         if (m.tab === 'images') {                             // 0.101: their 📷, the image's panel
           for (const k of this.rowTabs()) this.grids[k]?.render();
-          this.images?.show(this.grids.images?.sel?.id);
+          if ($('#img-panel')) this.images?.show(this.grids.images?.sel?.id);     // 0.122: only a panel that's open
         }
         if (this.customTabs().length) {
           const show = this.S.schema.tabs[m.tab]?.custom ? this.customTabs().filter((k) => k !== m.tab) : m.tab === 'sightings' ? this.customTabs() : [];

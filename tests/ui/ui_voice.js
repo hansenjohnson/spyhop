@@ -54,6 +54,8 @@ run('voice', [
       if (!(await p.locator('#pane-sightings .voice-play').count())) throw new Error('no ▶');
       await p.evaluate(() => wsr.showTab('recordings')); await p.waitForTimeout(500);
       await p.click('#pane-recordings tbody tr:first-child td[data-key=Status]'); await p.waitForTimeout(800);
+      if (await p.locator('#rec-panel').count()) throw new Error('a click opened the panel (0.122: its ⓘ does)');
+      await p.click('#pane-recordings tbody tr:first-child .row-inspect'); await p.waitForTimeout(800);
       if (!(await p.locator('#rec-panel audio').count())) throw new Error('no audio in the panel');
       const src = await p.locator('#rec-panel audio').getAttribute('src');
       if ((await p.evaluate((u) => fetch(u).then((r) => r.status), src)) !== 200) throw new Error('audio not served');
@@ -63,7 +65,7 @@ run('voice', [
 
     await step('deleting the recording unlinks its row (the row stays)', async () => {
       await p.evaluate(() => wsr.showTab('recordings')); await p.waitForTimeout(400);
-      await p.click('#pane-recordings tbody tr:first-child td[data-key=Status]'); await p.waitForTimeout(500);
+      await p.click('#pane-recordings tbody tr:first-child .row-inspect'); await p.waitForTimeout(500);
       await p.click('#rec-delete'); await p.waitForTimeout(400);
       await p.locator('.modal-buttons button.primary, .modal-buttons button:has-text("Delete")').first().click(); await p.waitForTimeout(1200);
       const t = (await boot()).tables;
@@ -71,11 +73,11 @@ run('voice', [
       if (t.sightings.rows.length !== 1 || /rec=/.test(t.sightings.rows[0].Voice || '')) throw new Error(JSON.stringify(t.sightings.rows));
     });
 
-    await step('the Audio table (0.114): ● Record audio (no Show filter) records a note; Duration (s) and Table, no Alt', async () => {
+    await step('the Audio table (0.114, 0.122): ● Record audio (no Show filter) records a note; Duration (s) and Link, no Alt or Table', async () => {
       await p.evaluate(() => wsr.showTab('recordings')); await p.waitForTimeout(400);
       if (await p.locator('#pane-recordings .rec-filter').count()) throw new Error('Show filter still there');
       const heads = (await p.locator('#pane-recordings thead th').allTextContents()).map((x) => x.trim());
-      if (!heads.includes('Duration (s)') || !heads.includes('Table') || heads.includes('Alt') || heads.includes('For') || heads.includes('Len (s)')) throw new Error(heads.join('|'));
+      if (!heads.includes('Duration (s)') || !heads.includes('Link') || heads.includes('Table') || heads.includes('Row') || heads.includes('Alt') || heads.includes('For') || heads.includes('Len (s)')) throw new Error(heads.join('|'));
       if (!/Record audio/.test(await p.textContent('#rec-note'))) throw new Error(await p.textContent('#rec-note'));
       await p.click('#rec-note'); await p.waitForTimeout(1200);
       if (!/Stop/.test(await p.textContent('#rec-note'))) throw new Error('not recording: ' + await p.textContent('#rec-note'));
@@ -143,7 +145,7 @@ run('voice', [
       if (st.current?.recno !== 1 || (await rows('sightings')).length !== n) throw new Error(JSON.stringify(st.current));
       await p.click('#voice-rec button:has-text("Stop and save")'); await p.waitForTimeout(1500);
       await p.evaluate(() => wsr.showTab('recordings')); await p.waitForTimeout(300);
-      await p.click('#pane-recordings tbody tr td[data-key=RecNo]'); await p.waitForTimeout(500);
+      await p.click('#pane-recordings tbody tr .row-inspect'); await p.waitForTimeout(500);
       await p.click('#rec-again'); await p.waitForTimeout(300);
       await p.click('.modal-buttons button:has-text("Record again")'); await p.waitForTimeout(1500);
       const st2 = (await api('/api/voice/status')).voice;

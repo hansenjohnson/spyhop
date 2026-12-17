@@ -6,6 +6,14 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.122.0 — 2026-12-17
+
+- **Images on the map:** an image's **Map** tick now shows it. Map is off for a new image; tick it, and the image shows on the map (the Images layer comes on).
+- **Link, edited in its cell:** Audio's and Images' **Row** column is now **Link**. Edit it like any cell: pick a row from the list, type its name (Sighting 12, biopsy_3, or a sighting's number), or clear it to unlink. A device links only to rows of the tables it may edit.
+- **Audio table:** the **Table** column (For) is no longer shown (Link says it). A template saved before 0.114 no longer shows the old **Alt** column. To get the new headings (Duration (s), Link) in a template that saved the old ones, press Template → Tables → Audio (and Images) → **Restore defaults**.
+- **Panels open from ⓘ:** a click on an Audio or Images row only selects it. The **ⓘ** by its number opens its panel, which then follows the row you select.
+- **No "Entries without a code" warning:** it was wrong for lists whose entries are their own codes (the whale catalog), and an export that needs codes says what it left out.
+
 ## 0.121.0 — 2026-12-16
 
 - **Fixed: Survey notes looked empty after clicking away.** They were saved, but the box showed nothing once Survey → Current was drawn again. The same went for every multi-line box Spyhop draws.

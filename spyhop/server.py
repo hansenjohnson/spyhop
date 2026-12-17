@@ -888,6 +888,13 @@ class App:
     async def tab_edit(self, request):
         tab = request.match_info["tab"]
         body = await request.json()
+        ups = body.get("updates") or {}
+        if tab in ("recordings", "images") and "Row" in ups:          # 0.122: a device links only to rows it may edit
+            _, tabs = self._image_device(request)
+            link = self.rec.resolve_link(ups["Row"])
+            if link and tabs is not None and link[0] not in tabs:
+                title = schema.TABS.get(link[0], {}).get("title", link[0])
+                raise ValueErrorMsg(f"This device can't link to {title} rows (its access is set in Settings → Sharing on the laptop).")
         return json_ok(self.rec.edit(tab, body["id"], body.get("updates", {}), relink=bool(body.get("relink"))))
 
     async def tab_delete(self, request):

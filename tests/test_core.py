@@ -5134,11 +5134,9 @@ def test_refs_veshdg_yesno_merged_and_codes(tmp_path):
     hdr, _ = r.merged_rows()
     # (0.89: PlatformLat/PlatformLon are the vessel's position on each row; the station position isn't there)
     assert "SurveyNotes" not in hdr and hdr.count("PlatformLat") == 1 and hdr.count("VesHdg") == 1
-    # Entries without a code: Other has none in the default species and behaviors lists
+    # 0.122: no "Entries without a code" check (a catalog's whale IDs have no codes)
     o = r.new_row("sightings", {"Species": "Other", "Count": "1", "Behaviors": "Travel; Other"})["row"]
-    got = [(i["column"], i["level"]) for i in qc.run_qc(r)["issues"] if i["check"] == "Entries without a code" and i["row_id"] == o["RowID"]]
-    assert ("Species", "warning") in got and ("Behaviors", "warning") not in got      # 0.89: not for Behaviors
-    assert not [i for i in qc.run_qc(r)["issues"] if i["check"] == "Entries without a code" and i["row_id"] == s["RowID"]]
+    assert not [i for i in qc.run_qc(r)["issues"] if i["check"] == "Entries without a code"]
     # no duplicate check for events
     p1 = r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1"})["row"]
     r.new_row("photos", {"SigNo": s["SightNo"], "Camera": "Camera 1"})

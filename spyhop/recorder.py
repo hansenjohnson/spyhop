@@ -2055,6 +2055,44 @@ class Recorder:
         n, pre = row.get(spec.get('seq') or '', ''), spec.get('prefix', '')
         return f"{pre}{n}" if pre and n else f"{spec.get('title', tab)} {n}".strip()      # 0.94: drones_3
 
+    def resolve_link(self, text: str) -> tuple[str, str] | None:
+        """0.122: the row a Link cell names (Sighting 12, biopsy_3, Effort 14:02:11, or a sighting's bare SigNo), as
+        (table, RowID); None for a blank cell. ValueErrorMsg when no row has that name."""
+        want = re.sub(r"\s+", " ", str(text or "")).strip()
+        if not want:
+            return None
+        low = want.lower()
+        if want.isdigit():
+            low = f"sighting {want}"
+        for tab in schema.voice_tabs():
+            t = self.tables.get(tab)
+            for r in (t.rows if t else []):
+                if self.row_label(tab, r).lower() == low:
+                    return tab, r["RowID"]
+        raise ValueErrorMsg(f"No row is called “{want}”: pick one from the list (Sighting 12, biopsy_3…), or clear the cell.")
+
+    def set_link(self, tab: str, row_id: str, text: str) -> dict:
+        """0.122: an Audio or Images row's Link typed or picked in its cell: the row it's linked to (blank: none).
+        Kept with the row (not an undo step, as Change link… was)."""
+        link = self.resolve_link(text)
+        if tab == "images":
+            from . import images
+            return images.relink(self, row_id, *(link or ("", "")))
+        t = self.table("recordings")
+        try:
+            r = t.get(str(row_id))
+        except KeyError:
+            raise ValueErrorMsg("That recording isn't in the table.") from None
+        r["LinkedTab"], r["LinkedRowID"] = link or ("", "")
+        if link is None:
+            r["Row"] = ""
+            if r.get("Status") == "no-row":
+                r["Status"] = "transcribed" if r.get("Transcript") else "saved"
+        self._write(t.save)
+        self.voice_links()
+        self.emit_tab("recordings")
+        return r
+
     def voice_links(self):
         """Keep each recording's Row and Status in step with its row: deleted (or undone) → no-row; back → saved."""
         t = self.tables.get("recordings")
@@ -2501,6 +2539,11 @@ class Recorder:
         if tab == "events":
             tab, row_id, updates = self._event_source(row_id, updates)
         self._require_survey(tab)
+        if tab in ("recordings", "images") and "Row" in updates:      # 0.122: Link, typed or picked in its cell
+            updates = dict(updates)
+            res = self.set_link(tab, row_id, updates.pop("Row"))
+            if not updates:
+                return {"row": res, "warnings": []}
         t = self.table(tab)
         try:
             row = dict(t.get(row_id))

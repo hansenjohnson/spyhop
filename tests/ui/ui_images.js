@@ -83,11 +83,15 @@ run('images', [
       await api('/api/tab/images/delete', { id: r.RowID }); await p.waitForTimeout(600);
     });
 
-    await step('the Images table: a thumbnail; its panel; full size with Esc to close', async () => {
+    await step('the Images table: a thumbnail; a click only selects (0.122); ⓘ opens its panel; full size with Esc to close', async () => {
       await p.evaluate(() => wsr.showTab('images')); await p.waitForTimeout(600);
       const w = await p.locator('#pane-images img.img-thumb').evaluate((i) => i.complete && i.naturalWidth);
       if (!(w > 0)) throw new Error('thumbnail not loaded');
+      const heads = (await p.locator('#pane-images thead th').allTextContents()).map((x) => x.trim());
+      if (!heads.includes('Link') || heads.includes('Row')) throw new Error(heads.join('|'));
       await p.click('#pane-images tbody tr:first-child td[data-key=Caption]'); await p.waitForTimeout(600);
+      if (await p.locator('#img-panel').count()) throw new Error('a click opened the panel');
+      await p.click('#pane-images tbody tr:first-child .row-inspect'); await p.waitForTimeout(600);
       if (!await p.locator('#img-panel').isVisible()) throw new Error('no panel');
       if (!/Go to Sighting 1/.test(await p.textContent('#img-goto'))) throw new Error(await p.textContent('#img-goto'));
       await p.click('#img-open'); await p.waitForTimeout(500);
@@ -110,6 +114,22 @@ run('images', [
       if (r.Row !== 'Sighting 1') throw new Error(JSON.stringify(r));
     });
 
+    await step('Link edited in its cell (0.122): pick from the list, type a name, clear it', async () => {
+      await p.click('#img-panel button[title=Close]').catch(() => {}); await p.waitForTimeout(300);
+      const cell = '#pane-images tbody tr:first-child td[data-key=Row]';
+      await p.dblclick(cell); await p.waitForSelector('.dropdown .dd-item');
+      const names = await p.locator('.dropdown .dd-item').evaluateAll((l) => l.map((x) => x.dataset.name));
+      if (!names.includes('Sighting 1') || !names.includes('')) throw new Error(names.join('|'));
+      await p.locator('.dropdown .dd-item[data-name=""]').click(); await p.waitForTimeout(800);
+      let r = (await api('/api/bootstrap')).tables.images.rows[0];
+      if (r.Row !== '' || r.LinkedTab !== '') throw new Error(JSON.stringify(r));
+      await p.click(cell); await p.keyboard.type('sighting 1'); await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+      r = (await api('/api/bootstrap')).tables.images.rows[0];
+      if (r.Row !== 'Sighting 1' || r.LinkedTab !== 'sightings') throw new Error(JSON.stringify(r));
+      if (await p.locator('#img-panel').count()) throw new Error('editing opened the panel');
+      await p.keyboard.press('Escape');
+    });
+
     await step('Add files…: an image file takes its EXIF time; Delete and Undo', async () => {
       const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#img-add')]);
       await fc.setFiles(PLAIN);
@@ -117,7 +137,7 @@ run('images', [
       const rows = await waitRows(api, 2);
       if (rows[1].TimeFrom !== 'file' || rows[1].Status !== 'time from file date') throw new Error(JSON.stringify(rows[1]));
       await p.waitForTimeout(500);
-      await p.click('#pane-images tbody tr:nth-child(2) td[data-key=Caption]'); await p.waitForTimeout(300);
+      await p.click('#pane-images tbody tr:nth-child(2) .row-inspect'); await p.waitForTimeout(300);
       await p.click('#img-delete'); await p.click('.modal-buttons button:has-text("Delete")'); await p.waitForTimeout(800);
       if ((await api('/api/bootstrap')).tables.images.rows.length !== 1) throw new Error('not deleted');
       await p.click('#undo-images'); await p.waitForTimeout(800);
@@ -127,11 +147,16 @@ run('images', [
       if (st !== 200) throw new Error('file not back: ' + st);
     });
 
-    await step('the map’s Images layer (off to start with), Settings → Images, the Summary', async () => {
+    await step('the map (0.122): Map off for new images; ticking it shows the image (its layer comes on); Settings → Images, the Summary', async () => {
       const on = await p.evaluate(() => wsr.map.map.hasLayer(wsr.map.markerLayers.images));
       if (on) throw new Error('Images layer on');
-      await p.evaluate(() => wsr.map.map.addLayer(wsr.map.markerLayers.images)); await p.waitForTimeout(300);
-      if ((await p.locator('.img-marker').count()) < 1) throw new Error('no camera pins');
+      const rows = (await api('/api/bootstrap')).tables.images.rows;
+      if (rows.some((r) => r.Map !== '0')) throw new Error('Map ticked: ' + rows.map((r) => r.Map));
+      await p.evaluate(() => wsr.showTab('images')); await p.waitForTimeout(400);
+      await p.click('#pane-images tbody tr:first-child td[data-key=Map]'); await p.keyboard.press('Space'); await p.waitForTimeout(1000);
+      if ((await api('/api/bootstrap')).tables.images.rows[0].Map !== '1') throw new Error('Map not ticked');
+      if (!await p.evaluate(() => wsr.map.map.hasLayer(wsr.map.markerLayers.images))) throw new Error('layer not on');
+      if ((await p.locator('.img-marker').count()) !== 1) throw new Error('camera pins: ' + await p.locator('.img-marker').count());
       await p.evaluate(() => wsr.showTab('imagesettings')); await p.waitForTimeout(800);
       if (!/2 images in this survey/.test(await p.textContent('#img-disk'))) throw new Error(await p.textContent('#img-disk'));
       await p.check('input[name=img-size][value=medium]'); await p.waitForTimeout(600);

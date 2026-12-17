@@ -376,6 +376,8 @@ def clean_builtin(t: dict, lists, problems: list[str]) -> dict:
                 d["copy"] = bool(c["copy"])         # 0.84: Copy forward changed from its default
             if "hidden_by_default" in c and bool(c["hidden_by_default"]) != bool(sb.get("hidden_by_default")):
                 d["hidden_by_default"] = bool(c["hidden_by_default"])     # 0.97: Hidden changed from its default
+        elif tab in ("recordings", "images") and not c.get("type"):
+            continue                # 0.122: a built-in column Spyhop no longer shows (Audio's Alt, For), from an older template
         elif k in FIXED_COLS:
             problems.append(f"{where}: “{k}” is one of Spyhop's own columns and can't be changed.")
             continue

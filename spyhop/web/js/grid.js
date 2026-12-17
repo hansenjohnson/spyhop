@@ -260,6 +260,24 @@ export class Grid {
   row(id) { return this.rows.find((r) => r.RowID === id); }
   get custom() { return !!this.spec?.custom; }          // 0.65: a template's own table
 
+  // 0.122: the rows an Audio or Images row can be linked to (named as the server names them: Sighting 12, Effort
+  // 14:02:11, biopsy_3), newest first, of the tables this window may edit; blank unlinks it
+  rowLinkItems() {
+    const S = this.app.S, out = [{ name: '', extra: 'No row (unlinked)', group: 'None' }];
+    for (const tab of this.app.rowTabs()) {
+      if (!this.app.canEdit(tab)) continue;
+      const spec = S.schema.tabs[tab] || {};
+      for (const r of [...(S.tables[tab]?.rows || [])].reverse()) {
+        const n = r[spec.seq] ?? '';
+        const name = tab === 'sightings' ? `Sighting ${r.SightNo ?? ''}` : tab === 'effort' ? `Effort ${(r.DateTime || '').slice(11, 19)}`
+          : spec.prefix && n ? `${spec.prefix}${n}` : `${spec.title || tab} ${n}`.trim();
+        const t = timeParts(r.DateTime, this.app.clock());
+        out.push({ name, extra: [t ? t.time.slice(0, 5) : '', tab === 'sightings' ? r.Species : tab === 'effort' ? r.Effort : spec.title].filter(Boolean).join(' · '), group: spec.title || tab });
+      }
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------- display
   listInfo(name) {
     const S = this.app.S;
@@ -358,7 +376,11 @@ export class Grid {
       const re = rs?.isResight(r);
       const cls = [this.sel?.id === r.RowID ? 'selrow' : '', re ? 'resight' : '', re && nested ? 'nested' : '', this.rowTint(r, i, rs)].filter(Boolean).join(' ');
       const tr = el('tr', { 'data-id': r.RowID, class: cls || null });
-      const num = el('td', { class: numCls, title: 'Select row' }, i + 1);
+      const num = el('td', { class: numCls, title: 'Select row' }, i + 1,
+        // 0.122: Audio's and Images' panel opens from its ⓘ, not on every click (browsing and editing stay quick)
+        this.tab === 'recordings' || this.tab === 'images' ? el('button', { type: 'button', class: 'row-inspect', 'aria-label': 'Open its panel',
+          title: this.tab === 'images' ? 'Open the image’s panel (larger image, go to its row, download, delete)' : 'Open the recording’s panel (play it, its transcript, go to its row, delete)',
+          onmousedown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); this.select(r.RowID, this.sel?.key); this.app.openPanel(this.tab, r.RowID); } }, 'ⓘ') : null);
       const rowHit = qc?.get(`${r.RowID}|#`);
       if (rowHit) mark(num, rowHit);
       if (r.Voice && /rec=\d+/.test(r.Voice) && !this.app.S.viewer && this.app.voice?.hasRecording(/rec=(\d+)/.exec(r.Voice)[1])) {      // 0.64: made by a recording: ▶ plays it
@@ -624,6 +646,7 @@ export class Grid {
     if (initial === undefined) input.select();
     if (col.type === 'choice') this.openDropdown(col, input.value, initial === undefined);
     else if (col.type === 'link' && this.app.links) this.openDropdown(col, input.value, initial === undefined, this.app.links.items(col, r));   // 0.65
+    else if (col.row_link) this.openDropdown(col, input.value, initial === undefined, this.rowLinkItems());       // 0.122: Audio's and Images' Link
     // a clock bearing (Ref C): pick 1–12 o'clock from a list (or type it)
     else if (clock) this.openDropdown(col, input.value, initial === undefined, CLOCK_ITEMS, { pick: false });
     input.addEventListener('keydown', (e) => this.onEditKey(e));

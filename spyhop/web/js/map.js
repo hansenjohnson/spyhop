@@ -1203,12 +1203,20 @@ export class MapView {
   // 0.101: a camera pin at each image, its thumbnail in the popup
   drawImages(layer) {
     const rows = this.app.S.tables.images?.rows || [];
+    // 0.122: Map is off for a new image; ticking it shows the image on the map, so the Images layer comes on
+    const mapped = rows.filter((r) => r.Map === '1').length;
+    if (this._imgMapped !== undefined && mapped > this._imgMapped && !this.map.hasLayer(layer) && this.replayAt == null) {
+      layer.addTo(this.map);
+      this.saveOverlayState();
+      this.layerControl?._update?.();
+    }
+    this._imgMapped = mapped;
     const c = '#6a4c93';
     const html = `<svg width="20" height="18" viewBox="0 0 20 18"><rect x="1" y="4" width="18" height="13" rx="3" fill="#fff" stroke="${c}" stroke-width="1.5"/>`
       + `<path d="M6.5 4l1.5-2.5h4L13.5 4" fill="${c}"/><circle cx="10" cy="10.5" r="3.6" fill="none" stroke="${c}" stroke-width="1.6"/></svg>`;
     for (const r of rows) {
       const lat = parseFloat(r.PlatformLat), lon = parseFloat(r.PlatformLon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon) || r.Map === '0' || !this.shownAt(r.DateTime)) continue;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || r.Map !== '1' || !this.shownAt(r.DateTime)) continue;
       const m = L.marker([lat, lon], { icon: L.divIcon({ className: 'img-marker', iconSize: [20, 18], iconAnchor: [10, 9], html }),
         title: `Image ${r.ImageNo}${r.Row ? ` · ${r.Row}` : ''}`, riseOnHover: true, opacity: this.isOld(r.DateTime) ? 0.4 : 1 }).addTo(layer);
       m.bindPopup(() => {

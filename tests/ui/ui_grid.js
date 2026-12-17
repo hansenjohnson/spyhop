@@ -633,10 +633,10 @@ run('grid', [
       if (JSON.stringify(st) !== '[[false,true],[false,true]]') throw new Error(JSON.stringify(st));
     });
 
-    await step('Error check: Entries without a code (Other), no duplicate events', async () => {
+    await step('Error check: no Entries without a code (0.122: removed), no duplicate events', async () => {
       await api('/api/tab/sightings/add', { prefill: { Species: 'Other', Count: '1' } }); await wait(400);
       const issues = (await api('/api/qc', {})).report.issues;
-      if (!issues.some((i) => i.check === 'Entries without a code' && i.column === 'Species')) throw new Error(issues.map((i) => i.check).join(', '));
+      if (issues.some((i) => i.check === 'Entries without a code')) throw new Error('Entries without a code is back');
       if (issues.some((i) => i.check === 'No duplicate records' && i.tab !== 'sightings')) throw new Error('an event duplicate');
     });
 

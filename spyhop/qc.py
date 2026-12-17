@@ -325,12 +325,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                                 tab, r, c["key"], name)
                         # 0.84: Other is no longer flagged by a check of its own (0.40–0.83): a team that wants it
                         # flagged writes a rule (e.g. Species is not Other)
-                        # 0.88: an entry with no code, in a list whose other entries have codes (an export writes the code)
-                        # 0.89: not for several-choice columns (Behaviors): an export leaves an entry with no code out
-                        elif c["type"] == "choice" and x and x in (coded := _coded(rec, c["list"])) and not coded[x]:
-                            add("warning", "Entries without a code",
-                                f"{c['label']} “{x}” has no code in Template → Dropdowns → {_list_title(rec, c['list'])}: an export "
-                                "that writes codes leaves it blank. Give the entry a code, or correct the row.", tab, r, c["key"], name)
+                        # 0.88–0.121: Entries without a code (a warning) removed in 0.122 at the user's request: wrong for
+                        # lists whose label is their code (the whale catalog); an export that needs codes says what it left out
                 elif c["type"] in ("lat", "lon"):
                     n = _num(v)
                     lim = 90 if c["type"] == "lat" else 180
@@ -767,7 +763,6 @@ def run_qc(rec, data: tuple | None = None) -> dict:
 
     # ---- rules (0.52: Template → Rules, the template's rules.csv)
     run_rules(rec, add, lab, {"sightings": S, "effort": E, "events": V, **X})      # 0.71: and the template's tables
-    rec.__dict__.pop("_qc_coded", None)
     narwc_on = run_narwc(rec, add, lab, S, E)                                        # 0.77: the NARWC format's checks
 
     order = {"error": 0, "warning": 1, "info": 2}
@@ -807,21 +802,7 @@ def run_rules(rec, add, lab, tables: dict) -> int:
     return n
 
 
-def _coded(rec, name: str) -> dict:
-    """0.88: {entry: its code} for a list that has codes (at least one entry with one), else {}."""
-    cache = rec.__dict__.setdefault("_qc_coded", {})
-    if name not in cache:
-        rows = (getattr(rec.cfg, "lists", {}) or {}).get(name) or []
-        cache[name] = {r["name"]: (r.get("code") or "").strip() for r in rows} if any((r.get("code") or "").strip() for r in rows) else {}
-    return cache[name]
 
-
-LIST_TITLES = {"event_types": "Events", "sea_state": "Sea state", "count_precision": "Count precision",
-               "id_reliability": "ID reliability"}
-
-
-def _list_title(rec, name: str) -> str:
-    return LIST_TITLES.get(name) or name.replace("_", " ").capitalize()
 
 
 def run_narwc(rec, add, lab, S, E) -> bool:
@@ -879,7 +860,6 @@ CHECKS = [
      "Effort's Start and End rows: time and position only). Events: the time, position and type."),
     ("Now times filled", "A time column with a Now button (a drone's recovery, a drifter's pick-up…) still blank: it may not have been pressed yet."),
     ("Values from the lists", "Choices are in their lists (species, crew, behaviors, event types, sea state…)."),
-    ("Entries without a code", "One-choice values (Species, Effort…; not Behaviors) of a list that has codes whose entry has none (an export that writes codes, e.g. the NARWC export, leaves them blank): give the entry a code in Template → Dropdowns."),
     ("Valid numbers, positions and times", "Numbers are numbers, positions are on the globe, times can be read."),
     ("Effort starts with Start / Survey ended", "The first Effort row is Start; the survey has an End row."),
     ("Times within the survey", "Nothing is timed before Start, after End, or in the future; rows are in time order."),

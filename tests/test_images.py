@@ -214,3 +214,39 @@ def test_image_time_inside_an_active_survey_is_not_flagged(rec):
     rec.end_survey()
     rec.tables["images"].rows[0]["DateTime"] = (rec.now() + timedelta(hours=1)).isoformat(timespec="seconds")
     assert "outside the survey" in json.dumps(qc.run_qc(rec), default=str)
+
+
+def test_link_edited_in_its_cell(rec):
+    """0.122: an image's or a recording's Link typed in its cell (Sighting 2, a bare SigNo, blank: unlinked)."""
+    s1 = rec.new_row("sightings", {"Species": "Fin whale"})["row"]
+    s2 = rec.new_row("sightings", {"Species": "Sei whale"})["row"]
+    r = _add(rec, link_tab="sightings", link_row=s1["RowID"])["row"]
+    assert r["Map"] == "0"                                       # off to start with
+    rec.edit("images", r["RowID"], {"Row": "sighting  2"})
+    got = rec.tables["images"].rows[0]
+    assert (got["LinkedTab"], got["LinkedRowID"], got["Row"]) == ("sightings", s2["RowID"], "Sighting 2")
+    rec.edit("images", r["RowID"], {"Row": "1", "Caption": "fluke"})
+    got = rec.tables["images"].rows[0]
+    assert got["Row"] == "Sighting 1" and got["Caption"] == "fluke"
+    with pytest.raises(ValueErrorMsg, match="No row is called"):
+        rec.edit("images", r["RowID"], {"Row": "Sighting 9"})
+    rec.edit("images", r["RowID"], {"Row": ""})
+    got = rec.tables["images"].rows[0]
+    assert (got["LinkedTab"], got["LinkedRowID"], got["Row"]) == ("", "", "")
+    # a recording
+    rr = rec.table("recordings").add({"DateTime": s1["DateTime"], "Status": "saved", "File": "x.webm", "RecNo": "1"})
+    rec.edit("recordings", rr["RowID"], {"Row": "Sighting 2"})
+    rw = rec.tables["recordings"].get(rr["RowID"])
+    assert (rw["LinkedTab"], rw["LinkedRowID"], rw["Row"]) == ("sightings", s2["RowID"], "Sighting 2")
+    rec.edit("recordings", rr["RowID"], {"Row": ""})
+    assert (rw["LinkedTab"], rw["Row"]) == ("", "")
+
+
+def test_old_builtin_audio_columns_dropped():
+    """0.122: a template saved before 0.114 has Audio's Alt (no type) and For: dropped quietly, not the team's columns."""
+    from spyhop import tables
+    problems = []
+    out = tables.clean_builtin({"key": "recordings", "columns": [{"key": "Alt", "label": "Alt"}, {"key": "For", "label": "For"},
+                                                                {"key": "Len", "label": "Len (s)"}]}, {}, problems)
+    keys = [c["key"] for c in out["columns"]]
+    assert "Alt" not in keys and "For" not in keys and "Len" in keys and not problems

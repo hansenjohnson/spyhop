@@ -130,7 +130,7 @@ export class Images {
         el('label', { class: 'row' }, el('span', { class: 'lbl' }, 'Caption'), cap),
         el('label', { class: 'row' }, el('span', { class: 'lbl' }, 'Taken by'), who),
         el('label', { class: 'row' }, el('span', { class: 'lbl' }, 'Shows'), sel),
-        el('p', { class: 'hint' }, 'The row the image shows (Change link… in its panel changes it later). Settings → Images can skip this box.')),
+        el('p', { class: 'hint' }, 'The row the image shows (edit its Link cell to change it later). Settings → Images can skip this box.')),
       buttons: [{ label: 'Cancel', value: false }, { label: 'Add', primary: true, value: true }],
       onOpen: () => { setTimeout(() => cap.focus(), 0); return true; } });
     if (!ok) return null;
