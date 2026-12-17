@@ -6,6 +6,12 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.119.1 — 2026-12-16
+
+- **Fixed: a checklist before Start New Survey… could keep asking.** A finished checklist (required items ticked or N/A, and signed off) now lets Start New Survey… go on, also after closing it with Finish later or cancelling the survey details; it no longer starts a blank one each time. The same goes for checklists before Export Data… and Close Survey.
+- **Ignoring a checklist:** *Continue … anyway* (when the template doesn't make the checklist strict) goes on, and isn't asked again for that checklist (before the next survey, a new one is).
+- The checklist window no longer jumps back to the top every few seconds while Spyhop checks its items, and its buttons stay put under the pointer.
+
 ## 0.119.0 — 2026-12-16
 
 - **Checklists, batch 2: items Spyhop checks itself.** A checklist item can be one Spyhop checks: a GPS position coming in, the template in use saved and unchanged, Internet use (shown), backups to a drive working, no errors in the Error check, survey notes written, the survey ended, Export Data… saved, a survey package saved. While the checklist is open each shows how things stand; Spyhop ticks it (as *Spyhop*) as soon as it's true, and it stays ticked.

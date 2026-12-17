@@ -36,6 +36,7 @@ TRIGGERS = {
     "manual": "Only from Tools → Checklists",
 }
 UI_TRIGGERS = ("open", "start", "end", "export", "close", "manual")    # pressed in a window (the rest: rows)
+GATES = ("start", "export", "close")      # 0.119.1: shown before going on: one done (or passed) lets it go on next time
 KINDS = {"section": "Section", "tick": "Tick", "note": "Tick, with a note", "check": "Spyhop checks it",
          "reminder": "Reminder (text, no tick)"}
 TICKABLE = ("tick", "note", "check")
@@ -282,7 +283,22 @@ class Runs:
             return {"runs": [self._pub(r) for r in self.runs], "pending": [self._pub(r) for r in self.pending]}
 
     def _pub(self, run: dict) -> dict:
-        return {**run, "left": self.required_left(run), "done": self.done_count(run)}
+        return {**run, "left": self.required_left(run), "done": self.done_count(run), "complete": self.complete(run)}
+
+    def complete(self, run: dict) -> bool:
+        """0.119.1: done: no required items left and signed off (when it has a sign-off), or passed (soft: Continue anyway)."""
+        d = self.get_def(run["key"]) or {}
+        return bool(run.get("passed")) or (not self.required_left(run) and (bool(run.get("signed")) or d.get("signoff") is False))
+
+    def pass_run(self, key: str, n: int, pending: bool = False) -> dict:
+        """0.119.1: Continue anyway (a soft checklist): it lets things go on from now on, not done."""
+        with self.lock:
+            run = self.find(key, n, pending)
+            if (self.get_def(key) or {}).get("mode") == "hard" and not self.complete(run):
+                raise ValueError("This checklist must be finished first: its required items ticked (or N/A) and signed off.")
+            run["passed"] = True
+            self._emit()
+            return self._pub(run)
 
     @staticmethod
     def required_left(run: dict) -> int:
@@ -324,7 +340,13 @@ class Runs:
             raise KeyError("No checklist by that name in the template.")
         with self.lock:
             lst = self._scope()
-            if reason in UI_TRIGGERS and not new:
+            if reason in GATES and not new:
+                # 0.119.1: the latest one, done or not: done (or passed), it lets Start New Survey… etc. go on, rather
+                # than a blank one each time (before the survey starts, its pending one is the latest)
+                old = [r for r in lst if r["key"] == key]
+                if old:
+                    return {**self._pub(old[-1]), "pending": lst is self.pending}
+            elif reason in UI_TRIGGERS and not new:
                 old = [r for r in lst if r["key"] == key and not r.get("signed")]
                 if old:
                     return {**self._pub(old[-1]), "pending": lst is self.pending}

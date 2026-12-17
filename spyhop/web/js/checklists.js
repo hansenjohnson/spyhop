@@ -58,6 +58,7 @@ export class Checklists {
     if (!this.canTick()) return true;
     for (const c of this.defs().filter((x) => x.trigger.on === on)) {
       let r; try { r = await api('/api/checklists/run', { key: c.key, reason: on }); } catch { return false; }
+      if (r.run.complete) continue;               // 0.119.1: done (or passed) already: go on
       if (await this.show(r.run.key, r.run.run, r.run.pending, goLabel, r.run) !== 'go') return false;
     }
     return true;
@@ -95,6 +96,12 @@ export class Checklists {
         if (moved) { run = moved; win.pending = false; win.run = n = moved.run; }
       }
       if (run) win.last = run;
+      // 0.119.1: draw again only when something changed (a redraw every few seconds jumped the list to the top
+      // and swapped the buttons under the pointer), keeping where the list was scrolled to
+      const sig = run ? JSON.stringify([run.marks, run.signed, run.live, run.left, run.passed, run.items.length, this.def(key)?.mode, this.def(key)?.signoff]) : '';
+      if (run && sig === win.sig) return;
+      win.sig = sig;
+      const scroll = body.scrollTop;
       if (!run) { body.replaceChildren(el('p', { class: 'hint' }, 'This checklist isn’t open any more.')); foot.replaceChildren(el('button', { onclick: () => win.close('later') }, 'Close')); return; }
       const c = this.def(key) || { mode: 'soft', signoff: true, trigger: { on: run.reason } };
       const can = this.canTick();
@@ -117,13 +124,18 @@ export class Checklists {
         el('div', { class: 'ck-progress' }, el('div', { class: 'ck-bar' }, el('div', { style: { width: `${total ? Math.round(100 * done / total) : 100}%` } })),
           el('b', {}, `${done} of ${total} done`), run.left ? el('span', { class: 'ck-req' }, ` · ${run.left} required left`) : null),
         el('div', { class: 'ck-items' }, items), sign);
+      body.scrollTop = scroll;
       const signedOk = !c.signoff || !!run.signed;
-      const btns = [el('button', { id: 'ck-later', onclick: () => win.close('later') }, goLabel ? 'Finish later' : 'Close')];
+      const btns = [el('button', { id: 'ck-later', title: goLabel ? 'Close it without going on (carry on with it later)' : '', onclick: () => win.close('later') }, goLabel ? 'Finish later' : 'Close')];
       if (goLabel) {
         const ready = !run.left && signedOk;
         btns.push(c.mode === 'hard'
           ? el('button', { id: 'ck-go', class: 'primary', disabled: !ready, title: ready ? '' : 'Tick the required items and sign off first', onclick: () => win.close('go') }, goLabel)
-          : el('button', { id: 'ck-go', class: ready ? 'primary' : '', onclick: () => win.close('go') }, ready ? goLabel : `${goLabel} anyway (${run.left ? `${run.left} required left` : 'not signed off'})`));
+          : el('button', { id: 'ck-go', class: ready ? 'primary' : '', title: ready ? '' : 'Go on without finishing it (it’s kept as it is; it won’t ask again for this one)',
+            onclick: async () => {
+              if (!ready) { try { await api('/api/checklists/pass', { key, run: n, pending: !!win.pending }); } catch { return; } }
+              win.close('go');
+            } }, ready ? goLabel : `${goLabel} anyway (${run.left ? `${run.left} required left` : 'not signed off'})`));
       }
       foot.replaceChildren(...btns);
     };

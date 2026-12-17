@@ -1476,6 +1476,15 @@ class App:
             raise ValueErrorMsg(e.args[0]) from None
         return json_ok(run=run)
 
+    async def checklist_pass(self, request):
+        """0.119.1: Continue anyway on a soft checklist: Start New Survey… (etc.) goes on without it from now on."""
+        b = await request.json()
+        try:
+            run = self.rec.checks.pass_run(str(b.get("key") or ""), int(b.get("run") or 0), bool(b.get("pending")))
+        except (KeyError, ValueError) as e:
+            raise ValueErrorMsg(e.args[0]) from None
+        return json_ok(run=run)
+
     async def checklist_refresh(self, request):
         """0.119: an open checklist window: how Spyhop's own checks stand (it ticks the ones that are true)."""
         b = await request.json()
@@ -2585,6 +2594,7 @@ class App:
         r.add_post("/api/checklists/tick", self.checklist_tick)
         r.add_post("/api/checklists/signoff", self.checklist_signoff)
         r.add_post("/api/checklists/refresh", self.checklist_refresh)      # 0.119
+        r.add_post("/api/checklists/pass", self.checklist_pass)            # 0.119.1
         r.add_post("/api/checklists/opened", self.checklists_opened)
         r.add_post("/api/config/tables", self.save_tables)          # 0.65: Template → Tables
         r.add_post("/api/config/own-lists", self.save_own_lists)    # 0.73: Template → Dropdowns → + New list

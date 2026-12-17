@@ -76,7 +76,7 @@ BACKUP_ROUTES = {("GET", "/api/backup/info"), ("GET", "/api/backup/pull")}
 IMAGE_ROUTES = {("POST", "/api/images/add"), ("POST", "/api/images/link")}
 # 0.118: checklists: devices with Events or Full access go through them too
 CHECKLIST_ROUTES = {("POST", "/api/checklists/run"), ("POST", "/api/checklists/tick"), ("POST", "/api/checklists/signoff"),
-                    ("POST", "/api/checklists/refresh")}
+                    ("POST", "/api/checklists/refresh"), ("POST", "/api/checklists/pass")}
 # running the survey (full only)
 FULL_ROUTES = {("POST", "/api/survey/start"), ("POST", "/api/survey/end"), ("POST", "/api/survey/meta"),
                ("POST", "/api/toggle-effort"), ("POST", "/api/qc/fix")}

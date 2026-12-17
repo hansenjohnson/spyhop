@@ -499,7 +499,7 @@ Any checklist can also be gone through from **Tools → Checklists** at any time
 
 Once ticked, an item stays ticked: the record says it was so at that time. You can still tick one by hand, or mark it N/A if the template allows. An **Export Data…** button on an item can come with the boxes it ticks in Export Data (the template's choice of files). At the bottom, **Signed off by** takes a name from the Crew list: the person who checked the whole list. **Finish later** closes it unfinished.
 
-**Required items:** a checklist shown before something (Start New Survey…, Export Data…, Close Survey) lets you go on with required items left (*Continue … anyway*). The template can make it strict instead (*Must all be ticked (or N/A) and signed off*): then you can't go on until they are.
+**Required items:** a checklist shown before something (Start New Survey…, Export Data…, Close Survey) lets you go on with required items left, or ignore it altogether: *Continue … anyway*. The template can make it strict instead (*Must all be ticked (or N/A) and signed off*): then you can't go on until they are. Once a checklist is finished (or you chose *anyway*), it doesn't ask again: pressing Start New Survey… again (after cancelling the survey details, say) goes straight on. The next survey gets a new one.
 
 **Kept with the survey:** each time a checklist is gone through is saved in the survey's folder as `<survey>_checklists.csv`: one row per item (whether it was done, N/A or not, who, when and the note) and one for the sign-off. It goes into survey packages and into Export Data's CSV files. A checklist gone through before the survey started (*Before a survey*) is saved with it when it starts. The Error check warns about a checklist with required items not ticked.
 

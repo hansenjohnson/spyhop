@@ -453,4 +453,77 @@ run('survey', [
 
     if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }
     } },
+  { name: 'A finished checklist lets Start New Survey… go on: no loop (0.119.1)', server: 'NOSURVEY=1 CHECKLISTS=1',
+    fn: async ({ b, T }) => {
+    const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+    const step = async (name, fn) => { try { await fn(); console.log('ok   ', name); } catch (e) { T.fails++; console.log('FAIL ', name, e.message.split('\n').slice(0, 8).join(' / ')); await p.screenshot({ path: `/tmp/ui_survey_fail${T.fails}.png` }).catch(() => {}); } };
+    const api = (u, body) => p.evaluate(([u, body]) => fetch(u, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then((r) => r.json()), [u, body]);
+    const boot = () => api('/api/bootstrap');
+    const wait = (ms) => p.waitForTimeout(ms);
+    await p.goto('http://127.0.0.1:8765/'); await wait(2500);
+    const start = async () => {
+      await p.evaluate(() => wsr.showTab('survey')); await wait(400);
+      await p.locator('#pane-survey button:has-text("Start New Survey…")').first().click(); await wait(1200);
+      if (await p.locator('.modal-buttons button:has-text("Start without saving")').count()) { await p.locator('.modal-buttons button:has-text("Start without saving")').click(); await wait(900); }
+      return p.locator('.modal h3').first().innerText();
+    };
+
+    await step('a long Before a survey (20 items): ticked and signed off at the bottom; the list stays where it was scrolled while Spyhop checks', async () => {
+      const items0 = [{ kind: 'section', text: 'Safety' }, { kind: 'note', text: 'Ground contact', required: true },
+        ...Array.from({ length: 14 }, (_, i) => ({ kind: 'tick', text: `Check ${i + 1}`, na: i % 3 === 0 })),
+        { kind: 'check', check: 'gps', text: 'GPS', required: true }, { kind: 'check', check: 'internet', text: 'Internet use' },
+        { kind: 'check', check: 'template', text: 'Template saved' }, { kind: 'reminder', text: 'Sampling priorities' }];
+      const cl = { checklists: [{ title: 'Before a survey', trigger: { on: 'start' }, signoff: true, items: items0 }] };
+      if (!(await api('/api/config/checklists', cl)).ok) throw new Error('not saved');
+      await wait(1500);
+      if (!/Before a survey/.test(await start())) throw new Error('not shown');
+      const items = p.locator('.ck-item');
+      for (let i = 0; i < await items.count(); i++) {
+        const cb = items.nth(i).locator('input[type=checkbox]');
+        if (!(await cb.isChecked()) && !(await cb.isDisabled())) { await cb.check(); await wait(300); }
+      }
+      await p.locator('#ck-signoff').scrollIntoViewIfNeeded();
+      const before = await p.locator('.ck-win').evaluate((e) => e.scrollTop);
+      await wait(6000);                                                     // a check every 5 s
+      const after = await p.locator('.ck-win').evaluate((e) => e.scrollTop);
+      if (!before || Math.abs(after - before) > 2) throw new Error(`scrolled ${before} → ${after}`);
+      await p.selectOption('#ck-signoff', { index: 1 }); await wait(800);
+      if (await p.innerText('#ck-go') !== 'Continue to the survey details') throw new Error(await p.innerText('#ck-go'));
+    });
+
+    await step('closed with Finish later, then Start New Survey… again: straight to the survey details (the finished one counts)', async () => {
+      await p.click('#ck-later'); await wait(500);
+      const t = await start();
+      if (t !== 'Start new survey') throw new Error(t);
+      await p.locator('.modal-buttons button').filter({ hasText: /^Cancel$/ }).click(); await wait(500);
+      if (await start() !== 'Start new survey') throw new Error('asked again after cancelling the details');
+      await p.locator('.modal .stack input[type=text]').fill('Loop');
+      await p.locator('.modal .meta-form label[data-meta=platform_type] select').selectOption('Shipboard');
+      await p.locator('.modal-buttons button').filter({ hasText: /^Start$/ }).click(); await wait(1000);
+      for (let i = 0; i < 3 && !(await boot()).survey; i++) {
+        const go = p.locator('.modal-buttons button').filter({ hasText: /Start anyway|Continue|Start/ });
+        if (await go.count()) await go.first().click();
+        await wait(1200);
+      }
+      const s = await boot();
+      if (!s.survey || s.checklists.runs[0]?.signed?.by == null) throw new Error(JSON.stringify(s.checklists).slice(0, 300));
+    });
+
+    await step('the next survey: a new checklist; Continue anyway (ignoring it) goes on, and isn’t asked again if the details are cancelled', async () => {
+      await api('/api/survey/end', {}); await wait(1500);
+      if (await p.locator('#ck-later').count()) { await p.click('#ck-later'); await wait(400); }
+      await api('/api/survey/close', {}); await wait(1500);
+      if (!/Before a survey/.test(await start())) throw new Error('not shown for the next survey');
+      if (!/anyway/.test(await p.innerText('#ck-go'))) throw new Error(await p.innerText('#ck-go'));
+      await p.click('#ck-go'); await wait(800);
+      if (await p.locator('.modal h3').first().innerText() !== 'Start new survey') throw new Error('not the details');
+      await p.locator('.modal-buttons button').filter({ hasText: /^Cancel$/ }).click(); await wait(500);
+      if (await start() !== 'Start new survey') throw new Error('asked again');
+      await p.locator('.modal-buttons button').filter({ hasText: /^Cancel$/ }).click(); await wait(300);
+    });
+
+    if (errs.length) { console.log('page errors:', errs.slice(0, 5)); T.fails++; }
+    } },
 ]);

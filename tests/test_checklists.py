@@ -227,3 +227,35 @@ def test_saving_an_export_ticks_it(tmp_path):
                 await asyncio.sleep(0.02)
             assert r["run"]["marks"][r["run"]["items"][1]["id"]]["done"] == "yes"
     asyncio.run(go())
+
+
+def test_a_finished_or_passed_checklist_lets_things_go_on(tmp_path):
+    """0.119.1: Start New Survey… after the checklist was finished (or passed with Continue anyway) goes straight on:
+    no blank checklist each time (an endless loop when the details were cancelled or the window closed)."""
+    r = Recorder(tmp_path)
+    run = r.checks.start("before", "start")
+    assert not run["complete"]
+    for it in run["items"]:
+        if it["kind"] in C.TICKABLE:
+            r.checks.tick("before", 1, it["id"], "yes", pending=True)
+    assert not r.checks.start("before", "start")["complete"]         # not signed off yet
+    r.checks.signoff("before", 1, "Ann", pending=True)
+    again = r.checks.start("before", "start")
+    assert again["run"] == 1 and again["complete"]                    # the same one, done: Start goes on
+    r.start_survey("S", meta={"platform_type": "Shipboard"})
+    r.end_survey()
+    r.close_survey()
+    nxt = r.checks.start("before", "start")                          # the next survey: a new one
+    assert nxt["run"] == 1 and nxt["pending"] and not nxt["complete"] and not any(m["done"] for m in nxt["marks"].values())
+    # soft: Continue anyway passes it (not done); hard: refused until it's done
+    assert r.checks.pass_run("before", 1, pending=True)["complete"]
+    assert r.checks.start("before", "start")["complete"]
+    cl = [dict(c) for c in r.cfg.checklists]
+    cl[1]["mode"] = "hard"
+    r.cfg.save_checklists(cl)
+    r.checks.start("after", "manual")
+    try:
+        r.checks.pass_run("after", 1, pending=True)
+        raise AssertionError("passed")
+    except ValueError as e:
+        assert "finished first" in str(e)
