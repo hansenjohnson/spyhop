@@ -6,6 +6,15 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.120.0 — 2026-12-16
+
+- **An open checklist is a floating panel**, not a window that blocks Spyhop: the map, the tables and the tabs stay usable while you work through it, and its buttons (Crew list, Error check, Export Data…) open their part of Spyhop beside it.
+  - Drag it by its title and resize it from its corner: its place and size are kept on this computer (lower right at first).
+  - **–** folds it into a chip in the status bar (*Before a survey · 9 of 17*); click the chip to open it again. Several can be open: one in the panel, the others as chips. **✕** closes it (finish later).
+  - Before Start New Survey…, Export Data… or Close Survey, the survey details (or the export, or closing) follow when you press **Continue** in the panel.
+  - A checklist shown by a row (Effort, an event, a value) opens at once, only on the computer, phone or tablet where that row was added. Checklists are never shown on other shared devices.
+  - On a phone it's a sheet over the bottom of the screen.
+
 ## 0.119.1 — 2026-12-16
 
 - **Fixed: a checklist before Start New Survey… could keep asking.** A finished checklist (required items ticked or N/A, and signed off) now lets Start New Survey… go on, also after closing it with Finish later or cancelling the survey details; it no longer starts a blank one each time. The same goes for checklists before Export Data… and Close Survey.

@@ -1147,8 +1147,7 @@ table.grid td[data-key="File"] { padding-top: 1px; padding-bottom: 1px; }
 .follow-clock-bow { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 0.85em; line-height: 1.1; opacity: 0.6; pointer-events: none; }
 
 /* 0.118: checklists (checklists.js): the window, Tools → Checklists, Template → Checklists */
-.ck-modal .modal-buttons:empty { display: none; }
-.ck-win { display: flex; flex-direction: column; gap: 4px; max-height: min(70vh, 760px); overflow: auto; padding-right: 4px; }
+.ck-win { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow: auto; padding: 8px 14px; }
 .ck-progress { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
 .ck-bar { flex: 1; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
 .ck-bar > div { height: 100%; background: var(--accent); }
@@ -1169,7 +1168,7 @@ table.grid td[data-key="File"] { padding-top: 1px; padding-bottom: 1px; }
 .ck-sign { display: flex; align-items: center; gap: 8px; padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--line); }
 .ck-sign label.row { display: flex; gap: 8px; align-items: center; }
 .ck-sign select { min-height: 2.2em; min-width: 14em; }
-.ck-foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 12px; }
+.ck-foot { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .ck-foot button { min-height: 2.4em; }
 .ck-defs td, .ck-runs td { padding: 5px 10px 5px 0; vertical-align: middle; }
 .ck-ed { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
@@ -1196,3 +1195,23 @@ table.grid td[data-key="File"] { padding-top: 1px; padding-bottom: 1px; }
 .ck-formats { display: flex; flex-direction: column; gap: 4px; }
 .ck-ed-check { margin-top: 3px; display: block; max-width: 15em; }
 .ck-ed-formats { margin-top: 3px; display: block; font-size: 0.9em; }
+
+/* 0.120: the checklist panel: floats over Spyhop (below dialogs and drop-downs), moved by its head, resized from its
+   corner; on a narrow screen a sheet over the bottom. Chips in the status bar for each open here. */
+.ck-panel { position: fixed; z-index: 2500; display: flex; flex-direction: column; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.28); resize: both; overflow: hidden;
+  min-width: 300px; min-height: 220px; }
+.ck-panel[hidden] { display: none; }
+.ck-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line);
+  background: var(--panel2); cursor: move; user-select: none; touch-action: none; border-radius: 8px 8px 0 0; }
+.ck-title { flex: 1; font-size: 1.05em; }
+.ck-hbtn { width: 2.1em; height: 2.1em; padding: 0; }
+.ck-panel .ck-sign { padding-top: 10px; margin-top: 6px; }
+.ck-panel.sheet { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto !important; height: 62vh !important;
+  border-radius: 14px 14px 0 0; resize: none; }
+.ck-panel.sheet .ck-head { cursor: default; border-radius: 14px 14px 0 0; }
+#sf-checklists { display: flex; gap: 6px; align-items: center; }
+#sf-checklists[hidden] { display: none; }
+.ck-chip { font-size: 0.85em; border-radius: 12px; padding: 1px 10px; border: 1px solid var(--accent); background: var(--panel); color: var(--accent); white-space: nowrap; }
+.ck-chip.left { border-color: #c98a1a; background: rgba(230, 160, 40, 0.16); color: var(--text); }
+.ck-chip.on { font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent); }

@@ -3270,6 +3270,7 @@ class Recorder:
                        "meta_multiline": sorted(schema.META_MULTILINE)},
             "survey": self.survey_info(),
             "checklists": self.checks.public(),             # 0.118: checklists gone through
+            "author": __import__("spyhop.store", fromlist=["AUTHOR"]).AUTHOR.get()[0],     # 0.120: who's asking (laptop, device:…)
             "resume_prompt": self.pending_resume,
             "surveys": self.list_surveys(),
             "tables": {tab: {"rows": t.rows, "can_undo": bool(t.undo_stack),

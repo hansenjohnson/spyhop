@@ -206,6 +206,7 @@ class App {
     this.showTab(this.allTabs().includes(tab) ? tab : 'sightings', { reveal: tab !== dataTab && tab !== utilTab });
     if (utilTop && this.utilTab === utilTab) this.holdScroll($(`#pane-${utilTab}`), utilTop);
     if (this.pendingFit) { this.pendingFit = false; this.map.fitSurvey({ quiet: true }); }
+    this.checklists?.redraw();                 // 0.120: the open checklist panel, with the template's checklists as they are now
   }
 
   // distances on the map, in popups, routes and the Summary (Settings → General: never reticles)
@@ -364,6 +365,7 @@ class App {
       f('sf-viewer', 'This window is view only: data and settings are changed on the laptop running Spyhop', 'View only'),
       f('sf-net', 'Internet use (Settings → General): click to change it'),                 // 0.74: Low data / No data
       el('div', { class: 'sf grow' }),
+      f('sf-checklists', 'Checklists open on this computer: click one to open or fold it'),       // 0.120
       f('sf-version', 'Spyhop version — click for details (Settings → About)', `Spyhop ${this.S.about?.spyhop || ''}`));
     $('#sf-version').addEventListener('click', () => this.showTab('about'));
     $('#sf-clockcheck').addEventListener('click', () => this.clockDialog());
@@ -384,6 +386,7 @@ class App {
     paintAccessPill(this);                  // 0.70: View only, or this device's name and access
     this.updateSharingStatus();
     this.updateQcStatus();
+    this.checklists?.paintChips();
   }
 
   rebuildTabs() {

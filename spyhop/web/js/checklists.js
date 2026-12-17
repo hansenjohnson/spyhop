@@ -1,18 +1,25 @@
-// 0.118: checklists (checklists.py). The template's checklists are shown by their triggers: in a window for the
-// ones pressed here (Start New Survey…, End Survey, Close Survey, Export Data…, Spyhop opening, Tools → Checklists),
-// and, for the ones the rows call for (Effort on or off, a row added, a column set to a value), on the laptop at
-// once and as a note on phones and tablets that can tick them (Events or Full access). Template → Checklists edits
-// them; Tools → Checklists lists them and each time one was gone through in the open survey.
-import { el, api, modal, toast, rowHandle, isModalOpen } from './util.js';
+// 0.118: checklists (checklists.py). The template's checklists are shown by their triggers: the ones pressed here
+// (Start New Survey…, End Survey, Close Survey, Export Data…, Spyhop opening, Tools → Checklists) and the ones the
+// rows call for (Effort on or off, a row added, a column set to a value). Template → Checklists edits them; Tools →
+// Checklists lists them and each time one was gone through in the open survey.
+// 0.120: an open checklist is a floating panel over Spyhop, not a window that blocks it: the map, the tables and
+// the tabs stay usable while it's open. It's dragged by its title and resized from its corner (both kept on this
+// computer; lower right at first), folded into a chip in the status bar (–), and closed (✕: finish later). Several
+// can be open: one in the panel, the others as chips. On a phone it's a sheet over the bottom of the screen. Only
+// the computer or device that opened it shows it: one shown by a row opens where that row was added.
+import { el, api, modal, toast, rowHandle } from './util.js';
 
 const ACTION_TABS = { crew: 'dropdowns', dropdowns: 'dropdowns', tables: 'tablesconfig', settings: 'settings', inputs: 'inputs',
   backups: 'backups', details: 'survey', qc: 'qc', summary: 'summary' };
+const GEOM_KEY = 'wsr.checklistPanel';
 
 export class Checklists {
   constructor(app) {
     this.app = app;
-    this.win = null;          // the checklist window open here: { key, run, pending, draw }
-    this.queue = [];          // checklists the rows called for while a window was open
+    this.open = [];           // checklists open here: { key, run, pending, goLabel, resolve, last, sig }
+    this.cur = null;          // the one in the panel (null: all folded into chips)
+    this.panel = null;
+    this.timer = null;
   }
 
   get S() { return this.app.S; }
@@ -28,32 +35,28 @@ export class Checklists {
   // -- messages
   onMessage(m) {
     this.S.checklists = { runs: m.runs || [], pending: m.pending || [] };
-    if (this.win && !document.activeElement?.closest('.ck-note')) this.win.draw();
+    if (!document.activeElement?.closest('.ck-note')) this.draw();
+    else this.paintChips();
     if (this.app.shown('checklists')) this.renderTool();
     if (m.due && this.canTick()) this.due(m.due);
   }
 
+  // shown by a row: only where that row was added (this computer, or that phone or tablet)
   due(d) {
-    const c = this.def(d.key);
-    if (!c) return;
-    const open = () => this.show(d.key, d.run, !!d.pending);
-    if (this.S.viewer) {           // a phone or tablet: a note to open it (the laptop shows it at once)
-      toast(el('span', {}, `Checklist: ${c.title} `, el('button', { class: 'ck-toast-open', onclick: (e) => { e.stopPropagation(); open(); } }, 'Open')), 'info', 20000);
-      return;
-    }
-    if (this.win || isModalOpen()) { this.queue.push(open); return; }
-    open();
+    if (!this.def(d.key) || (d.by || 'laptop') !== (this.S.author || 'laptop')) return;
+    this.show(d.key, d.run, !!d.pending);
   }
 
   // the laptop's window opened: the checklists shown when Spyhop opens (once each time Spyhop starts)
   async opened() {
     if (this.S.viewer || !this.defs().some((c) => c.trigger.on === 'open')) return;
     let r; try { r = await api('/api/checklists/opened', {}); } catch { return; }
-    for (const run of r.runs || []) await this.show(run.key, run.run, run.pending, '', run);
+    for (const run of r.runs || []) this.show(run.key, run.run, run.pending, '', run);
   }
 
   // Before something pressed here (Start New Survey…, Close Survey, Export Data…): each checklist of that trigger.
-  // True: go on. A soft checklist lets it go on with required items left; a hard one only once they're done.
+  // True: go on (Continue in the panel). A soft checklist lets it go on with required items left; a hard one only
+  // once they're done. The panel doesn't block Spyhop while it waits.
   async gate(on, goLabel) {
     if (!this.canTick()) return true;
     for (const c of this.defs().filter((x) => x.trigger.on === on)) {
@@ -69,95 +72,204 @@ export class Checklists {
     if (!this.canTick()) return;
     for (const c of this.defs().filter((x) => x.trigger.on === on)) {
       let r; try { r = await api('/api/checklists/run', { key: c.key, reason: on }); } catch { return; }
-      await this.show(r.run.key, r.run.run, r.run.pending, '', r.run);
+      this.show(r.run.key, r.run.run, r.run.pending, '', r.run);
     }
   }
 
   async manual(key) {
     let r; try { r = await api('/api/checklists/run', { key, reason: 'manual' }); } catch { return; }
-    await this.show(r.run.key, r.run.run, r.run.pending, '', r.run);
+    this.show(r.run.key, r.run.run, r.run.pending, '', r.run);
   }
 
-  // -- the window
-  async show(key, n, pending, goLabel = '', given = null) {
-    if (this.win) this.win.close?.('later');
+  // -- the panel
+  // Open a checklist in the panel (the one there folds into a chip). Resolves 'go' (Continue) or 'later' (closed).
+  show(key, n, pending, goLabel = '', given = null) {
     if (given) this.merge(given, !!pending);
+    let o = this.open.find((x) => x.key === key && x.run === n && !!x.pending === !!pending);
+    if (o?.resolve && goLabel) { o.resolve('later'); o.resolve = null; }    // pressed again: this press waits now
+    if (!o) { o = { key, run: n, pending: !!pending, last: given }; this.open.push(o); }
+    if (goLabel) o.goLabel = goLabel;
+    o.sig = null;
+    const done = new Promise((res) => { o.resolve = o.goLabel ? res : null; if (!o.goLabel) res('later'); });
+    this.cur = o;
+    this.draw();
+    this.startPoll();
+    return done;
+  }
+
+  close(o, res = 'later') {
+    this.open = this.open.filter((x) => x !== o);
+    if (this.cur === o) this.cur = null;
+    o.resolve?.(res);
+    o.resolve = null;
+    this.draw();
+    if (this.app.shown('checklists')) this.renderTool();
+  }
+
+  fold() { this.cur = null; this.draw(); }
+  redraw() { if (this.cur) this.cur.sig = null; this.draw(); }
+  unfold(o) { this.cur = o; o.sig = null; this.draw(); this.startPoll(); }
+
+  startPoll() {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.poll(), 5000);
+    this.poll();
+  }
+
+  // 0.119: Spyhop's own checks: ask how they stand while the panel shows them (it ticks the ones that are true)
+  async poll() {
+    const o = this.cur;
+    if (!o) { clearInterval(this.timer); return; }
+    const run = this.current(o);
+    if (!run?.items.some((i) => i.kind === 'check')) return;
+    try { const r = await api('/api/checklists/refresh', { key: o.key, run: o.run, pending: o.pending }); this.merge(r.run, o.pending); o.last = r.run; } catch { return; }
+    if (!document.activeElement?.closest('.ck-note')) this.draw();
+  }
+
+  // the run of an open checklist, as this window knows it (moved into the survey if it started meanwhile)
+  current(o) {
+    let run = this.run(o.key, o.run, o.pending) || (o.last?.key === o.key && o.last.run === o.run ? o.last : null);
+    if (o.pending && !this.run(o.key, o.run, true)) {
+      const moved = this.state().runs.filter((r) => r.key === o.key).at(-1);
+      if (moved && this.state().pending.length === 0) { run = moved; o.pending = false; o.run = moved.run; }
+    }
+    if (run) o.last = run;
+    return run;
+  }
+
+  geom() {
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem(GEOM_KEY) || 'null'); } catch { /* none kept */ }
+    return g && typeof g === 'object' ? g : null;
+  }
+
+  saveGeom() {
+    const b = this.panel?.getBoundingClientRect();
+    if (!b || this.panel.classList.contains('sheet')) return;
+    try { localStorage.setItem(GEOM_KEY, JSON.stringify({ left: Math.round(b.left), top: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) })); } catch { /* not kept */ }
+  }
+
+  // where the panel goes: as kept on this computer (kept inside the window), else the lower right
+  place() {
+    const p = this.panel, W = window.innerWidth, H = window.innerHeight;
+    const sheet = W < 640;
+    p.classList.toggle('sheet', sheet);
+    if (sheet) { p.style.cssText = ''; return; }
+    const g = this.geom();
+    const w = Math.min(Math.max(g?.width || 440, 300), W - 16), h = Math.min(Math.max(g?.height || Math.min(620, H - 120), 220), H - 16);
+    const left = g ? Math.min(Math.max(g.left, 8), W - w - 8) : W - w - 16;
+    const top = g ? Math.min(Math.max(g.top, 8), H - h - 8) : H - h - 16;
+    Object.assign(p.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+  }
+
+  build() {
+    const p = this.panel = el('section', { class: 'ck-panel', id: 'ck-panel', role: 'dialog', 'aria-label': 'Checklist' });
+    document.body.append(p);
+    let drag = null;
+    p.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.ck-head') || e.target.closest('button') || p.classList.contains('sheet')) return;
+      const b = p.getBoundingClientRect();
+      drag = { dx: e.clientX - b.left, dy: e.clientY - b.top };
+      p.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    p.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const b = p.getBoundingClientRect();
+      p.style.left = `${Math.min(Math.max(e.clientX - drag.dx, 0), window.innerWidth - b.width)}px`;
+      p.style.top = `${Math.min(Math.max(e.clientY - drag.dy, 0), window.innerHeight - 40)}px`;
+    });
+    const end = () => { if (drag) { drag = null; this.saveGeom(); } };
+    p.addEventListener('pointerup', end);
+    p.addEventListener('pointercancel', end);
+    // resized from its corner (CSS resize): kept once the size settles
+    let t = null;
+    new ResizeObserver(() => { if (p.hidden) return; clearTimeout(t); t = setTimeout(() => this.saveGeom(), 400); }).observe(p);
+    window.addEventListener('resize', () => { if (!p.hidden) this.place(); });
+    this.place();
+  }
+
+  draw() {
+    this.paintChips();
+    const o = this.cur;
+    if (!o) { if (this.panel) this.panel.hidden = true; return; }
+    if (!this.panel) this.build();
+    const p = this.panel;
+    const run = this.current(o);
+    const key = o.key;
+    const c = this.def(key) || { mode: 'soft', signoff: true, trigger: { on: run?.reason } };
+    const sig = run ? JSON.stringify([key, o.run, o.goLabel, run.marks, run.signed, run.live, run.left, run.passed, run.items.length, c.mode, c.signoff, c.items?.map((i) => [i.id, i.action, i.formats])]) : 'none';
+    if (!p.hidden && sig === o.sig) return;
+    o.sig = sig;
+    const was = p.querySelector('.ck-win')?.scrollTop || 0;
+    const sameRun = p.dataset.run === `${key}:${o.run}`;
+    p.dataset.run = `${key}:${o.run}`;
+    const send = async (url, b) => {
+      try { const r = await api(url, { key, run: o.run, pending: o.pending, ...b }); this.merge(r.run, o.pending); o.last = r.run; } catch { /* the message says why */ }
+      o.sig = null; this.draw();
+    };
+    const head = el('div', { class: 'ck-head', title: 'Drag to move it' },
+      el('b', { class: 'ck-title' }, c.title || run?.title || 'Checklist'),
+      el('button', { type: 'button', id: 'ck-fold', class: 'ck-hbtn', 'aria-label': 'Fold it into the status bar', title: 'Fold it into the status bar (click its chip to open it again)', onclick: () => this.fold() }, '–'),
+      el('button', { type: 'button', id: 'ck-close', class: 'ck-hbtn', 'aria-label': 'Finish later', title: 'Finish later (Tools → Checklists has it)', onclick: () => this.close(o, 'later') }, '✕'));
     const body = el('div', { class: 'ck-win' });
     const foot = el('div', { class: 'ck-foot' });
-    const win = this.win = { key, run: n, pending, close: null, last: given };
-    const send = async (url, b) => {
-      try { const r = await api(url, { key, run: n, pending: !!win.pending, ...b }); this.merge(r.run, !!win.pending); win.last = r.run; } catch { /* the message says why */ }
-      win.draw();
-    };
-    win.draw = () => {
-      let run = this.run(key, n, win.pending) || (win.last?.key === key && win.last.run === n ? win.last : null);
-      if (!run && win.pending) {            // the survey started: it moved into the survey
-        const moved = this.state().runs.filter((r) => r.key === key).at(-1);
-        if (moved) { run = moved; win.pending = false; win.run = n = moved.run; }
-      }
-      if (run) win.last = run;
-      // 0.119.1: draw again only when something changed (a redraw every few seconds jumped the list to the top
-      // and swapped the buttons under the pointer), keeping where the list was scrolled to
-      const sig = run ? JSON.stringify([run.marks, run.signed, run.live, run.left, run.passed, run.items.length, this.def(key)?.mode, this.def(key)?.signoff]) : '';
-      if (run && sig === win.sig) return;
-      win.sig = sig;
-      const scroll = body.scrollTop;
-      if (!run) { body.replaceChildren(el('p', { class: 'hint' }, 'This checklist isn’t open any more.')); foot.replaceChildren(el('button', { onclick: () => win.close('later') }, 'Close')); return; }
-      const c = this.def(key) || { mode: 'soft', signoff: true, trigger: { on: run.reason } };
+    if (!run) {
+      body.append(el('p', { class: 'hint' }, 'This checklist isn’t open any more.'));
+      foot.append(el('button', { id: 'ck-later', onclick: () => this.close(o) }, 'Close'));
+    } else {
       const can = this.canTick();
       const [done, total] = run.done;
-      const items = run.items.map((it) => this.itemRow(it, run, can, send, win));
       // the Crew list's people (their full names, else their codes), not NA (an empty watch position) or Other
       const crew = (this.S.config.lists.crew || []).filter((r) => r.name && !['Other', 'NA'].includes(r.name) && r.shown !== 'no')
         .map((r) => r.full_name ? `${r.full_name} (${r.name})` : r.name);
       const hardLeft = c.mode === 'hard' && run.left > 0;
-      const sign = c.signoff ? el('div', { class: 'ck-sign' },
+      const sign = c.signoff !== false ? el('div', { class: 'ck-sign' },
         el('label', { class: 'row' }, el('span', {}, 'Signed off by'),
           el('select', { id: 'ck-signoff', disabled: !can || (hardLeft && !run.signed), title: hardLeft ? 'Tick the required items (or mark them N/A) first' : '',
             onchange: (e) => send('/api/checklists/signoff', { by: e.target.value }) },
           el('option', { value: '' }, '—'),
           [...new Set([...crew, ...(run.signed?.by ? [run.signed.by] : [])])].map((nm) => el('option', { value: nm, selected: nm === run.signed?.by }, nm)))),
         run.signed ? el('span', { class: 'hint' }, ` at ${this.time(run.signed.at)}`) : null) : null;
-      body.replaceChildren(
+      body.append(
         el('p', { class: 'hint' }, this.info().triggers[run.reason] || '', run.row ? ` (${this.rowLabel(c, run.row)})` : '',
           '. Tick each item as it’s done', run.items.some((i) => i.required) ? '; * items are required' : '', '. Ticks are kept with the survey.'),
         el('div', { class: 'ck-progress' }, el('div', { class: 'ck-bar' }, el('div', { style: { width: `${total ? Math.round(100 * done / total) : 100}%` } })),
           el('b', {}, `${done} of ${total} done`), run.left ? el('span', { class: 'ck-req' }, ` · ${run.left} required left`) : null),
-        el('div', { class: 'ck-items' }, items), sign);
-      body.scrollTop = scroll;
-      const signedOk = !c.signoff || !!run.signed;
-      const btns = [el('button', { id: 'ck-later', title: goLabel ? 'Close it without going on (carry on with it later)' : '', onclick: () => win.close('later') }, goLabel ? 'Finish later' : 'Close')];
-      if (goLabel) {
-        const ready = !run.left && signedOk;
-        btns.push(c.mode === 'hard'
-          ? el('button', { id: 'ck-go', class: 'primary', disabled: !ready, title: ready ? '' : 'Tick the required items and sign off first', onclick: () => win.close('go') }, goLabel)
+        el('div', { class: 'ck-items' }, run.items.map((it) => this.itemRow(it, run, can, send))), sign);
+      const ready = !run.left && (c.signoff === false || !!run.signed);
+      foot.append(el('button', { id: 'ck-later', title: o.goLabel ? 'Close it without going on (carry on with it later)' : '', onclick: () => this.close(o, 'later') }, o.goLabel ? 'Finish later' : 'Close'));
+      if (o.goLabel) {
+        foot.append(c.mode === 'hard'
+          ? el('button', { id: 'ck-go', class: 'primary', disabled: !ready, title: ready ? '' : 'Tick the required items and sign off first', onclick: () => this.close(o, 'go') }, o.goLabel)
           : el('button', { id: 'ck-go', class: ready ? 'primary' : '', title: ready ? '' : 'Go on without finishing it (it’s kept as it is; it won’t ask again for this one)',
             onclick: async () => {
-              if (!ready) { try { await api('/api/checklists/pass', { key, run: n, pending: !!win.pending }); } catch { return; } }
-              win.close('go');
-            } }, ready ? goLabel : `${goLabel} anyway (${run.left ? `${run.left} required left` : 'not signed off'})`));
+              if (!ready) { try { await api('/api/checklists/pass', { key, run: o.run, pending: o.pending }); } catch { return; } }
+              this.close(o, 'go');
+            } }, ready ? o.goLabel : `${o.goLabel} anyway (${run.left ? `${run.left} required left` : 'not signed off'})`));
       }
-      foot.replaceChildren(...btns);
-    };
-    win.draw();
-    // 0.119: Spyhop's own checks: ask how they stand while the window is open (it ticks the ones that are true)
-    const poll = async () => {
-      const run = this.run(key, n, win.pending) || win.last;
-      if (!run?.items.some((i) => i.kind === 'check')) return;
-      try { const r = await api('/api/checklists/refresh', { key, run: n, pending: !!win.pending }); this.merge(r.run, !!win.pending); win.last = r.run; } catch { return; }
-      if (!document.activeElement?.closest('.ck-note')) win.draw();
-    };
-    poll();
-    const timer = setInterval(poll, 5000);
-    const title = this.def(key)?.title || this.run(key, n, pending)?.title || 'Checklist';
-    const res = await modal({ title, width: 'min(760px, 96vw)', body: el('div', {}, body, foot), buttons: [],
-      onOpen: (box, close) => { win.close = close; box.classList.add('ck-modal'); return true; } });
-    clearInterval(timer);
-    if (this.win === win) this.win = null;
-    if (this.app.shown('checklists')) this.renderTool();
-    const next = this.queue.shift();
-    if (next) setTimeout(next, 50);
-    return res === 'go' ? 'go' : 'later';
+    }
+    p.replaceChildren(head, body, foot);
+    const showing = p.hidden;
+    p.hidden = false;
+    if (showing) this.place();
+    body.scrollTop = sameRun ? was : 0;
+  }
+
+  // the status bar: a chip for each checklist open here but folded (and the one in the panel, marked)
+  paintChips() {
+    const box = document.getElementById('sf-checklists');
+    if (!box) return;
+    box.hidden = !this.open.length;
+    box.replaceChildren(...this.open.map((o) => {
+      const run = this.current(o);
+      const [d, t] = run?.done || [0, 0];
+      const left = run?.left || 0;
+      return el('button', { type: 'button', class: `ck-chip${o === this.cur ? ' on' : ''}${left ? ' left' : ''}`, 'data-key': o.key,
+        title: o === this.cur ? 'Open in the panel: click to fold it' : 'Click to open it',
+        onclick: () => (o === this.cur ? this.fold() : this.unfold(o)) },
+      `${this.def(o.key)?.title || run?.title || o.key} · ${d} of ${t}`);
+    }));
   }
 
   merge(run, pending) {
@@ -169,14 +281,14 @@ export class Checklists {
     this.S.checklists = st;
   }
 
-  itemRow(it, run, can, send, win) {
+  itemRow(it, run, can, send) {
     if (it.kind === 'section') return el('h4', { class: 'ck-section' }, it.text);
     if (it.kind === 'reminder') return el('div', { class: `ck-reminder${it.level ? ' sub' : ''}` }, it.text);
     const m = run.marks[it.id] || {};
     // a button does what the checklist says now (the record keeps the item's words as they were)
     const now = this.def(run.key)?.items.find((x) => x.id === it.id);
     if (now) it = { ...it, action: now.action, formats: now.formats };
-    const act = it.action ? el('button', { type: 'button', class: 'ck-act', onclick: (e) => { e.preventDefault(); win.close('later'); this.act(it.action, it); } },
+    const act = it.action ? el('button', { type: 'button', class: 'ck-act', onclick: (e) => { e.preventDefault(); this.act(it.action, this.def(run.key)?.items.find((x) => x.id === it.id) || it); } },
       this.info().actions[it.action] || it.action) : null;
     const na = it.na ? el('button', { type: 'button', class: `ck-na${m.done === 'NA' ? ' on' : ''}`, disabled: !can, 'aria-pressed': String(m.done === 'NA'),
       onclick: (e) => { e.preventDefault(); send('/api/checklists/tick', { item: it.id, done: m.done === 'NA' ? '' : 'NA' }); } }, 'N/A') : null;
@@ -227,7 +339,7 @@ export class Checklists {
           el('td', {}, el('b', {}, r.title), r.run > 1 ? ` (${r.run})` : ''), el('td', { class: 'hint' }, `${this.time(r.started)}${r.pending ? ' · waiting for the survey to start' : ''}`),
           el('td', {}, `${r.done[0]} of ${r.done[1]}`, r.left ? el('span', { class: 'ck-req' }, ` · ${r.left} required left`) : ''),
           el('td', { class: 'hint' }, r.signed ? `Signed off by ${r.signed.by}` : 'Not signed off'),
-          el('td', {}, el('button', { onclick: () => this.show(r.key, r.run, !!r.pending) }, r.signed ? 'View' : 'Carry on'))))))
+          el('td', {}, el('button', { onclick: () => { const o = this.open.find((x) => x.key === r.key && x.run === r.run); if (o) this.unfold(o); else this.show(r.key, r.run, !!r.pending); } }, r.signed ? 'View' : 'Carry on'))))))
           : el('p', { class: 'hint' }, 'None yet.')));
   }
 

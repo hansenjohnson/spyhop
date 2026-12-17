@@ -372,7 +372,7 @@ run('survey', [
       await p.evaluate(() => wsr.showTab('survey')); await wait(400);
       await p.locator('#pane-survey button:has-text("Start New Survey…")').first().click(); await wait(800);
       if (await p.locator('.modal-buttons button:has-text("Start without saving")').count()) { await p.locator('.modal-buttons button:has-text("Start without saving")').click(); await wait(700); }
-      if (!/Before a survey/.test(await p.locator('.modal h3').innerText())) throw new Error(await p.locator('.modal h3').innerText());
+      if (!/Before a survey/.test(await p.locator('#ck-panel .ck-title').innerText())) throw new Error(await p.locator('#ck-panel .ck-title').innerText());
       if (!/anyway \(1 required left\)/.test(await p.innerText('#ck-go'))) throw new Error(await p.innerText('#ck-go'));   // 0.119: the GPS one ticked by Spyhop
       const gps = p.locator('.ck-item').nth(3);
       if (!(await gps.locator('input[type=checkbox]').isChecked()) || !/Spyhop/.test(await gps.locator('.ck-who').innerText()) || !/Position \d+ s old/.test(await gps.locator('.ck-live.ok').innerText())) throw new Error(await gps.innerText());
@@ -401,17 +401,17 @@ run('survey', [
 
     await step('a Humpback whale sighting shows Entangled whale at once (from the row); the gear item is a sub-item', async () => {
       await api('/api/tab/sightings/add', { prefill: { Species: 'Humpback whale' } }); await wait(1500);
-      if (!/Entangled whale/.test(await p.locator('.modal h3').innerText())) throw new Error('not shown');
+      if (!/Entangled whale/.test(await p.locator('#ck-panel .ck-title').innerText())) throw new Error('not shown');
       if (!/Sightings row 1/.test(await p.locator('.ck-win .hint').first().innerText())) throw new Error(await p.locator('.ck-win .hint').first().innerText());
       if (await p.locator('.ck-item.sub').count() !== 1) throw new Error('sub');
       await p.locator('.ck-item').first().locator('input[type=checkbox]').check(); await wait(500);
       await p.click('#ck-later'); await wait(500);
     });
 
-    await step('End Survey… then After a survey; a button closes it and opens the part of Spyhop (Error check)', async () => {
+    await step('End Survey… then After a survey; a button opens the part of Spyhop (Error check) and the panel stays open (0.120)', async () => {
       await p.click('#pane-survey button:has-text("End Survey…")'); await wait(400);
       await p.locator('.modal-buttons button').filter({ hasText: /End survey/ }).click(); await wait(1800);
-      if (!/After a survey/.test(await p.locator('.modal h3').innerText())) throw new Error('not shown');
+      if (!/After a survey/.test(await p.locator('#ck-panel .ck-title').innerText())) throw new Error('not shown');
       await p.locator('.ck-act').first().click(); await wait(800);
       if (!(await p.locator('#pane-qc').isVisible())) throw new Error('not Error check');
       const q = (await api('/api/qc', {})).report.issues.filter((x) => x.check === 'Checklists').map((x) => x.message);
@@ -425,7 +425,7 @@ run('survey', [
       if (!r.ok) throw new Error(JSON.stringify(r));
       await wait(1500);
       await p.evaluate(() => wsr.showTab('checklists')); await wait(400);
-      await p.locator('#pane-checklists .ck-runs tr:has-text("After a survey") button').click(); await wait(1200);
+      if (!/After a survey/.test(await p.locator('#ck-panel .ck-title').innerText())) throw new Error('the panel didn’t stay open');
       const live = await p.locator('.ck-live').allInnerTexts();
       if (!live.some((t) => /^\d+ errors?, \d+ warnings?$/.test(t)) || !live.includes('No survey notes yet') || !live.includes('Not saved yet')) throw new Error(live.join(' | '));
       await p.locator('.ck-item:has-text("Data exported") .ck-act').click(); await wait(1000);
@@ -444,8 +444,9 @@ run('survey', [
       await p.evaluate(() => wsr.showTab('checklists')); await wait(500);
       const txt = await p.locator('#pane-checklists').innerText();
       if (!/Gone through in Day 1/.test(txt) || !/Signed off by Observer 1/.test(txt) || !/After a survey\s+\S+\s+1 of 5 · 1 required left/.test(txt)) throw new Error(txt.slice(0, 500));
+      await p.click('#ck-close'); await wait(300);
       await p.locator('#pane-checklists .ck-runs button').last().click(); await wait(500);
-      if (!/After a survey|Entangled whale|Before a survey/.test(await p.locator('.modal h3').innerText())) throw new Error('not opened');
+      if (!/After a survey|Entangled whale|Before a survey/.test(await p.locator('#ck-panel .ck-title').innerText())) throw new Error('not opened');
       await p.click('#ck-later'); await wait(300);
       const csv = fs.readFileSync('/tmp/wsrdata/data/Day 1/Day 1_checklists.csv', 'utf8');
       if (!/Observer 1 \(OBS1\)/.test(csv) || !/J\. Ortiz, every 2 h/.test(csv) || !/entangled_whale/.test(csv) || !/,NA,/.test(csv)) throw new Error(csv.slice(0, 600));
@@ -467,7 +468,7 @@ run('survey', [
       await p.evaluate(() => wsr.showTab('survey')); await wait(400);
       await p.locator('#pane-survey button:has-text("Start New Survey…")').first().click(); await wait(1200);
       if (await p.locator('.modal-buttons button:has-text("Start without saving")').count()) { await p.locator('.modal-buttons button:has-text("Start without saving")').click(); await wait(900); }
-      return p.locator('.modal h3').first().innerText();
+      return (await p.locator('.modal h3').count()) ? p.locator('.modal h3').first().innerText() : p.locator('#ck-panel:not([hidden]) .ck-title').innerText();
     };
 
     await step('a long Before a survey (20 items): ticked and signed off at the bottom; the list stays where it was scrolled while Spyhop checks', async () => {
@@ -513,7 +514,7 @@ run('survey', [
 
     await step('the next survey: a new checklist; Continue anyway (ignoring it) goes on, and isn’t asked again if the details are cancelled', async () => {
       await api('/api/survey/end', {}); await wait(1500);
-      if (await p.locator('#ck-later').count()) { await p.click('#ck-later'); await wait(400); }
+      if (await p.locator('#ck-panel:not([hidden]) #ck-later').count()) { await p.click('#ck-later'); await wait(400); }
       await api('/api/survey/close', {}); await wait(1500);
       if (!/Before a survey/.test(await start())) throw new Error('not shown for the next survey');
       if (!/anyway/.test(await p.innerText('#ck-go'))) throw new Error(await p.innerText('#ck-go'));
@@ -522,6 +523,39 @@ run('survey', [
       await p.locator('.modal-buttons button').filter({ hasText: /^Cancel$/ }).click(); await wait(500);
       if (await start() !== 'Start new survey') throw new Error('asked again');
       await p.locator('.modal-buttons button').filter({ hasText: /^Cancel$/ }).click(); await wait(300);
+    });
+
+    await step('the panel doesn’t block Spyhop: lower right at first; rows can be added under it; folded into a status-bar chip and opened again (0.120)', async () => {
+      const st = await api('/api/survey/start', { name: 'Panel', meta: { platform_type: 'Shipboard' } });
+      if (!st.ok) throw new Error(JSON.stringify(st));
+      await wait(1500);
+      await p.evaluate(() => { localStorage.removeItem('wsr.checklistPanel'); wsr.checklists.manual('before_a_survey'); }); await wait(1200);
+      const box = await p.locator('#ck-panel').boundingBox();
+      if (!box || Math.abs(box.x + box.width - 1424) > 4 || Math.abs(box.y + box.height - 884) > 4) throw new Error(JSON.stringify(box));
+      const n0 = (await boot()).tables.sightings.rows.length;
+      await p.evaluate(() => wsr.showTab('sightings')); await wait(300);
+      await p.locator('#pane-sightings button:has-text("Add row")').click(); await wait(1000);
+      if ((await boot()).tables.sightings.rows.length !== n0 + 1) throw new Error('no row added with the panel open');
+      await p.click('#ck-fold'); await wait(300);
+      if (await p.locator('#ck-panel').isVisible()) throw new Error('not folded');
+      const chip = p.locator('#sf-checklists .ck-chip');
+      if (await chip.count() !== 1 || !/Before a survey · \d+ of \d+/.test(await chip.innerText())) throw new Error('no chip');
+      await chip.click(); await wait(500);
+      if (!(await p.locator('#ck-panel').isVisible())) throw new Error('not opened from the chip');
+    });
+
+    await step('moved and resized: kept on this computer, there again after a reload (0.120)', async () => {
+      const h = await p.locator('#ck-panel .ck-head').boundingBox();
+      await p.mouse.move(h.x + 60, h.y + 12); await p.mouse.down(); await p.mouse.move(300, 200, { steps: 6 }); await p.mouse.up(); await wait(300);
+      await p.locator('#ck-panel').evaluate((e) => { e.style.width = '520px'; e.style.height = '400px'; }); await wait(900);
+      const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('wsr.checklistPanel')));
+      if (Math.abs(kept.left - 240) > 4 || Math.abs(kept.top - 188) > 4 || kept.width !== 520 || kept.height !== 400) throw new Error(JSON.stringify(kept));
+      await p.reload(); await wait(2500);
+      await p.evaluate(() => { wsr.checklists.manual('before_a_survey'); }); await wait(1000);
+      const b2 = await p.locator('#ck-panel').boundingBox();
+      if (Math.abs(b2.x - kept.left) > 2 || Math.abs(b2.y - kept.top) > 2 || Math.abs(b2.width - 520) > 2) throw new Error(JSON.stringify(b2));
+      await p.click('#ck-close'); await wait(300);
+      if (await p.locator('#sf-checklists .ck-chip').count()) throw new Error('chip left after closing');
     });
 
     if (errs.length) { console.log('page errors:', errs.slice(0, 5)); T.fails++; }

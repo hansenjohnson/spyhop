@@ -259,3 +259,24 @@ def test_a_finished_or_passed_checklist_lets_things_go_on(tmp_path):
         raise AssertionError("passed")
     except ValueError as e:
         assert "finished first" in str(e)
+
+
+def test_a_checklist_shown_by_a_row_opens_only_where_the_row_was_added(tmp_path):
+    """0.120: the message says who added the row (the laptop, or a phone's or tablet's key), so only that window
+    opens the checklist panel; the bootstrap says who each window is."""
+    from spyhop.store import AUTHOR
+    r = Recorder(tmp_path)
+    r.cfg.save_checklists([{"title": "Entangled", "trigger": {"on": "value", "table": "sightings", "column": "Species",
+                                                             "value": "Humpback whale"}, "items": [{"text": "Call"}]}])
+    seen = []
+    r.listeners.append(lambda m: seen.append(m["due"]) if m.get("type") == "checklists" and m.get("due") else None)
+    r.start_survey("S", meta={"platform_type": "Shipboard"})
+    r.new_row("sightings", {"Species": "Humpback whale"})
+    tok = AUTHOR.set(("device:abc123", "Deck tablet"))
+    try:
+        r.new_row("sightings", {"Species": "Humpback whale"})
+        assert r.bootstrap()["author"] == "device:abc123"
+    finally:
+        AUTHOR.reset(tok)
+    assert [d["by"] for d in seen] == ["laptop", "device:abc123"]
+    assert r.bootstrap()["author"] == "laptop"

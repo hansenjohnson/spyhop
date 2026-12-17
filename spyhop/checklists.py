@@ -357,7 +357,8 @@ class Runs:
             self.auto(run)
             if lst is self.runs:
                 self.save()
-            self._emit({"key": key, "run": n, "reason": reason, "row": row, "pending": lst is self.pending}
+            # 0.120: "by": shown only where the row was added (the laptop, or that phone or tablet)
+            self._emit({"key": key, "run": n, "reason": reason, "row": row, "pending": lst is self.pending, "by": AUTHOR.get()[0]}
                        if reason not in UI_TRIGGERS else None)
             return {**self._pub(run), "pending": lst is self.pending}
 

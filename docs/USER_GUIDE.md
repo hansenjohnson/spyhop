@@ -483,9 +483,11 @@ A **checklist** is a list of things to do and tick: safety and equipment checks 
 - **When Close Survey is pressed**, before closing.
 - **Only from Tools → Checklists**, for a checklist you go through when you need it (a drone flight, say).
 
-Any checklist can also be gone through from **Tools → Checklists** at any time. Those shown by rows (Effort, an event, a value) show on this computer as soon as the row is saved, whoever added it, and as a note with an **Open** button on phones and tablets.
+Any checklist can also be gone through from **Tools → Checklists** at any time. Those shown by rows (Effort, an event, a value) open as soon as the row is saved, on the computer, phone or tablet where it was added, and nowhere else.
 
-**Going through one:** tick each item as it's done. Items marked **\*** are required. **N/A** is there for items the template allows to skip (no drone today), and some items have a box for a note (who the ground contact is, say). A button beside an item opens the part of Spyhop it's about (the Crew list, Settings → Inputs, Error check, Replay Survey, Export Data…): the checklist closes and you can carry on with it later from Tools → Checklists. Each tick records who ticked it (this computer, or a phone's or tablet's name) and when.
+**The checklist panel:** an open checklist floats over Spyhop without blocking it, so you can use the map, the tables and the tabs (the Crew list, Settings, Error check…) while you work through it. Drag it by its title and resize it from its lower-right corner: Spyhop keeps its place and size on this computer (it starts in the lower right). **–** folds it into a chip in the status bar, showing how far along it is; click the chip to open it again. Several checklists can be open at once: one in the panel, the others as chips. **✕** (or Finish later) closes it; Tools → Checklists has it to carry on with. On a phone it's a sheet over the bottom of the screen. A checklist is shown only where it was opened: other computers, phones and tablets don't see it, though everyone's ticks are kept with the survey.
+
+**Going through one:** tick each item as it's done. Items marked **\*** are required. **N/A** is there for items the template allows to skip (no drone today), and some items have a box for a note (who the ground contact is, say). A button beside an item opens the part of Spyhop it's about (the Crew list, Settings → Inputs, Error check, Replay Survey, Export Data…), and the checklist stays open beside it. Each tick records who ticked it (this computer, or a phone's or tablet's name) and when.
 
 **Items Spyhop checks itself** show how things stand while the checklist is open (green when it's so, amber when not), and Spyhop ticks them as soon as they're true, as *Spyhop*:
 
