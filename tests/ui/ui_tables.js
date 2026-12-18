@@ -780,7 +780,7 @@ run('tables', [
       if (await p.inputValue('#follow-sig') !== '1') throw new Error('sighting ' + await p.inputValue('#follow-sig'));
       const evs = await p.$$eval('.follow-btn', (xs) => xs.map((x) => x.dataset.event || x.id));
       if (evs.join() !== 'First blow,Blow,Fluke dive,Dive (no flukes),Behavior,End,follow-position') throw new Error(evs.join());
-      if (!/press First blow/.test(await p.textContent('#follow-timer'))) throw new Error(await p.textContent('#follow-timer'));
+      if (!/click First blow/.test(await p.textContent('#follow-timer'))) throw new Error(await p.textContent('#follow-timer'));
     });
 
     await step('pressing First blow, Blow, Fluke dive: rows at the press, Up worked out, the timer runs down', async () => {
@@ -825,7 +825,7 @@ run('tables', [
 
     await step('another animal (Field ID B) is timed apart; Tools → Summary has a Follows table', async () => {
       await p.fill('#follow-fid', 'B'); await p.press('#follow-fid', 'Tab'); await wait(300);
-      if (!/press First blow/.test(await p.textContent('#follow-timer'))) throw new Error('B shares A’s follow');
+      if (!/click First blow/.test(await p.textContent('#follow-timer'))) throw new Error('B shares A’s follow');
       await p.click('.follow-btn[data-event="First blow"]'); await wait(1200);
       if (await p.locator('.follow-chip[data-fid=B]').count() !== 1) throw new Error('no chip for B');
       await p.evaluate(() => wsr.showTab('summary')); await wait(800);

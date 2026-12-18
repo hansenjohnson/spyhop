@@ -1,4 +1,4 @@
-// 0.118: checklists (checklists.py). The template's checklists are shown by their triggers: the ones pressed here
+// 0.118: checklists (checklists.py). The template's checklists are shown by their triggers: the ones clicked here
 // (Start New Survey…, End Survey, Close Survey, Export Data…, Spyhop opening, Tools → Checklists) and the ones the
 // rows call for (Effort on or off, a row added, a column set to a value). Template → Checklists edits them; Tools →
 // Checklists lists them and each time one was gone through in the open survey.
@@ -7,7 +7,7 @@
 // computer; lower right at first), folded into a chip in the status bar (–), and closed (✕: finish later). Several
 // can be open: one in the panel, the others as chips. On a phone it's a sheet over the bottom of the screen. Only
 // the computer or device that opened it shows it: one shown by a row opens where that row was added.
-import { el, api, modal, toast, rowHandle } from './util.js';
+import { el, api, modal, toast, rowHandle, confirmBox } from './util.js';
 
 const ACTION_TABS = { crew: 'dropdowns', dropdowns: 'dropdowns', tables: 'tablesconfig', settings: 'settings', inputs: 'inputs',
   backups: 'backups', details: 'survey', qc: 'qc', summary: 'summary' };
@@ -30,11 +30,16 @@ export class Checklists {
   state() { return this.S.checklists || { runs: [], pending: [] }; }
   // the laptop, or a phone or tablet with Events or Full access
   canTick() { return !this.S.viewer || ['events', 'full'].includes(this.S.access); }
+  // 0.123: deleting a run: the laptop, or a phone or tablet with Full access
+  canDelete() { return !this.S.viewer || this.S.access === 'full'; }
   run(key, n, pending) { return (pending ? this.state().pending : this.state().runs).find((r) => r.key === key && r.run === n); }
 
   // -- messages
   onMessage(m) {
     this.S.checklists = { runs: m.runs || [], pending: m.pending || [] };
+    // 0.123: a run deleted (here or elsewhere): its panel closes, and anything waiting on it goes on as Finish later would
+    const d = m.deleted;
+    if (d) for (const o of this.open.filter((x) => x.key === d.key && x.run === d.run && !!x.pending === !!d.pending)) this.close(o);
     if (!document.activeElement?.closest('.ck-note')) this.draw();
     else this.paintChips();
     if (this.app.shown('checklists')) this.renderTool();
@@ -54,7 +59,7 @@ export class Checklists {
     for (const run of r.runs || []) this.show(run.key, run.run, run.pending, '', run);
   }
 
-  // Before something pressed here (Start New Survey…, Close Survey, Export Data…): each checklist of that trigger.
+  // Before something clicked here (Start New Survey…, Close Survey, Export Data…): each checklist of that trigger.
   // True: go on (Continue in the panel). A soft checklist lets it go on with required items left; a hard one only
   // once they're done. The panel doesn't block Spyhop while it waits.
   async gate(on, goLabel) {
@@ -86,7 +91,7 @@ export class Checklists {
   show(key, n, pending, goLabel = '', given = null) {
     if (given) this.merge(given, !!pending);
     let o = this.open.find((x) => x.key === key && x.run === n && !!x.pending === !!pending);
-    if (o?.resolve && goLabel) { o.resolve('later'); o.resolve = null; }    // pressed again: this press waits now
+    if (o?.resolve && goLabel) { o.resolve('later'); o.resolve = null; }    // clicked again: this click waits now
     if (!o) { o = { key, run: n, pending: !!pending, last: given }; this.open.push(o); }
     if (goLabel) o.goLabel = goLabel;
     o.sig = null;
@@ -238,7 +243,7 @@ export class Checklists {
           el('b', {}, `${done} of ${total} done`), run.left ? el('span', { class: 'ck-req' }, ` · ${run.left} required left`) : null),
         el('div', { class: 'ck-items' }, run.items.map((it) => this.itemRow(it, run, can, send))), sign);
       const ready = !run.left && (c.signoff === false || !!run.signed);
-      foot.append(el('button', { id: 'ck-later', title: o.goLabel ? 'Close it without going on (carry on with it later)' : '', onclick: () => this.close(o, 'later') }, o.goLabel ? 'Finish later' : 'Close'));
+      foot.append(el('button', { id: 'ck-later', title: o.goLabel ? 'Close it without going on (continue with it later)' : '', onclick: () => this.close(o, 'later') }, o.goLabel ? 'Finish later' : 'Close'));
       if (o.goLabel) {
         foot.append(c.mode === 'hard'
           ? el('button', { id: 'ck-go', class: 'primary', disabled: !ready, title: ready ? '' : 'Tick the required items and sign off first', onclick: () => this.close(o, 'go') }, o.goLabel)
@@ -329,18 +334,26 @@ export class Checklists {
     const all = [...st.pending.map((r) => ({ ...r, pending: true })), ...st.runs];
     pane.replaceChildren(
       el('section', { class: 'settings-sec' }, el('h3', {}, 'Checklists'),
-        el('p', { class: 'hint help' }, 'The template’s checklists (Template → Checklists). Each shows by itself when its trigger happens; go through any of them from here at any time. Each time one is gone through is kept with the survey (its checklists file, in packages and in Export Data’s CSV files).'),
+        el('p', { class: 'hint help' }, 'The template’s checklists (Template → Checklists). Each shows by itself when its trigger happens; click Review to go through any of them at any time. Each time one is gone through is kept with the survey (its checklists file, in packages and in Export Data’s CSV files). A checklist already started keeps its items as they were: after editing it, Delete the started one, and the next one starts from the new version.'),
         this.defs().length ? el('table', { class: 'ck-defs' }, el('tbody', {}, this.defs().map((c) => el('tr', { 'data-key': c.key },
           el('td', {}, el('b', {}, c.title)), el('td', { class: 'hint' }, I.triggers[c.trigger.on] || c.trigger.on, this.triggerDetail(c)),
-          el('td', {}, el('button', { class: 'ck-run', disabled: !can, onclick: () => this.manual(c.key) }, 'Go through it'))))))
+          el('td', {}, el('button', { class: 'ck-run', disabled: !can, onclick: () => this.manual(c.key) }, 'Review'))))))
           : el('p', { class: 'hint' }, 'The template has no checklists.')),
       el('section', { class: 'settings-sec' }, el('h3', {}, this.S.survey ? `Gone through in ${this.S.survey.prefix}` : 'Gone through (for the next survey)'),
         all.length ? el('table', { class: 'ck-runs' }, el('tbody', {}, all.map((r) => el('tr', {},
           el('td', {}, el('b', {}, r.title), r.run > 1 ? ` (${r.run})` : ''), el('td', { class: 'hint' }, `${this.time(r.started)}${r.pending ? ' · waiting for the survey to start' : ''}`),
           el('td', {}, `${r.done[0]} of ${r.done[1]}`, r.left ? el('span', { class: 'ck-req' }, ` · ${r.left} required left`) : ''),
           el('td', { class: 'hint' }, r.signed ? `Signed off by ${r.signed.by}` : 'Not signed off'),
-          el('td', {}, el('button', { onclick: () => { const o = this.open.find((x) => x.key === r.key && x.run === r.run); if (o) this.unfold(o); else this.show(r.key, r.run, !!r.pending); } }, r.signed ? 'View' : 'Carry on'))))))
+          el('td', { class: 'ck-run-btns' }, el('button', { onclick: () => { const o = this.open.find((x) => x.key === r.key && x.run === r.run); if (o) this.unfold(o); else this.show(r.key, r.run, !!r.pending); } }, r.signed ? 'View' : 'Continue'),
+            this.canDelete() ? el('button', { class: 'ck-delete danger-outline', title: 'Delete this run of the checklist (its ticks, notes and sign-off). Its next trigger starts it again from the checklist as it is now.', onclick: () => this.deleteRun(r) }, 'Delete') : null)))))
           : el('p', { class: 'hint' }, 'None yet.')));
+  }
+
+  // 0.123: a run deleted, e.g. after the checklist was edited (a run keeps the items it started with)
+  async deleteRun(r) {
+    const name = `${r.title}${r.run > 1 ? ` (${r.run})` : ''}`;
+    if (!await confirmBox('Delete checklist?', `Delete “${name}”? Its ticks, notes and sign-off are removed from ${r.pending ? 'the checklists waiting for the next survey' : 'this survey’s checklist record'}. This can't be undone.\n\nThe next time it comes up (or when you click Review), it starts again from the checklist as it is now.`, 'Delete', true)) return;
+    try { await api('/api/checklists/delete', { key: r.key, run: r.run, pending: !!r.pending }); } catch { /* api shows why */ }
   }
 
   triggerDetail(c) {

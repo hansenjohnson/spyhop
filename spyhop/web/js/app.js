@@ -2740,7 +2740,7 @@ class App {
         onkeydown: (e) => { if (e.key === 'Enter') this.checkTemplate(); } });
       const last = st.template_last || {};
       kids.push(el('h4', { id: 'tpl-web-head' }, 'A template from the web'),
-        el('p', {}, 'Paste the link to the team’s template (Google Drive, Dropbox, GitHub or a website, shared so anyone with the link can open it). Nothing is downloaded until you press Check; a copy is then kept in the templates folder, so it can be used again without internet.'),
+        el('p', {}, 'Paste the link to the team’s template (Google Drive, Dropbox, GitHub or a website, shared so anyone with the link can open it). Nothing is downloaded until you click Check; a copy is then kept in the templates folder, so it can be used again without internet.'),
         el('div', { class: 'btnrow' }, el('label', { class: 'inline', style: { flex: '1' } }, 'Web address of the template:', urlBox),
           el('button', { id: 'btn-tpl-check', onclick: () => this.checkTemplate() }, tp.busy === 'check' ? 'Checking…' : 'Check')),
         this.netPolicy('template') ? null : this.netNote('template', 'A template from a web address needs the internet; a template file on this computer still works.'),
@@ -2824,7 +2824,7 @@ class App {
         btn('Save a backup now', { id: 'btn-tpl-backup' }, () => this.backupTemplate()),
         btn('Open the backups folder', { class: 'tpl-free' }, () => this.open('backups'))),
       el('details', { class: 'hint' }, el('summary', {}, 'How to share a template with the team'),
-        el('p', {}, 'Save the current template (or Update the team’s saved template with it), giving your name and what you changed: that’s added to the template’s record of changes. Then upload the file in place of the old one, keeping the same link (in Google Drive: Manage versions → Upload new version). Others press Check with that link.'),
+        el('p', {}, 'Save the current template (or Update the team’s saved template with it), giving your name and what you changed: that’s added to the template’s record of changes. Then upload the file in place of the old one, keeping the same link (in Google Drive: Manage versions → Upload new version). Others click Check with that link.'),
         el('p', {}, 'Templates are ordinary zip files named .spyhop-template.zip, so they open in any zip tool: the lists and shortcuts are CSV files, and everything else is in spyhop-config.json. SharePoint and OneDrive links usually need a sign-in, so they don’t work. See docs/TEMPLATES.md.')));
     return locked('Templates', 'A template is your team’s data collection in one small file, so every computer records the same way: what the Template tab holds. Its data part (Configuration, Dropdowns, Tables, and links to resights) says what is recorded and what the values mean, so it’s locked while a survey is open; its protocol (Shortcuts, Rules, combining resights, Reports, NARWC) can change at any time. If you choose, waypoints, routes and overlays come with it. Settings are each computer’s own and never in a template, so anyone can change them (units, clock, map display, reminders, voice, inputs…) without changing the data or the template. Update the template and use it again whenever the team changes something. The current template is the one in use, kept unzipped in templates/current of Spyhop’s folder; saved templates are zip files in templates/saved. Share one by uploading it (or copying it to a USB stick); get the official ones, or your team’s from the web, in Template → Online.');
   }
@@ -3555,7 +3555,7 @@ class App {
           el('button', { title: 'Delete', class: 'danger-outline', onclick: () => { edit().splice(i, 1); this.renderShortcuts(); } }, '✕')));
     });
     pane.replaceChildren(el('section', { class: 'settings-sec' }, el('h3', {}, 'Keyboard shortcuts'),
-      el('p', {}, `Click a shortcut’s keys to change them, choose what it does, and press Save. “Mod” is ⌘ (Command) on a Mac and Ctrl on Windows and Linux (${MOD} on this computer), so one template works on both; on a Mac the Control key isn’t used. Shortcuts that add a row can pre-fill columns, e.g. `,
+      el('p', {}, `Click a shortcut’s keys to change them, choose what it does, and click Save. “Mod” is ⌘ (Command) on a Mac and Ctrl on Windows and Linux (${MOD} on this computer), so one template works on both; on a Mac the Control key isn’t used. Shortcuts that add a row can pre-fill columns, e.g. `,
         el('span', { class: 'mono' }, 'Species=Fin whale;Obs=OBS1'), ' (the column names are listed below the table), and choose the column to select in the new row (Focus), ready to type in.'),
       el('table', { class: 'summary edit-table shortcut-edit' },
         el('thead', {}, el('tr', {}, ['', 'Keys', 'What it does', 'Pre-fill', 'Focus', ''].map((h) => el('th', {}, h)))),
@@ -3579,7 +3579,7 @@ class App {
     if (this.S.viewer) return null;
     return el('div', { class: 'filebox' },
       el('div', {}, el('b', {}, 'Many changes at once? '), 'Edit ', el('span', { class: 'mono' }, file),
-        ' in a spreadsheet or text editor, save it, then press Reload. Keep the first (header) row as it is.',
+        ' in a spreadsheet or text editor, save it, then click Reload. Keep the first (header) row as it is.',
         el('div', { class: 'hint mono' }, (() => { const d = this.S.config.current_dir || this.S.config.root; return `${d}${d.includes('\\') ? '\\' : '/'}${file}`; })())),
       el('div', { class: 'btnrow' },
         el('button', { onclick: () => this.open(what) }, `Open ${file}`),
@@ -4261,7 +4261,7 @@ class App {
       }
     }).catch(() => {});
     return el('section', { class: 'settings-sec' }, el('h3', {}, 'GPS / NMEA inputs'),
-      el('p', { class: 'hint help' }, 'Name each input for its device (e.g. “Tablet GPS”, “External GPS”, “Ship’s network”): the names travel in templates, so a template can list the inputs of every computer a team uses, and each computer ticks the ones it has. Each input in use has a role. Primary (one): the platform’s position, course, speed and heading for the survey (the track, new rows, the map). Secondary: another of the platform’s own inputs (a backup GPS, the depth sounder): its readings appear in Tools → Instruments where the primary has none, and it can stand in for the primary if you allow that below. Other: something that isn’t the platform at all — a drone, a drifting buoy, a second vessel: never used for the platform, drawn on the map with its own trail and recorded to <survey>_<name>_gps.gpx (set in Mapping ‘Other’ inputs, below). Every input’s readings (position included) are saved in the survey’s <survey>_nmea.csv with its role, every sentence goes in the raw NMEA log, and secondaries can be shown on the map as purple points. An external GPS device on the platform itself (a USB puck) is a primary or secondary, not “other”. Position, course and speed come from RMC, GGA, GLL and VTG; heading from HDT, HDG, HDM or THS. Use UDP to share OpenCPN’s, a multiplexer’s or a plotter’s output; Serial for a USB GPS puck. SPOT feed and inReach MapShare (always Other, and need an internet connection) follow satellite trackers on buoys, tag boats or drifters: for SPOT, create an XML Feed in your SPOT account (Settings → XML Feed → Create XML Feed) and paste its XML Feed ID; for inReach, switch MapShare on in Garmin Explore (Social → MapShare) and type the MapShare name from share.garmin.com/<name>. Passwords stay on this computer. SPOT allows a check at most every 150 s per feed. Changes take effect when you press Apply (or Enter in a box). The simulator keeps its position when you change its heading or speed.'),
+      el('p', { class: 'hint help' }, 'Name each input for its device (e.g. “Tablet GPS”, “External GPS”, “Ship’s network”): the names travel in templates, so a template can list the inputs of every computer a team uses, and each computer ticks the ones it has. Each input in use has a role. Primary (one): the platform’s position, course, speed and heading for the survey (the track, new rows, the map). Secondary: another of the platform’s own inputs (a backup GPS, the depth sounder): its readings appear in Tools → Instruments where the primary has none, and it can stand in for the primary if you allow that below. Other: something that isn’t the platform at all — a drone, a drifting buoy, a second vessel: never used for the platform, drawn on the map with its own trail and recorded to <survey>_<name>_gps.gpx (set in Mapping ‘Other’ inputs, below). Every input’s readings (position included) are saved in the survey’s <survey>_nmea.csv with its role, every sentence goes in the raw NMEA log, and secondaries can be shown on the map as purple points. An external GPS device on the platform itself (a USB puck) is a primary or secondary, not “other”. Position, course and speed come from RMC, GGA, GLL and VTG; heading from HDT, HDG, HDM or THS. Use UDP to share OpenCPN’s, a multiplexer’s or a plotter’s output; Serial for a USB GPS puck. SPOT feed and inReach MapShare (always Other, and need an internet connection) follow satellite trackers on buoys, tag boats or drifters: for SPOT, create an XML Feed in your SPOT account (Settings → XML Feed → Create XML Feed) and paste its XML Feed ID; for inReach, switch MapShare on in Garmin Explore (Social → MapShare) and type the MapShare name from share.garmin.com/<name>. Passwords stay on this computer. SPOT allows a check at most every 150 s per feed. Changes take effect when you click Apply (or press Enter in a box). The simulator keeps its position when you change its heading or speed.'),
       list, ports,
       el('div', { class: 'btnrow' }, el('button', { id: 'btn-add-input', onclick: () => { sources.push({ name: '', type: 'serial', enabled: true, role: sources.some((x) => x.enabled !== false && x.role !== 'other') ? 'secondary' : 'primary', ...defaults.serial }); markDirty(); draw();
           $$('#pane-inputs .src-name').at(-1)?.focus(); } }, '+ Add input')),
@@ -4569,7 +4569,7 @@ class App {
               : el('button', { onclick: () => add(sv) }, 'Add as overlay')));
         })))
         : el('p', { class: 'hint' }, 'No other surveys in this data folder.'),
-      surveys.length ? el('p', { class: 'hint help' }, 'Draws the survey’s trackline (solid on effort, dashed off effort), sightings and events. The overlay is a snapshot: press Update after changing that survey.') : null);
+      surveys.length ? el('p', { class: 'hint help' }, 'Draws the survey’s trackline (solid on effort, dashed off effort), sightings and events. The overlay is a snapshot: click Update after changing that survey.') : null);
   }
 
   mapSection() {
@@ -4706,7 +4706,7 @@ class App {
         `${p.source}: ${ok.toLocaleString()} of ${p.total.toLocaleString()} tiles saved${p.file ? ` in ${p.file} (charts folder)` : ' for offline use'}`,
         p.cached ? ` (${p.cached.toLocaleString()} were already saved)` : '',
         p.empty ? `; ${p.empty.toLocaleString()} had no map data (open ocean or land), which is normal` : '', '. ',
-        p.failed ? `${p.failed.toLocaleString()} failed${p.error ? ` — last problem: ${p.error}` : ''}. ${ok > 0 ? 'Press Download again to retry them.' : 'Check the internet connection.'}` : '',
+        p.failed ? `${p.failed.toLocaleString()} failed${p.error ? ` — last problem: ${p.error}` : ''}. ${ok > 0 ? 'Click Download again to retry them.' : 'Check the internet connection.'}` : '',
         p.skipped ? ` Not downloaded (the server doesn’t allow it): ${p.skipped}.` : ''));
       if (was) api('/api/tiles').then((r) => { this.S.mbtiles = r.mbtiles; this.renderChartList(); }).catch(() => {});
     }

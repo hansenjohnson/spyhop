@@ -149,7 +149,7 @@ export class FollowEntry {
       const at = since ? this.hms(since) : '';
       big.replaceChildren(
         el('div', { class: 'follow-timer-what' }, st.state === 'down' ? `Down since the dive at ${at}` : st.state === 'up' ? `Up since the first blow at ${at}`
-          : !this.cur ? 'Choose the sighting to follow' : st.ended ? 'The follow was ended: a new event starts it again' : 'Not started: press First blow'),
+          : !this.cur ? 'Choose the sighting to follow' : st.ended ? 'The follow was ended: a new event starts it again' : 'Not started: click First blow'),
         el('div', { class: 'follow-timer-big mono' }, st.since ? fmt((now - st.since) / 1000) : '–:––'),
         el('div', { class: 'follow-timer-sub' }, sub || ' '));
     };
@@ -184,7 +184,7 @@ export class FollowEntry {
       el('div', { class: 'follow-cards' }, big, info),
       el('div', { class: 'follow-btns' }, btns),
       list,
-      el('p', { class: 'hint' }, `Each press adds a row to ${spec.title} at the time of the press, for the sighting${spec.fid ? ' and Field ID' : ''} above. End stops the follow; any later event starts it again.`)));
+      el('p', { class: 'hint' }, `Each click adds a row to ${spec.title} at the time of the click, for the sighting${spec.fid ? ' and Field ID' : ''} above. End stops the follow; any later event starts it again.`)));
   }
 
   async add(spec, values) {

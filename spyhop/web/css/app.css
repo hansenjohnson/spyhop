@@ -1176,6 +1176,8 @@ table.grid td[data-key="File"] { padding-top: 1px; padding-bottom: 1px; }
 .ck-foot { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .ck-foot button { min-height: 2.4em; }
 .ck-defs td, .ck-runs td { padding: 5px 10px 5px 0; vertical-align: middle; }
+.ck-runs td.ck-run-btns { white-space: nowrap; }
+.ck-runs td.ck-run-btns button + button { margin-left: 6px; }   /* 0.123: View/Continue and Delete */
 .ck-ed { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .ck-ed-list { display: flex; flex-direction: column; gap: 6px; width: 15em; }
 .ck-ed-pick { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 7px 10px; }

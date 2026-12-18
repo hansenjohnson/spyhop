@@ -79,7 +79,8 @@ CHECKLIST_ROUTES = {("POST", "/api/checklists/run"), ("POST", "/api/checklists/t
                     ("POST", "/api/checklists/refresh"), ("POST", "/api/checklists/pass")}
 # running the survey (full only)
 FULL_ROUTES = {("POST", "/api/survey/start"), ("POST", "/api/survey/end"), ("POST", "/api/survey/meta"),
-               ("POST", "/api/toggle-effort"), ("POST", "/api/qc/fix")}
+               ("POST", "/api/toggle-effort"), ("POST", "/api/qc/fix"),
+               ("POST", "/api/checklists/delete")}          # 0.123: deleting a checklist's run: Full only
 
 
 def tabs_for(access: str) -> list[str]:

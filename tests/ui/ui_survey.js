@@ -445,11 +445,43 @@ run('survey', [
       const txt = await p.locator('#pane-checklists').innerText();
       if (!/Gone through in Day 1/.test(txt) || !/Signed off by Observer 1/.test(txt) || !/After a survey\s+\S+\s+1 of 5 · 1 required left/.test(txt)) throw new Error(txt.slice(0, 500));
       await p.click('#ck-close'); await wait(300);
-      await p.locator('#pane-checklists .ck-runs button').last().click(); await wait(500);
+      await p.locator('#pane-checklists .ck-runs button:not(.ck-delete)').last().click(); await wait(500);
       if (!/After a survey|Entangled whale|Before a survey/.test(await p.locator('#ck-panel .ck-title').innerText())) throw new Error('not opened');
       await p.click('#ck-later'); await wait(300);
       const csv = fs.readFileSync('/tmp/wsrdata/data/Day 1/Day 1_checklists.csv', 'utf8');
       if (!/Observer 1 \(OBS1\)/.test(csv) || !/J\. Ortiz, every 2 h/.test(csv) || !/entangled_whale/.test(csv) || !/,NA,/.test(csv)) throw new Error(csv.slice(0, 600));
+    });
+
+    await step('Edited after it started: Delete the run (it asks; the record loses it; its panel closes), then Review starts it from the edited checklist (0.123)', async () => {
+      const cl = (await boot()).config.checklists;
+      cl.find((c) => c.key === 'after').items.push({ id: 'logbook', kind: 'tick', text: 'Logbook filled in', level: 0, required: false, na: false, action: '' });
+      if (!(await api('/api/config/checklists', { checklists: cl })).ok) throw new Error('not saved');
+      await wait(800);
+      let runs = (await boot()).checklists.runs.filter((r) => r.key === 'after');
+      if (runs.length !== 1 || runs[0].items.some((i) => i.id === 'logbook')) throw new Error('the started one changed: ' + JSON.stringify(runs.map((r) => r.items.length)));
+      await p.evaluate(() => wsr.showTab('checklists')); await wait(400);
+      const heads = await p.locator('#pane-checklists .ck-defs button').allInnerTexts();
+      if (!heads.every((t) => t === 'Review')) throw new Error(heads.join('|'));
+      const row = p.locator('#pane-checklists .ck-runs tr', { hasText: 'After a survey' });
+      if (!/Continue/.test(await row.locator('button').first().innerText())) throw new Error('not Continue');
+      await row.locator('button').first().click(); await wait(400);          // open in the panel: Delete closes it
+      if (!await p.locator('#ck-panel').isVisible()) throw new Error('panel not open');
+      await p.click('#ck-fold'); await wait(300);                              // folded to its chip (the panel can lie over the list)
+      if (!/After a survey/.test(await p.locator('#sf-checklists').innerText())) throw new Error('no chip');
+      await row.locator('.ck-delete').click(); await p.waitForSelector('.modal');
+      if (!/can't be undone/.test(await p.locator('.modal').innerText())) throw new Error(await p.locator('.modal').innerText());
+      await p.click('.modal-buttons button:has-text("Delete")'); await wait(900);
+      runs = (await boot()).checklists.runs.filter((r) => r.key === 'after');
+      if (runs.length) throw new Error('still there');
+      if (await p.locator('#ck-panel').isVisible()) throw new Error('its panel stayed open');
+      if (/After a survey/.test(await p.locator('#sf-checklists').innerText().catch(() => ''))) throw new Error('its chip stayed');
+      const csv = fs.readFileSync('/tmp/wsrdata/data/Day 1/Day 1_checklists.csv', 'utf8');
+      if (/,after,/.test(csv) || !/entangled_whale/.test(csv)) throw new Error(csv.slice(0, 600));
+      await p.locator('#pane-checklists .ck-defs tr[data-key=after] button').click(); await wait(800);
+      runs = (await boot()).checklists.runs.filter((r) => r.key === 'after');
+      if (runs.length !== 1 || !runs[0].items.some((i) => i.id === 'logbook')) throw new Error('not from the edited checklist');
+      if (!/Logbook filled in/.test(await p.locator('#ck-panel').innerText())) throw new Error('not shown');
+      await p.click('#ck-later'); await wait(300);
     });
 
     if (errs.length) { console.log('console errors:', errs.slice(0, 5)); T.fails++; }

@@ -1492,6 +1492,17 @@ class App:
             raise ValueErrorMsg(e.args[0]) from None
         return json_ok(run=run)
 
+    async def checklist_delete(self, request):
+        """0.123: Tools → Checklists → Delete (the laptop, or a device with Full access)."""
+        b = await request.json()
+        key, n = str(b.get("key") or ""), int(b.get("run") or 0)
+        try:
+            self.rec.checks.delete(key, n, bool(b.get("pending")))
+        except (KeyError, ValueError) as e:
+            raise ValueErrorMsg(e.args[0]) from None
+        log.info("checklist %s run %d deleted", key, n)
+        return json_ok()
+
     async def checklist_refresh(self, request):
         """0.119: an open checklist window: how Spyhop's own checks stand (it ticks the ones that are true)."""
         b = await request.json()
@@ -1611,9 +1622,9 @@ class App:
             if x.get("type") == "file" and x.get("enabled", True):
                 x["path"] = clean_path(str(x.get("path") or ""))
                 if not x["path"]:
-                    raise ValueErrorMsg("A FILE input needs the path of an NMEA log: press Choose… or paste it.")
+                    raise ValueErrorMsg("A FILE input needs the path of an NMEA log: click Choose… or paste it.")
                 if not Path(x["path"]).is_file():
-                    raise ValueErrorMsg(f"There's no file at {x['path']}. Check the path, or press Choose… to find it.")
+                    raise ValueErrorMsg(f"There's no file at {x['path']}. Check the path, or click Choose… to find it.")
         names = [str(x.get("name") or "").strip().lower() for x in srcs if str(x.get("name") or "").strip()]
         dup = next((n for n in names if names.count(n) > 1), None)
         if dup:
@@ -1644,7 +1655,7 @@ class App:
                 if str(x.get("name") or "").strip().lower() == name:
                     hit = x
         if hit is None:
-            raise ValueErrorMsg("There's no input of that name: press Apply in GPS / NMEA inputs first.")
+            raise ValueErrorMsg("There's no input of that name: click Apply in GPS / NMEA inputs first.")
         if any(k != "show_on_map" for k in ch) and hit.get("role") != "other":
             raise ValueErrorMsg("Only an “other” input has a color, line, trail and icon.")
         hit.update({k: (bool(v) if k in ("show_on_map", "label", "record") else v) for k, v in ch.items()})
@@ -2602,6 +2613,7 @@ class App:
         r.add_post("/api/checklists/signoff", self.checklist_signoff)
         r.add_post("/api/checklists/refresh", self.checklist_refresh)      # 0.119
         r.add_post("/api/checklists/pass", self.checklist_pass)            # 0.119.1
+        r.add_post("/api/checklists/delete", self.checklist_delete)        # 0.123
         r.add_post("/api/checklists/opened", self.checklists_opened)
         r.add_post("/api/config/tables", self.save_tables)          # 0.65: Template → Tables
         r.add_post("/api/config/own-lists", self.save_own_lists)    # 0.73: Template → Dropdowns → + New list

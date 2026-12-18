@@ -280,3 +280,33 @@ def test_a_checklist_shown_by_a_row_opens_only_where_the_row_was_added(tmp_path)
         AUTHOR.reset(tok)
     assert [d["by"] for d in seen] == ["laptop", "device:abc123"]
     assert r.bootstrap()["author"] == "laptop"
+
+
+def test_a_started_checklist_can_be_deleted(tmp_path):
+    """0.123: a run keeps the items it started with, so after editing the checklist the started one is deleted
+    (Full access only); the next one starts from the edited checklist. Before the survey too (pending)."""
+    r = Recorder(tmp_path)
+    r.checks.start("before", "start")
+    r.checks.delete("before", 1, pending=True)
+    assert not r.checks.pending
+    r.start_survey("S", meta={"platform_type": "Shipboard"})
+    run = r.checks.start("after", "manual")
+    r.checks.tick("after", run["run"], next(i["id"] for i in run["items"] if i["kind"] in C.TICKABLE), "yes")
+    sent = []
+    r.emit = sent.append
+    cl = [dict(c) for c in r.cfg.checklists]
+    cl[1] = {**cl[1], "items": [*cl[1]["items"], {"id": "logbook", "kind": "tick", "text": "Logbook filled in"}]}
+    r.cfg.save_checklists(cl)
+    assert not any(i["id"] == "logbook" for i in r.checks.start("after", "end")["items"])     # the started one
+    r.checks.delete("after", run["run"])
+    assert not r.checks.runs and sent[-1]["deleted"] == {"key": "after", "run": run["run"], "pending": False}
+    assert not [x for x in _rows(r.checks.path()) if x["Key"] == "after"]
+    again = r.checks.start("after", "end")
+    assert again["run"] == 1 and any(i["id"] == "logbook" for i in again["items"])
+    try:
+        r.checks.delete("after", 9)
+        raise AssertionError("deleted")
+    except KeyError:
+        pass
+    for access, ok in (("view", False), ("events", False), ("full", True)):
+        assert sharing.allows(access, ("POST", "/api/checklists/delete"), None) is ok

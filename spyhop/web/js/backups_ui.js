@@ -173,9 +173,9 @@ export class BackupsUI {
         el('div', { class: 'btnrow' },
           el('button', { id: 'bk-browser-folder', class: b.dir ? '' : 'primary', onclick: () => this.pickDir() }, b.dir ? `Saving to “${b.dir.name}” — change…` : 'Choose a folder and start'),
           b.dir ? el('button', { id: 'bk-browser-stop', onclick: () => { this.stopAuto(); this.render(); } }, 'Stop') : null,
-          !b.dir && this._savedDir ? el('button', { id: 'bk-browser-resume', onclick: () => this.resume() }, `Carry on saving to “${this._savedDir.name}”`) : null),
+          !b.dir && this._savedDir ? el('button', { id: 'bk-browser-resume', onclick: () => this.resume() }, `Continue saving to “${this._savedDir.name}”`) : null),
         el('p', { class: b.error ? 'warnbox' : 'hint', id: 'bk-browser-status' }, b.busy ? 'Saving a backup…' : b.error || (b.last ? `Last backup saved ${this.when(b.last)}.` : b.dir ? 'Waiting for the first backup…' : 'Not saving automatically.')),
-        el('p', { class: 'hint help' }, 'While this page is open, the browser saves a backup of the open survey into the folder at the chosen interval (only when the survey has changed), keeping the latest few. After reloading the page, press Carry on saving (the browser asks again for the folder). For backups that keep going with no page open, run Spyhop on this computer too and use Pull backups from another Spyhop.'))
+        el('p', { class: 'hint help' }, 'While this page is open, the browser saves a backup of the open survey into the folder at the chosen interval (only when the survey has changed), keeping the latest few. After reloading the page, click Continue saving (the browser asks again for the folder). For backups that keep going with no page open, run Spyhop on this computer too and use Pull backups from another Spyhop.'))
         : el('p', { class: 'hint', id: 'bk-browser-nofs' }, 'This browser can’t save to a folder by itself (Chrome and Edge on a computer can). Download a backup now and then, or run Spyhop on this computer and use Pull backups from another Spyhop.'),
       el('p', { class: 'hint help' }, 'A backup is the survey as a survey package (.spyhop-survey.zip), which opens with Survey → Saved → Open Survey Package… in Spyhop.')));
     if (fsOk && !b.dir && this._savedDir === undefined) this.loadSavedDir();

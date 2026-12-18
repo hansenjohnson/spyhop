@@ -6,6 +6,11 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.123.0 — 2026-12-18
+
+- **Delete a checklist that was started or finished:** Tools → Checklists has **Delete** beside each one gone through (after asking; no Undo). A checklist keeps the items it started with, which is why editing it during a survey seemed to work only partly: delete the started one, and the next time it comes up it starts from the edited checklist. Only this computer and phones or tablets with Full access can delete.
+- **Wording:** **Review** (was *Go through it*) and **Continue** (was *Carry on*) in Tools → Checklists; **Continue saving** (was *Carry on saving*) in Settings → Backups; "click" for buttons throughout (was "press"; keys are still pressed).
+
 ## 0.122.0 — 2026-12-17
 
 - **Images on the map:** an image's **Map** tick now shows it. Map is off for a new image; tick it, and the image shows on the map (the Images layer comes on).

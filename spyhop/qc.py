@@ -308,8 +308,8 @@ def run_qc(rec, data: tuple | None = None) -> dict:
                 if c["key"] in need and v == "":
                     add("error", "Blank cells", f"{c['label']} is blank.", tab, r, c["key"], name)
                     continue
-                if v == "" and c.get("now_button"):          # 0.69.1: a Now button not pressed yet (a recovery…)
-                    add("warning", "Now times filled", f"{c['label']} has no time yet: its Now button hasn't been pressed.", tab, r, c["key"], name)
+                if v == "" and c.get("now_button"):          # 0.69.1: a Now button not clicked yet (a recovery…)
+                    add("warning", "Now times filled", f"{c['label']} has no time yet: its Now button hasn't been clicked.", tab, r, c["key"], name)
                     continue
                 if v == "" or v == "NA":                 # 0.94: NA is allowed in every cell
                     continue
@@ -858,7 +858,7 @@ CHECKS = [
     ("Survey details complete", "Every survey detail is filled in (platform, organization, chief scientist and email)."),
     ("Blank cells", "Blanks in the columns that don't allow them (Allow blanks unticked in Template → Tables; Sightings, Effort and the template's own tables; "
      "Effort's Start and End rows: time and position only). Events: the time, position and type."),
-    ("Now times filled", "A time column with a Now button (a drone's recovery, a drifter's pick-up…) still blank: it may not have been pressed yet."),
+    ("Now times filled", "A time column with a Now button (a drone's recovery, a drifter's pick-up…) still blank: it may not have been clicked yet."),
     ("Values from the lists", "Choices are in their lists (species, crew, behaviors, event types, sea state…)."),
     ("Valid numbers, positions and times", "Numbers are numbers, positions are on the globe, times can be read."),
     ("Effort starts with Start / Survey ended", "The first Effort row is Start; the survey has an End row."),

@@ -25,17 +25,17 @@ from .store import AUTHOR, atomic_write_csv
 
 TRIGGERS = {
     "open": "When Spyhop opens",
-    "start": "When Start New Survey… is pressed",
+    "start": "When Start New Survey… is clicked",
     "effort_on": "The first time Effort goes on",
     "effort_off": "Each time Effort goes off",
     "row": "On an event: a row added to a table",
     "value": "When a column is set to a value",
-    "end": "When End Survey is pressed",
-    "export": "When Export Data… is pressed",
-    "close": "When Close Survey is pressed",
+    "end": "When End Survey is clicked",
+    "export": "When Export Data… is clicked",
+    "close": "When Close Survey is clicked",
     "manual": "Only from Tools → Checklists",
 }
-UI_TRIGGERS = ("open", "start", "end", "export", "close", "manual")    # pressed in a window (the rest: rows)
+UI_TRIGGERS = ("open", "start", "end", "export", "close", "manual")    # clicked in a window (the rest: rows)
 GATES = ("start", "export", "close")      # 0.119.1: shown before going on: one done (or passed) lets it go on next time
 KINDS = {"section": "Section", "tick": "Tick", "note": "Tick, with a note", "check": "Spyhop checks it",
          "reminder": "Reminder (text, no tick)"}
@@ -300,6 +300,16 @@ class Runs:
             self._emit()
             return self._pub(run)
 
+    def delete(self, key: str, n: int, pending: bool = False):
+        """0.123: a run deleted (Tools → Checklists → Delete), ticks, notes and sign-off with it. The checklist's next
+        trigger starts a new run from the checklist as it is now (a run keeps the items it started with)."""
+        with self.lock:
+            run = self.find(key, n, pending)
+            (self.pending if pending else self.runs).remove(run)
+            if not pending:
+                self.save()
+            self._emit(deleted={"key": key, "run": n, "pending": pending})
+
     @staticmethod
     def required_left(run: dict) -> int:
         return sum(1 for i in run["items"] if i["kind"] in TICKABLE and i["required"] and not (run["marks"].get(i["id"]) or {}).get("done"))
@@ -309,10 +319,12 @@ class Runs:
         t = [i for i in run["items"] if i["kind"] in TICKABLE]
         return [sum(1 for i in t if (run["marks"].get(i["id"]) or {}).get("done")), len(t)]
 
-    def _emit(self, due: dict | None = None):
+    def _emit(self, due: dict | None = None, deleted: dict | None = None):
         msg = {"type": "checklists", **self.public()}
         if due:
             msg["due"] = due
+        if deleted:
+            msg["deleted"] = deleted
         self.rec.emit(msg)
 
     def _who(self) -> str:

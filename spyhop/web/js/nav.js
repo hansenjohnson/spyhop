@@ -120,7 +120,7 @@ export class Navigation {
     for (const e of events || []) {
       const what = e.kind === 'route' ? `waypoint ${(e.index ?? 0) + 1} of ${e.count}` : e.arrived;
       if (e.last) toast(`Arrived at ${what}${e.kind === 'route' ? ', the end of the route' : ''}. Navigation stopped.`, 'info', 8000);
-      else toast(`Reached ${what}.${this.app.S.config.settings.nav_auto_advance === false ? ' Press Next for the next waypoint.' : ''}`, 'info', 6000);
+      else toast(`Reached ${what}.${this.app.S.config.settings.nav_auto_advance === false ? ' Click Next for the next waypoint.' : ''}`, 'info', 6000);
     }
     this.redraw();
     this.placeToLine();
@@ -157,7 +157,7 @@ export class Navigation {
         row('To the end', `${fmtDist(n.remaining_m, unit)} · ${dur(n.ttg_end_s)}`, 'nav-rest');
         row('ETA at end', eta(n.eta_end), 'nav-eta-end');
       }
-      if (n.arrived && !n.finished) row('', el('b', {}, 'Reached — press Next ▸'));
+      if (n.arrived && !n.finished) row('', el('b', {}, 'Reached — click Next ▸'));
     }
     const btns = this.viewer || !route ? null : el('div', { class: 'nav-btns' },
       el('button', { disabled: t.index === 0, onclick: () => this.step(-1) }, '◂ Previous'),

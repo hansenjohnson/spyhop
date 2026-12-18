@@ -368,7 +368,7 @@ export class VoiceUI {
     const big = this.targets().map(([k, l]) => {
       const key = this.keyOf(k);
       const b = el('button', { class: `rec-big${c?.tab === k ? ' on' : ''}`, 'data-target': k, disabled: !!why && !c,
-        title: why || (c?.tab === k ? 'Recording — press again to stop' : `Record ${k === 'note' ? 'a note (no row)' : `for ${l.toLowerCase()}s: a row is added at the press`}${key ? ` (${key})` : ''}`) },
+        title: why || (c?.tab === k ? 'Recording — click again to stop' : `Record ${k === 'note' ? 'a note (no row)' : `for ${l.toLowerCase()}s: a row is added at the press`}${key ? ` (${key})` : ''}`) },
         el('span', { class: 'rec-dot' }, '●'), el('b', {}, l), el('span', { class: 'key' }, key || 'no key'));
       if (this.set.voice_mode === 'hold') {
         b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.press(k); });

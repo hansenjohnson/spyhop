@@ -28,7 +28,7 @@ Template → Current shows what would change under these headings. A list change
 
 Offline charts are not in templates (they are far too big); copy them between computers separately (see the [user guide](USER_GUIDE.md#base-maps-and-offline-charts)). Survey data, file replays, the simulator and the data folder are never in a template either.
 
-Templates are updated by hand: Spyhop never looks for a newer template, or changes anything, until someone presses **Check** or **Select…**.
+Templates are updated by hand: Spyhop never looks for a newer template, or changes anything, until someone clicks **Check** or **Select…**.
 
 ## Where templates are kept
 
@@ -42,7 +42,7 @@ Templates live in the **`templates` folder in Spyhop's own folder** (Settings �
 
 This computer's own settings, which never go in a template (which GPS / NMEA inputs are in use and which is the primary, file replays and the simulator, the window layout, the last survey details, which survey is open), are in `spyhop-local.json` next to the `templates` folder.
 
-You can edit the files in `templates/current` by hand (keep a copy first), then press **Reload from the file** (under the Template → Dropdowns or Shortcuts editor) or restart Spyhop.
+You can edit the files in `templates/current` by hand (keep a copy first), then click **Reload from the file** (under the Template → Dropdowns or Shortcuts editor) or restart Spyhop.
 
 ## Managing templates
 
@@ -56,7 +56,7 @@ Spyhop names the templates it saves **`<name>.spyhop-template.zip`**. They are o
 
 **Starting a survey:** if the current template isn't saved as a template (or has changed since it was saved), Start New Survey offers to save it first (**Save as a new template…**, or **Update…** the template it came from), or to start without saving. Each survey's details record, behind the scenes, the Spyhop version and the saved template the current template came from, and whether it still matched that template when the survey started.
 
-A team usually keeps its template on the web too, so each computer can get the latest when it has internet (Template → Current → **A template from the web**). The templates published with Spyhop (the NARWC templates) are listed under **Official templates**, from the [spyhop-templates](https://github.com/hansenjohnson/spyhop-templates) repository's `index.json`. Nothing is downloaded until someone presses **Check**. A template is small (usually well under 100 KB), so checking at sea costs very little. Spyhop keeps a copy of each template it gets from the web in the templates folder, so it can be used again offline.
+A team usually keeps its template on the web too, so each computer can get the latest when it has internet (Template → Current → **A template from the web**). The templates published with Spyhop (the NARWC templates) are listed under **Official templates**, from the [spyhop-templates](https://github.com/hansenjohnson/spyhop-templates) repository's `index.json`. Nothing is downloaded until someone clicks **Check**. A template is small (usually well under 100 KB), so checking at sea costs very little. Spyhop keeps a copy of each template it gets from the web in the templates folder, so it can be used again offline.
 
 ## What's in a template
 
@@ -105,11 +105,11 @@ Each template keeps a record of its changes, one entry per change: the date, who
 ## Making and changing a template
 
 1. Set up one computer the way the team wants: lists and shortcuts (**Template → Dropdowns** and **Template → Shortcuts**), Settings → General, the GPS / NMEA inputs, named for each device (**Settings → Inputs**) and online overlays (**Tools → Overlays**), and the waypoints, routes and overlays to hand out.
-2. In **Template → Current**, press **Save as a new template…**, or **Update…** on the template you are changing.
+2. In **Template → Current**, click **Save as a new template…**, or **Update…** on the template you are changing.
 3. Spyhop asks for **your name** and **what you changed** (and, for a new template, its name). It fills in **Parts changed** itself: for a new template, the parts changed since this computer last used or saved a template ("all" if it doesn't know); for an update, the parts that differ from that template.
    - **Also include:** tick **Waypoints**, **Routes** and **Overlays** to put them in the template (all of this computer's, with how many). Updating a template starts with that template's choice; a new template with the last choice made here. Keep **Which online overlays are switched on** ticked to hand out the overlays showing now.
    - **Needs Spyhop version … or newer:** the minimum version (0.28.0 at the lowest, this computer's version at the highest). Raise it when the team should all have updated before using this template.
-4. To share it, press **Open the templates folder** (Template → Current) and publish the file as described below. Upload a new version in place of the old one at the same address. In Google Drive, right-click the file → **File information → Manage versions → Upload new version**, so the link stays the same.
+4. To share it, click **Open the templates folder** (Template → Current) and publish the file as described below. Upload a new version in place of the old one at the same address. In Google Drive, right-click the file → **File information → Manage versions → Upload new version**, so the link stays the same.
 
 Updating a template continues that template's own record of changes. A new template starts from this computer's record (the record of the template it last used).
 
@@ -127,14 +127,14 @@ Use an address that downloads the template **without signing in**, because Spyho
 
 SharePoint and OneDrive links within an organization usually require signing in, so they don't work here. Partners outside your organization also can't open them.
 
-You can also type the **path of a zip or folder on this computer**, such as a template on a USB stick. Simpler still, copy the file into `templates/saved`: it then appears in the list (press **Refresh**).
+You can also type the **path of a zip or folder on this computer**, such as a template on a USB stick. Simpler still, copy the file into `templates/saved`: it then appears in the list (click **Refresh**).
 
 ## Using a template
 
-1. Press **Select** on a template in the list. For the team's template on the web, paste its address once under **A template from the web** (Spyhop remembers it) and press **Check**; for an official template, press **Check** beside it under **Official templates**.
+1. Click **Select** on a template in the list. For the team's template on the web, paste its address once under **A template from the web** (Spyhop remembers it) and click **Check**; for an official template, click **Check** beside it under **Official templates**.
 2. Spyhop lists what would happen to each part of the template: new, changed, same, removed, or *already here — this computer's is kept*, with row counts and the settings that would change (e.g. *Clock: local → UTC*). It also shows the minimum Spyhop version, which online overlays it switches on, the template's recent changes and any problems.
 3. Leave **Save a backup of the current template first** ticked. Backups go in `templates/backups`.
-4. Press **Use it** (or **Pull it** for a template from the web). The template's files replace the ones in `templates/current`, and the new lists, shortcuts, settings and inputs are used straight away, with no need to restart. A template from the web is also saved in `templates/saved`, replacing an older copy with the same name.
+4. Click **Use it** (or **Pull it** for a template from the web). The template's files replace the ones in `templates/current`, and the new lists, shortcuts, settings and inputs are used straight away, with no need to restart. A template from the web is also saved in `templates/saved`, replacing an older copy with the same name.
 
 **A template with any problem isn't used at all.** Problems are parts Spyhop can't read: a list missing its `name` column, a `spyhop-config.json` that isn't valid, or a setting with a mistake (combining rules, export settings). Spyhop names them, and nothing on the computer changes.
 
@@ -142,7 +142,7 @@ You can also type the **path of a zip or folder on this computer**, such as a te
 
 ## Undoing it
 
-Each backup is itself a template. The latest backups are listed under **Backups**; press **Restore…** on one, then **Restore**. **Open the backups folder** shows them all.
+Each backup is itself a template. The latest backups are listed under **Backups**; click **Restore…** on one, then **Restore**. **Open the backups folder** shows them all.
 
 Backups always hold the current template and the computer's waypoints, routes and overlays. Restoring the backup made just before a template was used also **removes the waypoints, routes and overlays that template added** (the list shows them as *Will be removed*), and puts the template's settings back.
 

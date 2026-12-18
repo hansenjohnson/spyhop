@@ -295,7 +295,7 @@ export class ReportsTool {
     await this.loadDefs(true);
     const list = this.defs?.reports || [];
     if (!this.app.S.survey) { toast('Open a survey first (in Survey).', 'warn'); return; }
-    if (!list.length) { toast('There are no saved reports yet: make one and press Save report…', 'warn'); return; }
+    if (!list.length) { toast('There are no saved reports yet: make one and click Save report…', 'warn'); return; }
     let last = {};
     try { last = JSON.parse(localStorage.getItem('wsr.runReports') || '{}') || {}; } catch {}
     const pdf = !!this.defs.pdf;

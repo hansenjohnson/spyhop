@@ -631,7 +631,7 @@ export class Planner {
             el('button', { class: 'route-nav', disabled: !!r.error, title: 'Navigate along this route from the waypoint ahead of the vessel', onclick: () => this.navigateSaved(r.file) }, 'Navigate'),
             el('button', { class: 'danger-outline', onclick: () => this.deleteSaved(r.file) }, 'Delete')));
       }))))
-      : el('p', { class: 'hint' }, 'No saved routes yet. Design one under Create New Route and press Save route.');
+      : el('p', { class: 'hint' }, 'No saved routes yet. Design one under Create New Route and click Save route.');
     sec.append(body,
       el('div', { class: 'btnrow' },
         el('button', { onclick: () => this.newRoute() }, 'New route'),
@@ -699,8 +699,8 @@ export class Planner {
       const a = s.area;
       const lines = this.route().filter((p) => p.survey).length;
       modeBox = sec('Area trackline',
-        el('p', { class: 'hint' }, this.drawingArea ? 'Click the map at each corner of the survey area, in order around it. Press Done when it’s closed in (the last corner joins the first).'
-          : a.polygon.length < 3 ? 'Press Draw the area and click its corners on the map (at least three).' : 'Drag a corner to move it. Line 1 starts at the end nearest corner 1.'),
+        el('p', { class: 'hint' }, this.drawingArea ? 'Click the map at each corner of the survey area, in order around it. Click Done when it’s closed in (the last corner joins the first).'
+          : a.polygon.length < 3 ? 'Click Draw the area, then click its corners on the map (at least three).' : 'Drag a corner to move it. Line 1 starts at the end nearest corner 1.'),
         el('div', { class: 'btnrow' },
           el('button', { id: 'route-draw-area', class: this.drawingArea ? 'primary' : '', onclick: () => { this.drawingArea = !this.drawingArea; this.adding = false; this.picking = false; this.updateClickMode(); this.render(); } },
             this.drawingArea ? 'Done' : a.polygon.length ? 'Add corners' : 'Draw the area'),
@@ -720,8 +720,8 @@ export class Planner {
       modeBox = sec('Manual trackline',
         startBox,
         el('p', { class: 'hint' }, this.adding ? 'Click the map to add waypoints in order. Drag a waypoint to move it.'
-          : s.manual.points.length ? 'The start point is the first waypoint. Press Add points on the map to add more; drag a waypoint to move it.'
-            : 'Set the start point, or press Add points on the map and click where each waypoint should go (the first is the start). Drag a waypoint to move it.'),
+          : s.manual.points.length ? 'The start point is the first waypoint. Click Add points on the map to add more; drag a waypoint to move it.'
+            : 'Set the start point, or click Add points on the map, then click where each waypoint should go (the first is the start). Drag a waypoint to move it.'),
         el('div', { class: 'btnrow' }, toggle,
           el('button', { disabled: !s.manual.points.length, onclick: () => { s.manual.points.pop(); this.changed(true); } }, 'Undo last point')));
     } else {
@@ -877,7 +877,7 @@ export class Planner {
     const dur = (s) => fmtDuration(s);
     if (!r.length) {
       box.replaceChildren(el('h3', {}, 'Legs'), el('p', { class: 'hint' }, this.state.mode === 'manual'
-        ? 'No waypoints yet. Press Add points on the map, then click the map.' : this.state.mode === 'area' ? 'Draw the area (at least three corners) to see the lines.' : 'Choose a start point to see the legs.'));
+        ? 'No waypoints yet. Click Add points on the map, then click the map.' : this.state.mode === 'area' ? 'Draw the area (at least three corners) to see the lines.' : 'Choose a start point to see the legs.'));
       return;
     }
     const last = legs[legs.length - 1];
@@ -955,7 +955,7 @@ ${r.map((p, i) => '  ' + pt('rtept', p, i)).join('\n')}
       if (!await this.confirmLeave(`load “${res.design.name}” from ${f.name}`)) return;
       this.applyDesign(res.design, null);
       this.render(); this.fit();
-      toast(`${res.exact ? `Loaded the route “${this.state.name}” as it was designed` : `Loaded ${this.state.manual.points.length} waypoints from ${f.name} as a manual route`}. Press Save route to keep it in the routes folder.`, 'info', 7000);
+      toast(`${res.exact ? `Loaded the route “${this.state.name}” as it was designed` : `Loaded ${this.state.manual.points.length} waypoints from ${f.name} as a manual route`}. Click Save route to keep it in the routes folder.`, 'info', 7000);
     };
     input.click();
   }
