@@ -58,7 +58,7 @@ EXPORT_FORMATS = {
     "csv": "Separate CSV files", "merged": "Merged CSV file", "merged_combined": "Merged CSV file, resights combined",
     "events": "All events in one CSV file", "gpx": "GPX file", "geojson": "GeoJSON file", "html": "Summary report",
     "audio": "Voice recordings (audio)", "images": "Images (files)", "audio_backup": "Whole-survey audio backup",
-    "narwc": "NARWC database file",
+    "narwc": "NARWC Sightings and Effort Database file", "waypoints": "Waypoints",
 }
 ACTIONS = {
     "": "No button",

@@ -2922,8 +2922,11 @@ class Recorder:
         "audio": "Voice recordings (audio)",            # 0.64: the survey's audio folder
         "audio_backup": "Whole-survey audio backup",    # 0.64: audio/continuous
         "images": "Images (files)",                     # 0.101: the survey's images folder (not thumbnails or deleted ones)
-        "narwc": "NARWC database file",                # 0.96: from Tools → NARWC (0.76–0.95)
+        "narwc": "NARWC Sightings and Effort Database file",     # 0.96: from Tools → NARWC (0.76–0.95); 0.124: its name
+        "waypoints": "Waypoints",                       # 0.124: off by default (they belong to no survey)
     }
+    # 0.124: folders in an export's zip (the rest at its top level)
+    EXPORT_FOLDERS = {"csv": "separate_csv", "narwc": "narwc_export", "report": "reports"}
     REPORT_AS = ("html", "pdf")
 
     def _export_track(self) -> list[dict]:
@@ -2990,32 +2993,39 @@ class Recorder:
             return buf.getvalue().encode("utf-8")
 
         pts = self._export_track()
+        marks = "waypoints" in formats                  # 0.124: waypoints only when asked for
+        sep, nar, rep = (self.EXPORT_FOLDERS[k] + "/" for k in ("csv", "narwc", "report"))
+        if marks and not {"csv", "gpx", "geojson"} & set(formats):
+            t = self.tables["marks"]                    # on its own: the waypoints CSV
+            files[t.path.name] = csv_bytes([h for h in t.header if h != "RowID"], t.rows)
         if "csv" in formats:
             # data tables without the internal RowID column (only Spyhop's own files need it)
             for tab, t in self.tables.items():
+                if tab == "marks" and not marks:
+                    continue
                 if t.path is not None and t.path.exists():
                     if tab in ("recordings", "images") and not t.rows:
                         continue
                     # 0.64: the Voice column only when the survey has voice rows
                     drop = {"RowID"} | ({"Voice"} if not any(r.get("Voice") for r in t.rows) else set())
-                    files[t.path.name] = csv_bytes([h for h in t.header if h not in drop], t.rows)
+                    files[sep + t.path.name] = csv_bytes([h for h in t.header if h not in drop], t.rows)
             mp = self._meta_path()
             if mp and mp.exists():
                 # 0.73: the station position only for a Stationary survey (it means nothing for a moving platform)
                 with open(mp, newline="", encoding="utf-8-sig") as fh:
                     mrows = list(csv.DictReader(fh))
                 still = any(r.get("field") == "platform_type" and r.get("value") == "Stationary" for r in mrows)
-                files[mp.name] = csv_bytes(["field", "label", "value"],
+                files[sep + mp.name] = csv_bytes(["field", "label", "value"],
                                            [r for r in mrows if still or r.get("field") not in ("platform_lat", "platform_lon")])
-            files[self.track.path.name] = csv_bytes(schema.TRACK_COLUMNS, pts)
+            files[sep + self.track.path.name] = csv_bytes(schema.TRACK_COLUMNS, pts)
             ip = self._inst_path()
             if ip and ip.exists():
-                files[ip.name] = ip.read_bytes()
+                files[sep + ip.name] = ip.read_bytes()
             for xp in self._ext_files():                     # 0.43: each recorded external's track
-                files[xp.name] = xp.read_bytes()
+                files[sep + xp.name] = xp.read_bytes()
             cp = self.checks.path()                          # 0.118: the checklists gone through
             if cp and cp.exists():
-                files[cp.name] = cp.read_bytes()
+                files[sep + cp.name] = cp.read_bytes()
         if "events" in formats:                         # 0.68: the Events tab as a file
             hdr = [c["key"] for c in schema.TABS["events"]["columns"] if (not c.get("hidden") or c["key"] == "Table") and c["key"] != "RowID"]
             files[f"{prefix}_events.csv"] = csv_bytes(hdr, self.tables["events"].rows)
@@ -3026,13 +3036,13 @@ class Recorder:
             header, rows = self.merged_rows(pts, combined=True)
             files[f"{prefix}_merged_combined.csv"] = csv_bytes(header, rows)
         if "gpx" in formats:
-            files[f"{prefix}.gpx"] = self.gpx(pts).encode("utf-8")
+            files[f"{prefix}.gpx"] = self.gpx(pts, marks).encode("utf-8")
         if "geojson" in formats:
-            files[f"{prefix}.geojson"] = json.dumps(self.geojson(pts)).encode("utf-8")
+            files[f"{prefix}.geojson"] = json.dumps(self.geojson(pts, marks)).encode("utf-8")
         for f in formats:
             if f.startswith("report:"):
                 fd = report_defs[f.split(":", 1)[1]]
-                files[f"{prefix}_report_{fd['file'][:-5]}.csv"] = _reports.to_csv(_reports.run(self, fd)).encode("utf-8")
+                files[f"{rep}{prefix}_report_{fd['file'][:-5]}.csv"] = _reports.to_csv(_reports.run(self, fd)).encode("utf-8")
         if "narwc" in formats:                          # 0.96: the CSV and its report, with the NARWC settings in force
             from . import narwc
             from .combine import clean as _combine
@@ -3041,7 +3051,7 @@ class Recorder:
                                prefix=prefix, combine=_combine(self.cfg.settings.get("resight_combine")))
             with zipfile.ZipFile(io.BytesIO(res["zip"])) as nz:
                 for n in nz.namelist():                 # the CSV keeps the database's name; the report gets the survey's
-                    files[f"{prefix}_{n}" if n.startswith("narwc_report") else n] = nz.read(n)
+                    files[nar + (f"{prefix}_{n}" if n.startswith("narwc_report") else n)] = nz.read(n)
         audio = self.cfg.survey_dir(prefix) / "audio"
         if "audio" in formats and audio.is_dir():          # 0.64: as they are, under audio/ (Paths: not read into memory)
             for f in sorted(audio.iterdir()):
@@ -3070,7 +3080,7 @@ class Recorder:
             raise ValueErrorMsg("There's nothing to export in what was chosen (e.g. no recordings).")
         if len(files) == 1 and not isinstance(next(iter(files.values())), Path):
             name, data = next(iter(files.items()))
-            stem, _, ext = name.rpartition(".")
+            stem, _, ext = name.rpartition("/")[2].rpartition(".")     # a single file isn't put in a folder
             dest = out / f"{stem}_{stamp}.{ext}"
             tmp = dest.with_name(dest.name + ".tmp")
             tmp.write_bytes(data)
@@ -3167,9 +3177,9 @@ class Recorder:
                 continue
         return None
 
-    def geojson(self, pts) -> dict:
+    def geojson(self, pts, marks: bool = False) -> dict:
         feats = []
-        for tab in ("sightings", "events", "marks"):
+        for tab in ("sightings", "events", *(("marks",) if marks else ())):
             for r in self.tables[tab].rows:
                 pos = self._marker_pos(tab, r)
                 if pos and not (tab == "events" and r.get("Map") == "0"):         # 0.92: events off the map left out
@@ -3275,13 +3285,15 @@ class Recorder:
             raise ValueError(f"“{prefix}” has no trackline, sightings or events with positions to draw.")
         return self.survey_overlay_name(prefix), {"type": "FeatureCollection", "features": feats}
 
-    def gpx(self, pts) -> str:
+    def gpx(self, pts, marks: bool = False) -> str:
         from xml.sax.saxutils import escape
         out = ['<?xml version="1.0" encoding="UTF-8"?>',
                '<gpx version="1.1" creator="Spyhop" xmlns="http://www.topografix.com/GPX/1/1">']
         for tab, name_fn in (("sightings", lambda r: f"S{r['SightNo']} {r['Species']}"),
                              ("events", lambda r: f"{r['EventType']} {r['EventNo']}"),
                              ("marks", lambda r: r["Name"])):
+            if tab == "marks" and not marks:            # 0.124: waypoints only when asked for
+                continue
             for r in self.tables[tab].rows:
                 pos = self._marker_pos(tab, r)
                 if pos and not (tab == "events" and r.get("Map") == "0"):         # 0.92: events off the map left out

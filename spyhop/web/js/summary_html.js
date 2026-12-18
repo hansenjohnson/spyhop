@@ -89,12 +89,17 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
     // [lat, lon, on effort?, break before this point?, color]; ERROR stretches are left out
     track: (() => {
       const st = trackStates(S.track, S.tables.effort.rows), tb = trackBreaks(S.track, S.tables.effort.rows), out = [];
-      let prev = null, prevSt = null;
+      // 0.124: the Effort row in force at each point (its EffNo, for the track's popups): rows in time order, walked once
+      const eff = (S.tables.effort.rows || []).map((r) => [Date.parse(r.DateTime), r.EffNo || '']).filter((x) => Number.isFinite(x[0])).sort((a, b) => a[0] - b[0]);
+      let prev = null, prevSt = null, k = -1;
       S.track.forEach((p, i) => {
         if (isNaN(+p.PlatformLat)) return;
         if (st[i] === 'ERROR') { prev = p; prevSt = 'ERROR'; return; }
+        const t = Date.parse(p.DateTime);
+        while (k + 1 < eff.length && eff[k + 1][0] <= t) k++;
         const brk = !prev || prevSt === 'ERROR' || tb[i];      // 0.46: the same breaks as the map
-        out.push([+p.PlatformLat, +p.PlatformLon, isOn(st[i]) ? 1 : 0, brk ? 1 : 0, effortColor(st[i]), Date.parse(p.DateTime)]);   // 0.114: + time
+        // 0.114: + time; 0.124: + the effort state and the Effort row's EffNo
+        out.push([+p.PlatformLat, +p.PlatformLon, isOn(st[i]) ? 1 : 0, brk ? 1 : 0, effortColor(st[i]), t, st[i] || '', k >= 0 ? eff[k][1] : '']);
         prev = p; prevSt = st[i];
       });
       return out;
@@ -115,8 +120,10 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
       return out.filter((l) => l.length > 1);
     })(),
     errorColor: effortColor('ERROR'),
+    // 0.124: [lat, lon, time] each, so the replay draws them as it goes
     resightLines: disp.resight_lines === '0' ? [] : rs.groups().map((g) => [app.map.markerColor('sightings', g[0]),
-      g.filter((r) => r.Map !== '0').sort((a, b) => new Date(a.DateTime) - new Date(b.DateTime)).map((r) => app.map.rowPos('sightings', r)).filter(Boolean)])
+      g.filter((r) => r.Map !== '0').sort((a, b) => new Date(a.DateTime) - new Date(b.DateTime))
+        .map((r) => { const p = app.map.rowPos('sightings', r); return p && [p[0], p[1], Date.parse(r.DateTime)]; }).filter(Boolean)])
       .filter(([, pts]) => pts.length > 1),
     style: { width: +disp.track_width || 3,
       offWidth: +disp.track_off_width || 1.5,
@@ -127,6 +134,9 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
       labelSize: +disp.label_size || 12 },
     online: ONLINE,
     pdf,
+    // 0.124: the survey clock for the track's popups (its offset and abbreviation at the survey's start)
+    tz: (() => { const t = S.track[0]?.DateTime || S.tables.effort.rows[0]?.DateTime, c = app.clock();
+      return t ? { off: clockOffsetMin(new Date(t), c), abbr: timeParts(t, c)?.abbr || '' } : { off: 0, abbr: 'UTC' }; })(),
   };
   // 0.114: the replay timeline under the map (not in the PDF): the Effort ribbon, the sightings above it and the
   // events below, the hours; the page's clock is the survey clock's offset at the start (its abbreviation too)
@@ -140,7 +150,7 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
         data.replay = { t0, t1, off: clockOffsetMin(new Date(t0), clock), abbr: at0?.abbr || '',
           segs: ribbonSegments(S).map((x) => [x.from, x.to, x.color, x.on ? 1 : 0, x.st]),
           hours: hourMarks(t0, t1, clock).map((m) => [m.t, m.label, m.pos]),
-          marks: timelineItems(app).map((m) => [m.tab === 'sightings' ? 1 : 0, m.t, m.num, m.color, m.title]) };
+          marks: timelineItems(app).map((m) => [m.tab === 'sightings' ? 1 : 0, m.t, m.num, m.color, m.title, m.html]) };     // 0.124: + its shape
       }
     }
   }
@@ -201,7 +211,13 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
     var o = D.online[k];
     bases[k] = L.tileLayer(o[0], { attribution: o[1], maxNativeZoom: o[2], maxZoom: 19 });
   });
-  if (!D.pdf) bases['Coastline (offline)'].addTo(map);
+  // 0.124: Esri Ocean to start with (the coastline when its tiles can't be reached: offline)
+  if (!D.pdf) {
+    var esri = bases['Esri Ocean (online)'], esriOk = false;
+    esri.on('tileload', function () { esriOk = true; });
+    esri.on('tileerror', function () { if (!esriOk && map.hasLayer(esri)) { map.removeLayer(esri); bases['Coastline (offline)'].addTo(map); } });
+    esri.addTo(map);
+  }
   var track = L.layerGroup(), lines = L.layerGroup();
   // the trackline up to a time (0.114: the replay timeline; Infinity: all of it), each line drawn once
   function drawTrack(upTo) {
@@ -212,18 +228,26 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
       if (p[5] > upTo) break;
       var on = p[2] === 1;
       if (p[3] === 1) seg = null;
-      if (!seg || seg.on !== on || seg.color !== p[4]) {
+      if (!seg || seg.on !== on || seg.color !== p[4] || seg.st !== p[6] || seg.eff !== p[7]) {
         var show = on ? D.style.showOn : D.style.showOff;
-        seg = { on: on, color: p[4], pts: seg ? [seg.pts[seg.pts.length - 1]] : [], show: show };
+        seg = { on: on, color: p[4], st: p[6], eff: p[7], t0: p[5], pts: seg ? [seg.pts[seg.pts.length - 1]] : [], show: show };
         todo.push(seg);
       }
       seg.pts.push([p[0], p[1]]);
+      seg.t1 = p[5];
     }
     todo.forEach(function (s) {
-      if (s.show) L.polyline(s.pts, { color: s.color, weight: s.on ? D.style.width : D.style.offWidth, dashArray: s.on ? D.style.onDash : D.style.offDash }).addTo(track);
+      if (!s.show) return;
+      var ln = L.polyline(s.pts, { color: s.color, weight: s.on ? D.style.width : D.style.offWidth, dashArray: s.on ? D.style.onDash : D.style.offDash, interactive: !D.pdf }).addTo(track);
+      // 0.124: click a stretch of the track for its effort
+      if (!D.pdf) ln.bindPopup('<b>Effort: ' + escH(s.st || (s.on ? 'on' : 'off')) + '</b><table class="pop"><tr><th>From</th><td>' + clockT(s.t0) + '</td></tr><tr><th>To</th><td>' + clockT(s.t1)
+        + '</td></tr><tr><th>Duration</th><td>' + dur(s.t1 - s.t0) + '</td></tr><tr><th>Effort row</th><td>' + (s.eff ? 'EffNo ' + escH(s.eff) : '—') + '</td></tr></table>');
     });
     if (upTo === Infinity) (D.errorLines || []).forEach(function (l) { L.polyline(l, { color: D.errorColor, weight: D.style.width, opacity: 0.9 }).addTo(track); });
   }
+  function escH(x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function clockT(t) { var d = new Date(t + D.tz.off * 60000).toISOString(); return d.slice(0, 10) + ' ' + d.slice(11, 19) + (D.tz.abbr ? ' ' + D.tz.abbr : ''); }
+  function dur(ms) { var m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
   drawTrack(Infinity);
   var placed = [];                // [marker, its line or null, time, group]: shown up to the replay's playhead
   function markers(list) {
@@ -240,10 +264,19 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
     return g;
   }
   var reLines = L.layerGroup().addTo(lines);
-  (D.resightLines || []).forEach(function (l) { L.polyline(l[1], { color: l[0], weight: D.style.reW, dashArray: D.style.reDash, lineCap: 'round', interactive: false }).addTo(reLines); });
+  // 0.124: each sighting's line through its resights, as far as the replay's playhead (Infinity: all of it)
+  function drawResights(upTo) {
+    reLines.clearLayers();
+    (D.resightLines || []).forEach(function (l) {
+      var pts = l[1].filter(function (p) { return !(p[2] > upTo); }).map(function (p) { return [p[0], p[1]]; });
+      if (pts.length > 1) L.polyline(pts, { color: l[0], weight: D.style.reW, dashArray: D.style.reDash, lineCap: 'round', interactive: false }).addTo(reLines);
+    });
+  }
+  drawResights(Infinity);
   // 0.73: the lines to and through the sightings go with Sightings (as in Spyhop's map), not a layer of their own
   var overlays = { 'Track': track, 'Sightings': L.layerGroup([markers(D.sightings), lines]), 'Events': markers(D.events) };
-  Object.keys(overlays).forEach(function (k) { overlays[k].addTo(map); });
+  // 0.124: Events off to start with on the page (in the layers menu); the PDF shows them
+  Object.keys(overlays).forEach(function (k) { if (D.pdf || k !== 'Events') overlays[k].addTo(map); });
   L.control.scale({ imperial: false }).addTo(map);
   if (D.pdf) {
     // fitted to the survey itself; Esri Ocean if its tiles load (needs internet), else the coastline
@@ -300,15 +333,18 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
     R.segs.forEach(function (x) { var s = h('span', 'replay-seg ' + (x[3] ? 'on' : 'off')); s.title = x[4];
       s.style.left = pct(x[0]); s.style.width = ((x[1] - x[0]) / (R.t1 - R.t0)) * 100 + '%'; s.style.background = x[2]; ribbon.appendChild(s); });
     R.marks.forEach(function (m) {
-      var s = h('span', 'replay-mark ' + (m[0] ? 'sightings' : 'events'), m[2]);
-      s.title = m[4]; s.style.left = pct(m[1]); s.style.background = m[3];
+      var s = h('span', 'replay-mark ' + (m[0] ? 'sightings' : 'events'));
+      s.innerHTML = m[5]; s.title = m[4]; s.style.left = pct(m[1]);
       s.onpointerdown = function (e) { e.stopPropagation(); pause(); seek(m[1]); };
       (m[0] ? above : below).appendChild(s);
     });
     trackEl.append(above, ribbon, below, head);
+    var lane = h('div', 'replay-lane'), labels = h('div', 'replay-labels');      // 0.124: "Sightings" above, "Events" below
+    labels.append(h('span', '', 'Sightings'), h('span', '', 'Events'));
+    lane.append(labels, trackEl);
     var hours = h('div', 'replay-hours mono');
     R.hours.forEach(function (x) { var s = h('span', x[2], x[1]); if (!x[2]) s.style.left = pct(x[0]); hours.appendChild(s); });
-    box.append(row, trackEl, hours);
+    box.append(row, lane, hours);
     function fmt(t) { var d = new Date(t + R.off * 60000).toISOString(); return d.slice(0, 10) + ' ' + d.slice(11, 19) + (R.abbr ? ' ' + R.abbr : ''); }
     function vesselAt(t) {
       var T = D.track, lo = 0, hi = T.length - 1;
@@ -329,7 +365,7 @@ export async function buildSummaryHtml(app, { pdf = false } = {}) {
           if (show && !x[3].hasLayer(x[0])) x[3].addLayer(x[0]); else if (!show && x[3].hasLayer(x[0])) x[3].removeLayer(x[0]);
           if (x[1]) { if (show && !lines.hasLayer(x[1])) lines.addLayer(x[1]); else if (!show && lines.hasLayer(x[1])) lines.removeLayer(x[1]); }
         });
-        if (end && !lines.hasLayer(reLines)) lines.addLayer(reLines); else if (!end && lines.hasLayer(reLines)) lines.removeLayer(reLines);
+        drawResights(end ? Infinity : at);
       }
       var v = end ? null : vesselAt(at);
       if (v) { if (!vessel) vessel = L.circleMarker(v, { radius: 6, color: '#fff', weight: 2, fillColor: '#d00', fillOpacity: 1, interactive: false }).addTo(map); else vessel.setLatLng(v); }

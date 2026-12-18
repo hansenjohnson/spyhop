@@ -1076,11 +1076,19 @@ td.if-n .if-none { color: #999; font-style: italic; font-size: 0.85em; }
 .replay-marks { position: absolute; left: 0; right: 0; height: 15px; }
 .replay-marks.above { top: 0; }
 .replay-marks.below { top: 31px; }
-.replay-mark { position: absolute; top: 0; transform: translateX(-50%); min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box;
-  border-radius: 8px; border: 1px solid rgba(0,0,0,0.55); font: 700 9px/13px system-ui, sans-serif; text-align: center; color: #fff;
-  text-shadow: 0 0 2px #000, 0 0 1px #000; cursor: pointer; white-space: nowrap; }
-.replay-mark.events { border-radius: 3px; }
-.replay-mark:hover { z-index: 2; outline: 2px solid var(--accent); }
+/* 0.124: in the map's shapes (the SVG), the number over it */
+.replay-mark { position: absolute; top: -1px; transform: translateX(-50%); width: 18px; height: 18px; cursor: pointer; }
+.replay-mark svg { position: absolute; left: 0; top: 0; width: 18px; height: 18px; overflow: visible; }
+.replay-mark b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 700 8.5px/1 system-ui, sans-serif;
+  color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000; white-space: nowrap; pointer-events: none; }
+.replay-mark b.dark { color: #000; text-shadow: 0 0 2px #fff, 0 0 1px #fff; }
+.replay-mark:hover { z-index: 2; filter: drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 1px var(--accent)); }
+/* 0.124: the labels beside the marks; the hours line up with the track */
+.replay-lane { display: flex; gap: 8px; }
+.replay-lane .replay-track { flex: 1; }
+.replay-labels { width: 52px; flex: none; height: 46px; display: flex; flex-direction: column; justify-content: space-between;
+  font-size: 10px; line-height: 15px; color: var(--muted); text-align: right; user-select: none; }
+.replay-lane + .replay-hours { margin-left: 60px; }
 
 /* 0.101: Images */
 #pane-images.with-panel .grid-wrap { margin-right: min(26em, 45%); }

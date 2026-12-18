@@ -6,6 +6,19 @@ The numbers are MAJOR.MINOR.PATCH. MINOR goes up for new features and PATCH for 
 
 Earlier builds had no version numbers; the entries for 0.1–0.4 were reconstructed afterwards.
 
+## 0.124.0 — 2026-12-18
+
+- **Export folders:** an Export Data zip puts the separate CSV files in `separate_csv/`, the NARWC file and its report in `narwc_export/`, and saved reports in `reports/`. The merged CSVs, events CSV, GPX, GeoJSON and the summary stay at its top level, and a single file is still saved on its own.
+- **Waypoints aren't exported by default:** Export Data has a **Waypoints** box (off to start with). Ticked, they're added to the separate CSVs, GPX and GeoJSON, or saved on their own as a CSV.
+- Export Data's NARWC option reads **NARWC Sightings and Effort Database file**.
+- **HTML summary:**
+  - lines through resights are drawn as the replay reaches them;
+  - the map starts on **Esri Ocean** (the offline coastline without internet);
+  - the **Events** layer starts off;
+  - click the track for the effort of that stretch (from, to, its Effort row);
+  - **North Atlantic right whale sightings** shows 0 calves rather than a blank.
+- **Replay timeline** (Replay Survey and the HTML summary): sightings and events are marked in their map shapes, not only colors, with **Sightings** and **Events** labels beside them.
+
 ## 0.123.0 — 2026-12-18
 
 - **Delete a checklist that was started or finished:** Tools → Checklists has **Delete** beside each one gone through (after asking; no Undo). A checklist keeps the items it started with, which is why editing it during a survey seemed to work only partly: delete the started one, and the next time it comes up it starts from the edited checklist. Only this computer and phones or tablets with Full access can delete.

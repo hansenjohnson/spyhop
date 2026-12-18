@@ -2,7 +2,9 @@
 // playhead, and the map draws only what was recorded up to the playhead (the trackline, sightings, events,
 // audio, the survey start and end), with the vessel where it was then. The tables are untouched and can be
 // edited as usual; the map shows each change straight away (it is drawn from the same data).
-import { el, timeParts, effortColor, isOn, trackStates } from './util.js';
+import { el, timeParts, effortColor, isOn, trackStates, esc } from './util.js';
+import { shapeSvg } from './map.js';
+import { Resights } from './resights.js';
 
 export const SPEEDS = [1, 10, 60, 300];
 const DRAW_MS = 250;            // the map's data are redrawn at most this often while playing (the vessel every frame)
@@ -112,6 +114,9 @@ export class Replay {
     const above = el('div', { class: 'replay-marks above' }), below = el('div', { class: 'replay-marks below' });
     const track = el('div', { class: 'replay-track', id: 'replay-track', role: 'slider', tabindex: '0', 'aria-label': 'Replay time',
       onpointerdown: (e) => this.drag(e), onkeydown: (e) => this.key(e) }, above, ribbon, below, head);
+    // 0.124: "Sightings" by the marks above, "Events" by those below
+    const lane = el('div', { class: 'replay-lane' },
+      el('div', { class: 'replay-labels', 'aria-hidden': 'true' }, el('span', {}, 'Sightings'), el('span', {}, 'Events')), track);
     const bar = el('div', { id: 'replay-bar' },
       el('div', { class: 'replay-row' },
         el('button', { id: 'replay-start', title: 'Back to the start', 'aria-label': 'Back to the start', onclick: () => { this.pause(); this.seek(this.t0); } }, '⏮'),
@@ -121,7 +126,7 @@ export class Replay {
         el('span', { id: 'replay-time', class: 'mono' }),
         el('span', { class: 'tabs-spacer' }),
         el('button', { id: 'replay-close', onclick: () => this.stop() }, '✕ Close replay')),
-      track,
+      lane,
       el('div', { class: 'replay-hours mono', id: 'replay-hours' }));
     body.append(bar);
     document.querySelector('#map-pane .pane-title')?.after(el('span', { id: 'replay-pill', class: 'pill on' }, 'Replay'));
@@ -147,8 +152,8 @@ export class Replay {
       const box = document.querySelector(`#replay-bar .replay-marks.${cls}`);
       if (!box) continue;
       box.replaceChildren(...items.filter((m) => m.tab === tab && m.t >= this.t0 && m.t <= this.t1).map((m) => el('span', {
-        class: `replay-mark ${tab}`, 'data-id': m.id, title: m.title, style: `left:${pct(m.t)};background:${m.color}`,
-        onpointerdown: (e) => { e.stopPropagation(); this.pause(); this.seek(m.t); } }, m.num)));
+        class: `replay-mark ${tab}`, 'data-id': m.id, title: m.title, style: `left:${pct(m.t)}`, html: m.html,
+        onpointerdown: (e) => { e.stopPropagation(); this.pause(); this.seek(m.t); } })));
     }
   }
 
@@ -223,7 +228,7 @@ export function hourMarks(t0, t1, clock) {
 // 0.114: the sightings and events along a survey's timeline (Replay, and the HTML summary's): the ones the map
 // shows (Map ticked, with a position), at their time, in their map color, numbered as in their table
 export function timelineItems(app) {
-  const S = app.S, map = app.map, out = [];
+  const S = app.S, map = app.map, out = [], rs = new Resights(S.tables.sightings?.rows);
   for (const tab of ['sightings', 'events']) {
     for (const r of S.tables[tab]?.rows || []) {
       const t = Date.parse(r.DateTime);
@@ -231,10 +236,17 @@ export function timelineItems(app) {
       let num = tab === 'sightings' ? r.SightNo : r.EventNo;
       const pre = tab === 'events' ? S.schema.tabs[r.SrcTab]?.prefix : '';
       if (pre && String(num).startsWith(pre)) num = String(num).slice(pre.length);
-      out.push({ tab, t, num: String(num ?? ''), color: map.markerColor(tab, r), title: map.title(tab, r) || '', id: r.RowID });
+      // 0.124: in the map's shape (a resight hollow, as on the map, when Settings → General → Resights says so)
+      const look = map.markerLook(tab, r, rs) || { shape: S.config.display[`${tab}_marker_shape`] || 'Diamond', fill: 'filled' };
+      const color = map.markerColor(tab, r);
+      out.push({ tab, t, num: String(num ?? ''), color, title: map.title(tab, r) || '', id: r.RowID, html: markHtml(look.shape, color, look.fill, String(num ?? '')) });
     }
   }
   return out;
+}
+// 0.124: a timeline mark: the map's shape in its color, the number over it
+export function markHtml(shape, color, fill, num) {
+  return `${shapeSvg(shape, color, 7, '#000', fill === 'hollow' ? 'hollow' : 'filled')}<b class="${fill === 'hollow' ? 'dark' : ''}">${esc(num)}</b>`;
 }
 const $bar = () => document.getElementById('replay-bar');
 

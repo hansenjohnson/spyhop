@@ -495,7 +495,7 @@ def test_narwc_file_in_export_data(tmp_path):
     rec.cfg.save_settings({"narwc_export": {"format": "intermediate"}})            # changed during the survey: used
     z = zipfile.ZipFile(rec.export(["narwc", "merged"]))
     names = [n.split("/", 1)[1] for n in z.namelist()]
-    assert any(n.endswith(".csv") and "merged" not in n for n in names) and "N_narwc_report.html" in names and "N_narwc_report.txt" in names
+    assert any(n.endswith(".csv") and "merged" not in n for n in names) and "narwc_export/N_narwc_report.html" in names and "narwc_export/N_narwc_report.txt" in names
     assert "intermediate" in z.read(next(n for n in z.namelist() if n.endswith("narwc_report.txt"))).decode().lower()
     rec2 = Recorder(tmp_path / "plain")
     rec2.decoder.feed(__import__("spyhop.nmea", fromlist=["with_checksum"]).with_checksum(

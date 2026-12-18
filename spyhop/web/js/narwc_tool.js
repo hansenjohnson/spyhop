@@ -42,7 +42,7 @@ export class NarwcTool {
 
     // -- what it does (behind the ? of the first heading)
     const help = el('p', { class: 'hint help' }, `The North Atlantic Right Whale Consortium’s Sightings and Effort database (${I.guide}) takes data in its own format. `
-      + 'A survey recorded with this template can be exported in it from Survey → Current → Export Data… (NARWC database file): the CSV file and a report (HTML and text). '
+      + 'A survey recorded with this template can be exported in it from Survey → Current → Export Data… (NARWC Sightings and Effort Database file): the CSV file and a report (HTML and text). '
       + 'Spyhop’s labels are swapped for the codes in the template’s dropdowns (Template → Dropdowns, Code column), the watch stages come from each Effort entry’s code (its leg type), the track is thinned to one fix per block of the clock, '
       + 'and resights are combined into their first sighting (Template → Resights → Combining resights). Nothing in the survey is changed. '
       + 'Run Tools → Error check first: its NARWC group lists what the export can’t turn into the NARWC format (labels with no code, Effort entries with no leg code, a missing aircraft altitude…), and the template’s rules check the data. '

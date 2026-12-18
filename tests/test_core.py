@@ -270,9 +270,17 @@ def test_track_and_export(rec, tmp_path):
     assert any(n.endswith("_track.csv") for n in names)
     assert any(n.endswith(".geojson") for n in names)
     assert any(n.endswith(".gpx") for n in names)
+    assert any(n.split("/")[1] == "separate_csv" and n.endswith("_track.csv") for n in names)   # 0.124: its folder
     gj = json.loads(zread(z, ".geojson"))
     layers = {f["properties"]["layer"] for f in gj["features"]}
-    assert {"sightings", "marks"} <= layers
+    assert "sightings" in layers and "marks" not in layers                # 0.124: waypoints only when asked for
+    assert not any(n.endswith("waypoints.csv") for n in names) and "Buoy" not in zread(z, ".gpx")
+    z = rec.export(["csv", "gpx", "geojson", "waypoints"])
+    names = zipfile.ZipFile(z).namelist()
+    assert any(n.endswith("separate_csv/waypoints.csv") for n in names) and "Buoy" in zread(z, ".gpx")
+    assert "marks" in {f["properties"]["layer"] for f in json.loads(zread(z, ".geojson"))["features"]}
+    one = rec.export(["waypoints"])
+    assert one.name.startswith("waypoints_") and one.suffix == ".csv"     # on its own: the CSV, not in a folder
 
 
 def test_clear_survey(rec):
@@ -653,7 +661,7 @@ def test_export_leaves_out_rowid(rec):
     rec.new_row("sightings", {"Species": "Fin whale"})
     rec.new_row("events", {"EventType": "CTD cast"})
     rec.new_row("marks", {"Name": "Buoy"}, lat=41.9, lon=-70.3)
-    z = rec.export(["csv", "merged"])
+    z = rec.export(["csv", "merged", "waypoints"])
     for name in ("Test_sightings.csv", "Test_effort.csv", "Test_other_events.csv", "waypoints.csv", "Test_merged.csv"):
         rows = zcsv(z, "/" + name)
         assert rows and "RowID" not in rows[0], name

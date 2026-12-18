@@ -528,14 +528,19 @@ run('map', [
       if (d.track < exp[2] - 2 || d.track > exp[2] + 2 || d.track >= exp[3]) throw new Error(`track ${d.track} of ${exp}`);
     });
 
-    await step('the timeline (0.114): sightings above the ribbon and the event below, numbered, in their map colors; a click goes to one', async () => {
+    await step('the timeline (0.114, 0.124): sightings above the ribbon and the event below, numbered, in their map colors and shapes, labelled; a click goes to one', async () => {
       const marks = await p.evaluate(() => [...document.querySelectorAll('#replay-bar .replay-mark')].map((m) => ({
-        cls: m.className, text: m.textContent, bg: getComputedStyle(m).backgroundColor, above: !!m.closest('.above'), left: parseFloat(m.style.left) })));
+        cls: m.className, text: m.textContent, bg: getComputedStyle(m.querySelector('svg g')).fill, above: !!m.closest('.above'), left: parseFloat(m.style.left),
+        shape: m.querySelector('svg g').firstElementChild.tagName })));
+      const shapes = await p.evaluate(() => [...document.querySelectorAll('#map .data-marker svg g')].map((g) => g.firstElementChild.tagName));
+      if (!shapes.includes(marks.find((m) => m.above).shape)) throw new Error(`shape ${marks.find((m) => m.above).shape} not on the map (${shapes})`);
+      const labels = (await p.locator('#replay-bar .replay-labels').innerText()).split(/\s+/);
+      if (labels.join() !== 'Sightings,Events') throw new Error('labels ' + labels.join());
       const sig = marks.filter((m) => m.above), ev = marks.filter((m) => !m.above);
       if (sig.map((m) => m.text).join() !== '1,2,3' || ev.length !== 1 || ev[0].text !== '1') throw new Error(JSON.stringify(marks));
       if (!(sig[0].left < sig[1].left && sig[1].left < ev[0].left && ev[0].left < sig[2].left)) throw new Error('order ' + JSON.stringify(marks));
-      const want = await p.evaluate(() => { const r = wsr.S.tables.sightings.rows[0]; const d = document.createElement('span'); d.style.background = wsr.map.markerColor('sightings', r); document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
-      if (sig[0].bg !== want) throw new Error(`color ${sig[0].bg} vs ${want}`);
+      const col = await p.evaluate(() => { const r = wsr.S.tables.sightings.rows[0]; const d = document.createElement('span'); d.style.color = wsr.map.markerColor('sightings', r); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+      if (sig[0].bg !== col) throw new Error(`color ${sig[0].bg} vs ${col}`);
       await p.click('#replay-bar .replay-mark.sightings:has-text("2")'); await wait(500);
       const at = await p.evaluate(() => wsr.replay.at);
       if (Math.abs(at - Date.parse(times[1])) > 1500) throw new Error(`at ${at} vs ${times[1]}`);
@@ -551,7 +556,7 @@ run('map', [
       if (d.sightings !== 3) throw new Error(JSON.stringify(d));
     });
 
-    await step('the HTML summary (0.114): a replay timeline under its map; the whole survey to start with; the playhead shows what came before', async () => {
+    await step('the HTML summary (0.114, 0.124): a replay timeline under its map; the whole survey to start with, Events off; the playhead shows what came before; the track says its effort', async () => {
       await p.evaluate(() => wsr.showTab('summary')); await wait(800);
       const html = await p.evaluate(() => import('/static/js/summary_html.js').then((m) => m.buildSummaryHtml(wsr)));
       const q = await p.context().newPage();
@@ -561,14 +566,47 @@ run('map', [
       if (!(await q.locator('#sum-replay .replay-seg').count())) throw new Error('no ribbon');
       const marks = await q.locator('#sum-replay .replay-mark').allTextContents();
       if (marks.join() !== '1,2,3,1') throw new Error('marks ' + marks.join());
-      if (await markers() !== 4) throw new Error('at the end: ' + await markers());
+      if ((await q.locator('#sum-replay .replay-labels').innerText()).split(/\s+/).join() !== 'Sightings,Events') throw new Error('labels');
+      if (!(await q.locator('#sum-replay .replay-mark svg').count())) throw new Error('no shapes');
+      if (await markers() !== 3) throw new Error('at the end (Events off): ' + await markers());
+      const evOn = await q.evaluate(() => [...document.querySelectorAll('.leaflet-control-layers-overlays label')].filter((l) => /Events/.test(l.textContent)).map((l) => l.querySelector('input').checked));
+      if (evOn.join() !== 'false') throw new Error('Events layer ' + evOn);
+      // a stretch of the track: its effort in a popup
+      await q.evaluate(() => { const path = document.querySelector('.leaflet-overlay-pane path.leaflet-interactive'); const b = path.getBoundingClientRect();
+        const pt = path.getPointAtLength(path.getTotalLength() / 2), m = path.getScreenCTM(); const x = pt.x * m.a + m.e, y = pt.y * m.d + m.f;
+        path.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y })); });
+      await q.waitForTimeout(300);
+      const pop = await q.locator('.leaflet-popup-content').innerText().catch(() => '');
+      if (!/Effort: \S+/.test(pop) || !/From/.test(pop) || !/Effort row/.test(pop)) throw new Error('track popup: ' + pop);
+      await q.evaluate(() => document.querySelector('.leaflet-popup-close-button')?.click());
       await q.click('#sum-replay .replay-mark.sightings:has-text("2")'); await q.waitForTimeout(400);
       if (await markers() !== 2) throw new Error('at sighting 2: ' + await markers());
       if (!/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/.test(await q.textContent('#sum-replay .replay-time'))) throw new Error('time');
       await q.click('#sum-replay button:has-text("60×")'); await q.click('#sum-replay-play'); await q.waitForTimeout(2500);
-      if (await markers() !== 4) throw new Error('after playing: ' + await markers());
+      if (await markers() !== 3) throw new Error('after playing: ' + await markers());
       if (qerr.length) throw new Error(qerr.join(' | '));
       await q.close();
+    });
+
+    await step('the HTML summary (0.124): a resight line is drawn as the replay reaches the resight, not only at the end', async () => {
+      const s3 = await p.evaluate(() => wsr.S.tables.sightings.rows[2].RowID);
+      await api('/api/tab/sightings/edit', { id: s3, updates: { ResightOf: '1' } }); await wait(800);
+      const html = await p.evaluate(() => import('/static/js/summary_html.js').then((m) => m.buildSummaryHtml(wsr)));
+      const dash = await p.evaluate(() => import('/static/js/util.js').then((u) => { const d = wsr.S.config.display; return String(u.dashFor(d.resight_lines_style || 'dotted', +d.resight_lines_width || 2.5)); }));
+      const q = await p.context().newPage();
+      await q.setContent(html); await q.waitForTimeout(1500);
+      const reLines = () => q.evaluate((d) => [...document.querySelectorAll('.leaflet-overlay-pane path')].filter((x) => (x.getAttribute('stroke-dasharray') || '') === d).length, dash);
+      if (await reLines() !== 1) throw new Error('at the end: ' + await reLines());
+      await q.click('#sum-replay .replay-mark.sightings:has-text("2")'); await q.waitForTimeout(400);
+      if (await reLines() !== 0) throw new Error('before the resight: ' + await reLines());
+      const t3 = Date.parse(times[2]);
+      await q.evaluate(() => document.querySelector('#sum-replay .replay-mark.events').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); await q.waitForTimeout(300);
+      if (await reLines() !== 0) throw new Error('at the event: ' + await reLines());
+      await q.click('#sum-replay button:has-text("300×")'); await q.click('#sum-replay-play'); await q.waitForTimeout(1500);
+      if (await reLines() !== 1) throw new Error('after the resight: ' + await reLines() + ' ' + t3);
+      await q.close();
+      await api('/api/tab/sightings/undo', {}); await wait(600);
+      if (await p.evaluate(() => wsr.S.tables.sightings.rows[2].ResightOf)) throw new Error('not undone');
     });
 
     await step('dragging the playhead back to the start; the tables are untouched and editable while replaying', async () => {

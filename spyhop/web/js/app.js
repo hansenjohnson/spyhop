@@ -1828,11 +1828,11 @@ class App {
     if (!sv) { toast('Open a survey to export it.', 'warn'); return; }
     if (!opts.skipChecklists && !await this.checklists.gate('export', 'Continue to Export Data…')) return;     // 0.118
     const FORMATS = [
-      ['csv', 'Separate CSV files', 'Sightings, effort, the template’s tables (Events, Drones…), track, instrument readings, survey details and waypoints — one file each, as Spyhop records them.'],
+      ['csv', 'Separate CSV files', 'Sightings, effort, the template’s tables (Events, Drones…), track, instrument readings, survey details and checklists — one file each, as Spyhop records them, in a separate_csv folder.'],
       ['merged', 'Merged CSV file', 'Sightings, effort, events and track points in one file in time order, with the survey details and the effort and conditions at the time on every row.'],
       ['merged_combined', 'Merged CSV file, resights combined', 'The same, with each sighting and its resights as one Sighting record (Resights lists them), combined by the rules in Template → Resights → Combining resights.'],
       ['events', 'All events in one CSV file', 'The Log: every event of the tables whose rows are events (Events, Drones…), in time order, with the table each came from.'],
-      ['gpx', 'GPX file', 'Track and waypoints for GPS units, plotters and mapping apps.'],
+      ['gpx', 'GPX file', 'Track, sightings and events for GPS units, plotters and mapping apps.'],
       ['geojson', 'GeoJSON file', 'Track (split by effort) and points with all their columns, for QGIS or ArcGIS.'],
       ['html', 'Summary report', 'Tools → Summary, with an interactive map (in the HTML file).'],
     ];
@@ -1843,9 +1843,11 @@ class App {
     if ((this.S.tables.images?.rows || []).length) FORMATS.push(['images', 'Images (files)', 'The images and their details (EXIF, where each came from), in an images folder.']);    // 0.101
     if (vb.bytes) FORMATS.push(['audio_backup', 'Whole-survey audio backup', `The backup’s 10-minute files and continuous.csv (about ${mbs(vb.bytes)}).`]);
     // 0.96: the NARWC database file (0.76–0.95 Tools → NARWC), for a survey recorded with a template that has the NARWC export
-    if (sv.narwc) FORMATS.push(['narwc', 'NARWC database file', `The survey in the North Atlantic Right Whale Consortium’s format (${(this.S.config.settings.narwc_export?.format || 'auto') === 'auto' ? 'the format the data suggest' : this.S.config.settings.narwc_export.format}), with its report (HTML and text), by the settings in Template → NARWC. Run Tools → Error check first: its NARWC group lists what the file would miss.`]);
+    if (sv.narwc) FORMATS.push(['narwc', 'NARWC Sightings and Effort Database file', `The survey in the North Atlantic Right Whale Consortium’s format (${(this.S.config.settings.narwc_export?.format || 'auto') === 'auto' ? 'the format the data suggest' : this.S.config.settings.narwc_export.format}), with its report (HTML and text), by the settings in Template → NARWC, in a narwc_export folder. Run Tools → Error check first: its NARWC group lists what the file would miss.`]);
+    // 0.124: waypoints belong to no survey: only when ticked (off to start with)
+    FORMATS.push(['waypoints', 'Waypoints', 'The waypoints of Tools → Waypoints, added to the separate CSV files, GPX and GeoJSON chosen (on their own: a waypoints CSV file).']);
     const REPORTS = (await this.reportsTool.loadDefs(true))
-      .map((f) => [`report:${f.file}`, `Report: ${f.name}`, `${this.reportsTool.describe(f)} Saved as CSV.`]);
+      .map((f) => [`report:${f.file}`, `Report: ${f.name}`, `${this.reportsTool.describe(f)} Saved as CSV, in a reports folder.`]);
     const pdfOk = !!this.reportsTool.defs?.pdf;
     let reportAs;
     try { reportAs = localStorage.getItem('wsr.exportReportAs') || 'html'; } catch { reportAs = 'html'; }
@@ -1860,7 +1862,8 @@ class App {
     const note = el('p', { class: 'hint' });
     const okBtn = () => document.querySelector('.modal-buttons button.primary');
     const update = () => {
-      const n = Object.values(boxes).filter((b) => b.checked).length;
+      // 0.124: Waypoints adds to the other files (on its own, one CSV file)
+      const n = Object.entries(boxes).filter(([k, b]) => b.checked && k !== 'waypoints').length || (boxes.waypoints?.checked ? 1 : 0);
       const both = asSel.value === 'both' && boxes.html.checked;
       note.textContent = !n ? 'Choose at least one format.'
         : n > 1 || boxes.csv.checked || boxes.narwc?.checked || boxes.audio?.checked || boxes.images?.checked || boxes.audio_backup?.checked || both ? 'The files are saved together in one zip file.' : 'Saved as a single file.';
@@ -2606,7 +2609,7 @@ class App {
       el('thead', {}, el('tr', {}, ['Sighting', 'Time', 'Position', 'Number', 'Calves', 'Field ID', 'Notes'].map((h) => el('th', {}, h)))),
       el('tbody', {}, riwh.map(({ r, number, calves, resights, fieldIds }) => el('tr', {},
         el('td', {}, r.SightNo || ''), el('td', { class: 'nowrap' }, fmtT(r.DateTime)), el('td', { class: 'mono nowrap' }, pos(r)),
-        el('td', { class: 'num' }, number || ''), el('td', { class: 'num' }, calves || ''),
+        el('td', { class: 'num' }, number || ''), el('td', { class: 'num' }, calves || 0),      // 0.124: 0, as in Sightings by species
         el('td', {}, fieldIds.join(', ')), el('td', {}, r.Notes || ''))))) : null;
     const riwhTotals = riwh.length ? `${riwh.length} sighting${riwh.length === 1 ? '' : 's'}, ${riwh.reduce((a, g) => a + g.number, 0)} animals`
       + `, ${riwh.reduce((a, g) => a + g.calves, 0)} calves. Positions are the whales’ at the first sighting (SigLat/SigLon), or the vessel’s if none was worked out; numbers are the largest seen on the sighting or any resight.` : '';
